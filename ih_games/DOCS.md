@@ -74,6 +74,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `assistant_url` | No | str, password |
 | `assistant_token` | No | str, password |
 | `bungie_api_key` | Yes | Your own Bungie API key (only for the Destiny provider). |
+| `psn_npsso_expires` | No | When the PSN token ends (ISO UTC, for example `2027-01-22T10:30:00Z`). 12 h before, one message goes to the first player's assistant and one IH Tasks item is made. Set the new date after renewing. |
 | `psn_npsso` | No | Optional PSN session token for trophy-name lookups. Configure privately in add-on options. |
 | `destiny_poll_s` | No | How often the Destiny provider polls, in seconds. Default: `900`. |
 | `admin_token` | No | Setting `admin_token`. |

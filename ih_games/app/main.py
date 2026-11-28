@@ -7,11 +7,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
-import discord_presence as discord_presence_listener, schedule_client, orchestrator, sensors as sensors_mod, library as library_mod, played, trophies as trophies_mod, card_stat, todos, tools as tools_mod, artwork
+import discord_presence as discord_presence_listener, schedule_client, orchestrator, npsso_expiry, sensors as sensors_mod, library as library_mod, played, trophies as trophies_mod, card_stat, todos, tools as tools_mod, artwork
 from jobs import common
 from providers import psn_trophies, psn_trophy_names, psn_trophy_titles, psn_sessions, xbox_gamerscore, destiny, steam_presence, steam_achievements, steam_library, discord_presence
 
-VERSION = "0.17.3"
+VERSION = "0.17.4"
 DEFAULT_INGEST_URL = "http://172.30.32.1:8790"
 SOURCE = "ih_games"
 JOBS = ("providers", "orchestrate")
@@ -66,6 +66,7 @@ def load_options(path=None):
         "ai_layer_art_token": str(o.get("ai_layer_art_token") or "").strip(),
         "bungie_api_key": str(o.get("bungie_api_key") or "").strip(),
         "psn_npsso": str(o.get("psn_npsso") or "").strip(),
+        "psn_npsso_expires": str(o.get("psn_npsso_expires") or "").strip(),
         "steam_api_key": str(o.get("steam_api_key") or "").strip(),
         "discord_presence_token": str(o.get("discord_presence_token") or "").strip(),
         "destiny_poll_s": int(o.get("destiny_poll_s") or 900),
@@ -141,6 +142,27 @@ class Module:
         ctx = common.Ctx(dry=not live, log=self.log, token=self._token, opener=self._opener, data_dir=self.data, opts=self.opts)
         ctx.opts = dict(self.opts)
         return todos.sync(self.library, ctx)
+
+    def npsso_check(self):
+        """Alert once, 12 h before the PSN token expires (and once when it has). Never raises."""
+        try:
+            live, _ = self.live_mode()
+            ctx = common.Ctx(dry=not live, log=self.log, token=self._token, opener=self._opener, data_dir=self.data, opts=dict(self.opts))
+            players = self.opts.get("players") or [{}]
+            persona = str(players[0].get("speaker") or "")
+            url, tok = str(self.opts.get("assistant_url") or ""), str(self.opts.get("assistant_token") or "")
+
+            def notify(text):
+                if not (url and persona):
+                    return False
+                return orchestrator.send_event(ctx, url, tok, persona, {"type": "npsso_expiry", "source": "ih_games", "facts": {"kind": "npsso_expiry"}, "suggested_text": text})
+
+            def make_task(title, desc, due):
+                todos._create(ctx, title, desc, "high", due, "npsso:" + due.isoformat())
+            return npsso_expiry.run(self.opts.get("psn_npsso_expires"), ctx, npsso_expiry._kv(self.data), notify, make_task)
+        except Exception as ex:
+            self.log("npsso check failed (%s)" % type(ex).__name__)
+            return None
 
     def api(self, method, path, query, body):
         """The library API. Returns (code, object). Bearer admin_token is checked by the caller."""
@@ -396,10 +418,14 @@ class Module:
         Off automatically when the scheduler is active."""
         every = {"providers": 120, "orchestrate": 300}
         last = {n: time.time() for n in JOBS}
+        npsso_last = [0.0]
 
         def loop():
             while True:
                 time.sleep(tick)
+                if time.time() - npsso_last[0] >= npsso_expiry.CHECK_EVERY_S:
+                    npsso_last[0] = time.time()
+                    self.npsso_check()
                 if self.sched is not None:
                     continue
                 for n in JOBS:
@@ -443,6 +469,7 @@ class Module:
             "kill_switch": os.path.exists(os.path.join(self.data, STOP_FILE)),
             "uptime_s": int(now - self.started),
             "healthy": self.healthy(),
+            "npsso_expires_in_h": npsso_expiry.hours_left(self.opts.get("psn_npsso_expires")),
             "messages_sent": self.messages_sent(),
             "feeds": self.feeds(),
             "scheduler": {"enabled": bool(self.opts.get("enable_scheduler")), "active": self.sched is not None,

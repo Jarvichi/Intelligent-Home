@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.4] - 2026-11-29
+
+### Added
+- Option `psn_npsso_expires`: one alert 12 h before the PSN token expires (and one when it has), as an assistant message and an IH Tasks item. `/status` shows `npsso_expires_in_h`. Dry mode only logs.
+
 ## [0.17.3] - 2026-11-28
 
 ### Added

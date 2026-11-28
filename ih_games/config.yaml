@@ -1,6 +1,6 @@
 
 name: "Intelligent Home Games"
-version: "0.17.3"
+version: "0.17.4"
 slug: ih_games
 image: "ghcr.io/jarvichi/{arch}-ih_games"
 description: "Game activity facts feeds and chat message orchestrator. DRY-RUN by default."
@@ -59,6 +59,7 @@ options:
   ai_layer_art_token: ""
   bungie_api_key: ""
   psn_npsso: ""
+  psn_npsso_expires: "2027-01-22T10:30:00Z"
   steam_api_key: ""
   discord_presence_token: ""
   destiny_poll_s: 900
@@ -114,6 +115,7 @@ schema:
   ai_layer_art_token: password?
   bungie_api_key: password
   psn_npsso: password?
+  psn_npsso_expires: str?
   steam_api_key: password?
   discord_presence_token: password?
   destiny_poll_s: int(60,86400)
