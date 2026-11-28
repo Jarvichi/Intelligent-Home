@@ -24,7 +24,7 @@ Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) in
 
 Follow [PSN_TROPHY_SETUP.md](PSN_TROPHY_SETUP.md) to configure the PSN Online ID and NPSSO password option. Never send the token in chat or put it in source control. Live API lookups require your own token.
 
-The same token and Online ID let the Games page list every trophy of a game: open a game card and tap a trophy tile (Platinum, Gold, Silver or Bronze) to see that tier's trophies marked "Earned" or "Not earned". The list is read from PSN when you tap, kept in `/data/trophy_lists/` and reused for 15 minutes. Without the token, or when PSN cannot be reached and no list was saved before, the page shows only the earned trophies whose names this add-on recorded, and says that the list is incomplete.
+The same token and Online ID let the Games page list every trophy of a game: open a game card and tap a trophy tile (Platinum, Gold, Silver or Bronze) to see that tier's trophies marked "Earned" or "Not earned". The list is read from PSN when you tap, kept in `/data/trophy_lists/` and reused for 15 minutes. A successful lookup also corrects that game's earned counts in the stored trophy totals (only ever upwards), so the trophy box heals without waiting for the next refresh. Without the token, or when PSN cannot be reached and no list was saved before, the page shows only the earned trophies whose names this add-on recorded, and says that the list is incomplete.
 
 ### PlayStation play time
 

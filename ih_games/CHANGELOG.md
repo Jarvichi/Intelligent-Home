@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.8] - 2026-12-04
+
+### Changed
+- A successful live trophy lookup (opening a game's trophy list) now also writes the corrected earned counts and progress into the stored trophy-titles feed, so the trophy box heals at once instead of after the next refresh. Counts are only ever raised, never lowered, and nothing is written when they already match or when the lookup merged several trophy lists.
+
 ## [0.17.7] - 2026-12-03
 - Add-on name is now "Intelligent Home - Games" (the hyphen was missing).
 
