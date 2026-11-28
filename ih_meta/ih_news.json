@@ -1,0 +1,7 @@
+{
+ "requires": [],
+ "ui": {
+  "title": "News",
+  "purpose": "UK headlines with Kindle-ready black-and-white pictures, fetched every 15 minutes."
+ }
+}

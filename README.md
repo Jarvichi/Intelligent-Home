@@ -77,6 +77,7 @@ Nothing is copied by hand between add-ons.
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
 | **Intelligent Home - Tasks** (`ih_tasks`) | One list of tasks with stages, one approval step by the owner, questions as a flag on the task, and a full history (board page, token API, own database). | nothing else | [DOCS](ih_tasks/DOCS.md) |
+| **Intelligent Home - News** (`ih_news`) | UK headlines from the BBC News UK feed (Guardian fallback) every 15 minutes, with a black-and-white dithered picture for the Kindle; own database, token API, page. Dry by default. | nothing else | [DOCS](ih_news/DOCS.md) |
 | **Intelligent Home - Themed Events** (`ih_themed_events`) | Halloween, New Year's Eve and future events as data: date, lights, speakers, checklist, a review after each run, and a generator for the standard Home Assistant pieces (text only; own database, token API, page). | nothing else | [DOCS](ih_themed_events/DOCS.md) |
 | **Intelligent Home - Assets** (`ih_assets`) | Things you own with a low and high resale value each, totals, and a low/high value-over-time chart (own database, token API, page). Publishes `sensor.assets_low` and `sensor.assets_high` only in live mode. | nothing else | [DOCS](ih_assets/DOCS.md) |
 

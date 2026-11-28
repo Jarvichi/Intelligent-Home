@@ -1,0 +1,13 @@
+{
+  "title": "News",
+  "purpose": "UK headlines with Kindle-ready pictures, fetched every 15 minutes.",
+  "description": "Reads the BBC News UK feed (Guardian UK if the BBC is down) and keeps the latest stories with a black-and-white dithered picture. The Kindle reads them through a token API. Nothing is sent anywhere.",
+  "health_port": 8860,
+  "health_path": "/healthz",
+  "navigation": [
+    "Lists the latest stories with their Kindle picture",
+    "Marks stories as seen",
+    "Shows when the last fetch ran and from which feed"
+  ],
+  "access": "Home Assistant authenticated ingress only"
+}
