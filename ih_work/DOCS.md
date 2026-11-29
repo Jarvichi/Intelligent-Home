@@ -7,6 +7,10 @@ Keeps one line of jobs for Claude (first in, first out). A job is handed out onl
 ## Urgent handoffs (0.2.0)
 An item of kind `other` whose ref starts with `handoff-` is a request an assistant passed on while a person waits. It is claimed first and skips the pace pause. The STOP switch, the 5-hour session limit (85%), the week limit (98%) and a cap of 30 such claims in 24 hours still apply.
 
+## Run-now items (0.13.0)
+The Tasks page button "Work this now" (`run_now`, add-on `ih_tasks`) must really mean now. The local runner (the trusted consumer holding the bearer token) queues that task as an item of kind `todo` (or `other`) whose ref starts with `runnow-`. Such an item is treated exactly like an urgent handoff: it is claimed first (a waiting handoff still goes before it) and skips the pace pause. The STOP switch, the 5-hour session limit (85%), the week limit (98%, 99.5% in the end-of-week sprint) and a cap of 10 such claims in 24 hours (counted separately from handoffs) still apply. When one of them holds the item, the claim reply and the worker line say why (`run-now item waits: ...`, worker state `waiting for a limit`).
+Safety: the bypass is decided only by the ref prefix chosen by the runner. There is no request flag, query field or header that skips the gate; `override` stays an argument of `claim()` in Python only. Anyone who can enqueue a `runnow-` ref already holds the API token, the same trust as for `handoff-`.
+
 ## Runs (0.3.0)
 
 The page has a **Runs** card. A run is a spell in which the add-on queues the Claude to-do list on its own, one item at a time, with its own pace target and item count.

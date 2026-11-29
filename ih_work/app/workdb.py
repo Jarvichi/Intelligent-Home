@@ -4,7 +4,7 @@ file store (store.FileStore), so the API and the service do not change.
 What is stored where (full table in DOCS.md):
   table work_items   (one row per job, status + seq indexes)   <- old /data/items/<seq>-<id>.json
   KV 'work' / 'seq'                                              <- old /data/seq.counter
-  table work_claims  (kind: claims, dry_claims, urgent_claims)   <- old state.json lists of claim times
+  table work_claims  (kind: claims, dry_claims, urgent_claims, runnow_claims)   <- old state.json lists of claim times
   table work_fed     (mode live/dry, to-do uid, time)            <- old state.json 'fed' and 'fed_dry'
   KV 'work' / 'gate' (mode, band, mode_since, snapshot, ...)     <- the rest of old /data/state.json
 Everything else stays a file: options.json (config + the api_token secret), STOP (kill switch), the add-on log.
@@ -39,7 +39,7 @@ STATE_FILE = 'state.json'
 LOCK_FILE = '.lock'                  # old layout: flock file, not needed any more
 KV_NAMESPACE = 'work'
 SEQ_KEY, GATE_KEY = 'seq', 'gate'
-CLAIM_KINDS = ('claims', 'dry_claims', 'urgent_claims')   # state.json keys that hold lists of claim times
+CLAIM_KINDS = ('claims', 'dry_claims', 'urgent_claims', 'runnow_claims')   # state.json keys that hold lists of claim times
 FED_KEYS = {'fed': 'live', 'fed_dry': 'dry'}              # state.json keys that hold {to-do uid: time}
 SNAPSHOT_HOUR = 4                    # local hour from which the nightly snapshot may be taken (before the HA backup at about 05:00)
 SNAPSHOT_MIN_AGE_S = 20 * 3600       # a snapshot younger than this counts as "done for tonight"

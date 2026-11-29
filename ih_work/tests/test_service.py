@@ -178,6 +178,45 @@ class Claim(Base):
         self.make(stop=True); self.handoff()
         self.assertFalse(self.svc.claim('w')['claimed'])
 
+    def runnow(self, n='1', kind='todo'):
+        return self.svc.store.enqueue(kind, 'runnow-uid%s' % n, 'Run now %s' % n, 'do it')
+
+    def test_runnow_skips_pace_pause_and_goes_first(self):
+        for kind in ('todo', 'other'):
+            self.make(); self.add('plain'); h = self.runnow(kind=kind); self.pace(5.0)
+            r = self.svc.claim('w')
+            self.assertTrue(r['claimed'], r); self.assertEqual(r['item']['id'], h['id']); self.assertIn('run-now item', r['reason'])
+
+    def test_handoff_goes_before_runnow(self):
+        self.make(); self.runnow(); h = self.handoff(); self.pace(5.0)
+        self.assertEqual(self.svc.claim('w')['item']['id'], h['id'])
+
+    def test_runnow_prefix_needs_todo_or_other_kind(self):
+        self.make(); self.svc.store.enqueue('review', 'runnow-x', 'r', 'go'); self.pace(5.0)
+        self.assertFalse(self.svc.claim('w')['claimed'])
+
+    def test_ordinary_todo_stays_gated_next_to_runnow_done(self):
+        self.make(); r0 = self.runnow(); self.add('plain'); self.pace(5.0)
+        r = self.svc.claim('w'); self.svc.store.finish(r['item']['id'], 'w', True)
+        self.assertFalse(self.svc.claim('w')['claimed'])
+
+    def test_runnow_hard_stops_hold_with_reason_on_status(self):
+        self.make(); self.runnow(); self.pace(5.0)
+        self.r.v['session'] = 90.0; self.svc._reading = (0, None, '')
+        self.assertIn('run-now item waits: 5-hour session', self.svc.claim('w')['reason'])
+        w = self.svc.status()['worker']; self.assertEqual(w['state'], 'waiting for a limit'); self.assertIn('session', w['reason'])
+        self.r.v['session'] = 10.0; self.r.v['week'] = 99.6; self.svc._reading = (0, None, '')
+        self.assertIn('run-now item waits: week', self.svc.claim('w')['reason'])
+        self.make(stop=True); self.runnow()
+        self.assertFalse(self.svc.claim('w')['claimed'])
+
+    def test_runnow_daily_cap_separate_from_handoffs(self):
+        self.make(); self.pace(5.0); self.svc.RUNNOW_PER_DAY = 2
+        for n in ('1', '2'):
+            self.runnow(n); r = self.svc.claim('w'); self.assertTrue(r['claimed'], r); self.svc.store.finish(r['item']['id'], 'w', True)
+        self.runnow('9'); self.assertIn('run-now items in the last 24 hours', self.svc.claim('w')['reason'])
+        self.handoff('1'); self.assertTrue(self.svc.claim('w')['claimed'])   # the handoff count is untouched
+
     def test_override_is_python_only(self):
         self.make(); self.add(); self.pace(5.0)
         self.assertFalse(self.svc.claim('w')['claimed'])
