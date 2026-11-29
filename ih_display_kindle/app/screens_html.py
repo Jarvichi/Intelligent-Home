@@ -93,9 +93,11 @@ def news_list(data, now=None):
 
 
 def news_story(data, now=None):
-    """data={'story': {...}, 'image': PNG bytes or None, 'index': 0, 'count': 9, 'speaker': 0}: one story with its picture and a small speaker glyph
-    (tap = read aloud) with the chosen HomePod's name beside it (tap = next HomePod)."""
+    """data={'story': {...}, 'image': PNG bytes or None, 'index': 0, 'count': 9, 'speaker': 0, 'paragraphs': [...], 'apage': 0}: one page of one story.
+    Page 1 (apage 0) has the headline, a small picture and the start of the article; later pages have a one-line running title and more text.
+    The article is paged by news_pages (the touch zones in device_surface use the same function). No paragraphs: the story's summary is the text."""
     import base64
+    import news_pages
     from news_speaker import HOMEPODS, display
     story = data.get('story') if isinstance(data, dict) and isinstance(data.get('story'), dict) else {}
     image = data.get('image') if isinstance(data, dict) else None
@@ -103,8 +105,18 @@ def news_story(data, now=None):
     chosen = data.get('speaker') if isinstance(data, dict) and type(data.get('speaker')) is int and 0 <= data['speaker'] < len(HOMEPODS) else 0
     count = data.get('count') if isinstance(data, dict) and type(data.get('count')) is int else 1
     index = data.get('index') if isinstance(data, dict) and type(data.get('index')) is int else 0
-    return render('story.html', title=display(story.get('title') or 'Story unavailable', 220), summary=display(story.get('summary'), 700 if picture else 1100),
-                  source=str(story.get('source') or ''), picture=picture, speaker=HOMEPODS[chosen], count=count, number=index + 1)
+    paragraphs = news_pages.clean(data.get('paragraphs') if isinstance(data, dict) else None) or news_pages.clean([story.get('summary')])
+    pages = news_pages.article_pages(paragraphs, story.get('title'), bool(picture))
+    apage = data.get('apage') if isinstance(data, dict) and type(data.get('apage')) is int else 0
+    apage = min(max(apage, 0), len(pages) - 1)
+    several = len(pages) > 1
+    prev_label = '‹ STORY' if several and apage == 0 and count > 1 else '‹ PREV'
+    next_label = 'STORY ›' if several and apage == len(pages) - 1 and count > 1 else 'NEXT ›'
+    title = display(story.get('title') or 'Story unavailable', 220)
+    return render('story.html', title=title, running=display(story.get('title') or 'Story unavailable', 60), paragraphs=pages[apage], first=apage == 0,
+                  picture=picture if apage == 0 else None, source=str(story.get('source') or ''), speaker=HOMEPODS[chosen], count=count, number=index + 1,
+                  apage=apage + 1, apages=len(pages), buttons=count > 1 or several, prev_label=prev_label, next_label=next_label,
+                  head_lines=news_pages.head_lines(story.get('title')), nothing=not paragraphs)
 
 
 def cooking(cook, alerts=None):

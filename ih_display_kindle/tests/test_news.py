@@ -285,18 +285,18 @@ class TemplateTests(unittest.TestCase):
         for gone in ('READ ALOUD', 'chip', 'Kitchen', 'Bedroom'):
             self.assertNotIn(gone, page)
         plain = self.body(self.S.news_story({'story': STORIES[1], 'image': None, 'index': 0, 'count': 1, 'speaker': 0}))
-        self.assertNotIn('<img', plain); self.assertIn('st-sum wide', plain); self.assertIn('nav-full', plain); self.assertIn('Kitchen', plain)
+        self.assertNotIn('<img', plain); self.assertIn('nav-full', plain); self.assertIn('Kitchen', plain)
         self.assertNotIn('<img', self.body(self.S.news_story({'story': STORIES[0], 'image': b'not a png'})))
         self.assertIn('Story unavailable', self.body(self.S.news_story(None)))
 
-    def test_long_summary_is_cut_at_a_sentence_with_an_ellipsis(self):
+    def test_a_long_summary_is_paged_not_cut(self):
         long = ' '.join('Sentence number %d is here.' % i for i in range(120))
-        page = self.body(self.S.news_story({'story': {'title': 'T', 'summary': long, 'id': 1}, 'image': PNG}))
-        shown = page.split('st-sum">')[1].split('</div>')[0]
-        self.assertLessEqual(len(shown), 700)
-        self.assertTrue(shown.endswith('.…'.replace('.', '')) or shown.endswith('…'))
-        self.assertIn('Sentence number 0 is here.', shown)
-        self.assertNotIn('Sentence number 119', shown)
+        first = self.body(self.S.news_story({'story': {'title': 'T', 'summary': long, 'id': 1}, 'image': PNG}))
+        self.assertIn('Sentence number 0 is here.', first)
+        self.assertIn('page 1/', first)
+        self.assertNotIn('Sentence number 119', first)
+        last = self.body(self.S.news_story({'story': {'title': 'T', 'summary': long, 'id': 1}, 'image': PNG, 'apage': 99}))   # clamped to the last page
+        self.assertIn('Sentence number 119 is here.', last)
 
     def test_menu_gets_a_news_row_only_when_asked(self):
         self.assertNotIn('NEWS', self.body(self.S.menu(None)))
@@ -315,7 +315,7 @@ class TemplateTests(unittest.TestCase):
 
     def test_css_positions_match_the_touch_zones(self):
         for rule in ('.news-row{left:48px;width:976px;height:236px;top:calc(124px + var(--i) * 236px)', '.nav{border:3px solid #000;border-radius:32px;background:#fff;font-size:28px;font-weight:700;text-align:center;line-height:58px;top:1368px;height:64px', '.nav-left{left:48px;width:220px}.nav-mid{left:292px;width:488px}.nav-right{left:804px;width:220px}', '.st-glyph{left:890px;top:36px}',
-                     '.st-sum.wide{top:276px;height:1020px', '.btn-news{left:560px;top:884px;width:149.5px}'):
+                     '.st-flow{left:48px;top:100px;width:976px;height:1190px', '.btn-news{left:560px;top:884px;width:149.5px}'):
             self.assertIn(rule, CSS)
 
 
@@ -339,6 +339,7 @@ class FakeNews:
     def enabled(self): return True
     def stories(self): return self.rows
     def image(self, story_id): return PNG
+    def story_text(self, story_id): return [r['summary'] for r in self.rows if r['id'] == story_id]
     def mark_seen(self, ids): self.seen.append(ids); return True
 
 
@@ -383,12 +384,12 @@ class SurfaceTests(unittest.TestCase):
         s = self.make(news=news)
         _, zones = s.build('news', 0, 'asap')
         b = self.boxes(zones)
-        self.assertEqual([b[(48, 124 + i * 236, 1024, 360 + i * 236)] for i in range(5)], [{'kind': 'news_open', 'id': 10 + i, 'page': i} for i in range(5)])
+        self.assertEqual([b[(48, 124 + i * 236, 1024, 360 + i * 236)] for i in range(5)], [{'kind': 'news_open', 'id': 10 + i, 'page': i * 10} for i in range(5)])
         self.assertEqual(b[(804, 1328, 1024, 1432)], {'kind': 'navigate', 'screen': 'news', 'page': 1, 'eat': 'asap'})
         self.assertEqual(b[(48, 1328, 268, 1432)]['page'], 1)   # PREV wraps to the last page
         self.assertEqual(b[(292, 1328, 780, 1432)]['screen'], 'main')
         _, zones = s.build('news', 1, 'asap')
-        self.assertEqual(self.boxes(zones)[(48, 124, 1024, 360)], {'kind': 'news_open', 'id': 15, 'page': 5})
+        self.assertEqual(self.boxes(zones)[(48, 124, 1024, 360)], {'kind': 'news_open', 'id': 15, 'page': 50})
         _, zones = self.make(news=FakeNews(STORIES[:2])).build('news', 0, 'asap')
         self.assertEqual(self.boxes(zones)[(48, 1328, 1024, 1432)]['screen'], 'main')
         _, zones = self.make(news=news, charging=False).build('news', 0, 'asap')
@@ -398,7 +399,7 @@ class SurfaceTests(unittest.TestCase):
         news = FakeNews(); s = self.make(news=news)
         _, zones = s.build('news', 0, 'asap')
         pick = self.boxes(zones)[(48, 360, 1024, 596)]
-        self.assertEqual(s.dispatch(pick), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
+        self.assertEqual(s.dispatch(pick), {'ok': True, 'navigate': {'screen': 'story', 'page': 10, 'eat': 'asap'}})
         self.assertEqual(news.seen, [[11]])
         s.charging = lambda: False
         self.assertEqual(s.dispatch(pick), {'ok': False})
@@ -407,27 +408,27 @@ class SurfaceTests(unittest.TestCase):
     def test_story_zones_and_actions(self):
         news = FakeNews(); speaker = news_speaker.NewsSpeaker('http://speaker.test', 'tok', clock=lambda: datetime.datetime(2026, 12, 1, 12).timestamp(), background=False, log=lambda t: None, opener=lambda *a, **k: Response(b'{"status":"spoken"}'))
         s = self.make(news=news, speaker=speaker)
-        _, zones = s.build('story', 1, 'asap')
+        _, zones = s.build('story', 10, 'asap')
         b = self.boxes(zones)
         read = b[(860, 0, 970, 120)]
         self.assertEqual((read['kind'], read['title'], read['speaker']), ('news_read', 'Headline 1 <b>', 0))
-        self.assertEqual(b[(650, 0, 860, 120)], {'kind': 'news_cycle', 'page': 1})
+        self.assertEqual(b[(650, 0, 860, 120)], {'kind': 'news_cycle', 'page': 10})
         for box in b:   # every zone is big enough to hit on e-ink
             self.assertGreaterEqual(box[2] - box[0], 110); self.assertGreaterEqual(box[3] - box[1], 104)
         self.assertEqual(b[(48, 1328, 268, 1432)], {'kind': 'news_open', 'id': 10, 'page': 0})
-        self.assertEqual(b[(804, 1328, 1024, 1432)], {'kind': 'news_open', 'id': 12, 'page': 2})
+        self.assertEqual(b[(804, 1328, 1024, 1432)], {'kind': 'news_open', 'id': 12, 'page': 20})
         self.assertEqual(b[(292, 1328, 780, 1432)], {'kind': 'navigate', 'screen': 'news', 'page': 0, 'eat': 'asap'})
-        _, zones = s.build('story', 5, 'asap')
+        _, zones = s.build('story', 50, 'asap')
         self.assertEqual(self.boxes(zones)[(292, 1328, 780, 1432)]['page'], 1)   # BACK returns to the list page that holds the story
-        _, zones = s.build('story', 6, 'asap')
+        _, zones = s.build('story', 60, 'asap')
         self.assertEqual(self.boxes(zones)[(804, 1328, 1024, 1432)]['page'], 0)   # NEXT wraps
         # the name label cycles Kitchen > Dining > Snug > Bedroom > Kitchen and redraws the same story
         names = []
         for _ in range(5):
-            self.assertEqual(s.dispatch(b[(650, 0, 860, 120)]), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
+            self.assertEqual(s.dispatch(b[(650, 0, 860, 120)]), {'ok': True, 'navigate': {'screen': 'story', 'page': 10, 'eat': 'asap'}})
             names.append(news_speaker.HOMEPODS[speaker.chosen])
         self.assertEqual(names, ['Dining', 'Snug', 'Bedroom', 'Kitchen', 'Dining'])
-        html = s.html; s.build('story', 1, 'asap')
+        html = s.html; s.build('story', 10, 'asap')
         self.assertEqual(html.calls[-1][1]['speaker'], 1)
         self.assertEqual(html.calls[-1][1]['count'], 7)
         self.assertTrue(s.dispatch(b[(804, 1328, 1024, 1432)])['ok']); self.assertEqual(news.seen, [[12]])
