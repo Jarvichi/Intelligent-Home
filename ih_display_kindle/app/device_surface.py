@@ -125,14 +125,14 @@ class DeviceSurface:
             stories=self.news.stories() if self.html and self.news and self.news.enabled() else []
             if not stories:return self.build('main',0,eat)   # nothing to show (or no HTML renderer): stay on the main screen
             if screen=='news':
-                pages=-(-len(stories)//3);current=min(page,pages-1);rows=stories[current*3:current*3+3]
+                per=news_speaker.NEWS_PER_PAGE;pages=news_speaker.news_pages(len(stories));current=min(page,pages-1);rows=stories[current*per:(current+1)*per]
                 image=self.html.screen('news',{'stories':stories,'page':current},None)
                 if not image:return self.build('main',0,eat)
                 if powered:
-                    for i,row in enumerate(rows):add([48,140+i*360,1024,476+i*360],{'kind':'news_open','id':row['id'],'page':current*3+i})
+                    for i,row in enumerate(rows):add([48,124+i*236,1024,360+i*236],{'kind':'news_open','id':row['id'],'page':current*per+i})
                 if pages>1:
-                    nav([48,1240,288,1344],'news',(current-1)%pages);nav([312,1240,760,1344],'main');nav([784,1240,1024,1344],'news',(current+1)%pages)
-                else:nav([48,1240,1024,1344],'main')
+                    nav([48,1328,268,1432],'news',(current-1)%pages);nav([292,1328,780,1432],'main');nav([804,1328,1024,1432],'news',(current+1)%pages)
+                else:nav([48,1328,1024,1432],'main')
             else:
                 count=len(stories);index=min(page,count-1);story=stories[index]
                 chosen=self.speaker.chosen if self.speaker else 0
@@ -141,13 +141,13 @@ class DeviceSurface:
                 if not image:return self.build('main',0,eat)
                 if powered:
                     if self.speaker:   # a small glyph and the speaker name at the top right; the touch areas are bigger than what is drawn
-                        add([860,0,970,120],{'kind':'news_read','title':story['title'],'summary':story['summary'],'speaker':chosen})
+                        add([860,0,970,120],{'kind':'news_read','title':story['title'],'summary':story['summary'],'speaker':chosen,'page':index})
                         add([650,0,860,120],{'kind':'news_cycle','page':index})
                     if count>1:
-                        add([48,1240,288,1344],{'kind':'news_open','id':stories[(index-1)%count]['id'],'page':(index-1)%count})
-                        add([784,1240,1024,1344],{'kind':'news_open','id':stories[(index+1)%count]['id'],'page':(index+1)%count})
-                        nav([312,1240,760,1344],'news',index//3)
-                    else:nav([48,1240,1024,1344],'news',0)
+                        add([48,1328,268,1432],{'kind':'news_open','id':stories[(index-1)%count]['id'],'page':(index-1)%count})
+                        add([804,1328,1024,1432],{'kind':'news_open','id':stories[(index+1)%count]['id'],'page':(index+1)%count})
+                        nav([292,1328,780,1432],'news',index//news_speaker.NEWS_PER_PAGE)
+                    else:nav([48,1328,1024,1432],'news',0)
         elif screen=='dinner':
             menu=self.menu(page)
             if isinstance(menu,dict):
@@ -189,7 +189,10 @@ class DeviceSurface:
         if kind in ('news_open','news_cycle','news_read'):
             if not self.charging():return {'ok':False}
             go={'ok':True,'navigate':{'screen':'story','page':descriptor.get('page',0),'eat':'asap'}}
-            if kind=='news_read':return self.speaker.read({'title':descriptor.get('title'),'summary':descriptor.get('summary')},descriptor.get('speaker')) if self.speaker else {'ok':False}
+            if kind=='news_read':   # the tap is handled either way: the device redraws the SAME story (an ok answer without navigate sends it to main)
+                if not self.speaker:return {'ok':False}
+                result=self.speaker.read({'title':descriptor.get('title'),'summary':descriptor.get('summary')},descriptor.get('speaker'))
+                return dict(go,read=result)
             if kind=='news_cycle':   # the name label: Kitchen > Dining > Snug > Bedroom > Kitchen
                 if self.speaker:self.speaker.choose((self.speaker.chosen+1)%len(news_speaker.HOMEPODS))
                 return go if self.speaker else {'ok':False}
