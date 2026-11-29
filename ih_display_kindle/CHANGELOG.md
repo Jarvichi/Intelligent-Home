@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.1] - 2026-11-29
+- READ ALOUD no longer waits for audio that is still being made (task #362). When a story page 1 is drawn, the story's speech text (exactly what a READ ALOUD tap would send) is prepared ahead with `POST <speaker_url>/prepare` on `ih_speaker` (needs ih_speaker 0.5.0). The list page prepares its first three stories. Prepare runs in a background thread, once per story and voice (kept 1 h, a failure is retried after 2 min), at most two at a time; it never blocks or changes a frame and never raises. An older `ih_speaker` without `/prepare` (404) is left alone for 10 minutes and logged once. Prepare also runs in quiet hours (it is silent).
+- READ ALOUD sends `"filler": "one moment"`: the speaker plays the cached filler at once while the real clip finishes. The tap still returns at once and the same story is redrawn immediately.
+- Log lines `news prepare: prepared|cached|error for <speaker> (reason) <seconds>s` (never the story text).
+- Tests: `tests/test_news_prepare.py`.
+
 ## [0.17.0] - 2026-11-29
 - NEWS story page shows the FULL article text, paged (task #362). New `news_client.story_text(id)` reads `GET /story/<id>` from `ih_news` (cached 10 minutes, at most 12 articles kept, never raises; with no article text yet or when `ih_news` is down it falls back to the story's summary, and an outage keeps the older text). New `app/news_pages.py` pages the text to the free area by a character budget (54 characters a line, 48 px lines): breaks fall between paragraphs, else after a sentence, else between words (only a single word longer than a page is cut inside), at most 9 pages with an ellipsis at the end of a longer article.
 - Layout: the headline and a smaller picture (360 x 240) only on page 1; pages 2 and later have a one-line running title and more text; a small `page 2/4` indicator at the bottom right beside the source. The text area is a flow box (`.st-flow` in `kindle.css`); `.st-sum` is gone.
