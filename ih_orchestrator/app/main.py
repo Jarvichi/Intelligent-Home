@@ -5,7 +5,7 @@ Reads manifests (IH_MANIFESTS), runs the checks a container can run (http, file_
 import html, json, os, sys, time, glob, hmac, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog
+import healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog
 from urllib.parse import urlparse, parse_qs
 
 MANIFESTS = os.environ.get("IH_MANIFESTS", "")  # only for --once on the host; the add-on maps no folders
@@ -525,6 +525,16 @@ class H(BaseHTTPRequestHandler):
             body, ct = json.dumps(snapshot()).encode(), "application/json"
         elif p == "/sensor":
             body, ct = json.dumps(sensor(snapshot())).encode(), "application/json"
+        elif p == "/health/summary":
+            if not FACTS or not FACTS.on:
+                return self.send_error(404)   # off unless a fact client (bearer key) exists, same as /facts
+            if not FACTS.auth(self.headers.get("Authorization")):
+                return self._json(401, {"error": "unauthorized"})
+            try:
+                out = healthsummary.summarise(snapshot())
+            except Exception:
+                out = {"overall": "UNKNOWN", "areas": [], "line": "Health summary unavailable right now."}
+            body, ct = json.dumps(out).encode(), "application/json"
         elif p == "/provision/status":
             if not TOKEN:
                 return self._json(503, {"error": "disabled (no ingest_token)"})

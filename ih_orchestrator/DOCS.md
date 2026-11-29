@@ -112,3 +112,6 @@ Jobs may relay up to 20 child reports from its signed registration channel. Chil
 ## Setup wizards
 
 An add-on opts in with `app/wizards/<slug>.json` (version 1: `title`, `enable_option`, `groups[]` of `id`, `label`, `help`, `enable_values`, `fields[]` of `option`, `label`, `kind` = `secret` or `text`). The Manager shows a **Set up** button for it and opens the wizard once when nothing is set. The wizard writes only the options named in the file, then restarts the add-on if it is running (no confirm step). It never returns or logs values; a blank field keeps the stored value. Per-player settings inside list options are not covered yet.
+
+## Health summary for assistants
+`GET /health/summary` with `Authorization: Bearer <fact client key>` returns `{overall, areas:[{area,state,line}], line}`. Areas: bridge (ih_assistant), voice (ih_speaker), email (ih_email), mailbox (ai_mailbox or ih_mailbox, when a manifest exists). A snapshot older than the stale limit reads UNKNOWN.

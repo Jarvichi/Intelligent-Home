@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-11-29
+
+### Added
+- `app/manifest.json` with a `/healthz` check, so the orchestrator health summary can see this add-on.
+
 ## [0.1.1] - 2026-11-27
 
 ### Fixed

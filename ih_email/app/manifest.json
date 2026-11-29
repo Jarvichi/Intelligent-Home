@@ -1,0 +1,26 @@
+{
+ "name": "ih_email",
+ "version": "0.1.2",
+ "kind": "addon",
+ "description": "Mail API add-on (Gmail): search, read and send with confirmation. Health = /healthz only.",
+ "owner": "local add-on ih_email",
+ "start": "Supervisor add-on 32c8114c_ih_email",
+ "health": [
+  {
+   "type": "http",
+   "url": "http://172.30.32.1:8845/healthz",
+   "timeout": 3,
+   "ok_status": [
+    200
+   ]
+  }
+ ],
+ "port": 8845,
+ "schedules": [],
+ "declares_secrets": [
+  "api_token",
+  "app_password"
+ ],
+ "restore": "Stop the add-on. Uninstall to remove.",
+ "requires": []
+}
