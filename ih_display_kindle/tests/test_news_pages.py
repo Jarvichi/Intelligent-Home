@@ -270,6 +270,7 @@ class NavigationTests(unittest.TestCase):
     def test_read_aloud_zone_carries_the_start_of_the_article(self):
         class Speaker:
             chosen = 0
+            def prepare(self, story, index=None): return False
         news = LongNews(); s = self.make(news)
         s.speaker = Speaker()
         b = self.zones(s, news_pages.encode(2, 1))

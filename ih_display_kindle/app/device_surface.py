@@ -2,6 +2,7 @@
 import datetime
 import re
 import secrets
+import threading
 import time
 
 import device_state
@@ -129,6 +130,7 @@ class DeviceSurface:
                 per=news_speaker.NEWS_PER_PAGE;pages=news_speaker.news_pages(len(stories));current=min(page,pages-1);rows=stories[current*per:(current+1)*per]
                 image=self.html.screen('news',{'stories':stories,'page':current},None)
                 if not image:return self.build('main',0,eat)
+                self.prepare_news(rows[:3])   # the first three stories get their speech made ahead (background, never blocks the frame)
                 if powered:
                     for i,row in enumerate(rows):add([48,124+i*236,1024,360+i*236],{'kind':'news_open','id':row['id'],'page':news_pages.encode(current*per+i)})
                 if pages>1:
@@ -140,6 +142,7 @@ class DeviceSurface:
                 count=view['count'];index=view['index'];apage=view['apage'];apages=view['apages'];story=view['story'];here=news_pages.encode(index,apage)
                 image=self.html.screen('story',view,None)
                 if not image:return self.build('main',0,eat)
+                if apage==0 and self.speaker:self.speaker.prepare({'title':story['title'],'summary':news_pages.lead(view['paragraphs'],story.get('summary'))})   # same text a READ ALOUD tap sends
                 if powered:
                     if self.speaker:   # a small glyph and the speaker name at the top right; the touch areas are bigger than what is drawn
                         add([860,0,970,120],{'kind':'news_read','title':story['title'],'summary':news_pages.lead(view['paragraphs'],story.get('summary')),'speaker':chosen,'page':here})
@@ -180,6 +183,22 @@ class DeviceSurface:
             image=self.screen_picture('birthdays',data.get('birthdays'));nav([48,1240,1024,1344],'main')
         else:raise ValueError('invalid screen')
         return self.encode(image),zones
+
+    def prepare_news(self,rows):
+        """Make the speech of these list rows ahead of a tap. The article text is fetched and sent to ih_speaker in a background thread. Never raises."""
+        speaker=self.speaker;news=self.news
+        if not speaker or not news or speaker.dry() or not rows:return
+        rows=list(rows)
+        def run():
+            for row in rows:
+                try:
+                    paragraphs=news_pages.clean(news.story_text(row['id'])) or news_pages.clean([row.get('summary')])
+                    speaker.prepare({'title':row.get('title'),'summary':news_pages.lead(paragraphs,row.get('summary'))})
+                except Exception:pass
+        try:
+            if speaker.background:threading.Thread(target=run,daemon=True).start()
+            else:run()
+        except Exception:pass
 
     def dispatch_many(self,descriptors):
         """Taps held on the Kindle and sent together. Row taps on one cooking picture go to the cooking add-on as one request;

@@ -203,7 +203,7 @@ class SpeakerTests(unittest.TestCase):
         self.assertEqual(s.read({'title': 'Head.', 'summary': 'The summary.'}), {'ok': True})
         url, method, body, auth = seen[0]
         self.assertEqual((url, method, auth), ('http://speaker.test:8831/speak', 'POST', 'Bearer tok'))
-        self.assertEqual(body, {'text': 'Head. The summary.', 'persona': 'hearth', 'speaker': 'bedroom', 'voice': 'en_gb-jarvis-high', 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': False})
+        self.assertEqual(body, {'text': 'Head. The summary.', 'persona': 'hearth', 'speaker': 'bedroom', 'voice': 'en_gb-jarvis-high', 'urgency': 'normal', 'skip_if_playing': True, 'filler': 'one moment', 'dry_run': False})
         self.assertEqual(logs, ['news read aloud: spoken on bedroom'])
         self.assertNotIn('Head', logs[0])   # the log never carries the story text
 
@@ -436,7 +436,8 @@ class SurfaceTests(unittest.TestCase):
     def test_read_aloud_speaks_only_on_a_tap(self):
         sent = []
         def opener(request, timeout=0):
-            sent.append(json.loads(request.data)); return Response(b'{"status":"spoken"}')
+            if request.full_url.endswith('/speak'): sent.append(json.loads(request.data))   # (/prepare is silent and has its own tests)
+            return Response(b'{"status":"spoken"}')
         speaker = news_speaker.NewsSpeaker('http://speaker.test', 'tok', clock=lambda: datetime.datetime(2026, 12, 1, 12).timestamp(), background=False, log=lambda t: None, opener=opener)
         s = self.make(news=FakeNews(), speaker=speaker)
         _, zones = s.build('story', 0, 'asap')
