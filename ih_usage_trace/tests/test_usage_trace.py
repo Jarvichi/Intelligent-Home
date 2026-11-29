@@ -220,6 +220,30 @@ class Sampler(unittest.TestCase):
         self.assertFalse(M.sample_once(st, Bad(), opts))
 
 
+    def test_discovers_only_one_matching_account(self):
+        class FakeHA:
+            def __init__(self, accounts):
+                self.states = {('sensor.claude_usage_' + account + suffix): value
+                               for account in accounts for suffix, value in
+                               (('_session_usage', '12'), ('_week_usage', '34'), ('_week_usage_pace', '2'))}
+            def state(self, entity): return self.states.get(entity)
+            def get(self, path): return [{'entity_id': key, 'state': value} for key, value in self.states.items()]
+        opts = dict(M.DEFAULTS)
+        st = mk()
+        self.assertTrue(M.sample_once(st, FakeHA(['one']), opts))
+        self.assertEqual(st.latest()['week'], 34)
+        self.assertEqual(opts['week_entity'], 'sensor.claude_usage_one_week_usage')
+        opts = dict(M.DEFAULTS)
+        self.assertFalse(M.sample_once(mk(), FakeHA(['one', 'two']), opts))
+        self.assertEqual(opts, M.DEFAULTS)
+        opts = dict(M.DEFAULTS, week_entity='sensor.claude_usage_two_week_usage')
+        self.assertTrue(M.sample_once(mk(), FakeHA(['one', 'two']), opts))
+        self.assertEqual(opts['session_entity'], 'sensor.claude_usage_two_session_usage')
+        opts = dict(M.DEFAULTS, week_entity='sensor.unrelated')
+        M.sample_once(mk(), FakeHA(['one']), opts)
+        self.assertEqual(opts['session_entity'], M.DEFAULTS['session_entity'])
+
+
 class Files(unittest.TestCase):
     UI = ADDON / 'app' / 'ui'
 

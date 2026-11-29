@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import store as S
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 DATA = os.environ.get('IHU_DATA', '/data')
 PORT = int(os.environ.get('IHU_PORT', '8848'))
 UI_PORT = int(os.environ.get('IHU_UI_PORT', '8849'))
@@ -218,7 +218,39 @@ def serve(make_server, name):
 def sample_once(store, ha, opts):
     """Read the three sensors once and store them. -> True if stored. Never raises."""
     try:
-        vals = [ha.state(opts[k]) for k in ('session_entity', 'week_entity', 'pace_entity')]
+        keys = ('session_entity', 'week_entity', 'pace_entity')
+        vals = [ha.state(opts[k]) for k in keys]
+        # The integration adds an account name to entity IDs. Resolve the defaults
+        # only when there is one unambiguous account; never override a custom option.
+        missing = [i for i, k in enumerate(keys) if opts[k] == DEFAULTS[k] and S.number(vals[i]) is None]
+        if missing:
+            try:
+                states = ha.get('states')
+                available = {x['entity_id']: x.get('state') for x in states
+                             if isinstance(x, dict) and isinstance(x.get('entity_id'), str)}
+                prefix = 'sensor.claude_usage_'
+                accounts = {entity[:-len('_week_usage')] for entity, value in available.items()
+                            if entity.startswith(prefix) and entity.endswith('_week_usage')
+                            and S.number(value) is not None
+                            and S.number(available.get(entity[:-len('_week_usage')] + '_session_usage')) is not None}
+                suffixes = ('_session_usage', '_week_usage', '_week_usage_pace')
+                anchors = set()
+                for i, (key, suffix) in enumerate(zip(keys, suffixes)):
+                    if opts[key] != DEFAULTS[key] or S.number(vals[i]) is not None:
+                        if not opts[key].endswith(suffix):
+                            accounts.clear()
+                            break
+                        anchors.add(opts[key][:-len(suffix)])
+                if anchors:
+                    accounts &= anchors if len(anchors) == 1 else set()
+                if len(accounts) == 1:
+                    account = next(iter(accounts))
+                    for i, suffix in enumerate(('_session_usage', '_week_usage', '_week_usage_pace')):
+                        entity = account + suffix
+                        if i in missing and S.number(available.get(entity)) is not None:
+                            opts[keys[i]], vals[i] = entity, available[entity]
+            except Exception:
+                pass  # Keep the configured sensors and retry on the next sample.
         return on_db(store.add_sample, *vals)
     except Exception as e:
         log.info('sample failed (%s)', type(e).__name__)

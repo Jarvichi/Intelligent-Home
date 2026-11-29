@@ -27,10 +27,10 @@
       </div>
       <div id="panel-usage" role="tabpanel" aria-labelledby="tab-usage">
         <div class="u-summary" aria-label="Claude usage">
-          <article class="card u-metric"><h2>Week used</h2><strong id="week-used">—</strong><progress id="week-progress" max="100" value="0" aria-label="Week usage"></progress><p id="week-reset" class="ih-metadata">Reset time unavailable</p></article>
-          <article class="card u-metric"><h2>Session used</h2><strong id="session-used">—</strong><progress id="session-progress" max="100" value="0" aria-label="Session usage"></progress><p id="session-reset" class="ih-metadata">Reset time unavailable</p></article>
-          <article class="card u-metric"><h2>Weekly pace</h2><strong id="week-pace">—</strong><p class="ih-metadata">Difference from an even spread</p></article>
-          <article class="card u-metric"><h2>Hours until under pace</h2><strong id="hours-pace">—</strong><p class="ih-metadata">Assuming no further usage</p></article>
+          <article class="card u-metric"><h2>Week used</h2><strong id="week-used">—</strong><div class="u-gauge" id="week-gauge"></div><p id="week-reset" class="ih-metadata">Reset time unavailable</p></article>
+          <article class="card u-metric"><h2>Session used</h2><strong id="session-used">—</strong><div class="u-gauge" id="session-gauge"></div><p id="session-reset" class="ih-metadata">Reset time unavailable</p></article>
+          <article class="card u-metric"><h2>Weekly pace</h2><strong id="week-pace">—</strong><div class="u-gauge" id="pace-gauge"></div><p class="ih-metadata">Difference from an even spread</p></article>
+          <article class="card u-metric"><h2>Hours until under pace</h2><strong id="hours-pace">—</strong><div class="u-gauge" id="hours-gauge"></div><p class="ih-metadata">Assuming no further usage</p></article>
         </div>
         <p id="usage-note" class="ih-metadata" role="status"></p>
       <section class="u-clock" aria-labelledby="clock-h" data-state="no_data">

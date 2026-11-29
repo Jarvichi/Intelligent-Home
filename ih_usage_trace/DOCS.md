@@ -17,11 +17,13 @@ Usage events store only labels and times. The optional Message Clara view sends 
 4. Open **IH · Usage Trace** in the sidebar. The line starts filling after 5 minutes.
 5. When ready for events to be stored, set `mode` to `live` and restart.
 
+If the default sensor IDs do not exist, the add-on can discover one account with both session and week usage sensors. If there is more than one matching account, set the three entity options explicitly; the add-on will not guess between accounts. Explicitly configured sensors are never replaced.
+
 ## Dashboard
 
-The Usage tab shows the current allowance and pace, reset times, the countdown and a seven-day chart from recorded samples. The even-pace series is calculated from the recorded week and pace values. The Events tab keeps the usage/event timeline, filters and unattributed jumps.
+The Usage tab shows the current allowance and pace, reset times, the countdown and a seven-day chart using Home Assistant history when available, falling back to recorded samples. When using the samples, the even-pace series is calculated from the recorded week and pace values. The Events tab keeps the usage/event timeline, filters and unattributed jumps.
 
-Today reads the Home Assistant day-plan sensor and uses the same schedule status rules as the Agents dashboard. Message Clara uses the signed-in Home Assistant session and the existing `shell_command.assistant_tell` service; it retains the text when the service reports a failure. These two views require the corresponding Home Assistant sensor and service. Reset times are discovered from the configured usage sensor names. Historical chart coverage depends on how long Usage Trace has been recording and its retention setting.
+Today reads the Home Assistant day-plan sensor and uses the same schedule status rules as the Agents dashboard. Message Clara uses the signed-in Home Assistant session and the existing `shell_command.assistant_tell` service; it retains the text when the service reports a failure. These two views require the corresponding Home Assistant sensor and service. Reset times are discovered from the configured usage sensor names. Historical chart coverage depends on the history available in Home Assistant or retained by Usage Trace.
 
 ## Options
 
