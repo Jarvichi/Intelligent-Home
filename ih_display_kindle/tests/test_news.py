@@ -207,6 +207,31 @@ class SpeakerTests(unittest.TestCase):
         self.assertEqual(logs, ['news read aloud: spoken on bedroom'])
         self.assertNotIn('Head', logs[0])   # the log never carries the story text
 
+    def run_read(self, opener):
+        logs = []
+        s = news_speaker.NewsSpeaker('http://speaker.test', 'sekret-tok', opener=opener, clock=lambda: self.at(12), background=False, log=logs.append)
+        s.read({'title': 'Head', 'summary': 'Sum'})
+        return logs
+
+    def test_failures_are_logged_with_the_reason_and_never_the_token(self):
+        def timeout(request, timeout=0): raise TimeoutError('slow')
+        self.assertEqual(self.run_read(timeout), ['news read aloud: error on kitchen (speaker call failed: TimeoutError)'])
+        def refused(request, timeout=0):
+            raise urllib.error.HTTPError(request.full_url, 403, 'Forbidden', {}, io.BytesIO(b'{"why": "bearer token required"}' + b'x' * 300))
+        line = self.run_read(refused)[0]
+        self.assertIn('error on kitchen (speaker call failed: HTTP 403) body={"why": "bearer token required"}', line)
+        self.assertLessEqual(len(line.split('body=')[1]), 120)
+        self.assertNotIn('sekret-tok', line)
+        blocked = self.run_read(lambda r, timeout=0: Response(b'{"status": "blocked", "allowed": false, "reason": "unknown speaker", "text": "story text"}'))
+        self.assertEqual(blocked, ['news read aloud: blocked on kitchen (unknown speaker)'])
+
+    def test_an_answer_without_a_status_is_judged_by_allowed_and_error(self):
+        ok = self.run_read(lambda r, timeout=0: Response(b'{"allowed": true}'))
+        self.assertEqual(ok, ['news read aloud: spoken on kitchen'])
+        bad = self.run_read(lambda r, timeout=0: Response(b'{"allowed": false, "reason": "quiet hours"}'))
+        self.assertEqual(bad, ['news read aloud: error on kitchen (quiet hours)'])
+        self.assertEqual(self.run_read(lambda r, timeout=0: Response(b'[1]')), ['news read aloud: error on kitchen (bad answer)'])
+
     def test_quiet_hours_stay_silent(self):
         sent = []
         s = news_speaker.NewsSpeaker('http://speaker.test', 'tok', opener=lambda *a, **k: sent.append(a), clock=lambda: self.at(23, 30), background=False)
@@ -229,16 +254,27 @@ class TemplateTests(unittest.TestCase):
 
     def body(self, page): return page.split('</style>')[1]
 
-    def test_list_page_shows_three_stories_with_new_marker_and_paging(self):
+    def test_list_page_shows_five_stories_with_unseen_dot_and_paging(self):
         page = self.body(self.S.news_list({'stories': STORIES, 'page': 0}))
-        for text in ('News', 'Headline 0 &lt;b&gt;', 'Headline 2', 'READ ›', '1/3', '‹ PREV', 'NEXT ›', 'BACK'):
+        for text in ('News', 'Headline 0 &lt;b&gt;', 'Headline 4', '1/2', '‹ PREV', 'NEXT ›', 'BACK'):
             self.assertIn(text, page)
-        self.assertNotIn('Headline 3', page)
-        self.assertEqual(page.count('news-new'), 1)   # only story 0 is unseen
-        self.assertIn('Headline 6', self.body(self.S.news_list({'stories': STORIES, 'page': 2})))
+        self.assertNotIn('Headline 5', page)
+        self.assertEqual(page.count('news-dot2'), 1)   # only story 0 is unseen
+        self.assertIn('Headline 6', self.body(self.S.news_list({'stories': STORIES, 'page': 1})))
         self.assertIn('Headline 6', self.body(self.S.news_list({'stories': STORIES, 'page': 99})))   # clamped
         one = self.body(self.S.news_list({'stories': STORIES[:2]}))
-        self.assertIn('btn-full', one); self.assertNotIn('NEXT', one)
+        self.assertIn('nav-full', one); self.assertNotIn('NEXT', one)
+
+    def test_page_count_maths(self):
+        self.assertEqual(news_speaker.NEWS_PER_PAGE, 5)
+        self.assertEqual([news_speaker.news_pages(n) for n in (0, 1, 2, 5, 6, 10, 11, 12)], [1, 1, 1, 1, 2, 2, 3, 3])
+        many = [dict(STORIES[0], id=i, title='H%d' % i) for i in range(12)]
+        for n, pages in ((1, 1), (2, 1), (5, 1), (6, 2), (12, 3)):
+            top = self.body(self.S.news_list({'stories': many[:n], 'page': 0}))
+            self.assertEqual(top.count('class="a news-row'), min(n, 5))
+            self.assertEqual('NEXT' in top, pages > 1)
+        last = self.body(self.S.news_list({'stories': many, 'page': 2}))
+        self.assertEqual(last.count('class="a news-row'), 2)
         self.assertIn('No news yet', self.body(self.S.news_list({'stories': []})))
         self.assertIn('News unavailable', self.body(self.S.news_list(None)))
 
@@ -249,7 +285,7 @@ class TemplateTests(unittest.TestCase):
         for gone in ('READ ALOUD', 'chip', 'Kitchen', 'Bedroom'):
             self.assertNotIn(gone, page)
         plain = self.body(self.S.news_story({'story': STORIES[1], 'image': None, 'index': 0, 'count': 1, 'speaker': 0}))
-        self.assertNotIn('<img', plain); self.assertIn('st-sum wide', plain); self.assertIn('btn-full', plain); self.assertIn('Kitchen', plain)
+        self.assertNotIn('<img', plain); self.assertIn('st-sum wide', plain); self.assertIn('nav-full', plain); self.assertIn('Kitchen', plain)
         self.assertNotIn('<img', self.body(self.S.news_story({'story': STORIES[0], 'image': b'not a png'})))
         self.assertIn('Story unavailable', self.body(self.S.news_story(None)))
 
@@ -257,7 +293,7 @@ class TemplateTests(unittest.TestCase):
         long = ' '.join('Sentence number %d is here.' % i for i in range(120))
         page = self.body(self.S.news_story({'story': {'title': 'T', 'summary': long, 'id': 1}, 'image': PNG}))
         shown = page.split('st-sum">')[1].split('</div>')[0]
-        self.assertLessEqual(len(shown), 640)
+        self.assertLessEqual(len(shown), 700)
         self.assertTrue(shown.endswith('.…'.replace('.', '')) or shown.endswith('…'))
         self.assertIn('Sentence number 0 is here.', shown)
         self.assertNotIn('Sentence number 119', shown)
@@ -278,8 +314,8 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn('btn-news', self.body(kindle_html.page(battery, None, now=12 * 3600)))   # no controls on battery
 
     def test_css_positions_match_the_touch_zones(self):
-        for rule in ('.news-row{left:48px;width:976px;height:336px;top:calc(140px + var(--i) * 360px)}', '.st-glyph{left:890px;top:36px}',
-                     '.st-sum.wide{top:276px;height:900px', '.btn-news{left:560px;top:884px;width:149.5px}'):
+        for rule in ('.news-row{left:48px;width:976px;height:236px;top:calc(124px + var(--i) * 236px)', '.nav{border:3px solid #000;border-radius:32px;background:#fff;font-size:28px;font-weight:700;text-align:center;line-height:58px;top:1368px;height:64px', '.nav-left{left:48px;width:220px}.nav-mid{left:292px;width:488px}.nav-right{left:804px;width:220px}', '.st-glyph{left:890px;top:36px}',
+                     '.st-sum.wide{top:276px;height:1020px', '.btn-news{left:560px;top:884px;width:149.5px}'):
             self.assertIn(rule, CSS)
 
 
@@ -347,21 +383,21 @@ class SurfaceTests(unittest.TestCase):
         s = self.make(news=news)
         _, zones = s.build('news', 0, 'asap')
         b = self.boxes(zones)
-        self.assertEqual([b[(48, 140 + i * 360, 1024, 476 + i * 360)] for i in range(3)], [{'kind': 'news_open', 'id': 10 + i, 'page': i} for i in range(3)])
-        self.assertEqual(b[(784, 1240, 1024, 1344)], {'kind': 'navigate', 'screen': 'news', 'page': 1, 'eat': 'asap'})
-        self.assertEqual(b[(48, 1240, 288, 1344)]['page'], 2)   # PREV wraps to the last page
-        self.assertEqual(b[(312, 1240, 760, 1344)]['screen'], 'main')
-        _, zones = s.build('news', 2, 'asap')
-        self.assertEqual(self.boxes(zones)[(48, 140, 1024, 476)], {'kind': 'news_open', 'id': 16, 'page': 6})
+        self.assertEqual([b[(48, 124 + i * 236, 1024, 360 + i * 236)] for i in range(5)], [{'kind': 'news_open', 'id': 10 + i, 'page': i} for i in range(5)])
+        self.assertEqual(b[(804, 1328, 1024, 1432)], {'kind': 'navigate', 'screen': 'news', 'page': 1, 'eat': 'asap'})
+        self.assertEqual(b[(48, 1328, 268, 1432)]['page'], 1)   # PREV wraps to the last page
+        self.assertEqual(b[(292, 1328, 780, 1432)]['screen'], 'main')
+        _, zones = s.build('news', 1, 'asap')
+        self.assertEqual(self.boxes(zones)[(48, 124, 1024, 360)], {'kind': 'news_open', 'id': 15, 'page': 5})
         _, zones = self.make(news=FakeNews(STORIES[:2])).build('news', 0, 'asap')
-        self.assertEqual(self.boxes(zones)[(48, 1240, 1024, 1344)]['screen'], 'main')
+        self.assertEqual(self.boxes(zones)[(48, 1328, 1024, 1432)]['screen'], 'main')
         _, zones = self.make(news=news, charging=False).build('news', 0, 'asap')
         self.assertEqual(zones, [])   # nothing to tap on battery
 
     def test_pick_marks_the_story_seen_and_opens_it(self):
         news = FakeNews(); s = self.make(news=news)
         _, zones = s.build('news', 0, 'asap')
-        pick = self.boxes(zones)[(48, 500, 1024, 836)]
+        pick = self.boxes(zones)[(48, 360, 1024, 596)]
         self.assertEqual(s.dispatch(pick), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
         self.assertEqual(news.seen, [[11]])
         s.charging = lambda: False
@@ -378,13 +414,13 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(b[(650, 0, 860, 120)], {'kind': 'news_cycle', 'page': 1})
         for box in b:   # every zone is big enough to hit on e-ink
             self.assertGreaterEqual(box[2] - box[0], 110); self.assertGreaterEqual(box[3] - box[1], 104)
-        self.assertEqual(b[(48, 1240, 288, 1344)], {'kind': 'news_open', 'id': 10, 'page': 0})
-        self.assertEqual(b[(784, 1240, 1024, 1344)], {'kind': 'news_open', 'id': 12, 'page': 2})
-        self.assertEqual(b[(312, 1240, 760, 1344)], {'kind': 'navigate', 'screen': 'news', 'page': 0, 'eat': 'asap'})
+        self.assertEqual(b[(48, 1328, 268, 1432)], {'kind': 'news_open', 'id': 10, 'page': 0})
+        self.assertEqual(b[(804, 1328, 1024, 1432)], {'kind': 'news_open', 'id': 12, 'page': 2})
+        self.assertEqual(b[(292, 1328, 780, 1432)], {'kind': 'navigate', 'screen': 'news', 'page': 0, 'eat': 'asap'})
         _, zones = s.build('story', 5, 'asap')
-        self.assertEqual(self.boxes(zones)[(312, 1240, 760, 1344)]['page'], 1)   # BACK returns to the list page that holds the story
+        self.assertEqual(self.boxes(zones)[(292, 1328, 780, 1432)]['page'], 1)   # BACK returns to the list page that holds the story
         _, zones = s.build('story', 6, 'asap')
-        self.assertEqual(self.boxes(zones)[(784, 1240, 1024, 1344)]['page'], 0)   # NEXT wraps
+        self.assertEqual(self.boxes(zones)[(804, 1328, 1024, 1432)]['page'], 0)   # NEXT wraps
         # the name label cycles Kitchen > Dining > Snug > Bedroom > Kitchen and redraws the same story
         names = []
         for _ in range(5):
@@ -394,7 +430,7 @@ class SurfaceTests(unittest.TestCase):
         html = s.html; s.build('story', 1, 'asap')
         self.assertEqual(html.calls[-1][1]['speaker'], 1)
         self.assertEqual(html.calls[-1][1]['count'], 7)
-        self.assertTrue(s.dispatch(b[(784, 1240, 1024, 1344)])['ok']); self.assertEqual(news.seen, [[12]])
+        self.assertTrue(s.dispatch(b[(804, 1328, 1024, 1432)])['ok']); self.assertEqual(news.seen, [[12]])
 
     def test_read_aloud_speaks_only_on_a_tap(self):
         sent = []
@@ -406,10 +442,11 @@ class SurfaceTests(unittest.TestCase):
         s.build('news', 0, 'asap'); s.build('main', 0, 'asap'); s.build('menu', 0, 'asap')
         self.assertEqual(sent, [])   # drawing a screen never speaks
         read = self.boxes(zones)[(860, 0, 970, 120)]
-        self.assertEqual(s.dispatch(read), {'ok': True})
+        self.assertEqual(s.dispatch(read)['navigate'], {'screen': 'story', 'page': 0, 'eat': 'asap'})   # the same story is redrawn, never the main screen
         self.assertEqual((len(sent), sent[0]['speaker'], sent[0]['text'], sent[0]['dry_run']), (1, 'kitchen', 'Headline 0 <b>. Summary 0', False))
         speaker.clock = lambda: datetime.datetime(2026, 12, 1, 23, 15).timestamp()
-        self.assertEqual(s.dispatch(read), {'ok': False, 'why': 'quiet hours'})
+        quiet = s.dispatch(read)
+        self.assertEqual((quiet['ok'], quiet['navigate']['screen'], quiet['read']), (True, 'story', {'ok': False, 'why': 'quiet hours'}))
         self.assertEqual(len(sent), 1)
         s.charging = lambda: False
         self.assertEqual(s.dispatch(read), {'ok': False})

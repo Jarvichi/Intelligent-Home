@@ -77,15 +77,11 @@ def menu(data=None, now=None):
     return render('menu.html', rows=[{'label': label, 'icon': Safe(MENU_ICONS[label])} for label in labels])
 
 
-NEWS_PER_PAGE = 3
-
-
-def news_pages(count):
-    return max(1, -(-count // NEWS_PER_PAGE))
+from news_speaker import NEWS_PER_PAGE, news_pages
 
 
 def news_list(data, now=None):
-    """data={'stories': [...], 'page': 0}: three stories a page, newest first; unseen ones are marked NEW. None = the add-on cannot be reached."""
+    """data={'stories': [...], 'page': 0}: five stories a page, newest first; unseen ones get a filled dot. None = the add-on cannot be reached."""
     stories = [x for x in data.get('stories', []) if isinstance(x, dict)] if isinstance(data, dict) and isinstance(data.get('stories'), list) else []
     pages = news_pages(len(stories))
     page = data.get('page') if isinstance(data, dict) and type(data.get('page')) is int else 0
@@ -107,7 +103,7 @@ def news_story(data, now=None):
     chosen = data.get('speaker') if isinstance(data, dict) and type(data.get('speaker')) is int and 0 <= data['speaker'] < len(HOMEPODS) else 0
     count = data.get('count') if isinstance(data, dict) and type(data.get('count')) is int else 1
     index = data.get('index') if isinstance(data, dict) and type(data.get('index')) is int else 0
-    return render('story.html', title=display(story.get('title') or 'Story unavailable', 220), summary=display(story.get('summary'), 640 if picture else 950),
+    return render('story.html', title=display(story.get('title') or 'Story unavailable', 220), summary=display(story.get('summary'), 700 if picture else 1100),
                   source=str(story.get('source') or ''), picture=picture, speaker=HOMEPODS[chosen], count=count, number=index + 1)
 
 

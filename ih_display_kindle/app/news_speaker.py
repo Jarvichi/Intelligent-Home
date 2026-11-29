@@ -14,6 +14,13 @@ import urllib.request
 
 HOMEPODS = ('Kitchen', 'Dining', 'Snug', 'Bedroom')   # chip labels on the story page; the lower-case name is the speaker name in ih_speaker
 DEFAULT_HOMEPOD = 0
+NEWS_PER_PAGE = 5   # stories on one list page (the zones in device_surface and the template rows follow)
+
+
+def news_pages(count):
+    return max(1, -(-count // NEWS_PER_PAGE))
+
+
 QUIET_START = 23 * 60   # 23:00 to 06:00 nothing is spoken
 QUIET_END = 6 * 60
 
@@ -107,9 +114,19 @@ class NewsSpeaker:
                                           headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
             with self.opener(call, timeout=200) as response:
                 value = json.loads(response.read() or b'{}')
-            return value if isinstance(value, dict) else {'status': 'error', 'reason': 'bad answer'}
+        except urllib.error.HTTPError as exc:   # 401 / 403 / 503 ...: the speaker's own words matter
+            try:
+                body = exc.read().decode('utf-8', 'replace')
+            except (OSError, ValueError, AttributeError):
+                body = ''
+            return {'status': 'error', 'reason': 'speaker call failed: HTTP %s' % exc.code, 'http': exc.code, 'body': body[:120]}
         except (OSError, ValueError, TypeError, urllib.error.URLError, http.client.HTTPException) as exc:
             return {'status': 'error', 'reason': 'speaker call failed: ' + type(exc).__name__}
+        if not isinstance(value, dict):
+            return {'status': 'error', 'reason': 'bad answer'}
+        if not value.get('status'):   # an answer without a status: allowed and no error means it went through
+            value = dict(value, status='error' if value.get('error') or value.get('allowed') is False or value.get('ok') is False else 'spoken')
+        return value
 
     def read(self, story, index=None):
         """A tap on READ ALOUD. -> {'ok': bool, 'why'?: short code}. The speaking itself finishes in the background."""
@@ -121,7 +138,13 @@ class NewsSpeaker:
 
         def run():
             result = self.send(request)
-            self.log('news read aloud: ' + str(result.get('status')) + ' on ' + request['speaker'])
+            line = 'news read aloud: ' + str(result.get('status')) + ' on ' + request['speaker']
+            reason = str(result.get('reason') or result.get('why') or result.get('error') or '')[:120]
+            if reason:
+                line += ' (' + reason + ')'
+            if result.get('body'):
+                line += ' body=' + str(result['body'])[:120]
+            self.log(line)
         if self.background:
             threading.Thread(target=run, daemon=True).start()
         else:
