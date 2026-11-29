@@ -97,17 +97,18 @@ def news_list(data, now=None):
 
 
 def news_story(data, now=None):
-    """data={'story': {...}, 'image': PNG bytes or None, 'index': 0, 'count': 9, 'speaker': 0}: one story with its picture, READ ALOUD and the HomePod chips."""
+    """data={'story': {...}, 'image': PNG bytes or None, 'index': 0, 'count': 9, 'speaker': 0}: one story with its picture and a small speaker glyph
+    (tap = read aloud) with the chosen HomePod's name beside it (tap = next HomePod)."""
     import base64
-    from news_speaker import HOMEPODS
+    from news_speaker import HOMEPODS, display
     story = data.get('story') if isinstance(data, dict) and isinstance(data.get('story'), dict) else {}
     image = data.get('image') if isinstance(data, dict) else None
     picture = 'data:image/png;base64,' + base64.b64encode(image).decode() if isinstance(image, bytes) and image.startswith(b'\x89PNG') else None
-    chosen = data.get('speaker') if isinstance(data, dict) and type(data.get('speaker')) is int else 0
+    chosen = data.get('speaker') if isinstance(data, dict) and type(data.get('speaker')) is int and 0 <= data['speaker'] < len(HOMEPODS) else 0
     count = data.get('count') if isinstance(data, dict) and type(data.get('count')) is int else 1
     index = data.get('index') if isinstance(data, dict) and type(data.get('index')) is int else 0
-    return render('story.html', title=str(story.get('title') or 'Story unavailable'), summary=str(story.get('summary') or ''), source=str(story.get('source') or ''),
-                  picture=picture, chips=[{'label': name, 'on': i == chosen} for i, name in enumerate(HOMEPODS)], count=count, number=index + 1)
+    return render('story.html', title=display(story.get('title') or 'Story unavailable', 220), summary=display(story.get('summary'), 640 if picture else 950),
+                  source=str(story.get('source') or ''), picture=picture, speaker=HOMEPODS[chosen], count=count, number=index + 1)
 
 
 def cooking(cook, alerts=None):

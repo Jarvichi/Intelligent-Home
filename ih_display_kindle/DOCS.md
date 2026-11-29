@@ -26,7 +26,7 @@ Each `render_lights` group may carry an optional `floor` (for example `Ground`, 
 
 For the lights-off action, source mappings may provide `kindle_lights_off_floors` as Home Assistant floor IDs and `kindle_lights_off_exclude` as entity-ID substrings. The add-on resolves currently on lights from those floors when the picture is created and again when the button is pressed. A changed selection is rejected. Alternatively, `kindle_lights_off_entities` provides a fixed light list; floor mappings take precedence if supplied.
 
-**News screens.** With `renderer: html`, the device interface on and the `ih_news` add-on running, the Kindle shows a NEWS pill on the main screen (a dot while stories are unseen), a NEWS row in the menu, a list of three stories and a story page with the picture, READ ALOUD and four HomePod chips. Tapping a story marks it seen. Reading aloud only happens on a tap, never between 23:00 and 06:00.
+**News screens.** With `renderer: html`, the device interface on and the `ih_news` add-on running, the Kindle shows a NEWS pill on the main screen (a dot while stories are unseen), a NEWS row in the menu, a list of three stories and a story page with the picture and a small speaker glyph at the top right (tap = read aloud on the chosen HomePod; tap the name beside it to cycle Kitchen, Dining, Snug, Bedroom). Tapping a story marks it seen. Reading aloud only happens on a tap, never between 23:00 and 06:00, and the text is limited to 550 characters (whole sentences).
 
 | Option | What it is |
 |---|---|
@@ -37,4 +37,4 @@ For the lights-off action, source mappings may provide `kindle_lights_off_floors
 | `news_voice` | Voice name sent to `ih_speaker` (default `en_gb-jarvis-high`; it must be listed in the speaker's `voices`). |
 | `news_persona` | Persona sent to `ih_speaker` (default `hearth`; it must be allowed to use the Kitchen, Dining, Snug and Bedroom speakers in the speaker's `permissions`). |
 
-The four HomePod chips send the speaker names `kitchen`, `dining`, `snug` and `bedroom`: define those in the `ih_speaker` `speakers` option. The Kindle device script must be updated (`device/ih-device.sh`) to open the `news` and `story` screens.
+The speaker names cycled by the label are the speaker names `kitchen`, `dining`, `snug` and `bedroom`: define those in the `ih_speaker` `speakers` option. The Kindle device script must be updated (`device/ih-device.sh`) to open the `news` and `story` screens.

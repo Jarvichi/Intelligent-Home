@@ -96,7 +96,7 @@ class NewsClient:
             out = []
             for row in rows:
                 if isinstance(row, dict) and type(row.get('id')) is int and row['id'] > 0 and row.get('title'):
-                    out.append({'id': row['id'], 'title': clip(row.get('title'), 140), 'summary': clip(row.get('summary'), 420),
+                    out.append({'id': row['id'], 'title': clip(row.get('title'), 140), 'summary': clip(row.get('summary'), 2500),
                                 'source': clip(row.get('source'), 30), 'has_image': row.get('has_image') is True, 'seen': row.get('seen') is True})
             return out[:MAX_STORIES]
         return self._cached('stories', STORIES_TTL, make) or []

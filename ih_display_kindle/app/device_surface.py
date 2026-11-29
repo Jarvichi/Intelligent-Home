@@ -8,6 +8,7 @@ import device_state
 import device_menu
 import kindle_render
 import popup_render
+import news_speaker
 
 BATCH_ACTIONS=('done','did','ack','early','delay','tick')
 EATS={'asap':'ASAP','1230':'12:30','1330':'13:30','1830':'18:30'}
@@ -139,9 +140,9 @@ class DeviceSurface:
                 image=self.html.screen('story',{'story':story,'image':picture,'index':index,'count':count,'speaker':chosen},None)
                 if not image:return self.build('main',0,eat)
                 if powered:
-                    if self.speaker:
-                        add([48,1000,1024,1104],{'kind':'news_read','title':story['title'],'summary':story['summary'],'speaker':chosen})
-                        for i in range(4):add([48+i*247,1126,283+i*247,1190],{'kind':'news_chip','index':i,'page':index})
+                    if self.speaker:   # a small glyph and the speaker name at the top right; the touch areas are bigger than what is drawn
+                        add([860,0,970,120],{'kind':'news_read','title':story['title'],'summary':story['summary'],'speaker':chosen})
+                        add([650,0,860,120],{'kind':'news_cycle','page':index})
                     if count>1:
                         add([48,1240,288,1344],{'kind':'news_open','id':stories[(index-1)%count]['id'],'page':(index-1)%count})
                         add([784,1240,1024,1344],{'kind':'news_open','id':stories[(index+1)%count]['id'],'page':(index+1)%count})
@@ -185,12 +186,12 @@ class DeviceSurface:
         if kind=='navigate':
             if not self.charging():return {'ok':False}
             return {'ok':True,'navigate':{'screen':descriptor['screen'],'page':descriptor['page'],'eat':descriptor['eat']}}
-        if kind in ('news_open','news_chip','news_read'):
+        if kind in ('news_open','news_cycle','news_read'):
             if not self.charging():return {'ok':False}
             go={'ok':True,'navigate':{'screen':'story','page':descriptor.get('page',0),'eat':'asap'}}
             if kind=='news_read':return self.speaker.read({'title':descriptor.get('title'),'summary':descriptor.get('summary')},descriptor.get('speaker')) if self.speaker else {'ok':False}
-            if kind=='news_chip':
-                if self.speaker:self.speaker.choose(descriptor.get('index'))
+            if kind=='news_cycle':   # the name label: Kitchen > Dining > Snug > Bedroom > Kitchen
+                if self.speaker:self.speaker.choose((self.speaker.chosen+1)%len(news_speaker.HOMEPODS))
                 return go if self.speaker else {'ok':False}
             if self.news:self.news.mark_seen([descriptor.get('id')])   # the story was picked: the NEWS dot goes when none are unseen
             return go

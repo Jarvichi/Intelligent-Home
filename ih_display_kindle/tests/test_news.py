@@ -88,7 +88,7 @@ class ClientTests(unittest.TestCase):
         rows = c.stories()
         self.assertEqual([r['id'] for r in rows], [4])
         self.assertLessEqual(len(rows[0]['title']), 140)
-        self.assertLessEqual(len(rows[0]['summary']), 420)
+        self.assertLessEqual(len(rows[0]['summary']), 2500)
 
     def test_unseen_count_image_and_mark_seen(self):
         c, opener = client()
@@ -109,6 +109,63 @@ class ClientTests(unittest.TestCase):
         c, opener = client()
         c.stories(); c.unseen(); c.image(10); c.mark_seen([10])
         self.assertEqual({x[1] for x in opener.calls if x[0] == 'POST'}, {'/seen'})
+
+
+class TextTests(unittest.TestCase):
+    """ih_speaker refuses text over 600 characters: what we send is cut at sentences or words and is never over 550."""
+    def check(self, story):
+        text = news_speaker.speech(story)
+        self.assertLessEqual(len(text), news_speaker.MAX_SPEECH)
+        self.assertLess(news_speaker.MAX_SPEECH, 600)
+        return text
+
+    def test_short_story_is_spoken_whole(self):
+        self.assertEqual(self.check({'title': 'Head.', 'summary': 'One. Two.'}), 'Head. One. Two.')
+
+    def test_empty_summary_speaks_the_headline_only(self):
+        self.assertEqual(self.check({'title': 'Head', 'summary': ''}), 'Head')
+        self.assertEqual(self.check({'title': 'Head'}), 'Head')
+        self.assertEqual(self.check({'title': '', 'summary': ''}), '')
+
+    def test_very_long_summary_drops_the_tail_sentences(self):
+        summary = ' '.join('This is sentence number %d of the story.' % i for i in range(200))
+        text = self.check({'title': 'A headline', 'summary': summary})
+        self.assertTrue(text.startswith('A headline. This is sentence number 0 of the story.'))
+        self.assertTrue(text.endswith('of the story.'))   # a whole sentence, not cut inside one
+        self.assertNotIn('number 199', text)
+        self.assertGreater(len(text), 400)
+
+    def test_no_punctuation_is_cut_at_a_word(self):
+        summary = ' '.join('word%d' % i for i in range(2000))
+        text = self.check({'title': 'Head', 'summary': summary})
+        self.assertTrue(text.startswith('Head. word0 word1'))
+        self.assertTrue(text.split()[-1].startswith('word') and text.split()[-1] in summary.split())   # no half word at the end
+
+    def test_one_endless_word_is_still_limited(self):
+        self.check({'title': 'Head', 'summary': 'x' * 5000})
+        self.check({'title': 'y' * 5000, 'summary': 'Short.'})
+
+    def test_non_ascii_text(self):
+        summary = ' '.join('Ça coûte 5 € — naïve café « été » 日本語のニュース %d.' % i for i in range(100))
+        text = self.check({'title': 'Çà et là — ünïcode…', 'summary': summary})
+        self.assertTrue(text.startswith('Çà et là — ünïcode…. Ça coûte'))
+        self.assertTrue(text.endswith('.'))
+        self.assertEqual(len(news_speaker.speech({'title': '日本' * 400, 'summary': '本' * 900})) <= 550, True)
+
+    def test_display_cuts_at_a_sentence_with_an_ellipsis(self):
+        long = ' '.join('Sentence %d here.' % i for i in range(300))
+        shown = news_speaker.display(long, 200)
+        self.assertLessEqual(len(shown), 200)
+        self.assertTrue(shown.endswith('here…'))
+        self.assertEqual(news_speaker.display('Short one.', 200), 'Short one.')
+        self.assertEqual(news_speaker.display('', 200), '')
+        self.assertLessEqual(len(news_speaker.display('word ' * 500, 100)), 100)
+        self.assertLessEqual(len(news_speaker.display('x' * 500, 100)), 100)
+
+    def test_the_request_text_never_goes_over_the_speaker_limit(self):
+        s = news_speaker.NewsSpeaker('http://speaker.test', 'tok')
+        for story in ({'title': 'T' * 900, 'summary': 'S. ' * 900}, {'title': 'T', 'summary': 'é' * 4000}):
+            self.assertLess(len(s.request(story)['text']), 600)
 
 
 class SpeakerTests(unittest.TestCase):
@@ -185,16 +242,25 @@ class TemplateTests(unittest.TestCase):
         self.assertIn('No news yet', self.body(self.S.news_list({'stories': []})))
         self.assertIn('News unavailable', self.body(self.S.news_list(None)))
 
-    def test_story_page_has_picture_read_aloud_and_four_chips(self):
+    def test_story_page_has_picture_small_glyph_and_speaker_name(self):
         page = self.body(self.S.news_story({'story': STORIES[0], 'image': PNG, 'index': 0, 'count': 7, 'speaker': 2}))
-        for text in ('Headline 0 &lt;b&gt;', 'Summary 0', 'READ ALOUD', 'Kitchen', 'Dining', 'Snug', 'Bedroom', '1/7', 'data:image/png;base64,', '‹ PREV', 'NEXT ›'):
+        for text in ('Headline 0 &lt;b&gt;', 'Summary 0', 'Snug', '1/7', 'data:image/png;base64,', 'st-glyph', '‹ PREV', 'NEXT ›'):
             self.assertIn(text, page)
-        self.assertEqual(page.count('chip on'), 1)
-        self.assertIn('<div class="a chip st-chip on" style="--i:2">Snug</div>', page)
+        for gone in ('READ ALOUD', 'chip', 'Kitchen', 'Bedroom'):
+            self.assertNotIn(gone, page)
         plain = self.body(self.S.news_story({'story': STORIES[1], 'image': None, 'index': 0, 'count': 1, 'speaker': 0}))
-        self.assertNotIn('<img', plain); self.assertIn('st-sum wide', plain); self.assertIn('btn-full', plain)
+        self.assertNotIn('<img', plain); self.assertIn('st-sum wide', plain); self.assertIn('btn-full', plain); self.assertIn('Kitchen', plain)
         self.assertNotIn('<img', self.body(self.S.news_story({'story': STORIES[0], 'image': b'not a png'})))
         self.assertIn('Story unavailable', self.body(self.S.news_story(None)))
+
+    def test_long_summary_is_cut_at_a_sentence_with_an_ellipsis(self):
+        long = ' '.join('Sentence number %d is here.' % i for i in range(120))
+        page = self.body(self.S.news_story({'story': {'title': 'T', 'summary': long, 'id': 1}, 'image': PNG}))
+        shown = page.split('st-sum">')[1].split('</div>')[0]
+        self.assertLessEqual(len(shown), 640)
+        self.assertTrue(shown.endswith('.…'.replace('.', '')) or shown.endswith('…'))
+        self.assertIn('Sentence number 0 is here.', shown)
+        self.assertNotIn('Sentence number 119', shown)
 
     def test_menu_gets_a_news_row_only_when_asked(self):
         self.assertNotIn('NEWS', self.body(self.S.menu(None)))
@@ -212,8 +278,8 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn('btn-news', self.body(kindle_html.page(battery, None, now=12 * 3600)))   # no controls on battery
 
     def test_css_positions_match_the_touch_zones(self):
-        for rule in ('.news-row{left:48px;width:976px;height:336px;top:calc(140px + var(--i) * 360px)}', '.st-read{left:48px;top:1000px;width:976px;height:104px',
-                     '.st-chip{top:1126px}', '.btn-news{left:560px;top:884px;width:149.5px}'):
+        for rule in ('.news-row{left:48px;width:976px;height:336px;top:calc(140px + var(--i) * 360px)}', '.st-glyph{left:890px;top:36px}',
+                     '.st-sum.wide{top:276px;height:900px', '.btn-news{left:560px;top:884px;width:149.5px}'):
             self.assertIn(rule, CSS)
 
 
@@ -307,9 +373,11 @@ class SurfaceTests(unittest.TestCase):
         s = self.make(news=news, speaker=speaker)
         _, zones = s.build('story', 1, 'asap')
         b = self.boxes(zones)
-        read = b[(48, 1000, 1024, 1104)]
+        read = b[(860, 0, 970, 120)]
         self.assertEqual((read['kind'], read['title'], read['speaker']), ('news_read', 'Headline 1 <b>', 0))
-        self.assertEqual([b[(48 + i * 247, 1126, 283 + i * 247, 1190)] for i in range(4)], [{'kind': 'news_chip', 'index': i, 'page': 1} for i in range(4)])
+        self.assertEqual(b[(650, 0, 860, 120)], {'kind': 'news_cycle', 'page': 1})
+        for box in b:   # every zone is big enough to hit on e-ink
+            self.assertGreaterEqual(box[2] - box[0], 110); self.assertGreaterEqual(box[3] - box[1], 104)
         self.assertEqual(b[(48, 1240, 288, 1344)], {'kind': 'news_open', 'id': 10, 'page': 0})
         self.assertEqual(b[(784, 1240, 1024, 1344)], {'kind': 'news_open', 'id': 12, 'page': 2})
         self.assertEqual(b[(312, 1240, 760, 1344)], {'kind': 'navigate', 'screen': 'news', 'page': 0, 'eat': 'asap'})
@@ -317,13 +385,15 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(self.boxes(zones)[(312, 1240, 760, 1344)]['page'], 1)   # BACK returns to the list page that holds the story
         _, zones = s.build('story', 6, 'asap')
         self.assertEqual(self.boxes(zones)[(784, 1240, 1024, 1344)]['page'], 0)   # NEXT wraps
-        # a chip changes the HomePod and redraws the same story; the next picture shows it chosen
-        self.assertEqual(s.dispatch(b[(48 + 2 * 247, 1126, 283 + 2 * 247, 1190)]), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
-        self.assertEqual(speaker.chosen, 2)
+        # the name label cycles Kitchen > Dining > Snug > Bedroom > Kitchen and redraws the same story
+        names = []
+        for _ in range(5):
+            self.assertEqual(s.dispatch(b[(650, 0, 860, 120)]), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
+            names.append(news_speaker.HOMEPODS[speaker.chosen])
+        self.assertEqual(names, ['Dining', 'Snug', 'Bedroom', 'Kitchen', 'Dining'])
         html = s.html; s.build('story', 1, 'asap')
-        self.assertEqual(html.calls[-1][1]['speaker'], 2)
+        self.assertEqual(html.calls[-1][1]['speaker'], 1)
         self.assertEqual(html.calls[-1][1]['count'], 7)
-        # prev/next opens the other story and marks it seen
         self.assertTrue(s.dispatch(b[(784, 1240, 1024, 1344)])['ok']); self.assertEqual(news.seen, [[12]])
 
     def test_read_aloud_speaks_only_on_a_tap(self):
@@ -335,7 +405,7 @@ class SurfaceTests(unittest.TestCase):
         _, zones = s.build('story', 0, 'asap')
         s.build('news', 0, 'asap'); s.build('main', 0, 'asap'); s.build('menu', 0, 'asap')
         self.assertEqual(sent, [])   # drawing a screen never speaks
-        read = self.boxes(zones)[(48, 1000, 1024, 1104)]
+        read = self.boxes(zones)[(860, 0, 970, 120)]
         self.assertEqual(s.dispatch(read), {'ok': True})
         self.assertEqual((len(sent), sent[0]['speaker'], sent[0]['text'], sent[0]['dry_run']), (1, 'kitchen', 'Headline 0 <b>. Summary 0', False))
         speaker.clock = lambda: datetime.datetime(2026, 12, 1, 23, 15).timestamp()
@@ -352,7 +422,7 @@ class SurfaceTests(unittest.TestCase):
 
     def test_story_without_a_speaker_has_no_read_or_chip_zones(self):
         _, zones = self.make(news=FakeNews(), speaker=None).build('story', 0, 'asap')
-        self.assertFalse(any(a.get('kind') in ('news_read', 'news_chip') for a in self.boxes(zones).values()))
+        self.assertFalse(any(a.get('kind') in ('news_read', 'news_cycle') for a in self.boxes(zones).values()))
 
     def test_device_transport_accepts_the_new_screens(self):
         import device_http

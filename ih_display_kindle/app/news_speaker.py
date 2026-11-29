@@ -6,6 +6,7 @@ With speaker_url or speaker_token empty nothing is sent: the request is only log
 import datetime
 import http.client
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -24,11 +25,52 @@ def quiet(now):
     return minutes >= QUIET_START or minutes < QUIET_END
 
 
+MAX_SPEECH = 550   # ih_speaker refuses text over 600 characters (MAX_TEXT); stay well under it
+SENTENCE_END = re.compile(r'(?<=[.!?…])\s+')
+
+
+def cut_words(text, limit):
+    """text cut at a word boundary at or under `limit` characters (a single word longer than that is cut hard)."""
+    text = ' '.join(str(text or '').split())
+    if len(text) <= limit:
+        return text
+    head = text[:limit + 1]
+    space = head.rfind(' ')
+    return (head[:space] if space > 0 else text[:limit]).rstrip()
+
+
+def fit_sentences(text, limit):
+    """Whole sentences from the start of `text` that fit in `limit` characters; the tail sentences are dropped.
+    A first sentence that is itself too long is cut at a word boundary."""
+    text = ' '.join(str(text or '').split())
+    if len(text) <= limit:
+        return text
+    out = ''
+    for sentence in SENTENCE_END.split(text):
+        joined = (out + ' ' + sentence).strip()
+        if len(joined) > limit:
+            break
+        out = joined
+    return out or cut_words(text, limit)
+
+
+def display(text, limit):
+    """Text for the screen: whole sentences up to `limit` characters, with an ellipsis when something was left out."""
+    text = ' '.join(str(text or '').split())
+    if len(text) <= limit:
+        return text
+    return fit_sentences(text, limit - 1).rstrip('.!?… ') + '…' if fit_sentences(text, limit - 1) else cut_words(text, limit - 1) + '…'
+
+
 def speech(story):
-    """The text spoken: headline, then the summary."""
-    title = str(story.get('title') or '').strip().rstrip('.')
-    summary = str(story.get('summary') or '').strip()
-    return (title + '. ' + summary).strip() if summary else title
+    """The text spoken: headline, then as many whole summary sentences as fit under MAX_SPEECH. Never longer than that."""
+    title = cut_words(str(story.get('title') or '').strip().rstrip('.'), MAX_SPEECH)
+    summary = ' '.join(str(story.get('summary') or '').split())
+    if not summary:
+        return title
+    room = MAX_SPEECH - len(title) - 2
+    body = fit_sentences(summary, room) if room > 20 else ''
+    return (title + '. ' + body if body else title)[:MAX_SPEECH]
 
 
 class NewsSpeaker:
