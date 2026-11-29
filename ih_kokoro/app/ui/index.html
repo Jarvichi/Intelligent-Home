@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Kokoro</title>
+<link rel="stylesheet" href="ih-ui.css">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Kokoro"></ih-nav>
+<ih-app>
+<main>
+  <header class="heading">
+    <div><h1>Kokoro voice</h1><p>A local text-to-speech voice for Home Assistant. Nothing leaves the house.</p></div>
+    <ih-status id="service-status" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+  </header>
+
+  <section class="card" aria-labelledby="st-h">
+    <h2 id="st-h">Status</h2>
+    <dl class="facts">
+      <div><dt>Model</dt><dd id="f-model">…</dd></div>
+      <div><dt>Version</dt><dd id="f-version">…</dd></div>
+      <div><dt>Wyoming port</dt><dd id="f-port">…</dd></div>
+      <div><dt>Default voice</dt><dd id="f-voice">…</dd></div>
+      <div><dt>Speed</dt><dd id="f-speed">…</dd></div>
+      <div><dt>Requests since start</dt><dd id="f-count">…</dd></div>
+      <div><dt>Last request</dt><dd id="f-last">…</dd></div>
+    </dl>
+  </section>
+
+  <section class="card" aria-labelledby="try-h">
+    <h2 id="try-h">Try it</h2>
+    <p class="muted">Plays here in your browser only. It never goes to a speaker.</p>
+    <form id="try" autocomplete="off">
+      <div class="grid">
+        <label class="wide">Phrase<textarea id="t-text" rows="2" maxlength="200" required>Hello, this is Kokoro.</textarea></label>
+        <label>Voice<select id="t-voice"></select></label>
+      </div>
+      <div class="actions"><button id="t-go" class="primary" type="submit">Speak in this browser</button><span id="t-left" class="muted"></span></div>
+    </form>
+    <p id="t-msg" role="status" aria-live="polite"></p>
+    <audio id="t-audio" controls hidden></audio>
+  </section>
+
+  <section class="card" aria-labelledby="v-h">
+    <h2 id="v-h">Voices</h2>
+    <div class="tablewrap"><table><thead><tr><th>Voice</th><th>Language</th></tr></thead><tbody id="voices"></tbody></table></div>
+    <p id="v-empty" class="muted" hidden>No voices yet: the model is still loading.</p>
+  </section>
+
+  <p class="muted">Access: Home Assistant admin ingress only. Settings (default voice, speed) are in the add-on options.</p>
+</main>
+</ih-app>
+<script src="ih-ui.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

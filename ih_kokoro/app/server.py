@@ -1,7 +1,14 @@
 """Kokoro text-to-speech as a Wyoming server (Home Assistant's Wyoming integration sees it like Piper).
 Local only: no network calls at run time, text never leaves the add-on."""
-import argparse, asyncio, json, logging, re, time
+import argparse, asyncio, json, logging, os, re, sys, threading, time
 from functools import partial
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ui_server
+
+VERSION = "0.2.0"
+WYOMING_PORT = 10210
+UI_PORT = 8099
 
 VOICE = re.compile(r"^[a-z]{2}_[a-z]+$")
 DEFAULTS = {"default_voice": "bm_george", "speed": 1.0}
@@ -61,12 +68,31 @@ def main():
     from kokoro_onnx import Kokoro
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--uri", default="tcp://0.0.0.0:10210")
+    ap.add_argument("--uri", default="tcp://0.0.0.0:%d" % WYOMING_PORT)
+    ap.add_argument("--ui-port", type=int, default=UI_PORT)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     opts = load_options()
+    stats = ui_server.Stats()
+    voice_langs = {}                  # filled once the model is loaded
+    synth_lock = threading.Lock()     # shared by Home Assistant requests and the page's Try-it box
+    holder = {}
+
+    def synth_pcm(text, voice):
+        """Render one phrase to 16-bit PCM bytes and the sample rate. Holds the same lock as Home Assistant requests."""
+        with synth_lock:
+            samples, rate = holder["kokoro"].create(text, voice=voice, speed=opts["speed"], lang=lang_of(voice))
+        return to_pcm16(samples), rate
+
+    ctx = {"version": VERSION, "stats": stats, "voices": voice_langs, "default_voice": opts["default_voice"],
+           "speed": opts["speed"], "wyoming_port": WYOMING_PORT, "synth": synth_pcm}
+    ui = ui_server.make_server(ctx, port=args.ui_port)     # up before the model loads, so the page can say "loading"
+    threading.Thread(target=ui.serve_forever, daemon=True, name="ui").start()
     kokoro = Kokoro("/models/kokoro.onnx", "/models/voices.bin")
+    holder["kokoro"] = kokoro
     voices = set(kokoro.get_voices())
+    voice_langs.update({v: lang_of(v) for v in voices})
+    stats.loaded()
     info = build_info(voices)
     lock = asyncio.Lock()           # one synthesis at a time: the Pi has few cores
 
@@ -82,13 +108,12 @@ def main():
             voice = pick_voice(req.voice.name if req.voice else None, voices, opts["default_voice"])
             if not text:
                 return True
+            stats.record(voice)
             async with lock:
                 t0 = time.time()
-                samples, rate = await asyncio.get_running_loop().run_in_executor(
-                    None, partial(kokoro.create, text, voice=voice, speed=opts["speed"], lang=lang_of(voice)))
+                pcm, rate = await asyncio.get_running_loop().run_in_executor(None, partial(synth_pcm, text, voice))
                 took = time.time() - t0
-            pcm = to_pcm16(samples)
-            secs = len(samples) / float(rate)
+            secs = len(pcm) / 2.0 / float(rate)
             _LOG.info("spoke %d chars as %s: %.1fs audio in %.1fs (%.2fx real time)", len(text), voice, secs, took, secs / took if took else 0)
             await self.write_event(AudioStart(rate=rate, width=2, channels=1).event())
             step = rate * 2 // 2            # half a second per chunk
@@ -97,7 +122,7 @@ def main():
             await self.write_event(AudioStop().event())
             return True
 
-    _LOG.info("Kokoro ready: %d voices, default %s, listening on %s", len(voices), opts["default_voice"], args.uri)
+    _LOG.info("Kokoro ready: %d voices, default %s, listening on %s, page on port %d", len(voices), opts["default_voice"], args.uri, args.ui_port)
     asyncio.run(AsyncServer.from_uri(args.uri).run(Handler))
 
 
