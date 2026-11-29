@@ -26,10 +26,23 @@
       save.hidden=!editable;$('#plan-usual').hidden=!editable||!usual;$('#plan-set-usual').hidden=!editable;message.textContent=editable?'':'The current week is managed on the Lifestyle dashboard until the handover is complete.';loaded=true;
     }catch(e){message.textContent='Could not load the meal plan. Try again.';loaded=false;}
   }
+  let staplesRevision=null;const staplesBox=$('#staples-box'),staplesMsg=$('#staples-message');
+  async function loadStaples(){
+    staplesMsg.textContent='';
+    try{
+      const view=await request('api/staples');if(!view||!view.groups)throw Error('invalid response');
+      staplesRevision=view.revision;staplesBox.replaceChildren();
+      for(const [id,g] of Object.entries(view.groups)){
+        const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=g.on===true;box.dataset.group=id;box.setAttribute('role','switch');
+        box.addEventListener('change',async()=>{box.disabled=true;try{const r=await request('api/staples/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:id,on:box.checked,revision:staplesRevision})});staplesRevision=r.revision;box.checked=r.groups[id].on===true;staplesMsg.textContent='Saved.';}catch(e){staplesMsg.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the switch.');loadStaples();}finally{box.disabled=false;}});
+        label.append(box,document.createTextNode(g.name+' ('+g.items+')'));staplesBox.append(label);
+      }
+    }catch(e){staplesMsg.textContent='Could not load the staples. Try again.';}
+  }
   function showPlan(){
     if(panel.hidden){recipeListHidden=$('#list').hidden;recipeViewHidden=$('#view').hidden;}
     $('#list').hidden=true;$('#view').hidden=true;$('#feedback').hidden=true;$('#notes-status').hidden=true;panel.hidden=false;
-    $('#tab-plan').setAttribute('aria-pressed','true');$('#tab-recipes').setAttribute('aria-pressed','false');if(!loaded)load();
+    $('#tab-plan').setAttribute('aria-pressed','true');$('#tab-recipes').setAttribute('aria-pressed','false');if(!loaded)load();loadStaples();
   }
   function showRecipes(){panel.hidden=true;$('#list').hidden=recipeListHidden;$('#view').hidden=recipeViewHidden;$('#feedback').hidden=false;$('#notes-status').hidden=false;$('#tab-plan').setAttribute('aria-pressed','false');$('#tab-recipes').setAttribute('aria-pressed','true');}
   $('#tab-plan').addEventListener('click',showPlan);$('#tab-recipes').addEventListener('click',showRecipes);$('#plan-reload').addEventListener('click',load);

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.6] - 2026-11-29
+- Meal planner page: a switch row for each of the ten staples groups (default on, like the HA helpers). Stored in `/data/staples_state.json`; the first save copies `staples.json` to `/data/staples_backups/`. `GET /api/staples`, `PUT /api/staples/state`. The shopping list does not read them yet (task #353).
+
 ## [0.11.5] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

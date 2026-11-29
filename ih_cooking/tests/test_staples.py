@@ -120,3 +120,30 @@ class HTTP(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Switches(Base):
+    def test_default_on_toggle_backup_and_stale(self):
+        d = str(self.data)
+        v = staples.state(d)
+        self.assertEqual({g: x['on'] for g, x in v['groups'].items()}, {'first': True, 'second': True})
+        self.assertEqual(staples.set_state(d, 'first', False, 'old')[0], 409)
+        self.assertEqual(staples.set_state(d, 'nope', False, v['revision'])[0], 422)
+        self.assertEqual(staples.set_state(d, 'first', 'no', v['revision'])[0], 422)
+        code, r = staples.set_state(d, 'first', False, v['revision'])
+        self.assertEqual(code, 200)
+        self.assertEqual((r['groups']['first']['on'], r['groups']['second']['on']), (False, True))
+        self.assertEqual([json.loads(b.read_text()) for b in self.backups()], [SEED])
+        self.assertEqual(json.loads(self.file.read_text()), SEED)
+        code, r2 = staples.set_state(d, 'first', True, r['revision'])
+        self.assertTrue(r2['groups']['first']['on'])
+        self.assertEqual(len(self.backups()), 1)
+
+    def test_http(self):
+        import main
+        st = types.SimpleNamespace(data=str(self.data), opts={})
+        code, v = main.ingress_api(st, 'GET', '/staples', {})
+        self.assertEqual(code, 200)
+        code, r = main.ingress_api(st, 'PUT', '/staples/state', {'group': 'second', 'on': False, 'revision': v['revision']})
+        self.assertEqual((code, r['groups']['second']['on']), (200, False))
+        self.assertEqual(recipeadmin.shop(d := str(self.data), [], ['first'], write_ledger=False)['groups'], ['First group'])

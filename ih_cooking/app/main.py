@@ -48,6 +48,12 @@ def ingress_api(st, method, p, body):
         if not isinstance(body, dict):
             return 422, {'errors': ['Invalid usual week.']}
         return usual_week.save(st.data, body.get('plan'), body.get('revision'))
+    if method == 'GET' and p == '/staples':
+        return 200, staples.state(st.data)
+    if method == 'PUT' and p == '/staples/state':
+        if not isinstance(body, dict):
+            return 422, {'errors': ['Invalid staples switch.']}
+        return staples.set_state(st.data, body.get('group'), body.get('on'), body.get('revision'))
     if method == 'GET' and p == '/recipes':
         return 200, recipeadmin.listing(st.data)
     if method == 'GET' and m:
