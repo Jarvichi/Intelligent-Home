@@ -139,3 +139,7 @@ and write are not atomic; Brain history remains available. No note content or cr
 
 
 The rich Cooking interface can open directly from the Home Assistant sidebar. Enable **Show in sidebar** on the app page. Its title is **Cooking** and access is restricted to administrators. This does not change other dashboard access or the app options. Background-worker reports stay inside Intelligent Home Manager.
+
+## Shopping list action (0.11.7)
+On the Meal planner tab, **Preview shopping list** shows what the planned meals and the switched-on staples would add. **Add to shopping list** applies it through the Shopping add-on (`/meal/apply`: it checks the plan and list have not changed and records the ledger). The same Discord message the old `script.meal_shopping_list` sent goes to `discord_owner_id` after a successful apply.
+Rules: DRY (nothing added, nothing sent) until `shopping_apply_live` is true; held while the HA list entity (`shopping_list_entity`) changed less than 2 hours ago; one attempt only; an unclear answer (timeout, uncertain add) is shown as unclear and blocks another apply until you preview again. Set `shopping_url` (the Shopping add-on API, port 8804) and `shopping_token` (its `api_token`); the Shopping add-on needs `list_writes_enabled` and `cooking_url`/`cooking_api_token` pointing back here.
