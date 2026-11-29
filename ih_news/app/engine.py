@@ -1,15 +1,21 @@
 """ih_news engine: poll feeds, store stories and Kindle pictures in the add-on's own database."""
-import time, threading
+import json, time, threading
 from datetime import datetime, timezone, timedelta
-import feed as F, imaging as I
+import feed as F, imaging as I, article as A
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
+ARTICLES_PER_POLL = 10
+ARTICLE_TRIES = 3
+ARTICLE_DELAY = 0.5
 MIGRATIONS = [
     (1, 'CREATE TABLE stories(id INTEGER PRIMARY KEY, guid TEXT NOT NULL UNIQUE, source TEXT NOT NULL, title TEXT NOT NULL, '
         'summary TEXT NOT NULL DEFAULT \'\', link TEXT NOT NULL, image_url TEXT NOT NULL DEFAULT \'\', published TEXT NOT NULL DEFAULT \'\', '
         'fetched_at TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, seen_at TEXT)'),
     (2, 'CREATE TABLE images(story_id INTEGER PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE, png BLOB NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL)'),
     (3, 'CREATE INDEX stories_pub ON stories(published DESC, id DESC)'),
+    # v0.2.0: full article text. Additive: existing stories stay; they are back-filled a few per poll.
+    (4, 'CREATE TABLE articles(story_id INTEGER PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE, body TEXT NOT NULL DEFAULT \'[]\', '
+        'chars INTEGER NOT NULL DEFAULT 0, full INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 1, fetched_at TEXT NOT NULL)'),
 ]
 
 
@@ -18,10 +24,10 @@ def now_iso(clock=time.time):
 
 
 class Engine:
-    def __init__(self, db, opts, log=print, clock=time.time, opener=None):
-        self.db, self.opts, self.log, self.clock, self.opener = db, opts, log, clock, opener
+    def __init__(self, db, opts, log=print, clock=time.time, opener=None, sleep=time.sleep):
+        self.db, self.opts, self.log, self.clock, self.opener, self.sleep = db, opts, log, clock, opener, sleep
         self.live = opts.get('mode') == 'live'
-        self.last = {'at': None, 'source': None, 'fetched': 0, 'new': 0, 'images_ok': 0, 'images_failed': 0, 'error': None, 'dry': not self.live}
+        self.last = {'at': None, 'source': None, 'fetched': 0, 'new': 0, 'images_ok': 0, 'images_failed': 0, 'articles_ok': 0, 'articles_failed': 0, 'error': None, 'dry': not self.live}
         self.lock = threading.Lock()
 
     def _feeds(self):
@@ -48,7 +54,7 @@ class Engine:
     def poll(self):
         with self.lock:
             name, stories, errs = self.get_stories()
-            res = {'at': now_iso(self.clock), 'source': name, 'fetched': len(stories), 'new': 0, 'images_ok': 0, 'images_failed': 0,
+            res = {'at': now_iso(self.clock), 'source': name, 'fetched': len(stories), 'new': 0, 'images_ok': 0, 'images_failed': 0, 'articles_ok': 0, 'articles_failed': 0,
                    'error': '; '.join(errs) or None, 'dry': not self.live, 'sample': []}
             if not stories:
                 self.last = res
@@ -71,12 +77,58 @@ class Engine:
                     res['sample'].append({'title': s['title'], 'image': bool(png), 'png_bytes': len(png[0]) if png else 0})
                 if self.live:
                     self.store(s, png)
+            if self.opts.get('fetch_articles', True):
+                self.fetch_articles(res, stories)
             if self.live:
                 self.prune()
             self.last = res
             self.log('poll %s: %d stories, %d new, images %d ok / %d failed%s' % (
                 name, len(stories), res['new'], res['images_ok'], res['images_failed'], '' if self.live else ' (DRY: nothing stored)'))
             return res
+
+    def get_article(self, link):
+        """-> (paragraphs, full). Raises on network or host errors."""
+        page = F.fetch_article(link, self.opener)
+        return A.extract(page, int(self.opts.get('max_article_chars', 20000)))
+
+    def fetch_articles(self, res, stories):
+        """Polite: at most ARTICLES_PER_POLL pages per poll, only stories without text, a short pause between pages.
+        Live: back-fills stored stories (newest first). Dry: tries the newest feed stories, stores nothing."""
+        if self.live:
+            todo = [(r[0], r[1]) for r in self.db.query(
+                'SELECT s.id, s.link FROM stories s LEFT JOIN articles a ON a.story_id=s.id '
+                'WHERE a.story_id IS NULL OR (a.chars=0 AND a.tries<?) ORDER BY s.published DESC, s.id DESC LIMIT ?',
+                (ARTICLE_TRIES, ARTICLES_PER_POLL))]
+        else:
+            todo = [(None, s['link']) for s in stories[:ARTICLES_PER_POLL]]
+        for n, (sid, link) in enumerate(todo):
+            if n:
+                self.sleep(ARTICLE_DELAY)
+            try:
+                paras, full = self.get_article(link)
+            except Exception as e:
+                paras, full = [], False
+                self.log('article failed: %s' % type(e).__name__)
+            res['articles_ok' if paras else 'articles_failed'] += 1
+            if self.live and sid is not None:
+                self.store_article(sid, paras, full)
+
+    def store_article(self, sid, paras, full):
+        body = json.dumps(paras)
+        with self.db.tx() as con:
+            con.execute('INSERT INTO articles(story_id,body,chars,full,tries,fetched_at) VALUES(?,?,?,?,1,?) '
+                        'ON CONFLICT(story_id) DO UPDATE SET body=excluded.body, chars=excluded.chars, full=excluded.full, '
+                        'tries=articles.tries+1, fetched_at=excluded.fetched_at',
+                        (sid, body, sum(len(p) for p in paras), int(full), now_iso(self.clock)))
+
+    def story(self, sid):
+        r = self.db.query('SELECT s.id,s.source,s.title,s.summary,s.link,s.published,a.body,a.chars,a.full FROM stories s '
+                          'LEFT JOIN articles a ON a.story_id=s.id WHERE s.id=?', (sid,))
+        if not r:
+            return None
+        r = r[0]
+        return {'id': r[0], 'source': r[1], 'title': r[2], 'summary': r[3], 'link': r[4], 'published': r[5],
+                'paragraphs': json.loads(r[6]) if r[6] else [], 'chars': r[7] or 0, 'full': bool(r[8])}
 
     def store(self, s, png):
         with self.db.tx() as con:
@@ -96,9 +148,10 @@ class Engine:
     def stories(self, unseen=False, limit=30):
         limit = max(1, min(200, limit))
         rows = self.db.query('SELECT s.id,s.source,s.title,s.summary,s.link,s.published,s.seen,'
-                             '(SELECT 1 FROM images i WHERE i.story_id=s.id) AS has_image FROM stories s '
+                             '(SELECT 1 FROM images i WHERE i.story_id=s.id) AS has_image, '
+                             '(SELECT 1 FROM articles a WHERE a.story_id=s.id AND a.chars>0) AS has_text FROM stories s '
                              + ('WHERE s.seen=0 ' if unseen else '') + 'ORDER BY s.published DESC, s.id DESC LIMIT ?', (limit,))
-        return [{'id': r[0], 'source': r[1], 'title': r[2], 'summary': r[3], 'link': r[4], 'published': r[5], 'seen': bool(r[6]), 'has_image': bool(r[7]),
+        return [{'id': r[0], 'source': r[1], 'title': r[2], 'summary': r[3], 'link': r[4], 'published': r[5], 'seen': bool(r[6]), 'has_image': bool(r[7]), 'has_text': bool(r[8]),
                  'image': '/image/%d.png' % r[0] if r[7] else None} for r in rows]
 
     def unseen_count(self):
