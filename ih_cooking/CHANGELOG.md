@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.7] - 2026-11-29
+- Meal planner page: **Shopping list** section. Preview shows what would be added (via the Shopping add-on `/meal/preview`); Apply adds it via `/meal/apply` (ledger check there), then sends the same Discord notice the old script.meal_shopping_list sent. Held for 2 h after the HA shopping list last changed; one attempt only, an unclear result is never retried; DRY unless `shopping_apply_live` is true. New options: `shopping_url`, `shopping_token`, `shopping_apply_live`, `shopping_list_entity`. `POST /api/shopping/preview`, `POST /api/shopping/apply` (task #354).
+
 ## [0.11.6] - 2026-11-29
 - Meal planner page: a switch row for each of the ten staples groups (default on, like the HA helpers). Stored in `/data/staples_state.json`; the first save copies `staples.json` to `/data/staples_backups/`. `GET /api/staples`, `PUT /api/staples/state`. The shopping list does not read them yet (task #353).
 

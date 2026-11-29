@@ -29,6 +29,10 @@
   "brain_token": "",
   "facts_url": "",
   "facts_key": "",
+  "shopping_url": "http://<host>:8804",
+  "shopping_token": "",
+  "shopping_apply_live": false,
+  "shopping_list_entity": "todo.shopping_list",
   "ingest_url": "http://172.30.32.1:8790",
   "ingest_token": ""
 }

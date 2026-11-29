@@ -7,7 +7,7 @@ from urllib.parse import urlparse, parse_qs
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
-import cooking, recipeadmin, staples, usual_week, display_menu
+import cooking, recipeadmin, staples, usual_week, display_menu, shoppingaction
 
 PORT = int(os.environ.get('IHC_PORT', '8809'))
 INGRESS_PORT = int(os.environ.get('IHC_INGRESS_PORT', '8810'))
@@ -48,6 +48,10 @@ def ingress_api(st, method, p, body):
         if not isinstance(body, dict):
             return 422, {'errors': ['Invalid usual week.']}
         return usual_week.save(st.data, body.get('plan'), body.get('revision'))
+    if method == 'POST' and p == '/shopping/preview':
+        return shoppingaction.preview(st)
+    if method == 'POST' and p == '/shopping/apply':
+        return shoppingaction.apply(st, body)
     if method == 'GET' and p == '/staples':
         return 200, staples.state(st.data)
     if method == 'PUT' and p == '/staples/state':
@@ -130,13 +134,13 @@ def make_handler(st, ingress=False, ingress_ips=SUPERVISOR_IPS):
             p = re.sub(r'/+', '/', urlparse(self.path).path)
             if method == 'GET' and p in ('/', '/index.html'):
                 return self._send(200, open(page, 'rb').read(), 'text/html')
-            assets = {'/ih-patterns.css': ('ui/ih-patterns.css', 'text/css'), '/ih-ui.css': ('ui/ih-ui.css', 'text/css'), '/ih-ui.js': ('ui/ih-ui.js', 'text/javascript'), '/meal-plan.js': ('ui/meal-plan.js', 'text/javascript')}
+            assets = {'/ih-patterns.css': ('ui/ih-patterns.css', 'text/css'), '/ih-ui.css': ('ui/ih-ui.css', 'text/css'), '/ih-ui.js': ('ui/ih-ui.js', 'text/javascript'), '/meal-plan.js': ('ui/meal-plan.js', 'text/javascript'), '/shopping.js': ('ui/shopping.js', 'text/javascript')}
             if method == 'GET' and p in assets:
                 name, kind = assets[p]
                 return self._send(200, open(os.path.join(HERE, name), 'rb').read(), kind)
             if not p.startswith('/api/'):
                 return self._send(404, {'error': 'not found'})
-            self._logit = p not in ('/api/plan', '/api/usual-week')  # Meal selections are private even with payload logging.
+            self._logit = p not in ('/api/plan', '/api/usual-week', '/api/shopping/preview', '/api/shopping/apply')  # Meal selections are private even with payload logging.
             try:
                 body = self._body() if method in ('PUT', 'POST') else {}
             except Exception as ex:
