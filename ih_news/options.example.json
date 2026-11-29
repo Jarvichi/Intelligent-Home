@@ -1,0 +1,1 @@
+{"mode": "dry", "api_token": "", "interval_min": 15, "primary_url": "https://feeds.bbci.co.uk/news/uk/rss.xml", "fallback_url": "https://www.theguardian.com/uk/rss", "image_width": 600, "image_height": 400, "keep_days": 7, "max_stories": 60}

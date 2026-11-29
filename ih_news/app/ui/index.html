@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>News</title>
+  <link rel="stylesheet" href="ih-ui.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="News"></ih-nav>
+  <ih-app>
+    <main>
+      <div class="ih-page-heading">
+        <h1>News</h1>
+        <ih-status id="status" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      </div>
+      <p id="purpose" class="ih-metadata"></p>
+      <p id="fetchinfo" class="ih-metadata"></p>
+      <div class="n-bar">
+        <label><input id="only-unseen" type="checkbox"> Unseen only</label>
+        <button id="seen-all" class="btn btn-outline" type="button">Mark all seen</button>
+        <button id="reload" class="btn btn-secondary" type="button">Reload</button>
+      </div>
+      <p id="empty" class="ih-metadata" hidden>No stories stored yet. In dry mode nothing is stored: set mode to live in the add-on options.</p>
+      <div id="list" class="n-list"></div>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+import json, os, struct, sys, tempfile, unittest, urllib.error, zlib
+from urllib.request import Request
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'app'))
+import feed as F, imaging as I, engine as E, main as M
+from ihlib import db as ihdb
+
+RSS = b'''<?xml version="1.0"?><rss xmlns:media="http://search.yahoo.com/mrss/" version="2.0"><channel>
+<item><title>First &amp; story</title><description>&lt;p&gt;Hello  world&lt;/p&gt;</description><link>https://www.bbc.co.uk/news/a</link>
+<guid>g1</guid><pubDate>Sat, 28 Nov 2026 10:00:00 GMT</pubDate>
+<media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/a.jpg"/>
+<media:thumbnail width="976" height="549" url="https://ichef.bbci.co.uk/ace/standard/976/a.jpg"/></item>
+<item><title>Evil image</title><link>https://www.bbc.co.uk/news/b</link><guid>g2</guid><pubDate>Sat, 28 Nov 2026 09:00:00 GMT</pubDate>
+<media:thumbnail width="976" url="https://evil.example.com/x.jpg"/></item>
+<item><title></title><link>https://www.bbc.co.uk/news/c</link></item>
+<item><title>Plain http link</title><link>http://www.bbc.co.uk/news/d</link></item>
+</channel></rss>'''
+
+
+class FakeResp:
+    def __init__(self, data): self.data = data
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def read(self, n=-1): return self.data if n < 0 else self.data[:n]
+
+
+def opener_for(mapping):
+    def op(req, timeout=0):
+        d = mapping.get(req.full_url)
+        if d is None:
+            raise urllib.error.URLError('down')
+        return FakeResp(d)
+    return op
+
+
+def decode_png(png):
+    assert png[:8] == b'\x89PNG\r\n\x1a\n'
+    pos, idat, hdr = 8, b'', None
+    while pos < len(png):
+        n, tag = struct.unpack('>I4s', png[pos:pos + 8]); data = png[pos + 8:pos + 8 + n]
+        assert struct.unpack('>I', png[pos + 8 + n:pos + 12 + n])[0] == zlib.crc32(tag + data) & 0xffffffff
+        if tag == b'IHDR': hdr = struct.unpack('>IIBBBBB', data)
+        if tag == b'IDAT': idat += data
+        pos += 12 + n
+    return hdr, zlib.decompress(idat)
+
+
+class Feed(unittest.TestCase):
+    def test_parse(self):
+        s = F.parse(RSS, 'bbc')
+        self.assertEqual([x['title'] for x in s], ['First & story', 'Evil image'])
+        self.assertEqual(s[0]['summary'], 'Hello world')
+        self.assertTrue(s[0]['image_url'].endswith('/976/a.jpg'))     # biggest thumbnail wins
+        self.assertEqual(s[0]['published'], '2026-11-28T10:00:00Z')
+        self.assertEqual(s[1]['image_url'], '')                       # foreign image host dropped
+
+    def test_hosts(self):
+        self.assertFalse(F.host_ok('http://feeds.bbci.co.uk/x', F.ALLOWED_FEED_HOSTS))
+        self.assertFalse(F.host_ok('https://evilbbci.co.uk/x', F.ALLOWED_FEED_HOSTS))
+        self.assertTrue(F.host_ok('https://feeds.bbci.co.uk/x', F.ALLOWED_FEED_HOSTS))
+        with self.assertRaises(ValueError): F.fetch('https://evil.example.com/rss')
+
+    def test_image_limit(self):
+        op = opener_for({'https://i.guim.co.uk/a.jpg': b'x' * 100})
+        with self.assertRaises(ValueError): F.fetch_image('https://i.guim.co.uk/a.jpg', 10, op)
+        self.assertEqual(len(F.fetch_image('https://i.guim.co.uk/a.jpg', 1000, op)), 100)
+
+
+class Imaging(unittest.TestCase):
+    def test_dither_only_black_white_and_keeps_tone(self):
+        w = h = 32
+        out = I.dither([128] * (w * h), w, h)
+        self.assertTrue(set(out) <= {0, 255})
+        mean = sum(out) / len(out)
+        self.assertTrue(100 < mean < 155, mean)
+        self.assertEqual(set(I.dither([0] * 16, 4, 4)), {0})
+        self.assertEqual(set(I.dither([255] * 16, 4, 4)), {255})
+
+    def test_stretch(self):
+        s = I.stretch([100, 150])
+        self.assertEqual((s[0], s[1]), (0, 255))
+        self.assertEqual(I.stretch([90, 91]), [90, 91])
+
+    def test_png_round_trip(self):
+        w, h = 13, 5      # width not a multiple of 8
+        px = [255 if (x + y) % 2 else 0 for y in range(h) for x in range(w)]
+        hdr, raw = decode_png(I.png_1bit(px, w, h))
+        self.assertEqual(hdr[:5], (w, h, 1, 0, 0))
+        stride = 2
+        self.assertEqual(len(raw), h * (1 + stride))
+        for y in range(h):
+            row = raw[y * 3 + 1:y * 3 + 3]
+            bits = ''.join(format(b, '08b') for b in row)[:w]
+            self.assertEqual([int(c) * 255 for c in bits], px[y * w:(y + 1) * w])
+
+    def test_bad_input(self):
+        with self.assertRaises(ValueError): I.kindle_png(b'', 10, 10)
+        if I.pillow_ok():
+            with self.assertRaises(ValueError): I.kindle_png(b'not an image', 10, 10)
+        else:
+            with self.assertRaises(RuntimeError): I.kindle_png(b'not an image', 10, 10)
+
+    @unittest.skipUnless(I.pillow_ok(), 'Pillow not installed')
+    def test_pillow_picture(self):
+        import io
+        from PIL import Image
+        im = Image.new('RGB', (200, 100)); im.putdata([(x, x, x) for y in range(100) for x in range(200)])
+        b = io.BytesIO(); im.save(b, 'JPEG')
+        png, w, h = I.kindle_png(b.getvalue(), 60, 40)
+        hdr, _ = decode_png(png)
+        self.assertEqual((hdr[0], hdr[1]), (60, 40))
+
+
+class Engine(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.db = ihdb.open(os.path.join(self.t.name, 'ih.db'), E.MIGRATIONS)
+        self.ops = {'https://feeds.bbci.co.uk/news/uk/rss.xml': RSS}
+        self.logs = []
+
+    def tearDown(self):
+        self.db.close(); self.t.cleanup()
+
+    def eng(self, mode='live', ops=None, picture=True, **o):
+        opts = M.clean_options(dict({'mode': mode}, **o))
+        e = E.Engine(self.db, opts, log=self.logs.append, clock=lambda: 1795860000, opener=opener_for(self.ops if ops is None else ops))
+        e.make_picture = (lambda url: (b'PNGDATA', 600, 400)) if picture else (lambda url: (_ for _ in ()).throw(ValueError('bad')))
+        return e
+
+    def test_dry_stores_nothing(self):
+        e = self.eng('dry'); r = e.poll()
+        self.assertEqual((r['fetched'], r['new'], r['images_ok']), (2, 2, 1))
+        self.assertEqual(self.db.table_counts().get('stories', 0), 0)
+        self.assertTrue(r['dry'])
+
+    def test_live_store_and_dedupe_and_seen(self):
+        e = self.eng(); e.poll(); r2 = e.poll()
+        self.assertEqual(r2['new'], 0)
+        st = e.stories()
+        self.assertEqual(len(st), 2); self.assertEqual(st[0]['title'], 'First & story')
+        self.assertEqual(st[0]['image'], '/image/%d.png' % st[0]['id']); self.assertFalse(st[1]['has_image'])
+        self.assertEqual(e.image(st[0]['id']), b'PNGDATA'); self.assertIsNone(e.image(9999))
+        self.assertEqual(e.unseen_count(), 2)
+        self.assertEqual(e.mark_seen([st[0]['id']]), 1); self.assertEqual(e.mark_seen([st[0]['id']]), 0)
+        self.assertEqual(e.unseen_count(), 1); self.assertEqual(len(e.stories(unseen=True)), 1)
+        self.assertEqual(e.mark_seen(None), 1); self.assertEqual(e.unseen_count(), 0)
+
+    def test_image_failure_keeps_story(self):
+        e = self.eng(picture=False); r = e.poll()
+        self.assertEqual((r['images_failed'], r['new']), (1, 2))
+        self.assertEqual(len(e.stories()), 2)
+
+    def test_fallback_feed(self):
+        g = RSS.replace(b'bbc.co.uk', b'theguardian.com')
+        e = self.eng(ops={'https://www.theguardian.com/uk/rss': g}); r = e.poll()
+        self.assertEqual(r['source'], 'fallback'); self.assertIn('primary', r['error'])
+        self.assertEqual(e.stories()[0]['source'], 'guardian')
+
+    def test_both_down(self):
+        e = self.eng(ops={}); r = e.poll()
+        self.assertEqual(r['fetched'], 0); self.assertIsNone(r['source'])
+
+    def test_prune_by_count(self):
+        e = self.eng(max_stories=10); e.poll()
+        for i in range(15):
+            self.db.execute('INSERT INTO stories(guid,source,title,link,published,fetched_at) VALUES(?,?,?,?,?,?)', ('x%d' % i, 'bbc', 't', 'https://x', '2026-11-%02dT00:00:00Z' % (i + 1), E.now_iso(lambda: 1795860000)))
+        e.prune(); self.assertEqual(len(e.stories()), 10)
+
+
+class Http(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.db = ihdb.open(os.path.join(self.t.name, 'ih.db'), E.MIGRATIONS)
+        self.e = E.Engine(self.db, M.clean_options({'mode': 'live'}), log=lambda m: None, clock=lambda: 1795860000, opener=opener_for({'https://feeds.bbci.co.uk/news/uk/rss.xml': RSS}))
+        self.e.make_picture = lambda url: (b'PNGDATA', 600, 400)
+        self.e.poll(); self.rd = M.Reader()
+
+    def tearDown(self):
+        self.db.close(); self.t.cleanup()
+
+    def test_routes(self):
+        c, p, _ = M.route(self.e, self.rd, 'GET', '/stories', 'limit=1&unseen=1', None)
+        self.assertEqual((c, len(p['stories']), p['unseen']), (200, 1, 2))
+        sid = p['stories'][0]['id']
+        c, p, t = M.route(self.e, self.rd, 'GET', '/image/%d.png' % sid, '', None)
+        self.assertEqual((c, p, t), (200, b'PNGDATA', 'image/png'))
+        self.assertEqual(M.route(self.e, self.rd, 'GET', '/image/99.png', '', None)[0], 404)
+        self.assertEqual(M.route(self.e, self.rd, 'GET', '/image/../x.png', '', None)[0], 404)
+        self.assertEqual(M.route(self.e, self.rd, 'POST', '/seen', '', {'ids': ['1']})[0], 400)
+        self.assertEqual(M.route(self.e, self.rd, 'POST', '/seen', '', {'ids': [sid]})[1], {'changed': 1})
+        self.assertEqual(M.route(self.e, self.rd, 'GET', '/unseen_count', '', None)[1], {'unseen': 1})
+        self.assertEqual(M.route(self.e, self.rd, 'GET', '/status', '', None)[1]['mode'], 'live')
+
+    def test_auth_over_real_server(self):
+        import threading, http.client
+        from http.server import ThreadingHTTPServer
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), M.make_api_handler(self.e, self.rd, lambda: 'secret'))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        def get(path, tok=None):
+            c = http.client.HTTPConnection('127.0.0.1', srv.server_port); c.request('GET', path, headers={'Authorization': 'Bearer ' + tok} if tok else {})
+            r = c.getresponse(); return r.status, r.read()
+        self.assertEqual(get('/healthz')[0], 200)
+        self.assertEqual(get('/unseen_count')[0], 401)
+        self.assertEqual(get('/unseen_count', 'wrong')[0], 401)
+        self.assertEqual(json.loads(get('/unseen_count', 'secret')[1]), {'unseen': 2})
+        srv.shutdown()
+
+    def test_no_token_configured_locks_api(self):
+        import threading, http.client
+        from http.server import ThreadingHTTPServer
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), M.make_api_handler(self.e, self.rd, lambda: ''))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        c = http.client.HTTPConnection('127.0.0.1', srv.server_port); c.request('GET', '/stories', headers={'Authorization': 'Bearer '})
+        self.assertEqual(c.getresponse().status, 401); srv.shutdown()
+
+    def test_options_clamped(self):
+        o = M.clean_options({'interval_min': 1, 'image_width': 'x', 'mode': 'weird'})
+        self.assertEqual((o['interval_min'], o['image_width'], o['mode']), (5, 600, 'dry'))
+
+
+if __name__ == '__main__':
+    unittest.main()
