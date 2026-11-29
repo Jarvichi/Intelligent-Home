@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1
+- Restore usage gauges and discover a single matching account when default sensor names are unavailable.
+
 ## 0.3.0
 - Bring the Agents usage, daily plan and assistant message views into Usage Trace.
 
