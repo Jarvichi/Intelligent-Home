@@ -1,5 +1,5 @@
 """ih_speaker: small HTTP tool that speaks a message on a HomePod. Callers send the text; this add-on never writes it.
-POST /speak (bearer api_token) | GET /status (bearer) | GET /healthz (open)."""
+POST /speak and POST /prepare (bearer api_token) | GET /status (bearer) | GET /healthz (open)."""
 import hmac
 import json
 import os
@@ -17,7 +17,7 @@ import speaker as sp              # noqa: E402
 import ui_server                  # noqa: E402
 from ihlib import db as ihdb     # noqa: E402
 
-VERSION = '0.4.4'
+VERSION = '0.5.0'
 MAX_BODY = 8192
 DATA = os.environ.get('IHS_DATA', '/data')
 
@@ -67,7 +67,7 @@ def make_handler(spk):
                 return self._send(200, {'ok': True, 'version': VERSION, 'mode': c['mode'], 'speakers': sorted(c['speakers']),
                                         'personas': sorted(c['permissions']), 'discord_users': sorted(c['discord_users']), 'engines': c['engines'],
                                         'cache': spk.cache.stats() if spk.cache else None, 'waiting': {n: t.waiting() for n, t in spk.turns.items()}, 'recent': list(spk.history)[-10:]})
-            if method == 'POST' and path == '/speak':
+            if method == 'POST' and path in ('/speak', '/prepare'):
                 try:
                     n = int(self.headers.get('Content-Length') or 0)
                 except ValueError:
@@ -80,7 +80,7 @@ def make_handler(spk):
                         raise ValueError
                 except ValueError:
                     return self._send(400, {'ok': False, 'why': 'JSON object required'})
-                return self._send(200, spk.speak(body))
+                return self._send(200, spk.prepare(body) if path == '/prepare' else spk.speak(body))
             return self._send(404, {'ok': False})
 
         def _clip(self, path):

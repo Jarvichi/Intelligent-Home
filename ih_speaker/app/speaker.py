@@ -3,11 +3,16 @@ Behaviour is ported from the Home Assistant script that speaks at bedtime: engin
 Everything outside is injectable for tests: ha (call_service / get), clock, sleep, now (aware datetime)."""
 import hashlib
 import hmac
+import json
 import math
+import os
+import re
 import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
+
+import urllib.error
 
 import cache as cachelib
 import voice
@@ -19,12 +24,61 @@ FILLER_START_S = 8        # a filler must start within this time, else it is ski
 OBTAIN_WAIT_S = 90        # longest wait for the real clip to be rendered
 DEFAULT_VOLUME = 0.2
 START_TIMEOUT_S = 20      # the speaker must be 'playing' within this time, else the caller plays the old clip
+LONG_TEXT = 120           # longer text is never streamed through tts.speak (the speaker cannot decode a clip that is still being made)
+PREPARE_WAIT_S = 120      # /prepare waits this long for a render that another request already started
+ERROR_MAX = 200
 IDLE_WAIT_S = 10          # after the speech: wait this long for 'playing' to end before restoring the volume
 
 
 def speech_seconds(text):
     """How long to wait for a message to finish: same rule as the Home Assistant script (max(5, ceil(len/12)+3))."""
     return max(5, math.ceil(len(text) / 12) + 3)
+
+
+def describe_error(e, secrets=()):
+    """Short, safe text for an exception. A failed Home Assistant REST call gives 'HTTP <code>: <HA message>', anything else 'Type: text'.
+    Tokens and signed-link signatures are removed; the result is at most ERROR_MAX characters."""
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            raw = e.read()[:2000].decode('utf-8', 'replace')
+        except Exception:
+            raw = ''
+        msg = raw.strip()
+        try:
+            j = json.loads(raw)
+            if isinstance(j, dict) and j.get('message'):
+                msg = str(j['message'])
+        except ValueError:
+            pass
+        out = 'HTTP %s%s' % (e.code, ': ' + msg if msg else (' ' + str(e.reason) if getattr(e, 'reason', '') else ''))
+    else:
+        out = type(e).__name__ + (': ' + str(e) if str(e) else '')
+    out = re.sub(r'(sig|token|access_token)=[^&\s"\']+', r'\1=***', ' '.join(out.split()))
+    out = re.sub(r'Bearer\s+\S+', 'Bearer ***', out)
+    for t in secrets:
+        if t and len(t) > 3:
+            out = out.replace(t, '***')
+    return out[:ERROR_MAX]
+
+
+def fix_wav(data):
+    """A streamed WAV can declare a data length of 0 or 0xFFFFFFFF (unknown). Some decoders (the HomePod path uses miniaudio) refuse that.
+    Rewrite the two size fields to the real length. Anything that is not such a WAV is returned unchanged."""
+    if data[:4] != b'RIFF' or data[8:12] != b'WAVE':
+        return data
+    pos = 12
+    while pos + 8 <= len(data):
+        cid, size = data[pos:pos + 4], int.from_bytes(data[pos + 4:pos + 8], 'little')
+        if cid == b'data':
+            real = len(data) - (pos + 8)
+            if size == real or (size < real and size not in (0, 0xFFFFFFFF)):
+                return data
+            out = bytearray(data)
+            out[pos + 4:pos + 8] = real.to_bytes(4, 'little')
+            out[4:8] = (len(data) - 8).to_bytes(4, 'little')
+            return bytes(out)
+        pos += 8 + size + (size & 1)
+    return data
 
 
 def _hm(text, default):
@@ -139,6 +193,7 @@ class Speaker:
         self.ha, self.cfg, self.clock, self.sleep = ha, parse_options(opts), clock, sleep
         self._render = audio or (lambda engine, text, v: voice.render(self.ha, engine, text, v))
         self.cache, self._seeded, self._seed_lock = cache, set(), threading.Lock()
+        self._prep_lock, self._prep_locks = threading.Lock(), {}
         self._encode = encode or voice.encode
         self._discord = discord
         self._now, self.log = now, log or (lambda *a, **k: None)
@@ -193,7 +248,7 @@ class Speaker:
                     return row, self.cache.read(row), True
                 except OSError:
                     self.cache.delete(row['id'])
-        data = self._render(engine, text, voice_id)
+        data = fix_wav(self._render(engine, text, voice_id))
         row = None
         if self.cache and store:
             try:
@@ -383,15 +438,29 @@ class Speaker:
                 changed = True
             if p.get('filler_label'):
                 p['filler'] = self._say_filler(entity, engine, p['voice'], p['filler_label'])
-            row = None
+            row, why = None, ''
             if self.cache and self.cfg['base_url']:
-                row = job.value[0] if job.wait(OBTAIN_WAIT_S) and job.ok() else None
+                if job.wait(OBTAIN_WAIT_S):
+                    if job.ok():
+                        row = job.value[0]
+                        why = '' if row else 'the clip could not be stored'
+                    else:
+                        why = describe_error(job.error, self._secrets())
+                else:
+                    why = 'the clip was still being made after %d s' % OBTAIN_WAIT_S
             url = self.clip_url(row)
+            if not url and len(text) > LONG_TEXT and self.cache and self.cfg['base_url']:
+                # never stream a long message with tts.speak: the speaker starts on audio that is still being made and cannot decode it
+                p['reason'] = 'clip not ready: ' + (why or 'no playable link (api_token not set?)')
+                p['error'] = p['reason']
+                return self._done('error', p)
             if url:
                 p['via'] = 'cached clip'
                 self.ha.call_service('media_player', 'play_media', {'entity_id': entity, 'media_content_id': url, 'media_content_type': 'music'})
             else:
                 p['via'] = 'tts.speak'
+                if why:
+                    p['clip_note'] = why
                 data = {'entity_id': engine, 'media_player_entity_id': entity, 'message': text}
                 if engine == 'tts.piper' and p['voice']:
                     data['options'] = {'voice': p['voice']}
@@ -404,7 +473,8 @@ class Speaker:
             self._wait_for(entity, 'playing', IDLE_WAIT_S, until_not=True)
             return self._done('spoken', p)
         except Exception as e:   # HA refused or unreachable
-            p['reason'] = 'Home Assistant call failed: %s' % type(e).__name__
+            p['error'] = describe_error(e, self._secrets())
+            p['reason'] = 'Home Assistant call failed: %s' % p['error']
             return self._done('error', p)
         finally:
             if changed and isinstance(before, (int, float)):
@@ -412,6 +482,9 @@ class Speaker:
                     self.ha.call_service('media_player', 'volume_set', {'entity_id': entity, 'volume_level': before})
                 except Exception:
                     self.log('volume restore failed', speaker=p['speaker'])
+
+    def _secrets(self):
+        return (self.cfg['api_token'], getattr(self.ha, '_token', None) or '')
 
     def _obtain_async(self, engine, text, voice_id):
         """Start getting the clip (cache or render) in a thread. -> Job."""
@@ -446,6 +519,89 @@ class Speaker:
             self._wait_for(entity, 'playing', 3, until_not=True)
             return 'played (stopped)'
         return 'played'
+
+    # ---- prepare: render and keep a clip, play nothing ----
+    def check_prepare(self, req):
+        """-> (allowed, reason). Same rules as a spoken message (text length, persona may use the speaker) except the quiet hours: nothing is played."""
+        persona = str(req.get('persona') or '').strip().lower()
+        speaker = str(req.get('speaker') or '').strip().lower()
+        text = str(req.get('text') or '').strip()
+        if not persona:
+            return False, 'persona is required'
+        if not text:
+            return False, 'text is empty'
+        if len(text) > MAX_TEXT:
+            return False, 'text is longer than %d characters' % MAX_TEXT
+        if speaker not in self.cfg['speakers']:
+            return False, 'unknown speaker'
+        allowed = self.cfg['permissions'].get(persona)
+        if allowed is None or not ('*' in allowed or speaker in allowed):
+            return False, '%s may not use the %s speaker' % (persona, speaker)
+        return True, ''
+
+    def prepare(self, req):
+        """Make the clip for a message ahead of time. -> {status: prepared | cached | dry | error | blocked, reason, duration_s}. Plays nothing,
+        never touches a volume. Cheap and idempotent when the clip is cached. Two requests for the same clip share one render."""
+        ok, why = self.check_prepare(req)
+        persona = str(req.get('persona') or '').strip().lower()
+        speaker = str(req.get('speaker') or '').strip().lower()
+        text = str(req.get('text') or '').strip()
+        p = {'allowed': ok, 'reason': why, 'text': text, 'persona': persona, 'speaker': speaker, 'to': 'prepare'}
+        if not ok:
+            return self._done('blocked', p)
+        voice_id = self._voice(persona, req.get('voice'))
+        if voice_id is None:
+            p.update(allowed=False, reason='unknown voice')
+            return self._done('blocked', p)
+        if not self.cache:
+            p['reason'] = 'the cache is not available'
+            return self._done('error', p)
+        engine = self._engine()
+        if not engine:
+            p['reason'] = 'neither TTS engine is available'
+            return self._done('error', p)
+        vid = voice_id if engine == 'tts.piper' else ''
+        p.update(engine=engine, voice=vid)
+        row = self.cache.find(engine, vid, text)
+        if row and os.path.exists(self.cache.path(row)):
+            p['duration_s'] = self._duration(row)
+            return self._done('cached', p)
+        if req.get('dry_run') or self.cfg['mode'] != 'live':
+            p['dry_run_reason'] = 'requested' if req.get('dry_run') else 'add-on mode is dry'
+            return self._done('dry', p)
+        key = (engine, vid, cachelib.normalise(text))
+        with self._prep_lock:
+            lock = self._prep_locks.setdefault(key, threading.Lock())
+        if not lock.acquire(timeout=PREPARE_WAIT_S):
+            p['reason'] = 'another request was still making this clip after %d s' % PREPARE_WAIT_S
+            return self._done('error', p)
+        try:
+            row = self.cache.find(engine, vid, text)   # the request we waited for may have made it
+            if row and os.path.exists(self.cache.path(row)):
+                p['duration_s'] = self._duration(row)
+                return self._done('cached', p)
+            try:
+                row, _, _ = self._obtain(engine, text, voice_id, count=False)
+            except Exception as e:
+                p['error'] = describe_error(e, self._secrets())
+                p['reason'] = 'audio failed: ' + p['error']
+                return self._done('error', p)
+            if row is None:
+                p['reason'] = 'could not store the clip'
+                return self._done('error', p)
+            p['duration_s'] = self._duration(row)
+            return self._done('prepared', p)
+        finally:
+            lock.release()
+            with self._prep_lock:
+                self._prep_locks.pop(key, None)
+
+    def _duration(self, row):
+        """Seconds of a clip: measured with ffmpeg when it is there, else the same estimate that is used to wait. Never raises."""
+        try:
+            return round(len(voice.pcm_samples(self.cache.read(row))) / float(voice.RATE_PCM), 2)
+        except Exception:
+            return float(speech_seconds(row['text']))
 
     def generate(self, text, voice_name='', engine='', label='', pin=False):
         """Render a message (the admin page) and keep it in the cache. -> (row, error). Plays nothing; works in dry mode too (it only stores a file)."""
@@ -510,7 +666,8 @@ class Speaker:
                 self._wait_for(entity, 'playing', IDLE_WAIT_S, until_not=True)
                 return self._done('spoken', p)
             except Exception as e:
-                p['reason'] = 'Home Assistant call failed: %s' % type(e).__name__
+                p['error'] = describe_error(e, self._secrets())
+                p['reason'] = 'Home Assistant call failed: %s' % p['error']
                 return self._done('error', p)
             finally:
                 if changed and isinstance(before, (int, float)):
@@ -609,9 +766,9 @@ class Speaker:
             waited += 0.5
 
     def _done(self, status, p):
-        res = dict(p, status=status, ok=status in ('spoken', 'sent', 'dry'))
+        res = dict(p, status=status, ok=status in ('spoken', 'sent', 'dry', 'prepared', 'cached'))
         self.history.append({'at': self.now().isoformat(timespec='seconds'), 'status': status, 'persona': p.get('persona'),
-                             'speaker': p.get('speaker') or p.get('discord_user'), 'to': p.get('to', 'speaker'), 'delivery': p.get('delivery', ''), 'reason': p.get('reason', ''), 'chars': len(p.get('text', ''))})
+                             'speaker': p.get('speaker') or p.get('discord_user'), 'to': p.get('to', 'speaker'), 'delivery': p.get('delivery', ''), 'reason': p.get('reason', ''), 'via': p.get('via', ''), 'error': p.get('error', ''), 'chars': len(p.get('text', ''))})
         self.log('speak', status=status, persona=p.get('persona'), speaker=p.get('speaker'), reason=p.get('reason', ''))
         return res
 
