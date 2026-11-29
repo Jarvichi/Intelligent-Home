@@ -81,7 +81,7 @@ class Service:
         return 'queue gate: %s, %s; state %s; session %s%%, week %s%%' % ('ok' if d.ok else 'STOP', d.reason, d.mode,
                                                                            r and r['session'], r and r['week'])
 
-    def worker_view(self, items, d, r):
+    def worker_view(self, items, d, r, st=None, now=None):
         active = next((i for i in items if i['status'] in ACTIVE), None)
         queued = [i for i in items if i['status'] == 'queued']
         if self.stopped():
@@ -90,6 +90,8 @@ class Service:
             state, reason = 'working', 'an item is running'
         elif not queued:
             state, reason = 'idle', 'queue empty'
+        elif st is not None and self.urgent_head(items) is not None and not self.urgent_ok(st, r, now, self.urgent_head(items))[0]:
+            state, reason = 'waiting for a limit', self.urgent_ok(st, r, now, self.urgent_head(items))[1]   # an urgent/run-now item is held by a hard stop (not the pace pause)
         elif not d.ok:
             state, reason = 'waiting for pace', d.reason
         else:
@@ -231,20 +233,31 @@ class Service:
 
     # ---- gate-guarded claim ----
     URGENT_KIND, URGENT_PREFIX, URGENT_PER_DAY = 'other', 'handoff-', 30   # 0.2.0: a person is waiting for a handoff from an assistant: it goes first and ignores the pace pause
+    # 0.13.0 (task #379): "Work this now" from the Tasks page. The trusted local runner queues the to-do with a ref starting runnow-; it is treated like a handoff
+    # (claimed first, no pace pause) with its own daily cap. The bypass is decided ONLY by that ref prefix, never by a request flag.
+    RUNNOW_KINDS, RUNNOW_PREFIX, RUNNOW_PER_DAY = ('todo', 'other'), 'runnow-', 10
 
     def urgent_head(self, items):
-        """The first queued handoff item (kind other, ref handoff-...), or None."""
-        return next((i for i in items if i['status'] == 'queued' and i.get('kind') == self.URGENT_KIND and str(i.get('ref', '')).startswith(self.URGENT_PREFIX)), None)
+        """The first queued urgent item: a handoff (kind other, ref handoff-...) first, else a run-now item (kind todo/other, ref runnow-...). None if neither."""
+        q = [i for i in items if i['status'] == 'queued']
+        return (next((i for i in q if i.get('kind') == self.URGENT_KIND and str(i.get('ref', '')).startswith(self.URGENT_PREFIX)), None)
+                or next((i for i in q if i.get('kind') in self.RUNNOW_KINDS and str(i.get('ref', '')).startswith(self.RUNNOW_PREFIX)), None))
 
-    def urgent_ok(self, st, r, now):
-        """-> (ok, reason). Hard stops still apply to urgent items: STOP switch (checked by the caller), session and week limits, a daily cap."""
+    def is_runnow(self, it):
+        return it.get('kind') in self.RUNNOW_KINDS and str(it.get('ref', '')).startswith(self.RUNNOW_PREFIX)
+
+    def urgent_ok(self, st, r, now, item=None):
+        """-> (ok, reason). Hard stops still apply to urgent items: STOP switch (checked by the caller), session and week limits, a daily cap (handoffs and run-now items counted separately)."""
+        run_now = bool(item) and self.is_runnow(item)
+        what = 'run-now item' if run_now else 'urgent item'
         if r is not None and r.get('session') is not None and r['session'] >= G.SESSION_STOP:
-            return False, 'urgent item waits: 5-hour session at %g%% (limit %d%%)' % (r['session'], G.SESSION_STOP)
+            return False, '%s waits: 5-hour session at %g%% (limit %d%%)' % (what, r['session'], G.SESSION_STOP)
         if r is not None and r.get('week') is not None and r['week'] >= G.week_stop(r.get('pace'), r['week']):
-            return False, 'urgent item waits: week at %g%% (stop %g%%)' % (r['week'], G.week_stop(r.get('pace'), r['week']))
+            return False, '%s waits: week at %g%% (stop %g%%)' % (what, r['week'], G.week_stop(r.get('pace'), r['week']))
         cut = now - timedelta(hours=24)
-        if len([t for t in st.get('urgent_claims', []) if (parse(t) or cut) > cut]) >= self.URGENT_PER_DAY:
-            return False, 'urgent item waits: %d handoffs in the last 24 hours' % self.URGENT_PER_DAY
+        key, cap = ('runnow_claims', self.RUNNOW_PER_DAY) if run_now else ('urgent_claims', self.URGENT_PER_DAY)
+        if len([t for t in st.get(key, []) if (parse(t) or cut) > cut]) >= cap:
+            return False, '%s waits: %d %s in the last 24 hours' % (what, cap, 'run-now items' if run_now else 'handoffs')
         return True, ''
 
     def claim(self, consumer, lease_s=None, override=False):
@@ -269,7 +282,7 @@ class Service:
             run = self.run_eval(st, now, r)
             urgent = self.urgent_head(items)
             if urgent:   # handoffs jump the line and skip the pace pause (hard stops above still apply)
-                ok_u, why_u = self.urgent_ok(st, r, now)
+                ok_u, why_u = self.urgent_ok(st, r, now, urgent)
                 if not ok_u:
                     self.save_state(st)
                     return dict(claimed=False, reason=why_u, gate=self.gate_line(d, r))
@@ -278,9 +291,10 @@ class Service:
                     return dict(claimed=False, dry=True, would_claim=brief(urgent), reason='test mode: would hand out urgent item %s' % urgent['id'], gate=self.gate_line(d, r))
                 it = self.store.claim(consumer, lease, iid=urgent['id'])
                 self.started(it)
-                st['urgent_claims'] = [t for t in st.get('urgent_claims', []) if (parse(t) or now) > now - timedelta(hours=24)] + [iso(now)]
+                ukey = 'runnow_claims' if self.is_runnow(urgent) else 'urgent_claims'
+                st[ukey] = [t for t in st.get(ukey, []) if (parse(t) or now) > now - timedelta(hours=24)] + [iso(now)]
                 self.save_state(st)
-                return dict(claimed=True, item=it, lease_expires_at=it['lease_expires_at'], reason='urgent handoff: pace pause skipped', gate=self.gate_line(d, r))
+                return dict(claimed=True, item=it, lease_expires_at=it['lease_expires_at'], reason=('run-now item' if self.is_runnow(urgent) else 'urgent handoff') + ': pace pause skipped', gate=self.gate_line(d, r))
             if run:   # an active run replaces the day/night levels with its own pace target and item count
                 ok_r, why_r = self.run_decide(st, r)
                 d = d._replace(ok=ok_r, reason=why_r)
@@ -316,7 +330,7 @@ class Service:
             for i in items:
                 counts['running' if i['status'] in ACTIVE else i['status']] += 1
             fin = [i for i in items if i.get('finished_at') and i['status'] in ('done', 'failed')]
-            w = self.worker_view(items, d, r)
+            w = self.worker_view(items, d, r, st, now)
             db = self.store.health()
             return dict(version=VERSION, run_mode=self.opts.get('mode'), counts=counts,
                         next=brief(next(iter(queue_order(items)), None)),
@@ -342,7 +356,7 @@ class Service:
             if run:
                 ok_r, why_r = self.run_decide(st, r)
                 d = d._replace(ok=ok_r, reason=why_r)
-            w = self.worker_view(items, d, r)
+            w = self.worker_view(items, d, r, st, now)
             st['snapshot'] = dict(worker=dict(w, updated=iso(now)), gate=self.gate_line(d, r), pace=r and r['pace'], at=iso(now), tasks_warning=self.tasks_problem)
             self.save_state(st)
             try:

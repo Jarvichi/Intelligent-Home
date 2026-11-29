@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-11-29
+- Run-now items (task #379): a `todo`/`other` item whose ref starts with `runnow-` is claimed first and skips the pace pause like an urgent handoff. STOP, the 5-hour session limit, the week limit and a cap of 10 per 24 hours (counted apart from handoffs) still apply; the status shows why it waits.
+
 ## [0.12.4] - 2026-11-28
 - Restyle to the shared shadcn look: sync shared UI, trim local CSS overrides to the shared radius and border tokens.
 
