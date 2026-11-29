@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<div class="a n s-title">News</div>
+{% if pages > 1 %}<div class="a n s-page">{{ page + 1 }}/{{ pages }}</div>{% endif %}
+{% if message %}<div class="a n s-msg" style="--top:168px">{{ message }}</div>{% endif %}
+{% for it in items %}<div class="a card news-row" style="--i:{{ loop.index0 }}"><div class="a t">{{ it.title }}</div><div class="a s">{{ it.summary }}</div><div class="a n src">{{ it.source }}</div>{% if it.new %}<div class="a pill news-new">NEW</div>{% endif %}<div class="a n g">READ ›</div></div>{% endfor %}
+{% if pages > 1 %}<div class="a btn btn-left">‹ PREV</div><div class="a btn btn-mid">BACK</div><div class="a btn btn-right">NEXT ›</div>{% else %}<div class="a btn btn-full">BACK</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<div class="a n s-title">News</div>
+{% if count > 1 %}<div class="a n st-count">{{ number }}/{{ count }}</div>{% endif %}
+<div class="a n st-spk">{{ speaker }}</div>
+<svg class="a st-glyph" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#000" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h8l11-9v30l-11-9H5zM31 17a10 10 0 0 1 0 14M37 11a18 18 0 0 1 0 26"/></svg>
+<div class="a st-head">{{ title }}</div>
+{% if picture %}<img class="a st-img" src="{{ picture }}">{% endif %}
+<div class="a st-sum{% if not picture %} wide{% endif %}">{{ summary }}</div>
+{% if source %}<div class="a n st-src">{{ source }}</div>{% endif %}
+{% if count > 1 %}<div class="a btn btn-left">‹ PREV</div><div class="a btn btn-mid">BACK</div><div class="a btn btn-right">NEXT ›</div>{% else %}<div class="a btn btn-full">BACK</div>{% endif %}
+{% endblock %}

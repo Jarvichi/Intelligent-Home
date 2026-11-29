@@ -130,6 +130,9 @@ def context(data, alerts=None, now=None):
     c = {'day': today.strftime('%A'), 'date': str(today.day) + ' ' + today.strftime('%B'), 'info': info, 'mains': charging, 'refresh': charging,
          'festive': [{'text': line, 'size': min(25, max(12, int(380 / max(1, len(line)) * 1.5)))} for line in festive_header.lines(event)],
          'sun': data.get('sun') or 'Sun unavailable', 'house_label': 'HOUSE', 'buttons': charging, 'cook_unavailable': data.get('cooking_unavailable') is True}
+    news = data.get('news') if isinstance(data.get('news'), dict) else {}   # {'unseen': N}: set by main.py only when the news add-on is configured and answered
+    c['news_pill'] = charging and type(news.get('unseen')) is int
+    c['news_dot'] = c['news_pill'] and news['unseen'] > 0
     # weather
     weather = data.get('weather')
     game = next((x for x in active if x.get('kind') == 'game'), None)
@@ -336,13 +339,14 @@ class Renderer:
             return None
 
     def screen(self, name, payload, alerts=None, now=None):
-        """The other screens: 'dinner', 'home', 'birthdays', 'menu', 'cooking'. None = use the SVG picture."""
+        """The other screens: 'dinner', 'home', 'birthdays', 'menu', 'cooking', 'loading', 'news', 'story'. None = use the SVG picture."""
         import screens_html
         if name == 'cooking':
             return self.build(lambda: screens_html.cooking(payload, alerts)) if isinstance(payload, dict) else None
         if name == 'loading':
             return self.build(lambda: screens_html.loading())
-        make = {'dinner': screens_html.dinner, 'home': screens_html.home, 'birthdays': screens_html.birthdays, 'menu': screens_html.menu}.get(name)
+        make = {'dinner': screens_html.dinner, 'home': screens_html.home, 'birthdays': screens_html.birthdays, 'menu': screens_html.menu,
+                'news': screens_html.news_list, 'story': screens_html.news_story}.get(name)
         return self.build(lambda: make(payload, now)) if make else None
 
     def card(self, name, values):

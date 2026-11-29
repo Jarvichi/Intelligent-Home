@@ -66,12 +66,49 @@ MENU_ICONS = {
     'REFRESH': '<path d="M26 14a10 10 0 1 0 1 6M26 5v9h-9"/>',
     'WI-FI': '<path d="M3 12a18 18 0 0 1 26 0M8 17a11 11 0 0 1 16 0M12 22a5 5 0 0 1 8 0M16 27h.1"/>',
     'BIRTHDAYS': '<path d="M5 28h22M7 28V17h18v11M7 22c3 3 5-3 9 0s6-3 9 0M16 17v-6M16 4c-2 3 0 5 0 5s2-2 0-5"/>',
+    'NEWS': '<path d="M5 6h18v20H7a2 2 0 0 1-2-2zM23 12h5v12a2 2 0 0 1-2 2M9 11h10M9 16h10M9 21h6"/>',
     'BACK': '<path d="M20 5 9 16l11 11"/>',
 }
 
 
 def menu(data=None, now=None):
-    return render('menu.html', rows=[{'label': label, 'icon': Safe(MENU_ICONS[label])} for label in MENU_ROWS])
+    """data={'news': True} adds the NEWS row above BACK (BACK moves down one row; the touch zones follow in device_surface)."""
+    labels = MENU_ROWS[:-1] + (('NEWS',) if isinstance(data, dict) and data.get('news') is True else ()) + MENU_ROWS[-1:]
+    return render('menu.html', rows=[{'label': label, 'icon': Safe(MENU_ICONS[label])} for label in labels])
+
+
+NEWS_PER_PAGE = 3
+
+
+def news_pages(count):
+    return max(1, -(-count // NEWS_PER_PAGE))
+
+
+def news_list(data, now=None):
+    """data={'stories': [...], 'page': 0}: three stories a page, newest first; unseen ones are marked NEW. None = the add-on cannot be reached."""
+    stories = [x for x in data.get('stories', []) if isinstance(x, dict)] if isinstance(data, dict) and isinstance(data.get('stories'), list) else []
+    pages = news_pages(len(stories))
+    page = data.get('page') if isinstance(data, dict) and type(data.get('page')) is int else 0
+    page = min(max(page, 0), pages - 1)
+    rows = [{'title': str(x.get('title') or ''), 'summary': str(x.get('summary') or ''), 'source': str(x.get('source') or ''), 'new': x.get('seen') is not True}
+            for x in stories[page * NEWS_PER_PAGE:(page + 1) * NEWS_PER_PAGE]]
+    return render('news.html', items=rows, pages=pages, page=page,
+                  message='News unavailable' if not isinstance(data, dict) else 'No news yet' if not stories else '')
+
+
+def news_story(data, now=None):
+    """data={'story': {...}, 'image': PNG bytes or None, 'index': 0, 'count': 9, 'speaker': 0}: one story with its picture and a small speaker glyph
+    (tap = read aloud) with the chosen HomePod's name beside it (tap = next HomePod)."""
+    import base64
+    from news_speaker import HOMEPODS, display
+    story = data.get('story') if isinstance(data, dict) and isinstance(data.get('story'), dict) else {}
+    image = data.get('image') if isinstance(data, dict) else None
+    picture = 'data:image/png;base64,' + base64.b64encode(image).decode() if isinstance(image, bytes) and image.startswith(b'\x89PNG') else None
+    chosen = data.get('speaker') if isinstance(data, dict) and type(data.get('speaker')) is int and 0 <= data['speaker'] < len(HOMEPODS) else 0
+    count = data.get('count') if isinstance(data, dict) and type(data.get('count')) is int else 1
+    index = data.get('index') if isinstance(data, dict) and type(data.get('index')) is int else 0
+    return render('story.html', title=display(story.get('title') or 'Story unavailable', 220), summary=display(story.get('summary'), 640 if picture else 950),
+                  source=str(story.get('source') or ''), picture=picture, speaker=HOMEPODS[chosen], count=count, number=index + 1)
 
 
 def cooking(cook, alerts=None):

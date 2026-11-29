@@ -19,7 +19,7 @@ fetch() { curl --fail --silent --show-error --max-time 20 --config "$IH_DEVICE_C
 case "${1:-}" in
   refresh)
     screen=${2:-main}; page=${3:-0}; eat=${4:-asap}
-    case "$screen" in main|menu|dinner|home|birthdays) ;; *) exit 2 ;; esac
+    case "$screen" in main|menu|dinner|home|birthdays|news|story) ;; *) exit 2 ;; esac
     case "$eat" in asap|1230|1330|1830) ;; *) exit 2 ;; esac
     case "$page" in ''|*[!0-9]*) exit 2 ;; esac
     [ "$page" -le 999 ] || exit 2
@@ -184,7 +184,7 @@ case "${1:-}" in
     fi
     if grep -q '^navigate ' "$lock/result"; then
       read -r command screen page eat < "$lock/result"
-      case "$screen" in main|menu|dinner|home|birthdays|wifi) ;; *) exit 1 ;; esac
+      case "$screen" in main|menu|dinner|home|birthdays|wifi|news|story) ;; *) exit 1 ;; esac
       case "$page" in ''|*[!0-9]*) exit 1 ;; esac
       case "$eat" in asap|1230|1330|1830) ;; *) exit 1 ;; esac
       if [ "$screen" = wifi ]; then

@@ -21,12 +21,15 @@ import device_surface
 import kindle_actions
 import screens_html
 import template_editor
+import news_client
+import news_speaker
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
-SCREENS=('main','dinner','home','birthdays','menu','cooking','loading','tyres')
+SCREENS=('main','dinner','home','birthdays','menu','cooking','loading','tyres','news','story')
 SAMPLE_COOKING={'title':'Sample dinner','eat':'18:30','oven_target':180,'next':[{'at':'18:00','text':'Put the tray in'}],'steps':[{'at':'17:45','text':'Heat the oven','done':True},{'at':'18:00','text':'Put the tray in'}],'prep':[{'text':'Chop the onions'}]}
 SAMPLE_TYRES={'fl':32,'tfl':35,'fr':33,'tfr':35,'rl':24,'trl':35,'rr':34,'trr':35}
+SAMPLE_STORIES=[{'id':i,'title':'Sample headline number '+str(i),'summary':'A short sample summary of the story, shown under the headline.','source':'Sample','has_image':False,'seen':i>1} for i in range(1,8)]
 ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript')}
 
 def png(data):
@@ -46,7 +49,7 @@ def grey(data):
     except Exception:
         return data
 
-def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts=None,png_encoder=png,variants=None,menu=None,html=None,editor=None):
+def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts=None,png_encoder=png,variants=None,menu=None,html=None,editor=None,news=None):
     def main_picture(data,alert_data):
         if html:
             value=html.png(data,alert_data)
@@ -60,10 +63,14 @@ def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts
     def page_html(screen,page=0):
         """The page source for one screen with the live data (sample values for the cooking screen and the tyre card)."""
         if screen=='dinner':return screens_html.dinner(menu(page) if menu else None)
-        if screen=='menu':return screens_html.menu()
+        if screen=='menu':return screens_html.menu({'news':True} if news and news.enabled() else None)
         if screen=='loading':return screens_html.loading()
         if screen=='cooking':return screens_html.cooking(SAMPLE_COOKING)
         if screen=='tyres':return screens_html.tyres(SAMPLE_TYRES)
+        if screen in ('news','story'):   # the live stories when the news add-on is set up, otherwise sample ones
+            stories=(news.stories() if news and news.enabled() else []) or SAMPLE_STORIES
+            if screen=='news':return screens_html.news_list({'stories':stories,'page':page})
+            index=min(page,len(stories)-1);return screens_html.news_story({'story':stories[index],'image':news.image(stories[index]['id']) if news and news.enabled() and stories[index].get('has_image') else None,'index':index,'count':len(stories),'speaker':0})
         if not snapshot:raise ValueError('Live data is not available.')
         data=snapshot()
         if screen=='home':return screens_html.home(next((x for x in data.get('panels',[]) if x.get('label')=='Home'),None))
@@ -83,7 +90,7 @@ def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts
         screen=template_editor.SCREEN_OF.get(name) or 'main'
         value,error=draft_picture(name,text,screen)
         if name in ('base.html','kindle.css') and not error:   # shared by every screen: the others must still draw
-            for other in ('dinner','menu'):
+            for other in ('dinner','menu','news','story'):
                 value,error=draft_picture(name,text,other)
                 if error:return other+' screen: '+error
         return error
@@ -178,12 +185,16 @@ def main():
     data=Path(os.environ.get('IHA_DATA','/data'));sources=source_settings.SourceSettings(data/'kindle-source-overrides.json')
     ha=render.HA(os.environ.get('SUPERVISOR_TOKEN',''))
     cooking=cooking_client.CookingClient(opts.get('cooking_url',''),opts.get('cooking_token',''))
+    news=news_client.NewsClient(opts.get('news_url',''),opts.get('news_token',''))
+    speaker=news_speaker.NewsSpeaker(opts.get('speaker_url',''),opts.get('speaker_token',''),opts.get('news_voice','en_gb-jarvis-high'),opts.get('news_persona','hearth'))
     shared=profile_client.ProfileClient(opts.get('displays_url',''),opts.get('displays_token',''),'')
     def snapshot():
         cfg=sources.read()
         result=ha.snapshot(cfg.get('render_entities',[]),'','',shared.message_tasks if opts.get('render_shared_messages') is True else None,cfg.get('weather_forecast_entity',''),cfg.get('weather_forecast_fallback_entity',''),cfg.get('render_media_entities',[]),cfg.get('render_overlay_entities',[]),cfg.get('render_cooking_entity',''),{'alert':cfg.get('render_intrusion_alert',''),'log':cfg.get('render_intrusion_log',''),'presence':cfg.get('render_intrusion_presence',[])},{'boiler':cfg.get('render_heat_boiler',''),'thermostat':cfg.get('render_heat_thermostat',''),'floors':cfg.get('render_heat_floors',[])},cfg.get('render_doors',[]),cfg.get('render_energy',{}),cfg.get('render_alarm',''),cfg.get('render_presence',[]),cfg.get('render_lights',[]),cfg.get('render_game_entities',[]),cfg.get('weather_current_entity',''),None,cfg.get('render_rooms',[]),cfg.get('render_sun_entity',''),'light',{'birthdays':cfg.get('render_birthdays_entity',''),'halloween':cfg.get('render_halloween_entity',''),'fixed':cfg.get('render_birthdays_fixed',[])})
         result['device']=device_state.read(ha,cfg.get('kindle_battery_entity',''),cfg.get('kindle_last_seen_entity',''),cfg.get('kindle_page_entity',''))
         result['cooking']=cooking.read()
+        unseen=news.unseen() if news.enabled() else None
+        if unseen is not None:result['news']={'unseen':unseen}   # the NEWS pill on the main screen (absent = feature off or the add-on is down)
         halloween=ha.optional_state(cfg.get('render_halloween_entity','')) if cfg.get('render_halloween_entity') else None
         result['halloween_mode']=halloween.get('state') if isinstance(halloween,dict) and halloween.get('state') in ('on','off') else None
         result['birthdays']=device_state.birthdays(ha,cfg.get('kindle_birthdays_entity',''))
@@ -207,12 +218,12 @@ def main():
         html=kindle_html.Renderer()
         editor=template_editor.Editor(mine,kindle_html.BUILTIN,kindle_html.reload) if mine.is_dir() else None
     alert_reader=shared.alerts if opts.get('render_shared_alerts') is True else None
-    ingress=ThreadingHTTPServer(('0.0.0.0',8840),make_handler(store,True,sources=sources,snapshot=snapshot,alerts=alert_reader,variants=variants,menu=cooking.menu,html=html,editor=editor))
+    ingress=ThreadingHTTPServer(('0.0.0.0',8840),make_handler(store,True,sources=sources,snapshot=snapshot,alerts=alert_reader,variants=variants,menu=cooking.menu,html=html,editor=editor,news=news))
     threading.Thread(target=ingress.serve_forever,daemon=True).start()
     if opts.get('device_enabled') is True:
         # The device client obtains a new owner snapshot after this action.
         actions=kindle_actions.KindleActions(ha,sources.read,alerts=alert_reader,refresh=lambda:None)
-        surface=device_surface.DeviceSurface(snapshot,alert_reader or (lambda:None),cooking.menu,cooking,actions,png,ha,sources.read,html=html)
+        surface=device_surface.DeviceSurface(snapshot,alert_reader or (lambda:None),cooking.menu,cooking,actions,png,ha,sources.read,html=html,news=news,speaker=speaker)
         device_store=device_frames.DeviceFrames(surface.dispatch,dispatch_many=surface.dispatch_many)
         handler=device_http.make_handler(device_store,surface.build,opts.get('device_token',''),(html.card if html else None))
         class DeviceHandler(handler):

@@ -36,7 +36,7 @@ def make_handler(frames, build, token, card=None):
                 screen = (query.get('screen') or ['main'])[0]
                 page = (query.get('page') or ['0'])[0]
                 eat = (query.get('eat') or ['asap'])[0]
-                if screen not in ('main', 'menu', 'dinner', 'home', 'birthdays') or not re.fullmatch(r'\d{1,3}', page) or eat not in ('asap','1230','1330','1830'):
+                if screen not in ('main', 'menu', 'dinner', 'home', 'birthdays', 'news', 'story') or not re.fullmatch(r'\d{1,3}', page) or eat not in ('asap','1230','1330','1830'):
                     return self.send(400, 'Invalid screen')
                 try:
                     image, zones = build(screen, int(page), eat)
@@ -88,7 +88,7 @@ def make_handler(frames, build, token, card=None):
                 navigation=result.get('navigate') if result.get('ok') is True else None
                 if isinstance(navigation,dict):
                     screen=navigation.get('screen');page=navigation.get('page',0);eat=navigation.get('eat','asap')
-                    if screen in ('main','menu','dinner','home','birthdays','wifi') and type(page) is int and 0<=page<=999 and eat in ('asap','1230','1330','1830'):
+                    if screen in ('main','menu','dinner','home','birthdays','wifi','news','story') and type(page) is int and 0<=page<=999 and eat in ('asap','1230','1330','1830'):
                         return self.send(200, f'navigate {screen} {page} {eat}\n')
                 if result.get('ok') is not True:
                     why = result.get('why')
