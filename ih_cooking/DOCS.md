@@ -143,3 +143,15 @@ The rich Cooking interface can open directly from the Home Assistant sidebar. En
 ## Shopping list action (0.11.7)
 On the Meal planner tab, **Preview shopping list** shows what the planned meals and the switched-on staples would add. **Add to shopping list** applies it through the Shopping add-on (`/meal/apply`: it checks the plan and list have not changed and records the ledger). The same Discord message the old `script.meal_shopping_list` sent goes to `discord_owner_id` after a successful apply.
 Rules: DRY (nothing added, nothing sent) until `shopping_apply_live` is true; held while the HA list entity (`shopping_list_entity`) changed less than 2 hours ago; one attempt only; an unclear answer (timeout, uncertain add) is shown as unclear and blocks another apply until you preview again. Set `shopping_url` (the Shopping add-on API, port 8804) and `shopping_token` (its `api_token`); the Shopping add-on needs `list_writes_enabled` and `cooking_url`/`cooking_api_token` pointing back here.
+
+## Plan ownership cut-over (0.11.8)
+Make the add-on the only owner of the seven-day plan, in one step. Do the steps in this order and do not skip the checks.
+1. **Back up**: take an add-on backup and copy `staples.json` (the planner keeps a copy in `staples_backups/` too).
+2. **Readers first** (nothing changes yet, because with `manage_plan` off `GET /plan` still returns the helper values): point each reader at `GET /plan` (bearer `api_token`) and keep the old `input_select.meal_*` values as the fallback when the add-on does not answer. Readers in the reference house: a polled sensor for the Kindle dinner menu and the weekly meal-vs-calendar check.
+3. **Seed**: `POST /import {"mealplan": {mon..sun}}` copies the current helper week into `/data/mealplan.json`. It never overwrites an existing file. Without this step, turning ownership on shows an empty week.
+4. **Switch on**: set `manage_plan: true` and restart the add-on. `GET /plan` now reports `source: file` and the planner page becomes editable.
+5. **Check**: the planner page shows the same week, the readers show the same week, a test save on the page changes the readers within their poll time (about a minute).
+6. **Stop the second writer**: after the switch, edits on the old dashboard pickers no longer reach the readers. Hide those views only after the owner has looked.
+
+**Rollback**: set `manage_plan: false` and restart. A plan file with content is still used even when `manage_plan` is off, so also empty it: `PUT /plan` with seven empty days (or remove `/data/mealplan.json`). `GET /plan` then reports `source: ha` again. Restore `staples.json` from `staples_backups/` if the staples were changed. Revert the readers (they already fall back to the helpers while the add-on is down).
+Keep `input_select.meal_*`, `script.meal_shopping_list` and `script.recipe_refresh` until the last consumer has moved.
