@@ -54,7 +54,13 @@ Example entries (placeholders): `discord_users: ["alex=123456789012345678"]`, `d
 {"text": "Hello", "persona": "hearth", "speaker": "bedroom", "voice": "hearth", "volume": 0.2, "urgency": "normal", "skip_if_playing": true, "dry_run": true}
 ```
 
-The call returns when the message has been spoken (allow up to about two minutes while other messages are ahead). `status` is one of `spoken`, `dry`, `blocked`, `skipped`, `queue_full`, `expired`, `fallback` (play your old clip), `error`. `GET /status` lists recent results (no message text). `GET /healthz` is open.
+The call returns when the message has been spoken (allow up to about two minutes while other messages are ahead). `status` is one of `spoken`, `dry`, `blocked`, `skipped`, `queue_full`, `expired`, `fallback` (play your old clip), `error`. `GET /status` lists recent results (no message text; each has `via`, `cached clip` or `tts.speak`, and the trimmed `error` text). `GET /healthz` is open.
+
+### Prepare a clip ahead: `POST /prepare`
+
+Same body and bearer token as `/speak` (`text`, `persona`, `speaker`, optional `voice`, `dry_run`). It renders the message and keeps it in the cache, so a later `/speak` of the same text plays at once. Nothing is played and no volume is changed. It answers `{"status": "prepared" | "cached" | "dry" | "blocked" | "error", "reason": "...", "duration_s": 12.3}`; calling it again for a cached clip does no work. The text limit and the persona/speaker permission rules apply; quiet hours do not (it is silent). It can take as long as the render (long Piper text: tens of seconds), so callers should run it in the background with a long timeout.
+
+Messages longer than 120 characters are played only from the cached clip (by link, needs `base_url`). If the clip is not ready within 90 s the answer is `error` with reason `clip not ready: ...` and nothing is played; use `/prepare` earlier, or send `"filler": "one moment"` so the speaker is not silent while the clip finishes. Short messages may still fall back to `tts.speak`. Without `base_url` the old `tts.speak` path is used for every length (set `base_url`).
 
 ## Voice clip to Discord
 

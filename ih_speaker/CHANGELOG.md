@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-11-29
+- Add `POST /prepare` (same body as `/speak`): renders the message and keeps the clip in the cache. It plays nothing and never touches a volume. Answers `prepared`, `cached` (cheap, nothing rendered) or `error` with a reason, plus `duration_s`. Same text limit and persona/speaker permission rules as `/speak`; quiet hours do not apply (it is silent). Two requests for the same clip share one render. `dry` when the add-on or request is dry.
+- Fix: a message longer than 120 characters is never streamed with `tts.speak` any more when `base_url` is set. The add-on waits (up to 90 s) for the clip and plays the cached clip by link; if it is not ready it answers `error`, reason `clip not ready: ...`, and plays nothing. (A HomePod that starts on audio that is still being made fails with `failed to init decoder`.) Short messages still fall back to `tts.speak`.
+- A WAV clip whose header declares an unknown length (streamed audio) is repaired before it is stored, so decoders that need the real length accept it.
+- A failed Home Assistant call now says `HTTP <code>: <Home Assistant message>` instead of only `HTTPError`; tokens and link signatures are removed, text is trimmed to 200 characters.
+- `/status` recent results now include `via` (`cached clip` or `tts.speak`) and `error`.
+
 ## [0.4.4] - 2026-11-28
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 
