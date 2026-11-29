@@ -2,7 +2,7 @@
 
 Answers "what used my Claude allowance?". Every 5 minutes it stores the session % and week % from Home Assistant. Callers (the assistants, the work queue, task channels, the inbox sort) post a labelled event when a Claude call starts and ends. The page draws the usage line with the events on top, and flags any rise that no event explains.
 
-Only labels and times are stored. Message text is never sent or stored.
+Usage events store only labels and times. The optional Message Clara view sends text directly through the signed-in Home Assistant session; Usage Trace does not store it.
 
 ## Requires
 
@@ -16,6 +16,12 @@ Only labels and times are stored. Message text is never sent or stored.
 3. Start the add-on. In the Info tab check **Start on boot**, **Watchdog** and **Auto update** are on.
 4. Open **IH · Usage Trace** in the sidebar. The line starts filling after 5 minutes.
 5. When ready for events to be stored, set `mode` to `live` and restart.
+
+## Dashboard
+
+The Usage tab shows the current allowance and pace, reset times, the countdown and a seven-day chart from recorded samples. The even-pace series is calculated from the recorded week and pace values. The Events tab keeps the usage/event timeline, filters and unattributed jumps.
+
+Today reads the Home Assistant day-plan sensor and uses the same schedule status rules as the Agents dashboard. Message Clara uses the signed-in Home Assistant session and the existing `shell_command.assistant_tell` service; it retains the text when the service reports a failure. These two views require the corresponding Home Assistant sensor and service. Reset times are discovered from the configured usage sensor names. Historical chart coverage depends on how long Usage Trace has been recording and its retention setting.
 
 ## Options
 

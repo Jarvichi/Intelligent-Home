@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import store as S
 
-VERSION = '0.2.3'
+VERSION = '0.3.0'
 DATA = os.environ.get('IHU_DATA', '/data')
 PORT = int(os.environ.get('IHU_PORT', '8848'))
 UI_PORT = int(os.environ.get('IHU_UI_PORT', '8849'))
@@ -34,7 +34,7 @@ DEFAULTS = {'session_entity': 'sensor.claude_usage_session_usage', 'week_entity'
             'pace_entity': 'sensor.claude_usage_week_usage_pace'}
 UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
-          '/ih-patterns.css': 'ih-patterns.css', '/ui.json': 'ui.json'}
+          '/ih-patterns.css': 'ih-patterns.css', '/dashboard.js': 'dashboard.js', '/ui.json': 'ui.json'}
 EVENT_FIELDS = {'source', 'label', 'start', 'end', 'ref'}
 log = logging.getLogger('ihusage')
 # ihlib keeps one connection per thread and never closes the ones of ended threads, so ALL database work runs on this one long-lived thread.
@@ -186,6 +186,8 @@ def make_ui_handler(store, opts, peer=INGRESS_PEER):
             if self.client_address[0] != peer:
                 return self.send_error(403)
             u = urlparse(self.path)
+            if u.path == '/api/dashboard-config':
+                return self._send(200, {k: opts.get(k, DEFAULTS[k]) for k in ('session_entity', 'week_entity', 'pace_entity')})
             if u.path.startswith('/api/'):
                 return self._run(lambda: on_db(dispatch, store, opts, 'GET', u.path[4:], u.query, None))
             if u.path == '/ui.json':

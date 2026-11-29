@@ -136,6 +136,28 @@ class Http(unittest.TestCase):
         self.assertEqual(len(r['series']), 2); self.assertEqual(r['jumps'][0]['rise'], 4.0)
 
 
+class DashboardIngress(unittest.TestCase):
+    def test_dashboard_config_is_ingress_only_and_excludes_secrets(self):
+        opts = {'api_token': 'not-returned', 'session_entity': 'sensor.example_session_usage',
+                'week_entity': 'sensor.example_week_usage', 'pace_entity': 'sensor.example_week_usage_pace'}
+        def request(peer):
+            srv = ThreadingHTTPServer(('127.0.0.1', 0), M.make_ui_handler(None, opts, peer=peer))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                url = 'http://127.0.0.1:%d/api/dashboard-config' % srv.server_address[1]
+                try:
+                    with urllib.request.urlopen(url, timeout=5) as res:
+                        return res.status, json.loads(res.read())
+                except urllib.error.HTTPError as error:
+                    return error.code, None
+            finally:
+                srv.shutdown(); srv.server_close()
+        code, config = request('127.0.0.1')
+        self.assertEqual(code, 200)
+        self.assertEqual(set(config), {'session_entity', 'week_entity', 'pace_entity'})
+        self.assertEqual(request('different-peer')[0], 403)
+
+
 class Countdown(unittest.TestCase):
     def smp(self, pace, age=60): return {'ts': NOW - age, 'session': 1, 'week': 2, 'pace': pace}
 
