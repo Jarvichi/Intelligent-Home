@@ -13,9 +13,9 @@ BATCH_ACTIONS=('done','did','ack','early','delay','tick')
 EATS={'asap':'ASAP','1230':'12:30','1330':'13:30','1830':'18:30'}
 
 class DeviceSurface:
-    def __init__(self,snapshot,alerts,menu,cooking,actions,png,ha,settings,clock=time.time,html=None):
+    def __init__(self,snapshot,alerts,menu,cooking,actions,png,ha,settings,clock=time.time,html=None,news=None,speaker=None):
         self.snapshot=snapshot;self.alerts=alerts;self.menu=menu;self.cooking=cooking
-        self.actions=actions;self.png=png;self.ha=ha;self.settings=settings;self.clock=clock;self.html=html;self.started=None   # when a meal was last picked: the main screen says 'Getting your recipe' until the cooking screen is up
+        self.actions=actions;self.png=png;self.ha=ha;self.settings=settings;self.clock=clock;self.html=html;self.news=news;self.speaker=speaker;self.started=None   # when a meal was last picked: the main screen says 'Getting your recipe' until the cooking screen is up
 
     def main_picture(self,data,alerts,now):
         """The main screen: the HTML page when it is switched on and can draw this state, otherwise the SVG picture."""
@@ -92,6 +92,7 @@ class DeviceSurface:
                     nav([276,726,528,866],'home');nav([904,884,1057,924],'menu')
                     if isinstance(cook,dict) and 16<=datetime.datetime.fromtimestamp(now).astimezone().hour<19:nav([15,726,263,866],'dinner')
                     add([252,884,401,924],self.actions.describe('lights'))
+                    if self.html and self.news and type((data.get('news') or {}).get('unseen')) is int:nav([560,884,710,924],'news')   # drawn by main.html only when this is true
                     add([729,882,886,922],halloween)
                     add([929,16,1057,116],self.actions.describe('refresh'))   # 120x100 around the icon (was 39x40, easy to miss)
                 tasks=data.get('tasks');offset=data.get('device',{}).get('page_offset',0)
@@ -109,11 +110,43 @@ class DeviceSurface:
                 if powered and grouped and pages>1 and data.get('tasks_partial') is not True:
                     add([818,1106,933,1142],self.actions.describe('page',delta=-1));add([942,1106,1057,1142],self.actions.describe('page',delta=1))
         elif screen=='menu':
-            image=self.screen_picture('menu',None)
+            # A NEWS row sits above BACK (BACK moves down one row) only when the HTML menu with that row was really drawn.
+            image=self.html.screen('menu',{'news':True},None) if self.html and self.news and self.news.enabled() else None
+            news=bool(image)
+            if not news:image=self.screen_picture('menu',None)
             nav([140,300,932,416],'dinner');nav([140,440,932,556],'home')
             if powered:
                 add([140,580,932,696],self.actions.describe('lights'));add([140,720,932,836],self.actions.describe('refresh'))
-            nav([140,860,932,976],'wifi');nav([140,1000,932,1116],'birthdays');nav([140,1140,932,1256],'main')
+            nav([140,860,932,976],'wifi');nav([140,1000,932,1116],'birthdays')
+            if news:nav([140,1140,932,1256],'news');nav([140,1280,932,1396],'main')
+            else:nav([140,1140,932,1256],'main')
+        elif screen in ('news','story'):
+            stories=self.news.stories() if self.html and self.news and self.news.enabled() else []
+            if not stories:return self.build('main',0,eat)   # nothing to show (or no HTML renderer): stay on the main screen
+            if screen=='news':
+                pages=-(-len(stories)//3);current=min(page,pages-1);rows=stories[current*3:current*3+3]
+                image=self.html.screen('news',{'stories':stories,'page':current},None)
+                if not image:return self.build('main',0,eat)
+                if powered:
+                    for i,row in enumerate(rows):add([48,140+i*360,1024,476+i*360],{'kind':'news_open','id':row['id'],'page':current*3+i})
+                if pages>1:
+                    nav([48,1240,288,1344],'news',(current-1)%pages);nav([312,1240,760,1344],'main');nav([784,1240,1024,1344],'news',(current+1)%pages)
+                else:nav([48,1240,1024,1344],'main')
+            else:
+                count=len(stories);index=min(page,count-1);story=stories[index]
+                chosen=self.speaker.chosen if self.speaker else 0
+                picture=self.news.image(story['id']) if story.get('has_image') else None
+                image=self.html.screen('story',{'story':story,'image':picture,'index':index,'count':count,'speaker':chosen},None)
+                if not image:return self.build('main',0,eat)
+                if powered:
+                    if self.speaker:
+                        add([48,1000,1024,1104],{'kind':'news_read','title':story['title'],'summary':story['summary'],'speaker':chosen})
+                        for i in range(4):add([48+i*247,1126,283+i*247,1190],{'kind':'news_chip','index':i,'page':index})
+                    if count>1:
+                        add([48,1240,288,1344],{'kind':'news_open','id':stories[(index-1)%count]['id'],'page':(index-1)%count})
+                        add([784,1240,1024,1344],{'kind':'news_open','id':stories[(index+1)%count]['id'],'page':(index+1)%count})
+                        nav([312,1240,760,1344],'news',index//3)
+                    else:nav([48,1240,1024,1344],'news',0)
         elif screen=='dinner':
             menu=self.menu(page)
             if isinstance(menu,dict):
@@ -152,6 +185,15 @@ class DeviceSurface:
         if kind=='navigate':
             if not self.charging():return {'ok':False}
             return {'ok':True,'navigate':{'screen':descriptor['screen'],'page':descriptor['page'],'eat':descriptor['eat']}}
+        if kind in ('news_open','news_chip','news_read'):
+            if not self.charging():return {'ok':False}
+            go={'ok':True,'navigate':{'screen':'story','page':descriptor.get('page',0),'eat':'asap'}}
+            if kind=='news_read':return self.speaker.read({'title':descriptor.get('title'),'summary':descriptor.get('summary')},descriptor.get('speaker')) if self.speaker else {'ok':False}
+            if kind=='news_chip':
+                if self.speaker:self.speaker.choose(descriptor.get('index'))
+                return go if self.speaker else {'ok':False}
+            if self.news:self.news.mark_seen([descriptor.get('id')])   # the story was picked: the NEWS dot goes when none are unseen
+            return go
         if kind=='cook':
             return self.cooking.post('/cook/display-action',{k:descriptor[k] for k in ('revision','action','item_id')})
         if kind=='start_cook':

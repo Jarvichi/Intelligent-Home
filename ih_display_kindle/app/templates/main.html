@@ -42,6 +42,7 @@
 {% if lights.floors %}{% for f in lights.floors %}<div class="a n floor-l" style="--c:{{ loop.index0 % 2 }};--r:{{ loop.index0 // 2 }}">{{ f.floor }}</div><div class="a n floor-v" style="--c:{{ loop.index0 % 2 }};--r:{{ loop.index0 // 2 }}">{{ f.rooms }}</div>{% endfor %}
 {% else %}<div class="a n lights-flat">{{ lights.flat }}</div>{% endif %}
 {% if buttons %}<div class="a pill btn-alloff">ALL OFF</div><div class="a pill btn-menu">MENU</div>{% endif %}
+{% if news_pill %}<div class="a pill btn-news">NEWS</div>{% if news_dot %}<div class="a news-dot"></div>{% endif %}{% endif %}
 
 <div class="a rule e-rule"></div>
 {% if energy.saving %}<div class="a box ink n saving">{{ energy.left }}</div>

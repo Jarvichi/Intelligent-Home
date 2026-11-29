@@ -26,13 +26,16 @@ if '--stdout' not in sys.argv:
         converted=main.png(screen)
         if converted[:8]!=b'\x89PNG\r\n\x1a\n' or struct.unpack('>II',converted[16:24])!=(1072,1448):raise RuntimeError('Invalid screen PNG')
     import kindle_html,screens_html   # every built-in template must render with sample data (a broken template fails the image build)
-    sample_day=dict(sample,device=dict(sample['device'],charging=True))
+    sample_day=dict(sample,device=dict(sample['device'],charging=True),news={'unseen':2})
     pages={'main':kindle_html.page(sample_day,alerts,now=12*3600),
            'dinner':screens_html.dinner({'items':[{'title':'Example meal','eat':'19:00','lead':40}],'page':0,'pages':2}),
            'home':screens_html.home({'members':[{'name':'Example','home':True}]}),
            'loading':screens_html.loading(),
            'birthdays':screens_html.birthdays({'items':[{'name':'Example','date':'Monday','countdown':'TODAY'}]}),
            'menu':screens_html.menu(),
+           'menu_news':screens_html.menu({'news':True}),
+           'news':screens_html.news_list({'stories':[{'id':i,'title':'Example headline '+str(i),'summary':'Example summary','source':'Example','seen':i>1} for i in range(1,5)],'page':0}),
+           'story':screens_html.news_story({'story':{'id':1,'title':'Example headline','summary':'Example summary','source':'Example'},'image':None,'index':0,'count':4,'speaker':0}),
            'tyres':screens_html.tyres({'fl':26,'tfl':32,'fr':32,'tfr':32,'rl':32,'trl':32,'rr':32,'trr':32}),
            'cooking':screens_html.cooking({'title':'Example meal','eat':'19:00','next':[{'at':'18:30','text':'Example step'}],'steps':[{'at':'18:30','text':'Example step'}],'prep':[{'text':'Example prep'}]})}
     for name,page in pages.items():

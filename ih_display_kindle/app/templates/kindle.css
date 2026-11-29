@@ -177,3 +177,22 @@ svg{display:block}
 .ty-fl{left:40px;top:150px}.ty-fr{left:430px;top:150px}.ty-rl{left:40px;top:470px}.ty-rr{left:430px;top:470px}
 .ty-name{width:200px;font-size:18px;font-weight:700;letter-spacing:.06em}
 .ty-name-fl{left:10px;top:108px;text-align:left}.ty-name-fr{left:390px;top:108px;text-align:right}.ty-name-rl{left:10px;top:672px;text-align:left}.ty-name-rr{left:390px;top:672px;text-align:right}
+
+/* news (list of three, one story) */
+.news-row{left:48px;width:976px;height:336px;top:calc(140px + var(--i) * 360px)}
+.news-row .t{left:25px;top:16px;width:926px;height:150px;font-size:40px;line-height:50px;font-weight:700;overflow:hidden}
+.news-row .s{left:25px;top:172px;width:926px;height:116px;font-size:27px;line-height:38px;overflow:hidden}
+.news-row .src{left:25px;top:296px;width:300px;font-size:22px;font-weight:700;color:#444}
+.news-row .g{left:649px;top:290px;width:300px;font-size:30px;font-weight:700;text-align:right}
+.news-new{left:340px;top:292px;width:90px}
+.st-head{left:48px;top:104px;width:976px;height:156px;font-size:44px;line-height:52px;font-weight:700;overflow:hidden}
+.st-img{left:236px;top:276px;width:600px;height:400px;border:3px solid #000;box-sizing:content-box;margin:-3px}
+.st-sum{left:48px;top:702px;width:976px;height:252px;font-size:30px;line-height:42px;overflow:hidden}
+.st-sum.wide{top:276px;height:660px;font-size:34px;line-height:48px}
+.st-src{left:48px;top:956px;width:976px;font-size:22px;font-weight:700;color:#444}
+.st-read{left:48px;top:1000px;width:976px;height:104px;line-height:98px;font-size:40px}
+.st-chip{top:1126px}
+
+/* main screen: NEWS pill and its unseen dot */
+.btn-news{left:560px;top:884px;width:149.5px}
+.news-dot{left:696px;top:874px;width:18px;height:18px;border:3px solid #000;border-radius:50%;background:#fff}

@@ -1,0 +1,365 @@
+"""NEWS screens: the ih_news client, reading aloud through ih_speaker, the three templates, tap zones and tap actions."""
+import datetime
+import importlib.util
+import io
+import json
+import pathlib
+import sys
+import unittest
+import urllib.error
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'app'))
+import device_surface
+import news_client
+import news_speaker
+
+HAVE_JINJA = importlib.util.find_spec('jinja2') is not None
+needs_jinja = unittest.skipUnless(HAVE_JINJA, 'jinja2 is installed in the add-on image, not on every test machine')
+PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 5000
+CSS = (pathlib.Path(__file__).resolve().parents[1] / 'app' / 'templates' / 'kindle.css').read_text()
+STORIES = [{'id': 10 + i, 'title': 'Headline %d <b>' % i, 'summary': 'Summary %d' % i, 'source': 'Source', 'has_image': i % 2 == 0, 'seen': i > 0, 'link': 'x'} for i in range(7)]
+
+
+class Response(io.BytesIO):
+    def __init__(self, data, status=200):
+        super().__init__(data)
+        self.status = status
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+class Opener:
+    """Answers by path; records (method, path, body, auth)."""
+    def __init__(self, answers): self.answers, self.calls = answers, []
+    def open(self, request, timeout=0):
+        path = request.full_url.split('8860', 1)[-1]
+        self.calls.append((request.get_method(), path, request.data, request.get_header('Authorization')))
+        value = self.answers.get(path.split('?')[0] if not path.startswith('/image') else path)
+        if value is None: raise urllib.error.URLError('down')
+        return Response(value if isinstance(value, bytes) else json.dumps(value).encode())
+
+
+def client(answers=None, **kw):
+    opener = Opener(answers if answers is not None else {'/stories': {'stories': STORIES, 'unseen': 1}, '/unseen_count': {'unseen': 1}, '/seen': {'changed': 1}, '/image/10.png': PNG})
+    return news_client.NewsClient('http://news.test:8860', 'secret-token', opener, **kw), opener
+
+
+class ClientTests(unittest.TestCase):
+    def test_off_without_url_or_token_and_never_touches_the_network(self):
+        for url, token in (('', 'x'), ('http://news.test:8860', ''), ('not a url', 'x'), (None, None)):
+            c = news_client.NewsClient(url, token, Opener({}))
+            self.assertFalse(c.enabled())
+            self.assertEqual((c.stories(), c.unseen(), c.image(1), c.mark_seen([1])), ([], None, None, False))
+            self.assertEqual(c.opener.calls, [])
+
+    def test_stories_are_read_with_the_bearer_token_and_cached(self):
+        c, opener = client()
+        rows = c.stories()
+        self.assertEqual([r['id'] for r in rows], [10 + i for i in range(7)])
+        self.assertEqual(set(rows[0]), {'id', 'title', 'summary', 'source', 'has_image', 'seen'})   # the link is not kept
+        self.assertEqual(c.stories(), rows)
+        self.assertEqual(len(opener.calls), 1)
+        self.assertEqual(opener.calls[0][:2], ('GET', '/stories?limit=9'))
+        self.assertEqual(opener.calls[0][3], 'Bearer secret-token')
+
+    def test_cache_expires_and_the_last_good_answer_survives_an_outage(self):
+        now = [1000.0]
+        c, opener = client(clock=lambda: now[0])
+        good = c.stories()
+        opener.answers.clear()
+        now[0] += 10
+        self.assertEqual(c.stories(), good)             # still cached
+        now[0] += news_client.STORIES_TTL
+        self.assertEqual(c.stories(), good)             # expired and unreachable: the old list, no exception
+        calls = len(opener.calls)
+        c.stories()
+        self.assertEqual(len(opener.calls), calls)       # a failure is not retried at once
+
+    def test_failures_never_raise(self):
+        for answers in ({}, {'/stories': b'not json', '/unseen_count': b'[1]', '/image/10.png': b'<html>'}, {'/stories': {'stories': 'x'}, '/unseen_count': {'unseen': 'x'}}):
+            c, _ = client(answers)
+            self.assertEqual(c.stories(), [])
+            self.assertIsNone(c.unseen())
+            self.assertIsNone(c.image(10))
+            self.assertFalse(c.mark_seen([10]))
+
+    def test_bad_rows_are_dropped_and_text_is_clipped(self):
+        c, _ = client({'/stories': {'stories': [{'id': 'x', 'title': 'a'}, {'id': 3}, 5, {'id': 4, 'title': 'T ' * 200, 'summary': 'S ' * 500}]}})
+        rows = c.stories()
+        self.assertEqual([r['id'] for r in rows], [4])
+        self.assertLessEqual(len(rows[0]['title']), 140)
+        self.assertLessEqual(len(rows[0]['summary']), 420)
+
+    def test_unseen_count_image_and_mark_seen(self):
+        c, opener = client()
+        self.assertEqual(c.unseen(), 1)
+        self.assertEqual(c.image(10), PNG)
+        self.assertEqual(c.image(10), PNG)
+        self.assertEqual([x[1] for x in opener.calls].count('/image/10.png'), 1)
+        self.assertIsNone(c.image('10'))
+        self.assertIsNone(c.image(11))
+        self.assertTrue(c.mark_seen([10, 'x', -1]))
+        self.assertEqual(opener.calls[-1][:3], ('POST', '/seen', b'{"ids": [10]}'))
+        self.assertFalse(c.mark_seen([]))
+        self.assertFalse(c.mark_seen('10'))
+        c.unseen()
+        self.assertEqual([x[1] for x in opener.calls].count('/unseen_count'), 2)   # the cache was dropped by the tap
+
+    def test_the_only_write_is_post_seen(self):
+        c, opener = client()
+        c.stories(); c.unseen(); c.image(10); c.mark_seen([10])
+        self.assertEqual({x[1] for x in opener.calls if x[0] == 'POST'}, {'/seen'})
+
+
+class SpeakerTests(unittest.TestCase):
+    def at(self, hour, minute=0):
+        return datetime.datetime(2026, 12, 1, hour, minute).astimezone().timestamp()
+
+    def test_quiet_hours_are_23_to_06(self):
+        for hour, minute, expected in ((22, 59, False), (23, 0, True), (0, 30, True), (5, 59, True), (6, 0, False), (12, 0, False)):
+            self.assertEqual(news_speaker.quiet(self.at(hour, minute)), expected, (hour, minute))
+
+    def test_default_is_kitchen_and_chips_choose(self):
+        s = news_speaker.NewsSpeaker()
+        self.assertEqual(news_speaker.HOMEPODS, ('Kitchen', 'Dining', 'Snug', 'Bedroom'))
+        self.assertEqual(s.chosen, 0)
+        self.assertEqual(s.choose(2), 2)
+        self.assertEqual(s.choose(9), 2)
+        self.assertEqual(s.choose('1'), 2)
+
+    def test_empty_options_means_dry_and_nothing_is_sent(self):
+        sent = []
+        s = news_speaker.NewsSpeaker('', '', opener=lambda *a, **k: sent.append(a), clock=lambda: self.at(12), background=False, log=lambda t: None)
+        self.assertTrue(s.dry())
+        self.assertEqual(s.read({'title': 'Head', 'summary': 'Sum'}), {'ok': True})
+        self.assertEqual(sent, [])
+        self.assertEqual(s.send({}), {'status': 'dry', 'reason': 'speaker_url or speaker_token not set'})
+
+    def test_request_shape_for_ih_speaker(self):
+        seen = []
+        def opener(request, timeout=0):
+            seen.append((request.full_url, request.get_method(), json.loads(request.data), request.get_header('Authorization')))
+            return Response(b'{"status": "spoken"}')
+        logs = []
+        s = news_speaker.NewsSpeaker('http://speaker.test:8831/', 'tok', opener=opener, clock=lambda: self.at(12), background=False, log=logs.append)
+        s.choose(3)
+        self.assertEqual(s.read({'title': 'Head.', 'summary': 'The summary.'}), {'ok': True})
+        url, method, body, auth = seen[0]
+        self.assertEqual((url, method, auth), ('http://speaker.test:8831/speak', 'POST', 'Bearer tok'))
+        self.assertEqual(body, {'text': 'Head. The summary.', 'persona': 'hearth', 'speaker': 'bedroom', 'voice': 'en_gb-jarvis-high', 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': False})
+        self.assertEqual(logs, ['news read aloud: spoken on bedroom'])
+        self.assertNotIn('Head', logs[0])   # the log never carries the story text
+
+    def test_quiet_hours_stay_silent(self):
+        sent = []
+        s = news_speaker.NewsSpeaker('http://speaker.test', 'tok', opener=lambda *a, **k: sent.append(a), clock=lambda: self.at(23, 30), background=False)
+        self.assertEqual(s.read({'title': 'Head', 'summary': 'Sum'}), {'ok': False, 'why': 'quiet hours'})
+        self.assertEqual(sent, [])
+
+    def test_empty_story_and_failures(self):
+        s = news_speaker.NewsSpeaker('http://speaker.test', 'tok', opener=lambda *a, **k: (_ for _ in ()).throw(OSError('x')), clock=lambda: self.at(12), background=False, log=lambda t: None)
+        self.assertEqual(s.read({'title': '', 'summary': ''}), {'ok': False, 'why': 'nothing to read'})
+        self.assertEqual(s.read(None), {'ok': False, 'why': 'nothing to read'})
+        self.assertEqual(s.read({'title': 'Head'}), {'ok': True})   # the failure is only logged
+        self.assertEqual(s.send({})['status'], 'error')
+
+
+@needs_jinja
+class TemplateTests(unittest.TestCase):
+    def setUp(self):
+        import screens_html
+        self.S = screens_html
+
+    def body(self, page): return page.split('</style>')[1]
+
+    def test_list_page_shows_three_stories_with_new_marker_and_paging(self):
+        page = self.body(self.S.news_list({'stories': STORIES, 'page': 0}))
+        for text in ('News', 'Headline 0 &lt;b&gt;', 'Headline 2', 'READ ›', '1/3', '‹ PREV', 'NEXT ›', 'BACK'):
+            self.assertIn(text, page)
+        self.assertNotIn('Headline 3', page)
+        self.assertEqual(page.count('news-new'), 1)   # only story 0 is unseen
+        self.assertIn('Headline 6', self.body(self.S.news_list({'stories': STORIES, 'page': 2})))
+        self.assertIn('Headline 6', self.body(self.S.news_list({'stories': STORIES, 'page': 99})))   # clamped
+        one = self.body(self.S.news_list({'stories': STORIES[:2]}))
+        self.assertIn('btn-full', one); self.assertNotIn('NEXT', one)
+        self.assertIn('No news yet', self.body(self.S.news_list({'stories': []})))
+        self.assertIn('News unavailable', self.body(self.S.news_list(None)))
+
+    def test_story_page_has_picture_read_aloud_and_four_chips(self):
+        page = self.body(self.S.news_story({'story': STORIES[0], 'image': PNG, 'index': 0, 'count': 7, 'speaker': 2}))
+        for text in ('Headline 0 &lt;b&gt;', 'Summary 0', 'READ ALOUD', 'Kitchen', 'Dining', 'Snug', 'Bedroom', '1/7', 'data:image/png;base64,', '‹ PREV', 'NEXT ›'):
+            self.assertIn(text, page)
+        self.assertEqual(page.count('chip on'), 1)
+        self.assertIn('<div class="a chip st-chip on" style="--i:2">Snug</div>', page)
+        plain = self.body(self.S.news_story({'story': STORIES[1], 'image': None, 'index': 0, 'count': 1, 'speaker': 0}))
+        self.assertNotIn('<img', plain); self.assertIn('st-sum wide', plain); self.assertIn('btn-full', plain)
+        self.assertNotIn('<img', self.body(self.S.news_story({'story': STORIES[0], 'image': b'not a png'})))
+        self.assertIn('Story unavailable', self.body(self.S.news_story(None)))
+
+    def test_menu_gets_a_news_row_only_when_asked(self):
+        self.assertNotIn('NEWS', self.body(self.S.menu(None)))
+        menu = self.body(self.S.menu({'news': True}))
+        self.assertLess(menu.index('BIRTHDAYS'), menu.index('NEWS')); self.assertLess(menu.index('NEWS'), menu.index('BACK'))
+        self.assertEqual(menu.count('class="a menu-row"'), 8)
+
+    def test_main_screen_pill_and_dot(self):
+        import kindle_html
+        base = {'device': {'charging': True, 'fresh': True, 'battery': 80}, 'panels': [], 'tasks': [], 'cooking': {'running': False}, 'weather': None}
+        for news, pill, dot in (({'unseen': 2}, True, True), ({'unseen': 0}, True, False), (None, False, False)):
+            page = self.body(kindle_html.page(dict(base, news=news), None, now=12 * 3600))
+            self.assertEqual(('btn-news' in page, 'news-dot' in page), (pill, dot), news)
+        battery = dict(base, news={'unseen': 2}, device={'charging': False})
+        self.assertNotIn('btn-news', self.body(kindle_html.page(battery, None, now=12 * 3600)))   # no controls on battery
+
+    def test_css_positions_match_the_touch_zones(self):
+        for rule in ('.news-row{left:48px;width:976px;height:336px;top:calc(140px + var(--i) * 360px)}', '.st-read{left:48px;top:1000px;width:976px;height:104px',
+                     '.st-chip{top:1126px}', '.btn-news{left:560px;top:884px;width:149.5px}'):
+            self.assertIn(rule, CSS)
+
+
+class FakeHtml:
+    def __init__(self, value=PNG): self.value, self.calls = value, []
+    def screen(self, name, payload, alerts=None, now=None):
+        self.calls.append((name, payload))
+        return self.value
+    def png(self, data, alerts=None, now=None):
+        self.calls.append(('main', None))
+        return self.value
+
+
+class FakeActions:
+    def describe(self, *a, **k): return None
+
+
+class FakeNews:
+    def __init__(self, stories=STORIES, unseen=1):
+        self.rows, self.seen = list(stories), []
+    def enabled(self): return True
+    def stories(self): return self.rows
+    def image(self, story_id): return PNG
+    def mark_seen(self, ids): self.seen.append(ids); return True
+
+
+class SurfaceTests(unittest.TestCase):
+    def make(self, html=None, news=None, speaker=None, charging=True, data=None):
+        self.data = data if data is not None else {'device': {'charging': charging}, 'panels': [], 'tasks': [], 'cooking': {'running': False}, 'news': {'unseen': 1}}
+        s = device_surface.DeviceSurface(lambda: self.data, lambda: {'configured': True, 'complete': True, 'alerts': []}, lambda page: None, None, FakeActions(), lambda v: PNG, None, lambda: {},
+                                         clock=lambda: 1000, html=html if html is not None else FakeHtml(), news=news, speaker=speaker)
+        s.charging = lambda: charging
+        return s
+
+    def boxes(self, zones): return {tuple(z['box']): z['action'] for z in zones}
+
+    def test_main_screen_news_pill_zone(self):
+        _, zones = self.make(news=FakeNews()).build('main', 0, 'asap')
+        self.assertEqual(self.boxes(zones)[(560, 884, 710, 924)], {'kind': 'navigate', 'screen': 'news', 'page': 0, 'eat': 'asap'})
+        for kwargs in ({'news': None}, {'charging': False}, {'html': False}):
+            if kwargs.get('html') is False:
+                s = self.make(news=FakeNews()); s.html = None
+            else:
+                s = self.make(**dict({'news': FakeNews()}, **kwargs))
+            self.assertNotIn((560, 884, 710, 924), self.boxes(s.build('main', 0, 'asap')[1]), kwargs)
+        s = self.make(news=FakeNews(), data={'device': {'charging': True}, 'panels': [], 'tasks': [], 'cooking': {'running': False}})   # the add-on gave no count: no pill
+        self.assertNotIn((560, 884, 710, 924), self.boxes(s.build('main', 0, 'asap')[1]))
+
+    def test_menu_news_row_moves_back_down_only_when_drawn(self):
+        html = FakeHtml()
+        _, zones = self.make(html, FakeNews()).build('menu', 0, 'asap')
+        b = self.boxes(zones)
+        self.assertEqual(b[(140, 1140, 932, 1256)]['screen'], 'news')
+        self.assertEqual(b[(140, 1280, 932, 1396)]['screen'], 'main')
+        self.assertEqual(html.calls[0], ('menu', {'news': True}))
+        _, zones = self.make(None, None).build('menu', 0, 'asap')   # no news client: the old menu
+        self.assertEqual(self.boxes(zones)[(140, 1140, 932, 1256)]['screen'], 'main')
+        self.assertNotIn((140, 1280, 932, 1396), self.boxes(zones))
+        s = self.make(FakeHtml(None), FakeNews())   # Chromium failed: the SVG menu has no NEWS row, so BACK stays where it was
+        _, zones = s.build('menu', 0, 'asap')
+        self.assertEqual(self.boxes(zones)[(140, 1140, 932, 1256)]['screen'], 'main')
+
+    def test_list_zones_pick_open_page_and_back(self):
+        news = FakeNews()
+        s = self.make(news=news)
+        _, zones = s.build('news', 0, 'asap')
+        b = self.boxes(zones)
+        self.assertEqual([b[(48, 140 + i * 360, 1024, 476 + i * 360)] for i in range(3)], [{'kind': 'news_open', 'id': 10 + i, 'page': i} for i in range(3)])
+        self.assertEqual(b[(784, 1240, 1024, 1344)], {'kind': 'navigate', 'screen': 'news', 'page': 1, 'eat': 'asap'})
+        self.assertEqual(b[(48, 1240, 288, 1344)]['page'], 2)   # PREV wraps to the last page
+        self.assertEqual(b[(312, 1240, 760, 1344)]['screen'], 'main')
+        _, zones = s.build('news', 2, 'asap')
+        self.assertEqual(self.boxes(zones)[(48, 140, 1024, 476)], {'kind': 'news_open', 'id': 16, 'page': 6})
+        _, zones = self.make(news=FakeNews(STORIES[:2])).build('news', 0, 'asap')
+        self.assertEqual(self.boxes(zones)[(48, 1240, 1024, 1344)]['screen'], 'main')
+        _, zones = self.make(news=news, charging=False).build('news', 0, 'asap')
+        self.assertEqual(zones, [])   # nothing to tap on battery
+
+    def test_pick_marks_the_story_seen_and_opens_it(self):
+        news = FakeNews(); s = self.make(news=news)
+        _, zones = s.build('news', 0, 'asap')
+        pick = self.boxes(zones)[(48, 500, 1024, 836)]
+        self.assertEqual(s.dispatch(pick), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
+        self.assertEqual(news.seen, [[11]])
+        s.charging = lambda: False
+        self.assertEqual(s.dispatch(pick), {'ok': False})
+        self.assertEqual(news.seen, [[11]])
+
+    def test_story_zones_and_actions(self):
+        news = FakeNews(); speaker = news_speaker.NewsSpeaker('http://speaker.test', 'tok', clock=lambda: datetime.datetime(2026, 12, 1, 12).timestamp(), background=False, log=lambda t: None, opener=lambda *a, **k: Response(b'{"status":"spoken"}'))
+        s = self.make(news=news, speaker=speaker)
+        _, zones = s.build('story', 1, 'asap')
+        b = self.boxes(zones)
+        read = b[(48, 1000, 1024, 1104)]
+        self.assertEqual((read['kind'], read['title'], read['speaker']), ('news_read', 'Headline 1 <b>', 0))
+        self.assertEqual([b[(48 + i * 247, 1126, 283 + i * 247, 1190)] for i in range(4)], [{'kind': 'news_chip', 'index': i, 'page': 1} for i in range(4)])
+        self.assertEqual(b[(48, 1240, 288, 1344)], {'kind': 'news_open', 'id': 10, 'page': 0})
+        self.assertEqual(b[(784, 1240, 1024, 1344)], {'kind': 'news_open', 'id': 12, 'page': 2})
+        self.assertEqual(b[(312, 1240, 760, 1344)], {'kind': 'navigate', 'screen': 'news', 'page': 0, 'eat': 'asap'})
+        _, zones = s.build('story', 5, 'asap')
+        self.assertEqual(self.boxes(zones)[(312, 1240, 760, 1344)]['page'], 1)   # BACK returns to the list page that holds the story
+        _, zones = s.build('story', 6, 'asap')
+        self.assertEqual(self.boxes(zones)[(784, 1240, 1024, 1344)]['page'], 0)   # NEXT wraps
+        # a chip changes the HomePod and redraws the same story; the next picture shows it chosen
+        self.assertEqual(s.dispatch(b[(48 + 2 * 247, 1126, 283 + 2 * 247, 1190)]), {'ok': True, 'navigate': {'screen': 'story', 'page': 1, 'eat': 'asap'}})
+        self.assertEqual(speaker.chosen, 2)
+        html = s.html; s.build('story', 1, 'asap')
+        self.assertEqual(html.calls[-1][1]['speaker'], 2)
+        self.assertEqual(html.calls[-1][1]['count'], 7)
+        # prev/next opens the other story and marks it seen
+        self.assertTrue(s.dispatch(b[(784, 1240, 1024, 1344)])['ok']); self.assertEqual(news.seen, [[12]])
+
+    def test_read_aloud_speaks_only_on_a_tap(self):
+        sent = []
+        def opener(request, timeout=0):
+            sent.append(json.loads(request.data)); return Response(b'{"status":"spoken"}')
+        speaker = news_speaker.NewsSpeaker('http://speaker.test', 'tok', clock=lambda: datetime.datetime(2026, 12, 1, 12).timestamp(), background=False, log=lambda t: None, opener=opener)
+        s = self.make(news=FakeNews(), speaker=speaker)
+        _, zones = s.build('story', 0, 'asap')
+        s.build('news', 0, 'asap'); s.build('main', 0, 'asap'); s.build('menu', 0, 'asap')
+        self.assertEqual(sent, [])   # drawing a screen never speaks
+        read = self.boxes(zones)[(48, 1000, 1024, 1104)]
+        self.assertEqual(s.dispatch(read), {'ok': True})
+        self.assertEqual((len(sent), sent[0]['speaker'], sent[0]['text'], sent[0]['dry_run']), (1, 'kitchen', 'Headline 0 <b>. Summary 0', False))
+        speaker.clock = lambda: datetime.datetime(2026, 12, 1, 23, 15).timestamp()
+        self.assertEqual(s.dispatch(read), {'ok': False, 'why': 'quiet hours'})
+        self.assertEqual(len(sent), 1)
+        s.charging = lambda: False
+        self.assertEqual(s.dispatch(read), {'ok': False})
+
+    def test_fall_back_to_the_main_screen_when_there_is_nothing_to_show(self):
+        for kwargs in ({'news': FakeNews([])}, {'news': None}, {'news': FakeNews(), 'html': FakeHtml(None)}):
+            image, zones = self.make(**kwargs).build('story', 0, 'asap')
+            self.assertEqual(image, PNG)
+            self.assertFalse(any(a.get('kind', '').startswith('news') for a in self.boxes(zones).values()), kwargs)
+
+    def test_story_without_a_speaker_has_no_read_or_chip_zones(self):
+        _, zones = self.make(news=FakeNews(), speaker=None).build('story', 0, 'asap')
+        self.assertFalse(any(a.get('kind') in ('news_read', 'news_chip') for a in self.boxes(zones).values()))
+
+    def test_device_transport_accepts_the_new_screens(self):
+        import device_http
+        src = pathlib.Path(device_http.__file__).read_text()
+        self.assertIn("'news', 'story'", src)
+        script = (pathlib.Path(__file__).resolve().parents[1] / 'device' / 'ih-device.sh').read_text()
+        self.assertEqual(script.count('news|story'), 2)
+
+
+if __name__ == '__main__': unittest.main()

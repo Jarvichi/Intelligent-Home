@@ -12,7 +12,7 @@ MAX_BYTES = 65536
 EXTENSIONS = ('.html', '.css')
 # Which screen a template belongs to. base.html and kindle.css are shared by all of them, so they are previewed on whichever screen is chosen.
 SCREEN_OF = {'main.html': 'main', 'dinner.html': 'dinner', 'home.html': 'home', 'birthdays.html': 'birthdays', 'menu.html': 'menu',
-             'cooking.html': 'cooking', 'loading.html': 'loading', 'tyres.html': 'tyres'}
+             'cooking.html': 'cooking', 'loading.html': 'loading', 'tyres.html': 'tyres', 'news.html': 'news', 'story.html': 'story'}
 
 
 class EditorError(ValueError):
