@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.15.18] - 2026-11-29
+- New "Edit templates" tab on the add-on page (administrators only, needs `renderer: html`). Pick a template file (`kindle.css`, `main.html`, `dinner.html` ...), edit it in a plain text box and press Preview to see the screen drawn with the unsaved text and the live data; nothing is saved by previewing. Save first draws a test picture and refuses (showing the error) if the template or Chromium fails; otherwise it writes your copy to the add-on config folder `templates/` and keeps the previous copy as a backup. Reset goes back to the built-in file; Restore swaps in the backup. Only the built-in file names are accepted and a file is limited to 64 KB.
+- A copy added to or removed from `templates/` is now picked up by the next picture without restarting the add-on (the template cache is cleared on every save, reset and restore).
+
 ## [0.15.17] - 2026-11-28
 - Main screen side margins cut again, from 30 px to 15 px each side (content 15 to 1057 px), as asked on 28 Nov. The normal picture's positions and widths are rescaled and the touch zones move with them. The event (birthday, Christmas ...) picture is drawn by a separate path that still had the old 48 px margins; it is now mapped to the same 15 to 1057 px (stretched about 7% sideways, text sizes otherwise unchanged).
 - No weather cat on the header while an event header (birthday, Christmas, Halloween ...) is showing. The cats elsewhere on the screen are unchanged. The event line itself ('Rob's birthday today!' and its cake) is now larger (up to 38 px with the festive-font boost, was 25).
