@@ -96,3 +96,51 @@ def rename(data, old, new, group=None):
     except (OSError, ValueError):
         pass
     return True, {'changed': hit, 'old': old, 'new': new}
+
+
+STATE_FILE = 'staples_state.json'
+
+
+def _state_raw(data):
+    try:
+        with open(os.path.join(data, STATE_FILE), encoding='utf-8') as fh:
+            raw = json.load(fh)['groups']
+    except (OSError, ValueError, KeyError, TypeError):
+        raw = {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def state(data):
+    """-> {'groups': {id: {'name', 'items': n, 'on': bool}}, 'revision': str}. A group with no saved switch is ON, like the
+    ten input_boolean.staples_* helpers the shopping list reads today. Saved switches for groups that no longer exist are ignored."""
+    import hashlib
+    raw = _state_raw(data)
+    groups = {gid: {'name': g['name'], 'items': len(g['items']), 'on': raw.get(gid) is not False}
+              for gid, g in read(data)['groups'].items()}
+    rev = hashlib.sha256(json.dumps({k: v['on'] for k, v in groups.items()}, sort_keys=True).encode()).hexdigest()
+    return {'groups': groups, 'revision': rev}
+
+
+def set_state(data, group, on, revision):
+    """Switch one group on or off. -> (code, obj). The first write keeps a copy of staples.json in /data/staples_backups/.
+    Nothing here changes any shopping list: POST /shop still takes the groups it is given."""
+    if not isinstance(on, bool) or not isinstance(group, str):
+        return 422, {'errors': ['Invalid staples switch.']}
+    with recipeadmin._WRITE_LOCK:
+        cur = state(data)
+        if group not in cur['groups']:
+            return 422, {'errors': ['No such staples group.']}
+        if revision != cur['revision']:
+            return 409, {'errors': ['The staples switches changed. Reload before saving.']}
+        path = os.path.join(data, STATE_FILE)
+        first = not os.path.exists(path)
+        try:
+            if first:
+                doc = json.load(open(os.path.join(data, FILE), encoding='utf-8'))
+                _backup(data, doc)
+            raw = {g: v['on'] for g, v in cur['groups'].items()}
+            raw[group] = on
+            recipeadmin.atomic(path, {'groups': raw})
+        except (OSError, ValueError):
+            return 500, {'errors': ['The staples switches could not be saved.']}
+        return 200, state(data)

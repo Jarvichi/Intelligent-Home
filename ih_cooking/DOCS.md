@@ -78,6 +78,7 @@ Calendars, the oven, the speaker and the cooking sensor are your own Home Assist
 | `POST /recipes` | new recipe from `{name, steps:[{before,text,short}], prep, shopping, equipment}` |
 | `GET /plan`, `PUT /plan` | meal plan `{mon..sun}`; PUT writes `/data/mealplan.json` |
 | `GET /staples` | the staple groups `{groups: {id: {name, items}}}` |
+Ingress page API: `GET /api/staples` -> `{groups: {id: {name, items, on}}, revision}`; `PUT /api/staples/state` `{group, on, revision}` switches one group (default on; saved in `/data/staples_state.json`, first save backs up `staples.json`). Not read by `/shop` yet.
 | `POST /staples/rename` | `{old, new, group?}` changes the text of one staple line (in every group that has it, or only in `group`); the old file is kept in `/data/staples_backups/` (newest 20). 422 with `errors` when nothing matches or the text is not valid |
 | `POST /shop` | `{recipes:[slugs], groups:[...]}` -> merged shopping list, updates the meal-items ledger |
 | `POST /shop/merge` | `{recipes, groups, have, commit}` -> proposed additions; `commit: false` never writes the ledger. `ledger_written` is true only after a successful atomic ledger save. This endpoint does not add items to Home Assistant. |
