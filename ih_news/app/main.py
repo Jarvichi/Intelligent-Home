@@ -42,7 +42,8 @@ def clean_options(o):
     return {'mode': 'live' if o.get('mode') == 'live' else 'dry', 'api_token': s('api_token'), 'interval_min': clamp(o, 'interval_min', 15, 5, 240),
             'primary_url': s('primary_url', 'https://feeds.bbci.co.uk/news/uk/rss.xml'), 'fallback_url': s('fallback_url', 'https://www.theguardian.com/uk/rss'),
             'image_width': clamp(o, 'image_width', 600, 100, 1200), 'image_height': clamp(o, 'image_height', 400, 80, 1600),
-            'keep_days': clamp(o, 'keep_days', 7, 1, 60), 'max_stories': clamp(o, 'max_stories', 60, 10, 300)}
+            'keep_days': clamp(o, 'keep_days', 7, 1, 60), 'max_stories': clamp(o, 'max_stories', 60, 10, 300),
+            'fetch_articles': o.get('fetch_articles') is not False, 'max_article_chars': clamp(o, 'max_article_chars', 20000, 500, 100000)}
 
 
 class Reader:
@@ -82,7 +83,7 @@ class Base(BaseHTTPRequestHandler):
 
 
 def route(eng, rd, method, path, query, body):
-    """Shared by the token API and the page. -> (status, payload, content type). Paths: /stories /unseen_count /image/<id>.png /seen /status."""
+    """Shared by the token API and the page. -> (status, payload, content type). Paths: /stories /story/<id> /unseen_count /image/<id>.png /seen /status."""
     if method == 'GET':
         if path == '/stories':
             q = parse_qs(query)
@@ -92,6 +93,10 @@ def route(eng, rd, method, path, query, body):
                 limit = 30
             unseen = (q.get('unseen') or ['0'])[0] in ('1', 'true')
             return 200, {'stories': rd.run(eng.stories, unseen, limit), 'unseen': rd.run(eng.unseen_count)}, 'application/json'
+        if path.startswith('/story/'):
+            sid = path[len('/story/'):]
+            st = rd.run(eng.story, int(sid)) if sid.isdigit() and len(sid) < 10 else None
+            return (200, st, 'application/json') if st else (404, {'error': 'no such story'}, 'application/json')
         if path == '/unseen_count':
             return 200, {'unseen': rd.run(eng.unseen_count)}, 'application/json'
         if path == '/status':
