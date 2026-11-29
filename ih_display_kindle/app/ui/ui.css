@@ -11,3 +11,9 @@ button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--input); bo
 button:hover:not(:disabled) { background: var(--accent); color: var(--accent-foreground); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 760px) { .previews { grid-template-columns: 1fr; } }
+.tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
+#view-edit[hidden], #view-preview[hidden] { display: none; }
+textarea { box-sizing: border-box; display: block; width: 100%; margin: .75rem 0; padding: 8px 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--background); color: var(--foreground); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; resize: vertical; }
+textarea:focus-visible { outline: 0; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 40%, transparent); }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }

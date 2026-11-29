@@ -4,6 +4,7 @@ Headless Chromium renders the page to a greyscale PNG. A folder of your own temp
 layout can be changed without touching Python. Anything the page does not draw yet (Halloween, an event-day header) is left to kindle_render.svg():
 supports() says False and Renderer.png() returns None, so the caller falls back. The same happens if a template is broken or Chromium fails.
 """
+import contextlib
 import datetime
 import math
 import os
@@ -32,20 +33,45 @@ class Safe(str):
 
 class Templates:
     """Jinja2 environment: your template folder first (if given), then the built-in templates. jinja2 is imported only when first used."""
-    def __init__(self, override=None):
+    def __init__(self, override=None, drafts=None):
         import jinja2
-        loaders = [jinja2.FileSystemLoader(str(override))] if override and os.path.isdir(str(override)) else []
+        loaders = [jinja2.DictLoader(dict(drafts))] if drafts else []   # unsaved text from the template editor's preview: used before everything else
+        if override and os.path.isdir(str(override)):
+            loaders.append(jinja2.FileSystemLoader(str(override)))
         loaders.append(jinja2.FileSystemLoader(str(BUILTIN)))
         self.loader = jinja2.ChoiceLoader(loaders)
         self.env = jinja2.Environment(loader=self.loader, autoescape=True, undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True)
 
     def render(self, name, **context):
         css = Safe(self.loader.get_source(self.env, 'kindle.css')[0])   # read each time, so an edited stylesheet applies at once
-        return self.env.get_template(name).render(css=css, **context)
+        context.setdefault('css', css)   # a caller may pass its own css
+        return self.env.get_template(name).render(**context)
 
 
 _templates = None
 _override = None
+_local = threading.local()
+
+
+@contextlib.contextmanager
+def draft(files):
+    """While active, THIS thread renders with `files` ({name: text}) in place of the saved templates. Nothing is written; other threads are not affected."""
+    before = getattr(_local, 'drafts', None)
+    _local.drafts = dict(files)
+    try:
+        yield
+    finally:
+        _local.drafts = before
+
+
+def reload():
+    """Forget the cached templates: a copy added to or removed from the override folder is then picked up by the next picture."""
+    global _templates
+    _templates = None
+
+
+def override_folder():
+    return _override
 
 
 def configure(override=None):
@@ -56,6 +82,9 @@ def configure(override=None):
 
 def templates():
     global _templates
+    drafts = getattr(_local, 'drafts', None)
+    if drafts:
+        return Templates(_override, drafts)
     if _templates is None:
         _templates = Templates(_override)
     return _templates

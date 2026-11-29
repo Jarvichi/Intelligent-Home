@@ -7,3 +7,19 @@
  screen.addEventListener('change',()=>{page=0;reload();});document.querySelector('#previous-page').addEventListener('click',()=>{page=Math.max(0,page-1);renderPreview();});document.querySelector('#next-page').addEventListener('click',()=>{page=Math.min(999,page+1);renderPreview();});
  button.addEventListener('click',reload);document.querySelector('#import-sources').addEventListener('click',importSources);refresh();renderPreview();setInterval(()=>{if(!document.hidden){refresh();renderPreview();}},60000);
 })();
+
+(()=>{const $=q=>document.querySelector(q),file=$('#tpl-file'),shot=$('#tpl-screen'),box=$('#tpl-text'),msg=$('#tpl-status');let loaded=false,names=[],drafts=null,saved=null;
+ function say(t){msg.textContent=t;}
+ function show(which){const edit=which==='edit';$('#view-edit').hidden=!edit;$('#view-preview').hidden=edit;$('#tab-edit').setAttribute('aria-pressed',edit);$('#tab-preview').setAttribute('aria-pressed',!edit);if(edit&&!loaded)start();}
+ async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(!r.ok){let t='Request failed.';try{t=(await r.json()).error||t;}catch(e){}throw Error(t);}return r;}
+ function picture(img,blob,slot){const url=URL.createObjectURL(blob);img.src=url;img.hidden=false;if(slot[0])URL.revokeObjectURL(slot[0]);slot[0]=url;}
+ const urls={current:[null],draft:[null]};
+ async function start(){try{const d=await (await api('api/templates')).json();loaded=true;names=d.files;file.innerHTML='';d.files.forEach(f=>{const o=document.createElement('option');o.value=f.name;o.textContent=f.name+(f.custom?' (your copy)':'');file.appendChild(o);});shot.innerHTML='';d.screens.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;shot.appendChild(o);});await open();}catch(e){say(e.message);}}
+ async function open(){try{const d=await (await api('api/templates/file?name='+encodeURIComponent(file.value))).json();box.value=d.text;$('#tpl-origin').textContent=d.custom?'your copy':'built-in';$('#tpl-restore').disabled=!d.backup;$('#tpl-reset').disabled=!d.custom;const f=names.find(x=>x.name===d.name);shot.value=(f&&f.screen)||shot.value||'main';say('');await current();}catch(e){say(e.message);}}
+ async function current(){try{const r=await fetch('api/render.png?screen='+encodeURIComponent(['main','dinner','home','birthdays'].includes(shot.value)?shot.value:'main'));if(r.ok)picture($('#tpl-current'),await r.blob(),urls.current);}catch(e){}}
+ async function refreshList(){const keep=file.value;await start();file.value=keep;await open();}
+ async function act(path,label){try{say(label+'…');const r=await api('api/templates/'+path,{name:file.value,text:box.value,screen:shot.value});if(path==='preview'){picture($('#tpl-draft'),await r.blob(),urls.draft);say('Preview drawn. Nothing was saved.');}else{say(path==='save'?'Saved. The next Kindle picture uses it.':path==='reset'?'Reset. The built-in file is used again.':'Backup restored.');await refreshList();}}catch(e){say(e.message);}}
+ $('#tab-preview').addEventListener('click',()=>show('preview'));$('#tab-edit').addEventListener('click',()=>show('edit'));
+ file.addEventListener('change',open);$('#tpl-preview').addEventListener('click',()=>act('preview','Drawing the preview'));$('#tpl-save').addEventListener('click',()=>act('save','Testing and saving'));
+ $('#tpl-reset').addEventListener('click',()=>{if(confirm('Use the built-in file again? Your copy is kept as the backup.'))act('reset','Resetting');});$('#tpl-restore').addEventListener('click',()=>act('restore','Restoring'));
+})();
