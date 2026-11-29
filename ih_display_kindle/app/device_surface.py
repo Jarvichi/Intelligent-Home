@@ -8,6 +8,7 @@ import device_state
 import device_menu
 import kindle_render
 import popup_render
+import news_pages
 import news_speaker
 
 BATCH_ACTIONS=('done','did','ack','early','delay','tick')
@@ -129,23 +130,31 @@ class DeviceSurface:
                 image=self.html.screen('news',{'stories':stories,'page':current},None)
                 if not image:return self.build('main',0,eat)
                 if powered:
-                    for i,row in enumerate(rows):add([48,124+i*236,1024,360+i*236],{'kind':'news_open','id':row['id'],'page':current*per+i})
+                    for i,row in enumerate(rows):add([48,124+i*236,1024,360+i*236],{'kind':'news_open','id':row['id'],'page':news_pages.encode(current*per+i)})
                 if pages>1:
                     nav([48,1328,268,1432],'news',(current-1)%pages);nav([292,1328,780,1432],'main');nav([804,1328,1024,1432],'news',(current+1)%pages)
                 else:nav([48,1328,1024,1432],'main')
             else:
-                count=len(stories);index=min(page,count-1);story=stories[index]
                 chosen=self.speaker.chosen if self.speaker else 0
-                picture=self.news.image(story['id']) if story.get('has_image') else None
-                image=self.html.screen('story',{'story':story,'image':picture,'index':index,'count':count,'speaker':chosen},None)
+                view=news_pages.story_payload(self.news,stories,page,chosen)   # the article text is fetched (cached) and paged here and in the template
+                count=view['count'];index=view['index'];apage=view['apage'];apages=view['apages'];story=view['story'];here=news_pages.encode(index,apage)
+                image=self.html.screen('story',view,None)
                 if not image:return self.build('main',0,eat)
                 if powered:
                     if self.speaker:   # a small glyph and the speaker name at the top right; the touch areas are bigger than what is drawn
-                        add([860,0,970,120],{'kind':'news_read','title':story['title'],'summary':story['summary'],'speaker':chosen,'page':index})
-                        add([650,0,860,120],{'kind':'news_cycle','page':index})
-                    if count>1:
-                        add([48,1328,268,1432],{'kind':'news_open','id':stories[(index-1)%count]['id'],'page':(index-1)%count})
-                        add([804,1328,1024,1432],{'kind':'news_open','id':stories[(index+1)%count]['id'],'page':(index+1)%count})
+                        add([860,0,970,120],{'kind':'news_read','title':story['title'],'summary':news_pages.lead(view['paragraphs'],story.get('summary')),'speaker':chosen,'page':here})
+                        add([650,0,860,120],{'kind':'news_cycle','page':here})
+                    if count>1 or apages>1:
+                        # PREV / NEXT turn the page of the article; before the first or after the last page they go to the previous / next story (its first page).
+                        # One story only: NEXT after the last page goes back to page 1 and PREV on page 1 to the last page.
+                        if apage>0:before=(index,apage-1)
+                        elif count>1:before=((index-1)%count,0)
+                        else:before=(index,apages-1)
+                        if apage<apages-1:after=(index,apage+1)
+                        elif count>1:after=((index+1)%count,0)
+                        else:after=(index,0)
+                        for box,(go,ap) in (([48,1328,268,1432],before),([804,1328,1024,1432],after)):
+                            add(box,{'kind':'news_page' if go==index else 'news_open','id':stories[go]['id'],'page':news_pages.encode(go,ap)})
                         nav([292,1328,780,1432],'news',index//news_speaker.NEWS_PER_PAGE)
                     else:nav([48,1328,1024,1432],'news',0)
         elif screen=='dinner':
@@ -186,7 +195,7 @@ class DeviceSurface:
         if kind=='navigate':
             if not self.charging():return {'ok':False}
             return {'ok':True,'navigate':{'screen':descriptor['screen'],'page':descriptor['page'],'eat':descriptor['eat']}}
-        if kind in ('news_open','news_cycle','news_read'):
+        if kind in ('news_open','news_page','news_cycle','news_read'):
             if not self.charging():return {'ok':False}
             go={'ok':True,'navigate':{'screen':'story','page':descriptor.get('page',0),'eat':'asap'}}
             if kind=='news_read':   # the tap is handled either way: the device redraws the SAME story (an ok answer without navigate sends it to main)
@@ -196,6 +205,7 @@ class DeviceSurface:
             if kind=='news_cycle':   # the name label: Kitchen > Dining > Snug > Bedroom > Kitchen
                 if self.speaker:self.speaker.choose((self.speaker.chosen+1)%len(news_speaker.HOMEPODS))
                 return go if self.speaker else {'ok':False}
+            if kind=='news_page':return go   # a page turn inside the same story
             if self.news:self.news.mark_seen([descriptor.get('id')])   # the story was picked: the NEWS dot goes when none are unseen
             return go
         if kind=='cook':

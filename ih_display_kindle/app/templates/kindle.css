@@ -187,14 +187,21 @@ svg{display:block}
 .news-dot2{left:4px;top:calc(50% - 12px);width:24px;height:24px;border-radius:50%;background:#000}
 .nav{border:3px solid #000;border-radius:32px;background:#fff;font-size:28px;font-weight:700;text-align:center;line-height:58px;top:1368px;height:64px;letter-spacing:.04em}
 .nav-left{left:48px;width:220px}.nav-mid{left:292px;width:488px}.nav-right{left:804px;width:220px}.nav-full{left:48px;width:976px}
-.st-head{left:48px;top:104px;width:976px;height:156px;font-size:44px;line-height:52px;font-weight:700;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-.st-img{left:236px;top:276px;width:600px;height:400px;border:3px solid #000;box-sizing:content-box;margin:-3px}
 .st-count{left:944px;top:40px;width:80px;font-size:34px;font-weight:700;text-align:right}
 .st-spk{left:660px;top:46px;width:220px;font-size:26px;font-weight:700;text-align:right;color:#444}
 .st-glyph{left:890px;top:36px}
-.st-sum{left:48px;top:700px;width:976px;height:600px;font-size:34px;line-height:48px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:12}
-.st-sum.wide{top:276px;height:1020px;font-size:37px;line-height:52px;-webkit-line-clamp:19}
-.st-src{left:48px;top:1314px;width:976px;font-size:22px;font-weight:700;color:#444}
+/* story page: the text flow area is left 48, top 100, 976 x 1190. news_pages.py pages the article for exactly this box (34 px type, 48 px lines, 12 px between
+   paragraphs; page 1 has the headline and the 360 x 240 picture, later pages a 52 px running title). Change a size here and the numbers there. */
+.st-flow{left:48px;top:100px;width:976px;height:1190px;overflow:hidden}
+.st-head{font-size:44px;line-height:52px;font-weight:700;height:auto;max-height:156px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;margin-bottom:16px}
+.st-img{display:block;width:360px;height:240px;margin:0 auto 14px;border:3px solid #000;box-sizing:content-box}
+.st-run{font-size:26px;line-height:36px;font-weight:700;color:#444;height:36px;margin-bottom:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:2px solid #999}
+.st-text{font-size:34px;line-height:48px;overflow-wrap:anywhere}
+.st-text p{margin:0 0 12px 0}
+.st-text p:last-child{margin-bottom:0}
+.st-text .st-none{color:#444}
+.st-src{left:48px;top:1314px;width:640px;font-size:22px;font-weight:700;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-pg{left:724px;top:1312px;width:300px;font-size:24px;font-weight:700;text-align:right;color:#000}
 
 /* main screen: NEWS pill and its unseen dot */
 .btn-news{left:560px;top:884px;width:149.5px}

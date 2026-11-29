@@ -19,6 +19,9 @@ STORIES_TTL = 60
 COUNT_TTL = 30
 FAIL_WAIT = 15
 IMAGE_KEEP = 12   # dithered pictures are small (tens of KB); more than this many are dropped, oldest first
+STORY_TTL = 600     # an article's text is kept 10 minutes (it does not change, and a page turn must not fetch it again)
+STORY_LIMIT = 262144
+TEXT_KEEP = 12
 MAX_STORIES = 9   # three pages of three
 PNG = b'\x89PNG\r\n\x1a\n'
 
@@ -37,6 +40,7 @@ class NewsClient:
         self.lock = threading.Lock()
         self.cache = {}    # 'stories' / 'count' -> (time, value)
         self.failed = {}   # key -> time of the last failed call
+        self.texts = {}    # story id -> (time, paragraphs), oldest first
         self.images = {}   # story id -> png bytes (kept in insertion order)
 
     def enabled(self):
@@ -60,8 +64,8 @@ class NewsClient:
         except (OSError, ValueError, TypeError, urllib.error.URLError, http.client.HTTPException):
             return None
 
-    def _json(self, path, body=None):
-        data = self._call(path, LIMIT, body)
+    def _json(self, path, body=None, limit=LIMIT):
+        data = self._call(path, limit, body)
         try:
             value = json.loads(data) if data is not None else None
         except (ValueError, UnicodeError):
@@ -100,6 +104,37 @@ class NewsClient:
                                 'source': clip(row.get('source'), 30), 'has_image': row.get('has_image') is True, 'seen': row.get('seen') is True})
             return out[:MAX_STORIES]
         return self._cached('stories', STORIES_TTL, make) or []
+
+    def story_text(self, story_id):
+        """-> the article as a list of paragraphs (GET /story/<id>, cached 10 minutes). Never raises. When the add-on has no article text yet
+        (or cannot be reached) the story's summary from the list is the one paragraph; [] when there is nothing at all."""
+        if type(story_id) is not int or story_id <= 0 or not self.enabled():
+            return []
+        with self.lock:
+            hit = self.texts.get(story_id)
+            now = self.clock()
+            if hit and 0 <= now - hit[0] < STORY_TTL:
+                return list(hit[1])
+            recently_failed = 0 <= now - self.failed.get('story%d' % story_id, -FAIL_WAIT) < FAIL_WAIT
+        value = None if recently_failed else self._json('/story/' + str(story_id), limit=STORY_LIMIT)
+        rows = value.get('paragraphs') if isinstance(value, dict) else None
+        paragraphs = [clip(x, 4000) for x in rows if isinstance(x, str) and x.strip()][:200] if isinstance(rows, list) else []
+        with self.lock:
+            if paragraphs:
+                self.texts.pop(story_id, None)
+                self.texts[story_id] = (self.clock(), paragraphs)
+                while len(self.texts) > TEXT_KEEP:
+                    del self.texts[next(iter(self.texts))]
+                self.failed.pop('story%d' % story_id, None)
+                return list(paragraphs)
+            if value is None:
+                self.failed['story%d' % story_id] = self.clock()
+            if hit:   # unreachable (or an empty answer): the older text beats the summary
+                return list(hit[1])
+        summary = clip(value.get('summary') if isinstance(value, dict) else None, 2500)
+        if not summary:
+            summary = next((x['summary'] for x in self.stories() if x['id'] == story_id), '')
+        return [summary] if summary else []
 
     def unseen(self):
         """-> number of unseen stories, or None when the feature is off or the add-on cannot be reached."""

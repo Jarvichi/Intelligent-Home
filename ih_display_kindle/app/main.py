@@ -22,6 +22,7 @@ import kindle_actions
 import screens_html
 import template_editor
 import news_client
+import news_pages
 import news_speaker
 
 ROOT=Path(__file__).parent/'ui'
@@ -70,7 +71,7 @@ def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts
         if screen in ('news','story'):   # the live stories when the news add-on is set up, otherwise sample ones
             stories=(news.stories() if news and news.enabled() else []) or SAMPLE_STORIES
             if screen=='news':return screens_html.news_list({'stories':stories,'page':page})
-            index=min(page,len(stories)-1);return screens_html.news_story({'story':stories[index],'image':news.image(stories[index]['id']) if news and news.enabled() and stories[index].get('has_image') else None,'index':index,'count':len(stories),'speaker':0})
+            return screens_html.news_story(news_pages.story_payload(news if news and news.enabled() else None,stories,page,0))
         if not snapshot:raise ValueError('Live data is not available.')
         data=snapshot()
         if screen=='home':return screens_html.home(next((x for x in data.get('panels',[]) if x.get('label')=='Home'),None))
