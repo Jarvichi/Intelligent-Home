@@ -44,7 +44,8 @@ class Templates:
 
     def render(self, name, **context):
         css = Safe(self.loader.get_source(self.env, 'kindle.css')[0])   # read each time, so an edited stylesheet applies at once
-        return self.env.get_template(name).render(css=css, **context)
+        context.setdefault('css', css)   # a caller may pass its own css
+        return self.env.get_template(name).render(**context)
 
 
 _templates = None
