@@ -44,3 +44,11 @@ section h2{font-size:18px;margin:24px 0 8px}
 .u-clock-text{display:block;font-size:clamp(28px,8vw,48px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .u-clock[data-state=under] .u-clock-text{color:var(--u-line-session)}
 .u-clock[data-state=no_data] .u-clock-text{color:var(--ih-muted)}
+
+.u-tabs{display:flex;gap:4px;overflow-x:auto;margin:16px 0;padding:4px;border:1px solid var(--border);border-radius:var(--radius);background:var(--muted)}
+.u-tab{flex:1 0 auto;min-height:44px;padding:8px 14px;border:0;border-radius:calc(var(--radius) - 2px);background:transparent;color:var(--muted-foreground);font:inherit;cursor:pointer}
+.u-tab[aria-selected=true]{background:var(--card);color:var(--card-foreground);box-shadow:var(--ih-shadow);font-weight:600}
+.u-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:20px 0}
+.u-metric h2{margin:0 0 8px;font-size:14px;color:var(--muted-foreground)}.u-metric strong{display:block;font-size:32px;line-height:1.2}.u-metric progress{display:block;width:100%;height:8px;margin:12px 0;accent-color:var(--primary)}.u-metric p{margin:8px 0 0}
+.u-plan-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.u-plan-filters label{display:grid;gap:4px;flex:1 1 150px;font-size:13px;color:var(--muted-foreground)}
+.u-message{max-width:720px;margin-top:20px}.u-message h2{margin:0 0 8px}.u-message label{display:block;margin:20px 0 6px}.u-message textarea{min-height:160px;resize:vertical}.u-message-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}.u-message-actions [role=status]{flex:1 1 180px}.u-pace-line{fill:none;stroke-width:2.5}.u-pace-target{stroke:var(--u-line-session);stroke-dasharray:6 4}.u-pace-used{stroke:var(--u-line-week)}

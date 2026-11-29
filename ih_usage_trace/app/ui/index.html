@@ -19,6 +19,20 @@
       </div>
       <p id="purpose" class="ih-metadata"></p>
 
+      <div class="u-tabs" role="tablist" aria-label="Usage Trace sections" id="dashboard-tabs">
+        <button class="u-tab" type="button" role="tab" id="tab-usage" aria-controls="panel-usage" aria-selected="true">Usage</button>
+        <button class="u-tab" type="button" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="false">Today</button>
+        <button class="u-tab" type="button" role="tab" id="tab-message" aria-controls="panel-message" aria-selected="false">Message Clara</button>
+        <button class="u-tab" type="button" role="tab" id="tab-traces" aria-controls="panel-traces" aria-selected="false">Events</button>
+      </div>
+      <div id="panel-usage" role="tabpanel" aria-labelledby="tab-usage">
+        <div class="u-summary" aria-label="Claude usage">
+          <article class="card u-metric"><h2>Week used</h2><strong id="week-used">—</strong><progress id="week-progress" max="100" value="0" aria-label="Week usage"></progress><p id="week-reset" class="ih-metadata">Reset time unavailable</p></article>
+          <article class="card u-metric"><h2>Session used</h2><strong id="session-used">—</strong><progress id="session-progress" max="100" value="0" aria-label="Session usage"></progress><p id="session-reset" class="ih-metadata">Reset time unavailable</p></article>
+          <article class="card u-metric"><h2>Weekly pace</h2><strong id="week-pace">—</strong><p class="ih-metadata">Difference from an even spread</p></article>
+          <article class="card u-metric"><h2>Hours until under pace</h2><strong id="hours-pace">—</strong><p class="ih-metadata">Assuming no further usage</p></article>
+        </div>
+        <p id="usage-note" class="ih-metadata" role="status"></p>
       <section class="u-clock" aria-labelledby="clock-h" data-state="no_data">
         <h2 id="clock-h">Time until under pace</h2>
         <div id="clock" class="u-clock-face" role="timer" aria-live="off" aria-label="No data">
@@ -27,6 +41,15 @@
         <p id="clock-note" class="ih-metadata"></p>
       </section>
 
+        <section class="u-chart" aria-labelledby="pace-chart-heading"><h2 id="pace-chart-heading">Week used vs even pace</h2><p class="ih-metadata">The last seven days of recorded usage and the even-pace target.</p><div class="u-plot" id="pace-plot"></div><p id="pace-chart-status" class="ih-metadata" role="status"></p></section>
+      </div>
+      <div id="panel-today" role="tabpanel" aria-labelledby="tab-today" hidden>
+        <section><h2>Today’s plan</h2><div class="u-plan-filters"><label>Search<input class="input" id="plan-search" type="search" placeholder="Filter plan"></label><label>Status<select class="input" id="plan-status"><option value="">All statuses</option></select></label><label>For<select class="input" id="plan-who"><option value="">Everyone</option></select></label><label>Type<select class="input" id="plan-kind"><option value="">All types</option></select></label><button class="btn btn-outline" id="plan-clear" type="button">Clear</button></div><p class="ih-metadata" id="plan-message" role="status">Loading plan…</p><div class="u-scroll"><table class="u-table" id="plan-table" hidden><thead><tr><th>Time</th><th>Task</th><th>For</th><th>Status</th><th>Type</th></tr></thead><tbody></tbody></table></div></section>
+      </div>
+      <div id="panel-message" role="tabpanel" aria-labelledby="tab-message" hidden>
+        <section class="card u-message"><h2>Message Clara</h2><p class="ih-metadata">Send a message directly to Clara.</p><label for="message-text">Message</label><textarea class="input" id="message-text" rows="8" maxlength="4000" placeholder="Type or paste your message…"></textarea><div class="u-message-actions"><span id="message-status" role="status" aria-live="polite"></span><span id="message-count" class="ih-metadata">0 / 4000</span><button class="btn" id="message-send" type="button" disabled>Send</button></div></section>
+      </div>
+      <div id="panel-traces" role="tabpanel" aria-labelledby="tab-traces" hidden>
       <div class="t-filter" role="search">
         <div class="t-search-row">
           <label class="t-visually-hidden" for="f-search">Search events</label>
@@ -76,9 +99,11 @@
       </section>
 
       <p id="access" class="ih-metadata"></p>
+      </div>
     </main>
   </ih-app>
   <script src="ih-ui.js"></script>
   <script src="ui.js"></script>
+  <script src="dashboard.js"></script>
 </body>
 </html>

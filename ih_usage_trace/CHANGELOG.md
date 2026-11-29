@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0
+- Bring the Agents usage, daily plan and assistant message views into Usage Trace.
+
 ## [0.2.3] - 2026-11-27
 - Add five themes with shared colours and visual details.
 
