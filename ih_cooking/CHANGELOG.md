@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.8] - 2026-11-29
+- Docs: **plan ownership cut-over and rollback** (task #355). No code change. Describes how to switch `manage_plan` on so the add-on file is the only meal plan, how readers (Kindle sensor, weekly meal-vs-calendar check) read `GET /plan` with the old helpers as fallback, and how to roll back.
+
 ## [0.11.7] - 2026-11-29
 - Meal planner page: **Shopping list** section. Preview shows what would be added (via the Shopping add-on `/meal/preview`); Apply adds it via `/meal/apply` (ledger check there), then sends the same Discord notice the old script.meal_shopping_list sent. Held for 2 h after the HA shopping list last changed; one attempt only, an unclear result is never retried; DRY unless `shopping_apply_live` is true. New options: `shopping_url`, `shopping_token`, `shopping_apply_live`, `shopping_list_entity`. `POST /api/shopping/preview`, `POST /api/shopping/apply` (task #354).
 
