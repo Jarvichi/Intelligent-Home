@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.0] - 2026-11-30
+- **A motion sensor's sighting is its ON edge, never its OFF edge.** Room sensors hold `on` for about 4 minutes after the last movement, then turn `off`; that off edge (and the per-poll refresh while `on`) was treated as fresh motion, so a person who had walked on was placed back in the room they left. Now a sensor that is `on` is timed from when it turned on (an `on` older than 6 min means it keeps being retriggered and counts as now), a short pulse found from history is timed from its start, and an off edge is ignored. A later on-edge in a linked room beats an earlier one in the room that is still held `on`.
+
 ## [0.9.0] - 2026-11-30
 - Context hints for the stay-put rule. A sensorless room with a sign of use (a TV from `room_tv_entities` that is awake, or any entity in the new option `room_hint_entities`, e.g. `snug=input_boolean.snug_fire_lit`, that is `on` or `playing`) is 4 times as likely as a neighbour without one when a person is placed in a sensorless neighbour of the room they were last seen in. Hints never place a person by themselves.
 
