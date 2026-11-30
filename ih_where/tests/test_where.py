@@ -301,7 +301,45 @@ class Run(unittest.TestCase):
         h = [{'state': 'off', 'last_changed': iso(NOW - 400)}, {'state': 'on', 'last_changed': iso(NOW - 130)}, {'state': 'off', 'last_changed': iso(NOW - 100)}]
         e = self.eng(s, hist={E.ROOMS['hall']: h})
         a = e.run_once()['people']['person_a']
-        self.assertEqual((a['room'], a['age_s']), ('hall', 100))
+        self.assertEqual((a['room'], a['age_s']), ('hall', 130))  # timed from the pulse's start, not its end
+
+    def test_off_edge_is_never_a_sighting_later_on_edge_in_linked_room_wins(self):
+        # Replay: hall on 12:58:41 (held ~4 min), landing on 12:58:49 off 12:59:08, hall off 13:03:05, asked at 13:03:40.
+        opts = {'people': ['resident=binary_sensor.resident_home'],
+                'room_motion_entities': ['hall=binary_sensor.h_motion', 'landing=binary_sensor.l_motion', 'office=binary_sensor.o_motion'],
+                'room_links': ['hall=landing', 'landing=office']}
+        t0 = NOW
+        def poll(dt, hall, landing, hall_lc, landing_lc):
+            self.t = t0 + dt
+            s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.o_motion': st('off'),
+                 'binary_sensor.h_motion': st(hall, lc=t0 + hall_lc), 'binary_sensor.l_motion': st(landing, lc=t0 + landing_lc)}
+            self.e.ha.states = s
+            return self.e.run_once()['people']['resident']
+        self.e = self.eng({}, opts=opts)
+        self.t = t0 - 60
+        self.e.ha.states = {'binary_sensor.resident_home': st('on'), 'binary_sensor.h_motion': st('off'), 'binary_sensor.l_motion': st('off'), 'binary_sensor.o_motion': st('off')}
+        self.e.run_once()
+        poll(0, 'on', 'off', 0, -3600)
+        poll(5, 'on', 'off', 0, -3600)
+        poll(10, 'on', 'on', 0, 8)
+        poll(25, 'on', 'on', 0, 8)
+        poll(30, 'on', 'off', 0, 27)
+        for dt in range(60, 260, 30):
+            poll(dt, 'on', 'off', 0, 27)
+        poll(270, 'off', 'off', 264, 27)
+        a = poll(299, 'off', 'off', 264, 27)
+        self.assertIn(a['room'], ('landing', 'office'))
+        self.assertNotEqual(a['room'], 'hall')
+
+    def test_sensor_on_since_before_hold_counts_as_seen_now(self):
+        e = self.eng(states(extra={E.ROOMS['hall']: st('on', lc=NOW - 3000)}))
+        a = e.run_once()['people']['person_a']
+        self.assertEqual((a['room'], a['age_s']), ('hall', 0))
+
+    def test_sensor_held_on_ages_from_its_on_edge(self):
+        e = self.eng(states(extra={E.ROOMS['hall']: st('on', lc=NOW - 200)}))
+        a = e.run_once()['people']['person_a']
+        self.assertEqual((a['room'], a['age_s']), ('hall', 200))
 
     def test_unavailable_sensor_is_no_signal(self):
         s = states()

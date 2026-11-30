@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.9.0'
+VERSION = '0.10.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -17,6 +17,7 @@ SWITCH = 'switch.%s_home'
 ROOMS = {}
 DEFAULT_NODE_ATTRS = ('node', 'ap', 'ap_name', 'access_point', 'connected_to', 'connected_node', 'access_host')
 KEEP_DAYS = 14
+HOLD_S = 360  # motion sensors hold 'on' ~4 min after the last movement; an 'on' older than this is a sensor still being retriggered
 TV_ON = ('on', 'playing', 'paused', 'idle', 'buffering')  # a TV that is awake; 'off', 'standby', 'unavailable' give no signal
 
 
@@ -78,13 +79,20 @@ def home_state(states, person, switches=None):
     return None
 
 
+def on_edge(state, now):
+    """Sighting time of a sensor that is 'on': its rising edge (last_changed), never later. An edge older than the hold time
+    (or missing/in the future) means the sensor keeps being retriggered, so it is seen now."""
+    lc = _epoch((state or {}).get('last_changed'))
+    return lc if lc is not None and 0 <= now - lc <= HOLD_S else now
+
+
 def motion_ages(states, seen, now, rooms=None):
     """{room: age_s} for rooms with motion at 'now' or last seen (from DB `seen`: room -> epoch). Unavailable sensors give no signal."""
     out = {}
     for room, ent in (rooms or ROOMS).items():
         st = (states.get(ent) or {}).get('state')
         if st == 'on':
-            out[room] = 0.0
+            out[room] = max(0.0, now - seen[room]) if room in seen else 0.0
         elif st == 'off' and room in seen:
             out[room] = max(0.0, now - seen[room])
     return out
@@ -385,19 +393,20 @@ class Engine:
         for room, ent in rooms.items():
             if (states.get(ent) or {}).get('state') == 'on':
                 active_now.add(room)
+                edge = on_edge(states[ent], now)  # the rising edge is the sighting; the later off edge never is
                 if room not in self.active_rooms:
-                    self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, now, 'observed'))
-                self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=excluded.seen_at', (room, now, ent))
+                    self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, edge, 'observed'))
+                self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=MAX(seen_at,excluded.seen_at)', (room, edge, ent))
             elif (states.get(ent) or {}).get('state') == 'off':
-                # Off just now: a short pulse may have fallen between two polls. Ask the history when the last 'on' ended.
-                # (A bare last_changed is not used: after a Home Assistant restart it is the restart time, not a motion time.)
+                # Off just now: a short pulse may have fallen between two polls. Ask the history when the latest 'on' period began
+                # (its rising edge; the off edge is not a sighting, and a bare last_changed is no motion time after a restart).
                 lc = _epoch(states[ent].get('last_changed'))
                 known = dict(self.db.query('SELECT room, seen_at FROM motion')).get(room, 0)
                 if lc and now - lc <= self.window_s() and lc > known:
-                    end = self._last_on_end(ent, now)
-                    if end:
-                        self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, end, 'recovered'))
-                        self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=MAX(seen_at,excluded.seen_at)', (room, end, ent))
+                    start = self._last_on_start(ent, now)
+                    if start and start > known:
+                        self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, start, 'recovered'))
+                        self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=MAX(seen_at,excluded.seen_at)', (room, start, ent))
         # A TV that is on is a room signal like motion (someone, not who). A TV that is off or offline (WiFi standby) is no signal.
         tvs = tv_entities(self.opts)
         for room, ent in tvs.items():
@@ -528,8 +537,8 @@ class Engine:
                      'unavailable_rooms': unavailable, 'activity': activity, 'context': room_context(states, self.opts), 'timeline': events, 'preview': preview, 'preview_configured': bool(self.opts.get('room_links')), 'people': people}
         return self.last
 
-    def _last_on_end(self, ent, now):
-        """Epoch when the latest 'on' period inside the window ended, or None."""
+    def _last_on_start(self, ent, now):
+        """Epoch when the latest 'on' period that ended inside the window began (its rising edge), or None."""
         try:
             hist = self.ha.history(ent, datetime.fromtimestamp(now - self.window_s(), timezone.utc), datetime.fromtimestamp(now, timezone.utc))
         except Exception as e:
@@ -539,8 +548,9 @@ class Engine:
         for i, h in enumerate(hist):
             if h.get('state') == 'on' and i + 1 < len(hist) and hist[i + 1].get('state') == 'off':
                 nxt = _epoch(hist[i + 1].get('last_changed'))
-                if nxt and nxt <= now:
-                    end = nxt
+                begin = _epoch(h.get('last_changed'))
+                if nxt and begin and nxt <= now:
+                    end = min(begin, nxt)
         return end
 
     def _log_changes(self, now, people):
