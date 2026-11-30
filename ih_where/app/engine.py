@@ -385,7 +385,8 @@ class Engine:
         tracks = self.preview_tracks(homes, signals, ages, now, events, followed, relaxed=True)
         for item in tracks:
             who = item['person']
-            if people[who]['confidence'] == 'none' and people[who]['home'] and (item.get('followed') or len(item['path']) > 1):
+            newer = people[who].get('age_s') is not None and now - item['at'] < people[who]['age_s'] and item['room'] != people[who]['room']
+            if people[who]['home'] and (people[who]['confidence'] == 'none' or newer) and (item.get('followed') or len(item['path']) > 1):
                 people[who] = {'person': who, 'home': True, 'room': item['room'], 'confidence': 'weak',
                                'evidence': people[who]['evidence'] + [{'kind': 'followed', 'room': item['path'][0], 'age_s': int(now - item['at']), 'detail': 'identity rule: motion in the starting room is taken to be them'}],
                                'age_s': int(now - item['at']),

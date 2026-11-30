@@ -263,12 +263,14 @@ class Run(unittest.TestCase):
         self.assertFalse(out['wifi_available'])
         self.assertIsNone(out['people']['person_a']['room'])
 
-    def test_route_preview_is_separate_and_expires(self):
+    def test_route_preview_and_followed_answer_expire(self):
         s = states(extra={'device_tracker.a_phone': st('home', lc=NOW - 30, attributes={'access_point': 'Kitchen Deco'})})
         e = self.eng(s, opts={'wifi_trackers': ['person_a=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen'], 'room_links': ['kitchen=hall']})
         e.run_once(); self.t += 30; e.ha.states = dict(s, **{E.ROOMS['hall']: st('on')})
         result = e.run_once()
-        self.assertEqual(result['people']['person_a']['room'], 'kitchen')
+        # Andrew 30 Nov: an unbroken path from a known position is assumed to be that person (weak answer).
+        self.assertEqual(result['people']['person_a']['room'], 'hall')
+        self.assertEqual(result['people']['person_a']['confidence'], 'weak')
         self.assertEqual(result['preview'][0]['path'], ['kitchen', 'hall'])
         self.assertIn('may be someone else', result['preview'][0]['text'])
         self.t += W + 1
