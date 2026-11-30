@@ -1,0 +1,11 @@
+{
+  "title": "Where",
+  "purpose": "Who is home and which room they are probably in.",
+  "description": "Combines the home/away switches with room motion (and a Wi-Fi node, if one is available) to say where each person is, with a confidence level. Read-only: it sends no notifications and runs no automations.",
+  "navigation": [
+    "One card per person: home or away, room, confidence",
+    "The evidence behind each answer",
+    "Recent changes of answer"
+  ],
+  "access": "Home Assistant authenticated ingress only"
+}

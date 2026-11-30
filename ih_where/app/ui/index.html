@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Where · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
+  <ih-app class="wh-app">
+    <main class="wh-main">
+      <div class="ih-page-heading">
+        <h1 id="page-title">Where</h1>
+        <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      </div>
+      <p class="wh-purpose">Who is home and which room they are probably in. Read-only. A room is never guessed: with no evidence it says "room unknown".</p>
+      <ih-card class="wh-card">
+        <div id="summary" class="wh-summary"></div>
+        <p id="notes" class="ih-metadata"></p>
+        <p id="empty" class="ih-empty-inline" hidden>The engine has not run yet. Answers appear after its first run.</p>
+        <p id="error" class="ih-empty-inline" hidden>Could not load the answers. Try again in a minute.</p>
+      </ih-card>
+      <div id="people" class="wh-people"></div>
+      <ih-card class="wh-card">
+        <h2>Recent changes</h2>
+        <ul id="recent" class="wh-list"></ul>
+        <p id="recent-empty" class="ih-empty-inline" hidden>No changes recorded yet.</p>
+      </ih-card>
+      <footer class="wh-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
