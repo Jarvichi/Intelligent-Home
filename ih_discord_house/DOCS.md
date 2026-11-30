@@ -41,6 +41,8 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `shop_names` | No | Used for `shop` and `got ...` typed in the house channel |
 | `aisles` | No | Used for `shop` and `got ...` typed in the house channel |
 | `aisle_order` | No | Used for `shop` and `got ...` typed in the house channel |
+| `where_url` | No | Base URL of the ih_where add-on (for example `http://<host>:8862`). Empty: `where is <name>` is not offered. |
+| `where_token` | No | ih_where `api_token` (sent as a bearer token, never shown). |
 | `presence` | No | `[{name, entity}]` people and their presence entities |
 | `house_entities` | No | `alarm`, `boiler`, `thermostat`, `bin_next`, `bin_days`, `free_power_events`, `free_power_banked` |
 | `status_device` | No | `label`, `battery`, `seen` for the status line |

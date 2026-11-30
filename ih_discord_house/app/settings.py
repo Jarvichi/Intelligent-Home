@@ -50,6 +50,8 @@ DEFAULTS = {
     'house_entities': {},                # optional keys: alarm, boiler, thermostat, bin_next, bin_days, free_power_events, free_power_banked
     'status_device': {},                 # optional {"label": "Tablet", "battery": "sensor.x", "seen": "sensor.y"}
     'aliases': {},                       # extra words per command, e.g. {"status": "tablet|boiler", "free": "tariff"}
+    'where_url': '',                     # ih_where base URL, e.g. http://<host>:8862 ; '' = 'where is <name>' is not offered
+    'where_token': '',                   # bearer api_token of ih_where (never logged or posted)
     'catchup_cmd': [],                   # command line for "catchup on/off/status" ({sub}, {root} are filled in); [] = not offered
     'catchup_on_args': [],               # appended for "catchup on" ({who} is filled in)
     'catchup_label': 'catch-up',

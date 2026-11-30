@@ -40,6 +40,7 @@ def settings_from_options(o):
         'shopping_list_entity': _text(o.get('shopping_list_entity')) or 'todo.shopping_list',
         'meal_plan_script': _text(o.get('meal_plan_script')), 'shop_names': _text(o.get('shop_names')),
         'command_event': _text(o.get('command_event')) or 'ih_discord_command',
+        'where_url': _text(o.get('where_url')).rstrip('/'), 'where_token': _text(o.get('where_token')),
         'presence': {_text(p.get('name')).lower(): _text(p.get('entity')) for p in (o.get('presence') or []) if _text(p.get('name')) and _text(p.get('entity'))},
         'house_entities': he, 'status_device': dev,
         'aliases': {_text(a.get('command')): _text(a.get('words')) for a in (o.get('aliases') or []) if _text(a.get('command')) and _text(a.get('words'))},
