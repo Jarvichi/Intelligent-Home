@@ -1,11 +1,12 @@
 {
   "title": "Where",
-  "purpose": "Who is home and which room they are probably in.",
-  "description": "Combines the home/away switches with room motion (and a Wi-Fi node, if one is available) to say where each person is, with a confidence level. Read-only: it sends no notifications and runs no automations.",
+  "purpose": "Home status, anonymous room activity and person-linked location evidence.",
+  "description": "Shows household home/away, anonymous room activity and cautiously interpreted person-linked device evidence. Route suggestions are experimental and never change answers.",
   "navigation": [
-    "One card per person: home or away, room, confidence",
-    "The evidence behind each answer",
-    "Recent changes of answer"
+    "People and their evidence",
+    "Recent room activity and movement timeline",
+    "Experimental route suggestions",
+    "Recent answer changes"
   ],
   "access": "Home Assistant authenticated ingress only"
 }

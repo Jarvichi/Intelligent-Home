@@ -17,14 +17,31 @@
         <h1 id="page-title">Where</h1>
         <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
       </div>
-      <p class="wh-purpose">Who is home and which room they are probably in. Read-only. A room is never guessed: with no evidence it says "room unknown".</p>
+      <p class="wh-purpose">See who is home, person-linked location evidence and anonymous room activity.</p>
       <ih-card class="wh-card">
         <div id="summary" class="wh-summary"></div>
         <p id="notes" class="ih-metadata"></p>
         <p id="empty" class="ih-empty-inline" hidden>The engine has not run yet. Answers appear after its first run.</p>
         <p id="error" class="ih-empty-inline" hidden>Could not load the answers. Try again in a minute.</p>
       </ih-card>
+      <p id="stale" class="wh-stale" role="status" hidden>Updates have stopped. The information below is old and must not be treated as current.</p>
+      <h2 class="wh-section-heading">People</h2>
       <div id="people" class="wh-people"></div>
+      <ih-card class="wh-card">
+        <h2>Recent room activity</h2>
+        <p class="ih-metadata">Motion shows activity, not who caused it or whether anyone is still in the room.</p>
+        <ul id="activity" class="wh-list"></ul><p id="activity-empty" class="ih-empty-inline" hidden>No recent activity from available sensors.</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Movement timeline</h2>
+        <p class="ih-metadata">Anonymous sensor events from the last 24 hours. Recovered events use the end of the motion period.</p>
+        <ul id="timeline" class="wh-list"></ul><p id="timeline-empty" class="ih-empty-inline" hidden>No motion events recorded yet.</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Possible routes <span class="wh-tag">Test mode</span></h2>
+        <p class="ih-metadata">Experimental suggestions based on a recent person-linked device report, configured room connections and later motion. They can be wrong and never change the answers.</p>
+        <ul id="preview" class="wh-list"></ul><p id="preview-empty" class="ih-empty-inline" hidden></p>
+      </ih-card>
       <ih-card class="wh-card">
         <h2>Recent changes</h2>
         <ul id="recent" class="wh-list"></ul>

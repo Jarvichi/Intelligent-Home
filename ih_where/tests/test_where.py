@@ -50,8 +50,8 @@ class Decide(unittest.TestCase):
 
     def test_away_is_certain_no_room(self):
         r = self.d('rob', {'andrew': True, 'rob': False}, {'kitchen': 5})
-        self.assertEqual((r['home'], r['room'], r['confidence']), (False, None, 'certain'))
-        self.assertEqual(r['text'], 'Rob: away.')
+        self.assertEqual((r['home'], r['room'], r['confidence']), (False, None, 'likely'))
+        self.assertEqual(r['text'], 'Rob: home switch says away.')
 
     def test_unknown_switch(self):
         r = self.d('rob', {'rob': None}, {'kitchen': 5})
@@ -61,25 +61,30 @@ class Decide(unittest.TestCase):
         r = self.d('andrew', {'andrew': True, 'claire': False, 'rob': False}, {'kitchen': 180, 'hall': 400})
         self.assertEqual((r['room'], r['confidence'], r['age_s']), ('kitchen', 'likely', 180))
         self.assertIn('probably in the kitchen', r['text'])
-        self.assertEqual([e['kind'] for e in r['evidence']], ['home_switch', 'motion', 'motion'])
+        self.assertEqual([e['kind'] for e in r['evidence']], ['home_switch', 'motion'])
 
     def test_several_home_motion_does_not_name(self):
         homes = {'andrew': True, 'claire': True, 'rob': False}
         r = self.d('andrew', homes, {'kitchen': 60})
-        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'weak'))
-        self.assertIn('Someone is in the kitchen', r['text'])
-        self.assertIn('cannot tell who', r['text'])
+        self.assertEqual((r['room'], r['confidence']), (None, 'none'))
+        self.assertIn('room unknown', r['text'])
+        self.assertNotIn('kitchen', r['text'])
 
     def test_wifi_names_person_and_motion_agrees(self):
         homes = {'andrew': True, 'claire': True, 'rob': False}
         r = self.d('andrew', homes, {'kitchen': 60}, {'andrew': 'kitchen'}, True)
-        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'certain'))
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'likely'))
         r = self.d('claire', homes, {'kitchen': 60}, {'andrew': 'kitchen'}, True)   # claire has no wifi: still weak
-        self.assertEqual(r['confidence'], 'weak')
+        self.assertEqual((r['room'], r['confidence']), (None, 'none'))
 
     def test_wifi_without_motion_is_likely(self):
         r = self.d('andrew', {'andrew': True, 'claire': True}, {}, {'andrew': 'hall'}, True)
-        self.assertEqual((r['room'], r['confidence']), ('hall', 'likely'))
+        self.assertEqual((r['room'], r['confidence']), ('hall', 'weak'))
+
+    def test_unknown_household_member_prevents_sole_resident_inference(self):
+        r = self.d('andrew', {'andrew': True, 'claire': None, 'rob': False}, {'kitchen': 5})
+        self.assertIsNone(r['room'])
+        self.assertIn('room unknown', r['text'])
 
     def test_old_motion_ignored_never_invent_room(self):
         r = self.d('andrew', {'andrew': True}, {'kitchen': W + 1})
@@ -107,7 +112,7 @@ class Run(unittest.TestCase):
         self.assertEqual((a['home'], a['room'], a['confidence']), (True, 'kitchen', 'likely'))
         self.assertFalse(out['wifi_available'])
         self.assertTrue(out['notes'])
-        self.assertEqual(out['people']['claire']['text'], 'Claire: away.')
+        self.assertEqual(out['people']['claire']['text'], 'Claire: home switch says away.')
 
     def test_motion_memory_survives_then_expires(self):
         e = self.eng(states(motion='kitchen'))
@@ -139,17 +144,134 @@ class Run(unittest.TestCase):
 
     def test_wifi_from_tracker_attribute(self):
         s = states(home=('andrew', 'claire'), motion='kitchen',
-                   extra={'device_tracker.a_phone': st('home', attributes={'access_point': 'Kitchen Deco'})})
+                   extra={'device_tracker.a_phone': st('home', lc=NOW - 30, attributes={'access_point': 'Kitchen Deco'})})
         e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen']})
         out = e.run_once()
         self.assertTrue(out['wifi_available'])
-        self.assertEqual(out['people']['andrew']['confidence'], 'certain')
-        self.assertEqual(out['people']['claire']['confidence'], 'weak')
+        self.assertEqual(out['people']['andrew']['confidence'], 'likely')
+        self.assertEqual(out['people']['claire']['confidence'], 'none')
 
     def test_tracker_without_node_attribute_gives_nothing(self):
         s = states(home=('andrew', 'claire'), extra={'device_tracker.a_phone': st('home', attributes={'source_type': 'router', 'band': '5G'})})
         e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen']})
         self.assertIsNone(e.run_once()['people']['andrew']['room'])
+
+    def test_unavailable_sensor_does_not_reuse_previous_activity(self):
+        e = self.eng(states(motion='kitchen'))
+        e.run_once()
+        self.t += 30
+        s = states(); s[E.ROOMS['kitchen']] = st('unavailable')
+        e.ha.states = s
+        result = e.run_once()
+        self.assertIsNone(result['people']['andrew']['room'])
+        self.assertEqual(result['activity'], [])
+        self.assertIn('kitchen', result['unavailable_rooms'])
+        self.assertEqual(len(result['timeline']), 1)  # historical evidence remains labelled
+
+    def test_one_active_period_is_one_timeline_event(self):
+        e = self.eng(states(motion='kitchen'))
+        e.run_once(); self.t += 30; e.run_once()
+        self.assertEqual(len(e.timeline()), 1)
+        self.assertEqual(e.last['activity'][0]['room'], 'kitchen')
+
+    def test_stale_or_unmapped_wifi_is_not_available(self):
+        s = states(home=('andrew', 'claire'), extra={'device_tracker.a_phone': st('home', attributes={'access_point': 'Kitchen Deco'})})
+        e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen']})
+        out = e.run_once()
+        self.assertFalse(out['wifi_available'])
+        self.assertIsNone(out['people']['andrew']['room'])
+
+    def test_route_preview_is_separate_and_expires(self):
+        s = states(extra={'device_tracker.a_phone': st('home', lc=NOW - 30, attributes={'access_point': 'Kitchen Deco'})})
+        e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen'], 'room_links': ['kitchen=hall']})
+        e.run_once(); self.t += 30; e.ha.states = dict(s, **{E.ROOMS['hall']: st('on')})
+        result = e.run_once()
+        self.assertEqual(result['people']['andrew']['room'], 'kitchen')
+        self.assertEqual(result['preview'][0]['path'], ['kitchen', 'hall'])
+        self.assertIn('may be someone else', result['preview'][0]['text'])
+        self.t += W + 1
+        self.assertFalse(e.run_once()['preview'])
+
+    def test_route_preview_rejects_untracked_resident_and_crossing_paths(self):
+        s = states(home=('andrew', 'claire'), extra={'device_tracker.a_phone': st('home', lc=NOW - 30, attributes={'access_point': 'Kitchen Deco'})})
+        e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen'], 'room_links': ['kitchen=hall']})
+        e.run_once(); self.t += 30; e.ha.states = dict(s, **{E.ROOMS['hall']: st('on')})
+        self.assertEqual(e.run_once()['preview'], [])
+
+    def test_optional_room_motion_sensor(self):
+        s = states(home=('andrew', 'claire'), extra={'binary_sensor.office_motion': st('on')})
+        e = self.eng(s, opts={'room_motion_entities': ['office=binary_sensor.office_motion']})
+        out = e.run_once()
+        self.assertIn('office', [a['room'] for a in out['activity']])
+        self.assertIsNone(out['people']['andrew']['room'])
+        self.assertIn('office', [a['room'] for a in out['timeline']])
+
+    def test_crossing_simultaneous_motion_prevents_preview(self):
+        s = states(extra={'sensor.phone_room': st('kitchen', lc=NOW - 30)})
+        e = self.eng(s, opts={'person_room_entities': ['andrew=sensor.phone_room'],
+                              'room_links': ['kitchen=hall', 'kitchen=utility_room']})
+        e.run_once(); self.t += 30
+        e.ha.states = dict(s, **{E.ROOMS['hall']: st('on'), E.ROOMS['utility_room']: st('on')})
+        self.assertEqual(e.run_once()['preview'], [])
+
+    def test_person_linked_room_and_media_are_distinct(self):
+        s = states(home=('andrew', 'claire'), extra={
+            'sensor.phone_room': st('Kitchen', lc=NOW - 20),
+            'media_player.kitchen': st('playing')})
+        e = self.eng(s, opts={'person_room_entities': ['andrew=sensor.phone_room'],
+                              'room_context_entities': ['kitchen=media_player.kitchen']})
+        out = e.run_once()
+        self.assertEqual((out['people']['andrew']['room'], out['people']['andrew']['confidence']), ('kitchen', 'weak'))
+        self.assertEqual(out['people']['andrew']['evidence'][-1]['kind'], 'linked_device')
+        self.assertIsNone(out['people']['claire']['room'])
+        self.assertIn('does not establish', out['context'][0]['detail'])
+        self.assertFalse(out['wifi_available'])
+
+    def test_conflicting_person_linked_reports_do_not_select_room(self):
+        s = states(extra={'sensor.phone_room': st('hall', lc=NOW - 20),
+                          'device_tracker.a_phone': st('home', lc=NOW - 20, attributes={'access_point': 'Kitchen Deco'})})
+        e = self.eng(s, opts={'person_room_entities': ['andrew=sensor.phone_room'],
+                              'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen']})
+        result = e.run_once()
+        self.assertIsNone(result['people']['andrew']['room'])
+        self.assertIn('disagree', result['people']['andrew']['text'])
+        self.assertNotIn('andrew', e.anchors)
+
+    def test_stale_person_linked_room_is_ignored(self):
+        s = states(home=('andrew', 'claire'), extra={'sensor.phone_room': st('kitchen')})
+        e = self.eng(s, opts={'person_room_entities': ['andrew=sensor.phone_room']})
+        self.assertIsNone(e.run_once()['people']['andrew']['room'])
+
+    def test_ibeacon_requires_recent_mapped_close_receiver(self):
+        s = states(home=('andrew', 'claire'), extra={'sensor.beacon_distance': st('1.5', lc=NOW - 20, attributes={'source': 'upstairs_receiver'})})
+        e = self.eng(s, opts={'ibeacon_sensors': ['andrew=sensor.beacon_distance'],
+                              'ibeacon_receivers': ['upstairs_receiver=office'], 'ibeacon_max_distance_m': 3.0})
+        result = e.run_once()['people']['andrew']
+        self.assertEqual((result['room'], result['confidence']), ('office', 'weak'))
+        self.assertEqual(result['evidence'][-1]['kind'], 'ibeacon')
+        for state, source, age in (('4', 'upstairs_receiver', 20), ('1', 'unmapped', 20), ('1', 'upstairs_receiver', 900), ('unknown', 'upstairs_receiver', 20)):
+            e.ha.states['sensor.beacon_distance'] = st(state, lc=NOW-age, attributes={'source': source})
+            self.assertIsNone(e.run_once()['people']['andrew']['room'])
+
+    def test_conflicting_ibeacon_and_linked_sensor_abstains(self):
+        s = states(home=('andrew', 'claire'), extra={
+            'sensor.phone_room': st('kitchen', lc=NOW - 10),
+            'sensor.beacon_distance': st('1', lc=NOW - 10, attributes={'source': 'receiver'})})
+        e = self.eng(s, opts={'person_room_entities': ['andrew=sensor.phone_room'],
+                              'ibeacon_sensors': ['andrew=sensor.beacon_distance'],
+                              'ibeacon_receivers': ['receiver=office']})
+        result = e.run_once()['people']['andrew']
+        self.assertIsNone(result['room'])
+        self.assertIn('disagree', result['text'])
+
+    def test_recovery_does_not_treat_sensor_outage_as_motion_end(self):
+        ent = E.ROOMS['hall']
+        s = states(); s[ent] = st('off', lc=NOW - 10)
+        h = [{'state': 'on', 'last_changed': iso(NOW - 50)},
+             {'state': 'unavailable', 'last_changed': iso(NOW - 10)}]
+        e = self.eng(s, hist={ent: h})
+        self.assertIsNone(e.run_once()['people']['andrew']['room'])
+        self.assertEqual(e.timeline(), [])
 
     def test_answer_log_only_on_change(self):
         e = self.eng(states(motion='kitchen'))
@@ -194,6 +316,14 @@ class Api(unittest.TestCase):
     def test_no_result_yet(self):
         self.assertEqual(self.get('/where')[0], 503)
 
+    def test_stale_result_is_not_served_as_current(self):
+        self.eng.run_once()
+        self.eng.clock = lambda: NOW + 91
+        code, body = self.get('/where')
+        self.assertEqual(code, 503)
+        self.assertEqual(json.loads(body)['error'], 'location data is stale')
+        self.assertTrue(ui_server.public_data(self.eng, E.VERSION)['stale'])
+
     def test_where_all_and_one(self):
         self.eng.run_once()
         code, body = self.get('/where')
@@ -203,7 +333,7 @@ class Api(unittest.TestCase):
         code, body = self.get('/where?person=Andrew')
         p = json.loads(body)
         self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text'})
-        self.assertEqual((p['person'], p['room'], p['confidence']), ('andrew', 'hall', 'weak'))   # andrew and rob both home
+        self.assertEqual((p['person'], p['room'], p['confidence']), ('andrew', None, 'none'))   # andrew and rob both home
         self.assertEqual(self.get('/where?person=nobody')[0], 404)
         self.assertNotIn(b'tok', body)
 
