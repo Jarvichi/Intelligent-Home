@@ -125,6 +125,20 @@ class Run(unittest.TestCase):
         self.assertEqual(result['people']['resident']['room'], 'study')
         self.assertEqual(result['people']['resident']['evidence'][0]['entity'], 'binary_sensor.resident_home')
 
+    def test_tv_on_is_a_room_signal_and_standby_is_not(self):
+        opts = {'people': ['resident=binary_sensor.resident_home'], 'room_tv_entities': ['lounge=media_player.lounge_tv']}
+        s = {'binary_sensor.resident_home': st('on'), 'media_player.lounge_tv': st('playing')}
+        result = self.eng(s, opts=opts).run_once()
+        self.assertEqual(result['people']['resident']['room'], 'lounge')
+        self.assertIn('media_player.lounge_tv', [e.get('entity') for e in result['people']['resident']['evidence']])
+        self.t = NOW + 3600
+        s['media_player.lounge_tv'] = st('off')
+        result = self.eng(s, opts=opts).run_once()
+        self.assertIsNone(result['people']['resident']['room'])
+        s['media_player.lounge_tv'] = st('unavailable')
+        result = self.eng(s, opts=opts).run_once()
+        self.assertIsNone(result['people']['resident']['room'])
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))

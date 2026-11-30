@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.0] - 2026-11-30
+- New option `room_tv_entities` (`room=media_player.x`): a TV that is on, playing, paused or idle counts as a room signal like motion (someone is there, not who). A TV that is off, in standby or offline (Wi-Fi TVs drop off in standby) gives no signal.
+
 ## [0.3.0] - 2026-11-30
 - New **Floor plan** tab: each person's circle (profile picture or initial) in the room the answer names, faded when only a weak guess. The plan and pictures are private and are read from `/share/ih_where` (`floorplan.json`, `avatars/`); nothing about the house layout is in this repository. Shared folder mounted read-only. Task #381.
 

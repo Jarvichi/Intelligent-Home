@@ -1,5 +1,5 @@
 name: "Intelligent Home - Where"
-version: "0.3.0"
+version: "0.4.0"
 slug: ih_where
 image: "ghcr.io/jarvichi/{arch}-ih_where"
 description: "Read-only room finder: says whether each person is home and, when the evidence allows, which room. Uses the home/away switches and room motion sensors (and a Wi-Fi node, if one is set). Answers only: no notifications, no automations, no service calls."
@@ -33,6 +33,7 @@ options:
   node_rooms: []
   room_links: []
   room_motion_entities: []
+  room_tv_entities: []
   person_room_entities: []
   ibeacon_sensors: []
   ibeacon_receivers: []
@@ -53,6 +54,8 @@ schema:
   room_links:
     - str
   room_motion_entities:
+    - str
+  room_tv_entities:
     - str
   person_room_entities:
     - str

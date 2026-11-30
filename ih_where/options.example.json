@@ -7,6 +7,7 @@
   "node_rooms": [],
   "room_links": [],
   "room_motion_entities": [],
+  "room_tv_entities": [],
   "person_room_entities": [],
   "ibeacon_sensors": [],
   "ibeacon_receivers": [],
