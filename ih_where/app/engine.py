@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.7.0'
+VERSION = '0.8.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -202,12 +202,52 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
 
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now):
+STAY_QUIET_S = 120      # a sensor room quiet this long: the person has probably moved into a sensorless neighbour
+STAY_ROOM_SHARE = 0.15  # what the sensor room itself keeps once it has been quiet
+
+
+def adjacency(opts):
+    adj = {}
+    for item in opts.get('room_links', []) or []:
+        if isinstance(item, str) and '=' in item:
+            a, b = (valid_room(x) for x in item.split('=', 1))
+            if a and b and a != b:
+                adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
+    return adj
+
+
+def stay_put(room, at, now, adj, sensor_rooms, seen):
+    """Stay-put rule: a person stays where they were last placed until a sensor on one of that room's exits fires.
+    -> {'dist': {room: share}, 'dark': [...]} or None when an exit has fired since (we can no longer tell)."""
+    exits = adj.get(room, set())
+    dark = sorted(n for n in exits if n not in sensor_rooms)
+    # He may have stepped into a sensorless neighbour: its exits count too (except the room he came from).
+    watched = (set(exits) | {x for d in dark for x in adj.get(d, set())}) - {room}
+    if any(n in sensor_rooms and seen.get(n, 0) > at + 5 for n in watched):
+        return None
+    if room not in sensor_rooms:
+        return {'dist': {room: 1.0}, 'dark': dark}
+    quiet = now - max(at, seen.get(room, 0))
+    if not dark or quiet < STAY_QUIET_S:
+        return {'dist': {room: 1.0}, 'dark': dark}
+    dist = {room: STAY_ROOM_SHARE}
+    for n in dark:
+        dist[n] = (1.0 - STAY_ROOM_SHARE) / len(dark)
+    return {'dist': dist, 'dark': dark}
+
+
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
     if home is not True:
         return {'rooms': [], 'moving': None}
+    if stay:
+        # Stay-put odds do not fade with time; only a slow rise of 'unknown' (5 % per hour, at most 40 %).
+        unknown = min(0.4, 0.1 + 0.05 * stay_age / 3600.0)
+        rooms = [{'room': r, 'p': round(v * (1.0 - unknown), 3)} for r, v in sorted(stay.items(), key=lambda x: -x[1])]
+        rooms.append({'room': 'unknown', 'p': round(unknown, 3)})
+        return {'rooms': rooms, 'moving': None}
     w = {}
     def add(room, weight):
         if room and weight > 0:
@@ -239,6 +279,7 @@ class Engine:
         self.anchors = {}
         self.followed_people = set()
         self.trail_last = {}
+        self.last_known = {}  # person -> (room, epoch): last firm position; kept past the window for the stay-put rule
         self.changed = {}    # person -> epoch when their person-linked room value last CHANGED
         self.confirmed = {}  # person -> epoch of the latest report (a report may re-assert an unchanged value)
         configured = pairs(opts.get('people'))
@@ -434,9 +475,43 @@ class Engine:
                                'age_s': int(now - item['at']),
                                'text': '%s: home, probably in the %s (followed from the %s; assumed from the last known position or identity rule and the motion path, not confirmed).' % (who.capitalize(), nice(item['room']), nice(item['path'][0]))}
         by_person = {item['person']: item for item in tracks}
+        # Remember each person's last firm position (a followed path end, or a person-linked report timed from its CHANGE).
+        for item in tracks:
+            if homes.get(item['person']) is True:
+                self.last_known[item['person']] = (item['room'], item['at'])
+        for who, room in signals.items():
+            if homes.get(who) is True and kinds.get(who) in ('wifi', 'ibeacon', 'linked_device'):
+                at = min(now - ages.get(who, 0), self.changed.get(who, now - ages.get(who, 0)))
+                if who not in by_person and (who not in self.last_known or self.last_known[who][1] <= at):
+                    self.last_known[who] = (room, at)
+        adj = adjacency(self.opts)
+        sensor_rooms = set(self.rooms) | set(tvs)
+        stay = {}
+        for who, a in people.items():
+            if homes.get(who) is not True:
+                self.last_known.pop(who, None); continue
+            lk = self.last_known.get(who)
+            if not lk:
+                continue
+            sp = stay_put(lk[0], lk[1], now, adj, sensor_rooms, {**seen, **{r: now for r in active_now}})
+            if sp is None:
+                del self.last_known[who]; continue
+            # Only fills a gap: any answer that already names a room keeps priority.
+            if a['room'] is not None:
+                continue
+            stay[who] = (sp, lk)
+            best = max(sp['dist'].items(), key=lambda x: x[1])
+            if best[1] >= 0.5:
+                a.update({'room': best[0], 'confidence': 'weak', 'age_s': int(now - lk[1]),
+                          'evidence': a['evidence'] + [{'kind': 'stay_put', 'room': lk[0], 'age_s': int(now - lk[1]), 'detail': 'last placed here; no exit sensor has fired since'}],
+                          'text': '%s: home, probably in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), nice(best[0]), nice(lk[0]), mins(now - lk[1]))})
+            else:
+                names = ' or '.join(nice(r) for r in sorted(sp['dist']))
+                a.update({'text': '%s: home, in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), names, nice(lk[0]), mins(now - lk[1]))})
         for who, a in people.items():
             others_home = any(h is not False for q, h in homes.items() if q != who)
-            a.update(room_probabilities(who, homes.get(who), motion, signals, ages, by_person.get(who), others_home, self.window_s(), now))
+            a.update(room_probabilities(who, homes.get(who), motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
+                                        stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0))
         self._log_changes(now, people)
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]

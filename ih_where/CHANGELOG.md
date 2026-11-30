@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.0] - 2026-11-30
+- **Stay put until an exit fires.** `ih_where` remembers each person's last firm position (a followed path end or a person-linked report timed from its change). While no sensor on that room's exits has fired since, they are assumed still there; once the room's own sensor has been quiet for 2 min and the room has sensorless neighbours (listed in `room_links` but without a motion sensor, e.g. a snug), most of the odds move to those neighbours. The answer only fills a gap (when no other evidence names a room), is `weak`, and says so. If an exit sensor fires the memory is cleared. The odds no longer fade over the window in this case; `unknown` rises slowly (5 % an hour, at most 40 %). The memory is kept in RAM only (lost on restart).
+
 ## [0.7.0] - 2026-11-30
 - A person-linked room report that is re-asserted every minute is now timed from when its value last CHANGED, not from the latest refresh. Motion along the room links after that change now overrules the stale report (before, a refreshed report hid the walk that followed it). Only motion in the last `window_min` is considered, and a report stays valid while it is re-asserted.
 
