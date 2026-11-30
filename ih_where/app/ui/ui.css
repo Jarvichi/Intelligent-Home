@@ -43,3 +43,11 @@
 .wh-avatar-ring{fill:var(--ih-surface);stroke:var(--ih-accent);stroke-width:4}
 .wh-avatar-ring.weak{opacity:.55}
 .wh-avatar-text{fill:var(--ih-text);font-size:26px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+
+.wh-moving{margin:6px 0;color:var(--ih-accent);font-size:13px;font-weight:650}
+.wh-odds{margin-top:10px;border-top:1px solid var(--ih-line);padding-top:8px}
+.wh-odds summary{cursor:pointer;color:var(--ih-muted);font-size:13px}
+.wh-odds-row{display:grid;grid-template-columns:minmax(80px,1fr) 2fr 40px;gap:8px;align-items:center;padding:4px 0;font-size:13px}
+.wh-odds-bar{display:block;height:8px;border-radius:999px;background:var(--ih-surface-raised);overflow:hidden}
+.wh-odds-bar i{display:block;height:100%;background:var(--ih-accent)}
+.wh-odds-pct{text-align:right;color:var(--ih-muted)}

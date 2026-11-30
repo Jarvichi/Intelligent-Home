@@ -178,6 +178,25 @@ class Run(unittest.TestCase):
         self.assertEqual(r['people']['resident']['room'], 'landing')
         self.assertIn('followed', r['people']['resident']['text'])
 
+    def test_room_odds_sum_to_one_and_moving_is_reported(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'person_room_entities': ['resident=sensor.guess_resident'],
+                'room_motion_entities': ['lounge=binary_sensor.lounge_motion', 'hall=binary_sensor.hall_motion'],
+                'room_links': ['lounge=hall']}
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'),
+             'sensor.guess_resident': dict(state='lounge', attributes={}, last_changed=iso(NOW - 5), last_updated=iso(NOW - 5)),
+             'binary_sensor.lounge_motion': st('off'), 'binary_sensor.hall_motion': st('on')}
+        e = self.eng(s, opts=opts)
+        r = e.run_once()
+        odds = r['people']['resident']['rooms']
+        self.assertAlmostEqual(sum(x['p'] for x in odds), 1.0, places=2)
+        self.assertEqual(odds[-1]['room'], 'unknown')
+        self.assertEqual(r['people']['resident']['moving']['to'], 'hall')
+        self.assertEqual(r['people']['resident']['moving']['from'], 'lounge')
+        away = self.eng(dict(s, **{'binary_sensor.other_home': st('off')}), opts=opts).run_once()
+        self.assertEqual(away['people']['other']['rooms'], [])
+        self.assertIsNone(away['people']['other']['moving'])
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))
@@ -416,7 +435,7 @@ class Api(unittest.TestCase):
         self.assertEqual(set(j['people']), set(E.PEOPLE))
         code, body = self.get('/where?person=Person_a')
         p = json.loads(body)
-        self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text'})
+        self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text', 'rooms', 'moving'})
         self.assertEqual((p['person'], p['room'], p['confidence']), ('person_a', None, 'none'))   # person_a and person_c both home
         self.assertEqual(self.get('/where?person=nobody')[0], 404)
         self.assertNotIn(b'tok', body)

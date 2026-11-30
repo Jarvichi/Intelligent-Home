@@ -14,7 +14,7 @@ ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '
           '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys are ever sent. Options and the token are never included.
-PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence')
+PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence', 'rooms', 'moving')
 
 
 def public_data(eng, version):
