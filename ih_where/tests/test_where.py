@@ -161,6 +161,23 @@ class Run(unittest.TestCase):
         r = e.run_once()
         self.assertIsNone(r['people']['resident']['room'])
 
+    def test_path_from_a_known_person_beats_identity_rule(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'person_room_entities': ['resident=sensor.guess_resident'],
+                'room_motion_entities': ['lounge=binary_sensor.lounge_motion', 'hall=binary_sensor.hall_motion', 'landing=binary_sensor.landing_motion'],
+                'room_links': ['lounge=hall', 'hall=landing'], 'room_person_rules': ['landing=other']}
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'),
+             'sensor.guess_resident': dict(state='lounge', attributes={}, last_changed=iso(NOW - 5), last_updated=iso(NOW - 5)),
+             'binary_sensor.lounge_motion': st('off'), 'binary_sensor.hall_motion': st('on'), 'binary_sensor.landing_motion': st('off')}
+        e = self.eng(s, opts=opts)
+        e.run_once()
+        self.t = NOW + 20
+        s['binary_sensor.hall_motion'] = st('off'); s['binary_sensor.landing_motion'] = st('on')
+        r = e.run_once()
+        self.assertNotEqual(r['people']['other']['room'], 'landing')
+        self.assertEqual(r['people']['resident']['room'], 'landing')
+        self.assertIn('followed', r['people']['resident']['text'])
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))
