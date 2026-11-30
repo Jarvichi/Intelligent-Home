@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.0] - 2026-11-30
+- **A room beats "unknown".** Andrew's rule: when the choice is between unknown and a room, the room is used, even if unknown has the higher share. When a person is home but the answer would say "room unknown" and any room has evidence (a room with p > 0 in the rough odds, a last-known or stay-put room, anonymous motion while others are home), the answer now names the best room, `weak`, with its age ("home, probably in the kitchen (last seen 12 min ago; weak guess, best of the rough odds)") and a `best_guess` evidence line. "unknown" stays in the odds list but is never the headline when a room exists. "room unknown" is only said when there is no room evidence at all. The page's person card, the plan's away line and the odds footnote follow the same rule. Existing rules (device reports, followed paths, stay-put) still run first.
+
 ## [0.11.0] - 2026-11-30
 - New room signal: the phone's Wi-Fi node. Options `person_bssid_entities` (`person=sensor.entity`, the sensor state is the connected node address) and `bssid_rooms` (`address=room`, several addresses may share a room). Addresses are normalised (lowercase, hex groups padded to 2 digits); `unknown`, `unavailable`, empty and unmapped values are ignored. Timed from the sensor's last change. Because the phone sticks to its old node, it ranks below fresher motion: newer motion in a linked room (or anywhere once the reading is older than 2 windows) wins and both show in the odds; alone it gives `likely`, "on the X Wi-Fi node (may lag)". A node reading never conflicts with other device reports (they take precedence) and yields to a sensorless neighbour that shows signs of use.
 

@@ -254,8 +254,35 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
         ev.append({'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(age), 'detail': 'someone, not who'})
         return {'person': person, 'home': True, 'room': room, 'confidence': 'likely', 'evidence': ev, 'age_s': int(age),
                 'text': '%s: home, probably in the %s (motion %s; only known resident home, assuming no visitors).' % (name, nice(room), mins(age))}
+    # Still 'room unknown' here on purpose: the stay-put and followed-path rules run after this and may name a better room.
+    # run_once() then applies best_room_guess() so a room is never replaced by 'unknown' when any room has evidence.
     return {'person': person, 'home': True, 'room': None, 'confidence': 'none', 'evidence': ev, 'age_s': None,
             'text': '%s: home, room unknown. Recent motion cannot identify who moved.' % name}
+
+
+def best_room_guess(answer, odds, now, motion=None, last_known=None):
+    """A room beats 'unknown' (Andrew, 30 Nov 2026). If the person is home but the answer names no room, and the rough odds
+    hold any room with p > 0 (even when 'unknown' has the higher share), name the best one, weak. Pure; returns a new answer or the
+    same one. 'unknown' stays in the odds list. With no room evidence at all the answer stays 'room unknown'."""
+    if answer.get('home') is not True or answer.get('room'):
+        return answer
+    cand = [o for o in (odds or []) if o.get('room') != 'unknown' and o.get('p', 0) > 0]
+    if not cand:
+        return answer
+    room = max(cand, key=lambda o: o['p'])['room']
+    if last_known and last_known[0] == room:
+        age, why = int(now - last_known[1]), 'last seen'
+    elif motion and room in motion:
+        age, why = int(motion[room]), 'last seen'
+    else:
+        age, why = None, None
+    text = '%s: home, probably in the %s' % (answer['person'].capitalize(), nice(room))
+    if age is not None:
+        text += ' (%s %s; weak guess, best of the rough odds)' % (why, mins(age))
+    else:
+        text += ' (weak guess, best of the rough odds)'
+    return dict(answer, room=room, confidence='weak', age_s=age, text=text + '.',
+                evidence=list(answer.get('evidence') or []) + [{'kind': 'best_guess', 'room': room, 'age_s': age, 'detail': 'best room in the rough odds; a room is named even when unknown has the higher share'}])
 
 
 
@@ -591,6 +618,8 @@ class Engine:
             others_home = any(h is not False for q, h in homes.items() if q != who)
             a.update(room_probabilities(who, homes.get(who), motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
                                         stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who)))
+        for who in list(people):
+            people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))
         self._log_changes(now, people)
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
