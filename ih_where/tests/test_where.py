@@ -197,6 +197,24 @@ class Run(unittest.TestCase):
         self.assertEqual(away['people']['other']['rooms'], [])
         self.assertIsNone(away['people']['other']['moving'])
 
+    def test_reasserted_report_does_not_hide_the_walk_after_it(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'person_room_entities': ['resident=sensor.guess_resident'],
+                'room_motion_entities': ['landing=binary_sensor.landing_motion', 'hall=binary_sensor.hall_motion', 'kitchen=binary_sensor.kitchen_motion'],
+                'room_links': ['landing=hall', 'hall=kitchen']}
+        def guess():  # the value was set at NOW but is re-asserted (last_updated moves) every run
+            return dict(state='landing', attributes={}, last_changed=iso(NOW), last_updated=iso(self.t))
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'), 'sensor.guess_resident': guess(),
+             'binary_sensor.landing_motion': st('on'), 'binary_sensor.hall_motion': st('off'), 'binary_sensor.kitchen_motion': st('off')}
+        self.t = NOW
+        e = self.eng(s, opts=opts); e.run_once()
+        self.t = NOW + 15; s.update({'sensor.guess_resident': guess(), 'binary_sensor.landing_motion': st('off'), 'binary_sensor.hall_motion': st('on')}); e.run_once()
+        self.t = NOW + 28; s.update({'sensor.guess_resident': guess(), 'binary_sensor.hall_motion': st('off'), 'binary_sensor.kitchen_motion': st('on')}); e.run_once()
+        self.t = NOW + 70; s.update({'sensor.guess_resident': guess(), 'binary_sensor.kitchen_motion': st('off')})
+        r = e.run_once()
+        self.assertEqual(r['people']['resident']['room'], 'kitchen')
+        self.assertGreater(dict((x['room'], x['p']) for x in r['people']['resident']['rooms'])['kitchen'], dict((x['room'], x['p']) for x in r['people']['resident']['rooms']).get('landing', 0))
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))
