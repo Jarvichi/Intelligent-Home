@@ -162,3 +162,6 @@ Everything stays on your network. Nothing is sent out. The page shows job titles
 ## Where the work comes from
 
 IH Work takes its tasks **only** from IH Tasks, and only tasks in the stage **Approved** (the owner's approval is the gate). When work starts the task moves to Implementing; when the worker completes it, it moves to Verifying with the worker's result; if the worker stops or fails it goes back to Planning with the reason. If the IH Tasks API cannot be reached (or the url/token is not set) nothing is handed out and a warning is shown: there is no fallback to any other list.
+
+## Next pickup
+`GET /status` has `next_pickup`: `{now, at, hours, reason}`. `at` is a local ISO time (null when `now`, stopped, unreadable or not reached in 14 days). It comes from `gate.next_pickup`, which steps forward in 10-minute steps: pace falls 100/168 points an hour, each moment uses its own band (day or night) and that band's start level, and the end-of-week sprint (pace ignored) counts. It assumes no more usage, so it is a "no earlier than" time, and the 5-hour session limit is not predicted. The page shows it as one line under the status.
