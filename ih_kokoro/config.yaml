@@ -1,5 +1,5 @@
 name: "Intelligent Home - Kokoro"
-version: "0.1.0"
+version: "0.2.0"
 slug: ih_kokoro
 image: "ghcr.io/jarvichi/{arch}-ih_kokoro"
 description: "A natural-sounding local voice (Kokoro) for Home Assistant speech, served over the Wyoming protocol. Runs on the home network only."
@@ -8,6 +8,11 @@ arch:
 startup: services
 boot: manual
 init: false
+ingress: true
+ingress_port: 8099
+panel_title: "IH · Kokoro"
+panel_icon: mdi:account-voice
+panel_admin: true
 # Wyoming port: reachable by Home Assistant at 32c8114c-ih-kokoro:10210, NOT published on the network.
 ports:
   10210/tcp: null

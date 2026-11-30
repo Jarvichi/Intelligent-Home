@@ -2,6 +2,6 @@
  "requires": [],
  "ui": {
   "title": "Kokoro",
-  "purpose": "A natural-sounding local voice for house announcements (alternative to Piper). No page of its own."
+  "purpose": "A natural-sounding local voice for house announcements (alternative to Piper). The page shows status and voices and plays a test phrase in the browser."
  }
 }

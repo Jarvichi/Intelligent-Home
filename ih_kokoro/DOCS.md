@@ -17,6 +17,10 @@ Runs [Kokoro](https://github.com/hexgrad/kokoro) (an open-source voice model, in
 2. In Home Assistant: Settings, Devices and services, Add integration, **Wyoming Protocol**. Host `32c8114c-ih-kokoro`, port `10210`.
 3. A `tts.kokoro` entity appears. Try it: Developer tools, Actions, `tts.speak`, entity `tts.kokoro`, a media player, a message and (optionally) `options: voice: bm_george`.
 
+## The page
+
+Open **IH · Kokoro** in the sidebar (admins only). It shows whether the model is loaded, the version, the voices and their language, the Wyoming port and how many requests have been handled (and when the last one was). The **Try it** box renders a phrase of up to 200 characters and plays it in your browser only; it is never sent to a speaker. One try every 5 seconds, and it waits its turn behind Home Assistant requests. The page text is never logged.
+
 ## Options
 
 | Option | Required? | What it is |

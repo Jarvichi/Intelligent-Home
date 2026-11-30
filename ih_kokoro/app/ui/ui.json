@@ -1,0 +1,7 @@
+{
+  "title": "Kokoro",
+  "purpose": "See that the local Kokoro voice is running, which voices it has, and try a phrase in your browser.",
+  "description": "Kokoro is a local text-to-speech voice that Home Assistant reaches over the Wyoming protocol. This page shows whether the model is loaded, the voices and languages it serves, how many requests it has handled and when the last one was. The Try it box plays a short phrase in this browser only; it never goes to a speaker.",
+  "navigation": ["Shows status, version and the Wyoming port", "Lists the voices and their language", "Plays a short test phrase in the browser only"],
+  "access": "Home Assistant authenticated admin ingress only"
+}
