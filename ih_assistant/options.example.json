@@ -24,6 +24,8 @@
   "speaker_token": "",
   "weather_url": "http://172.30.32.1:8799",
   "weather_token": "",
+  "where_url": "http://172.30.32.1:8862",
+  "where_token": "",
   "hearth": {
     "enabled": false,
     "persona": "hearth",

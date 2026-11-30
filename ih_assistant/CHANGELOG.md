@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.31.0] - 2026-11-30
+
+### Added
+- `GET /persona/<key>/whereis` (everyone) and `GET /persona/<key>/whereis?person=<name>` (read only): who is where, from the ih_where add-on (`GET <where_url>/where[?person=]`, bearer `where_token`, 5 s timeout). Every persona may ask about every person. The answer passes ih_where's fields through (`person`, `home`, `room`, `confidence`, `evidence`, `age_s`, `text`) with a note: repeat the confidence honestly ("probably the kitchen", "room unknown") and never guess. New options `where_url` (default `http://172.30.32.1:8862`) and `where_token` (ih_where's `api_token`; password, never logged). Without a token the feature is off and the reply says so in plain words. No notifications, no writes. Needs ih_where.
+- Different from the existing `/persona/<key>/where` (that one is GPS and home/away only).
+
 ## [0.30.4] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

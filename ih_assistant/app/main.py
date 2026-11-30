@@ -25,7 +25,7 @@ import inbox_events as inboxmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.30.3'
+VERSION = '0.31.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -110,6 +110,8 @@ FACT_RE = re.compile(r'^[a-z0-9_.-]{1,64}/[a-z0-9_.-]{1,64}$')
 FACT_TIMEOUT_S = 5
 WEATHER_TIMEOUT_S = 5
 WEATHER_DEFAULT_URL = 'http://172.30.32.1:8799'   # ih_jobs_metoffice host port
+WHERE_TIMEOUT_S = 5
+WHERE_DEFAULT_URL = 'http://172.30.32.1:8862'   # ih_where host port
 GIF_MAX_BYTES = 8 * 1024 * 1024
 GIF_CACHE_MAX = 300   # pictures kept for reuse; the oldest go first
 GIF_REUSE_CHANCE = 0.5
@@ -257,6 +259,7 @@ def load_options(path):
             'discord_push': o.get('discord_push') is not False,
             'presence_entities': parse_presence_entities(o.get('presence_entities')),
             'weather_url': str(o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'weather_token': str(o.get('weather_token') or '').strip(),
+            'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
             'inbox_live': o.get('inbox_events') == 'live', 'inbox_url': str(o.get('inbox_url') or 'http://172.30.32.1:8800').strip().rstrip('/'), 'inbox_token': str(o.get('inbox_token') or '').strip(),
@@ -278,6 +281,7 @@ class Assistant:
         self.caldav_factory = caldav_factory
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
+        self.where_opener = None     # urlopen-like for the who-is-where lookup (tests inject a fake)
         self.facts_opener = facts_opener   # urlopen-like, for the orchestrator facts (tests inject a fake)
         self.ha = ha   # Home Assistant client (calendar_events, state); None = no HA
         self.tz = tz
@@ -2251,6 +2255,33 @@ class Assistant:
             return 200, {'ok': False, 'available': False, 'text': 'The weather service gave an answer I could not read.'}
         return 200, {'ok': True, 'available': True, 'summary': data}
 
+    def whereis_view(self, key, person=None):
+        """Who is where, from the ih_where add-on (GET <where_url>/where[?person=], bearer where_token, read only, short timeout).
+        Everyone may ask about everyone (Andrew, 28 Nov). Passes ih_where's answer through unchanged (home, room, confidence, evidence, age_s, text);
+        the persona must repeat the confidence and never guess. Plain-sentence answers when off or failing; the token is never logged. -> (code, body)"""
+        token, url = self.opts.get('where_token'), self.opts.get('where_url')
+        if not (token and url):
+            return 200, {'ok': False, 'available': False, 'text': 'Who-is-where lookup is not set up yet. Say you cannot tell.'}
+        person = (person or '').strip().lower()
+        if person and not re.fullmatch(r'[a-z0-9_-]{1,32}', person):
+            return 400, {'ok': False, 'available': False, 'text': 'That is not a valid person name.'}
+        req = urllib.request.Request(url + '/where' + ('?person=' + person if person else ''), headers={'Authorization': 'Bearer ' + token})
+        try:
+            with (self.where_opener or urllib.request.urlopen)(req, timeout=WHERE_TIMEOUT_S) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            self.log('persona %s: where lookup refused (HTTP %s)' % (key, e.code))
+            if e.code == 404:
+                return 200, {'ok': False, 'available': False, 'text': 'The location service does not know that person.'}
+            return 200, {'ok': False, 'available': False, 'text': 'The location service refused the lookup, so I cannot tell where anyone is right now.'}
+        except Exception as e:
+            self.log('persona %s: where lookup failed (%s)' % (key, type(e).__name__))
+            return 200, {'ok': False, 'available': False, 'text': 'I could not reach the location service just now, so I cannot tell where anyone is.'}
+        if not isinstance(data, dict):
+            return 200, {'ok': False, 'available': False, 'text': 'The location service gave an answer I could not read.'}
+        return 200, {'ok': True, 'available': True, 'where': data,
+                     'note': "Repeat the confidence honestly ('probably the kitchen', 'room unknown'). Never guess a room. Read only: do not notify anyone because of this."}
+
     def where_view(self, key):
         """Where this person is (GPS if available, else home/away), who else is home, and what their calendar says about now. Read only.
         Others' details are limited to home/away. -> (code, body)"""
@@ -2702,6 +2733,8 @@ def make_handler(app):
                 return self._send(*app.calendar_view(key, (q.get('days') or ['14'])[0], (q.get('start') or [None])[0]))
             if method == 'GET' and act == 'weather' and len(parts) == 3:
                 return self._send(*app.weather_view(key))
+            if method == 'GET' and act == 'whereis' and len(parts) == 3:
+                return self._send(*app.whereis_view(key, (parse_qs(u.query).get('person') or [''])[0]))
             if method == 'GET' and act == 'where' and len(parts) == 3:
                 return self._send(*app.where_view(key))
             if method == 'GET' and act == 'behaviour' and len(parts) == 3:
@@ -2802,7 +2835,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['where_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
