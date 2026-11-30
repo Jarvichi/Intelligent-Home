@@ -1,35 +1,50 @@
 # Where
 
-## What it does
-Every `interval_s` seconds it reads Home Assistant states (read-only) and works out, per person (andrew, claire, rob):
-1. **Home or away** from `switch.<person>_home` (certain). A missing or unavailable switch gives "cannot tell".
-2. **Room**, newest evidence inside `window_min` minutes:
-   - Motion: kitchen, living room, hall and utility room detectors; upstairs and top-floor hallway occupancy sensors. Motion says someone, not who. Unavailable sensors count as no signal.
-   - Wi-Fi node (strong): only when `wifi_trackers` and `node_rooms` are set and the tracker exposes the node (see below).
-3. **Who-is-it rule.** One person home: motion is them (confidence `likely`). Several home: motion is `weak` ("someone is in the kitchen, cannot tell who"); a person is named only when their Wi-Fi node agrees (`certain` if motion agrees too, `likely` otherwise). No evidence: `room: null`, confidence `none`, "room unknown". A room is never invented.
+IH Where is a read-only view of household location evidence. It reads Home Assistant states, stores a short anonymous movement timeline and returns answers; it does not run automations or send notifications.
 
-## Wi-Fi node: what was found (30 Nov 2026)
-The router integration (`tplink_router`, Deco type) gives each phone only `connection`, `band` and `source_type`. It does NOT say which node a phone is on. So today the add-on runs on motion only and says so in the answer. If an attribute with the node name ever appears (or a template sensor is made from the router's own API, which needs the router admin login: Andrew's decision), set:
-- `wifi_trackers`: `["andrew=device_tracker.xxx"]`
-- `wifi_node_attributes`: attribute names to read (empty = node, ap, ap_name, access_point, connected_to, connected_node, access_host)
-- `node_rooms`: `["Kitchen=kitchen"]` (node name = room key: kitchen, living_room, hall, utility_room, upstairs_hallway, top_floor_hallway)
+## Answers and room activity
+
+Home/away comes from household on/off entities configured in `people`. If a switch is unavailable, the answer is unknown. An away answer describes what the switch says; it is not a guarantee.
+
+Motion identifies room activity, not the person who caused it and not whether anyone is still present. If several people are home, or anyone else's home status is unknown, anonymous motion is shown once under **Recent room activity** and a person's room remains unknown without person-linked evidence. If every other resident is known to be away, recent motion is a likely indication for the remaining resident, subject to visitors and other motion sources.
+
+Person-linked Wi-Fi, room and iBeacon reports can suggest a room. A report means a device was observed, not that its owner must be there; motion in the same room provides supporting but anonymous evidence. No combination is called certain. Reports older than `window_min`, unavailable sensors and conflicting person-linked room reports are not used to select a room. The page lists unavailable motion sensors and keeps historical motion clearly separate from current activity.
+
+A sensor's active state is recorded once as an observation; a short pulse recovered from Home Assistant history is recorded at the end of that motion period. The timeline retains up to 24 hours locally and presents at most 80 recent events. Earlier events will only exist from the time this version begins recording them.
+
+If an update fails for more than three polling intervals (at least 90 seconds), the page marks the result stale and the answer API returns 503 instead of serving an old location as current.
+
+## Possible routes: test mode
+
+The page can display experimental route suggestions, separately from the answers. Configure `room_links` for adjacent rooms and a recent person-linked device source. For example, `kitchen=hall` connects the rooms in both directions. The tracker follows later motion along those connections only while its conservative ambiguity checks pass; untracked or unknown residents, competing routes and near-simultaneous events can prevent a suggestion. A route is only a possibility, can be caused by someone else, and never changes the location answer. Tracks are kept in memory and expire after the motion window or a restart.
+
+## Optional evidence
+
+For step-by-step setup and verification, see [tracking setup](TRACKING_SETUP.md).
+
+Each list uses `left=right` entries in the add-on configuration. The lists start empty; installing this version does not create sensors, discover personal devices or change Home Assistant.
+
+- `room_motion_entities`: room key to HA binary motion/occupancy sensor, e.g. `office=binary_sensor.office_motion`. Adds to or replaces a recovered room mapping. Sensor `on` is an observation; `off` is not proof that a room is empty.
+- `room_context_entities`: room key to media player, e.g. `office=media_player.office`. Playing media is displayed as context, never as proof of occupancy or identity. A HomePod can be used this way if its playing state is available in HA.
+- `person_room_entities`: person to a sensor whose state is a room name, e.g. `<person>=sensor.example_room`. This can accept an existing room estimate from a separate phone/watch proximity system. It must actually report a room; a standard `home`/`not_home` phone tracker is not a room sensor.
+- `wifi_trackers`: person to device tracker, and `node_rooms`: reported Wi-Fi node to room. `wifi_node_attributes` selects the attribute names (the defaults include `node`, `ap` and `access_point`). Some router integrations do not expose the connected node; configuration alone does not make it available.
+- `ibeacon_sensors`: person to an iBeacon estimated-distance sensor. `ibeacon_receivers` maps its `source` attribute to a room, and `ibeacon_max_distance_m` limits the accepted estimated distance (default 3 m). The beacon must be uniquely associated with the person, and the reporting receiver must be mapped. Distance, receiver selection and device association are approximate; a phone can be left behind. The add-on never provisions beacons or Bluetooth receivers. iBeacon Tracker reports the receiver with the strongest signal, not a verified room.
+- `room_links`: adjacent room pairs, e.g. `kitchen=hall`, for the test-mode route preview. Without these and fresh person-linked evidence, the preview cannot propose routes.
+
+For room identifiers use simple names such as `living_room`; names are normalised. iPhone Companion app location is useful for home/away, but it does not by itself provide a continuous room location. Apple Watches and HomePods are not automatically person-linked room sensors in this add-on. Any optional room estimate needs an existing HA entity and appropriate setup.
 
 ## Answers
-`GET /where?person=andrew` (header `Authorization: Bearer <api_token>`):
-`{person, home, room, confidence, evidence[], age_s, text}`. Without `person`: `{at, version, window_min, wifi_available, notes, people{...}}`. `/healthz` is open. 401 without the token, 404 for an unknown person, 503 before the first run.
-Rob and Claire location answers are for household members and their own assistant only.
 
-## Options
-`api_token`, `interval_s` (30), `window_min` (10), `wifi_trackers`, `wifi_node_attributes`, `node_rooms`.
+`GET /where?person=<person>` (header `Authorization: Bearer <api_token>`) returns `{person, home, room, confidence, evidence[], age_s, text}`. Without `person`, the response also includes anonymous `activity`, `context`, `timeline`, `preview` and sensor availability alongside `people`. `room` is null when identity cannot be established. Existing consumers should handle null rather than treating the latest anonymous room as a person's location.
 
-## After install (Andrew)
-Set `api_token`, turn on auto_update in the Supervisor page of the add-on. Boot is auto and the watchdog is set in config.yaml. Dry run for a day: compare the page's "Recent changes" with real movements.
+`/healthz` is open. The answers endpoint returns 401 without a token, 404 for an unknown person, and 503 before the first successful update or when the result is stale. The admin-only ingress page displays the last result with a stale warning if necessary.
 
-## Rollback
-Stop and uninstall. Nothing else was changed in Home Assistant.
+## Other options
+
+Add each household member to `people` as `person=home_status_entity`; the entity must be a switch, binary sensor or input boolean. New installations start with no household-specific people or room mappings. Existing installations can recover previously recorded names and motion entity mappings from the local database when `people` is empty, but any room without a prior motion record must be configured. Explicit settings take precedence.
+
+`api_token`, `interval_s` (30), `window_min` (10), `wifi_trackers`, `wifi_node_attributes`, and `node_rooms` are retained from the first version. Answer changes are retained for 14 days; the separate anonymous movement timeline is retained for 24 hours. Set `api_token` after installing and compare the page against real movements before relying on any inference.
 
 ## Restore
-Stop the add-on. Copy the newest file from /data/backup over /data/ih.db, delete ih.db-wal and ih.db-shm, start the add-on.
 
-## Page
-Side panel "IH · Where" (admin only, ingress port 8863): one card per person with confidence and evidence, the Wi-Fi note, recent changes. No controls; it never shows the token or options.
+Stop the add-on. Copy the newest file from `/data/backup` over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, and start the add-on. Uninstalling removes the add-on; it does not change Home Assistant sensors or automations.

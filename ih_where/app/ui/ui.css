@@ -26,3 +26,5 @@
 .wh-footer a{color:var(--ih-link);text-decoration:none}.wh-footer a:hover{text-decoration:underline}
 @media(max-width:700px){.wh-app{padding:14px 12px 32px}.ih-page-heading h1{font-size:27px}.livepill{padding:6px 9px;font-size:11px;white-space:normal}}
 @media(max-width:520px){.wh-footer{font-size:9px}}
+
+.wh-section-heading{font-size:17px;margin:20px 0 12px}.wh-stale{padding:12px;border:1px solid var(--ih-warn);border-radius:var(--ih-radius-control);background:var(--ih-surface);color:var(--ih-text)}

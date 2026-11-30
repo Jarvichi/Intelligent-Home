@@ -21,11 +21,18 @@ def public_data(eng, version):
     return {
         'version': version,
         'ran': bool(last),
+        'stale': eng.stale() if last else False,
         'at': last.get('at'),
         'window_min': last.get('window_min'),
         'wifi_available': bool(last.get('wifi_available')),
         'notes': [n for n in (last.get('notes') or []) if isinstance(n, str)],
         'people': [{k: p.get(k) for k in PERSON_KEYS} for p in people.values()],
+        'unavailable_rooms': last.get('unavailable_rooms', []),
+        'activity': last.get('activity', []),
+        'context': last.get('context', []),
+        'timeline': last.get('timeline', []),
+        'preview': last.get('preview', []),
+        'preview_configured': bool(last.get('preview_configured')),
         'recent': eng.recent(30) if hasattr(eng, 'recent') else [],
     }
 

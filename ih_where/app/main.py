@@ -30,9 +30,11 @@ def answer(eng, query):
     last = eng.last
     if not last:
         return 503, {'error': 'no result yet'}
+    if eng.stale():
+        return 503, {'error': 'location data is stale', 'last_update': last.get('at')}
     person = (parse_qs(query).get('person') or [''])[0].strip().lower()
     if not person:
-        return 200, {k: last[k] for k in ('at', 'version', 'window_min', 'wifi_available', 'notes', 'people')}
+        return 200, {k: last[k] for k in ('at', 'version', 'window_min', 'wifi_available', 'notes', 'unavailable_rooms', 'activity', 'context', 'timeline', 'preview', 'people')}
     if person not in last['people']:
         return 404, {'error': 'unknown person', 'people': list(last['people'])}
     return 200, last['people'][person]

@@ -1,2 +1,7 @@
 # Intelligent Home - Where
-Read-only room finder. Says whether each person is home and, when the evidence allows, which room. It never guesses a room, sends no notification, runs no automation and calls no service. Method: House Brain note `projects/where-am-i/method`.
+
+A read-only view of household home/away status, anonymous room activity and cautiously interpreted person-linked evidence. See [DOCS.md](DOCS.md) for optional sensors, route previews and limitations.
+
+For the evidence behind the approach and options for iPhones, watches, HomePods and iBeacons, see [room location research](RESEARCH.md).
+
+For step-by-step device and receiver configuration, see [tracking setup](TRACKING_SETUP.md).
