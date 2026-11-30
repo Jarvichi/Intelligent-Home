@@ -11,16 +11,10 @@ MIGRATIONS = [
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
     (3, 'CREATE TABLE motion_events(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, at REAL NOT NULL, source TEXT NOT NULL)'),
 ]
-PEOPLE = ('andrew', 'claire', 'rob')
+# Empty generic defaults. Household-specific mappings belong in add-on options.
+PEOPLE = ()
 SWITCH = 'switch.%s_home'
-ROOMS = {
-    'kitchen': 'binary_sensor.kitchen_motion_detector',
-    'living_room': 'binary_sensor.living_room_motion_detector',
-    'hall': 'binary_sensor.hall_motion_detector',
-    'utility_room': 'binary_sensor.utility_room_motion_detector',
-    'upstairs_hallway': 'binary_sensor.upstairs_hallway_sensor_occupancy',
-    'top_floor_hallway': 'binary_sensor.top_floor_hallway_sensor_occupancy',
-}
+ROOMS = {}
 DEFAULT_NODE_ATTRS = ('node', 'ap', 'ap_name', 'access_point', 'connected_to', 'connected_node', 'access_host')
 KEEP_DAYS = 14
 
@@ -54,8 +48,9 @@ def valid_room(value):
     return room if room and len(room) <= 64 and room not in ('unknown', 'unavailable', 'none', 'home', 'not_home') else None
 
 
-def motion_rooms(opts):
+def motion_rooms(opts, previous=None):
     result = dict(ROOMS)
+    result.update(previous or {})
     for room, entity in pairs(opts.get('room_motion_entities')).items():
         room = valid_room(room)
         if room and entity.startswith('binary_sensor.'):
@@ -63,8 +58,8 @@ def motion_rooms(opts):
     return result
 
 
-def home_state(states, person):
-    s = (states.get(SWITCH % person) or {}).get('state')
+def home_state(states, person, switches=None):
+    s = (states.get((switches or {}).get(person, SWITCH % person)) or {}).get('state')
     if s == 'on':
         return True
     if s == 'off':
@@ -109,7 +104,7 @@ def wifi_rooms(states, opts, now=None, max_age=None):
     return out
 
 
-def person_room_signals(states, opts, now, max_age):
+def person_room_signals(states, opts, now, max_age, people=None):
     """Optional person-linked room entity. Stale, conflicting and invalid reports are ignored."""
     candidates = {}
     for person, entity in pairs(opts.get('person_room_entities')).items():
@@ -117,12 +112,12 @@ def person_room_signals(states, opts, now, max_age):
         state = states.get(entity) or {}
         room = valid_room(state.get('state') or '')
         updated = _epoch(state.get('last_updated') or state.get('last_changed'))
-        if person in PEOPLE and room and updated is not None and -60 <= now - updated <= max_age:
+        if person in (people if people is not None else PEOPLE) and room and updated is not None and -60 <= now - updated <= max_age:
             candidates[person] = (room, max(0, now - updated))
     return candidates
 
 
-def ibeacon_signals(states, opts, now, max_age):
+def ibeacon_signals(states, opts, now, max_age, people=None):
     """Map a person's beacon distance sensor's reporting receiver to a room, if close and recent."""
     receivers = {slug(source): valid_room(room) for source, room in pairs(opts.get('ibeacon_receivers')).items()}
     try:
@@ -141,7 +136,7 @@ def ibeacon_signals(states, opts, now, max_age):
         source = (st.get('attributes') or {}).get('source')
         room = receivers.get(slug(source)) if source else None
         updated = _epoch(st.get('last_reported') or st.get('last_updated') or st.get('last_changed'))
-        if person in PEOPLE and room and math.isfinite(distance) and 0 <= distance <= limit and updated is not None and -60 <= now - updated <= max_age:
+        if person in (people if people is not None else PEOPLE) and room and math.isfinite(distance) and 0 <= distance <= limit and updated is not None and -60 <= now - updated <= max_age:
             result[person] = (room, max(0, now - updated))
     return result
 
@@ -156,7 +151,7 @@ def room_context(states, opts):
     return result
 
 
-def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None, source_kinds=None, rooms=None):
+def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None, source_kinds=None, rooms=None, switches=None):
     """-> dict {person, home, room, confidence, evidence, age_s, text}. Pure function."""
     rooms = rooms or ROOMS
     name = person.capitalize()
@@ -165,7 +160,7 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
     if home is None:
         return {'person': person, 'home': None, 'room': None, 'confidence': 'none', 'evidence': ev, 'age_s': None,
                 'text': "%s: I cannot tell if they are home (the home switch is unavailable)." % name}
-    ev.append({'kind': 'home_switch', 'entity': SWITCH % person, 'detail': 'home' if home else 'away'})
+    ev.append({'kind': 'home_switch', 'entity': (switches or {}).get(person, SWITCH % person), 'detail': 'home' if home else 'away'})
     if not home:
         return {'person': person, 'home': False, 'room': None, 'confidence': 'likely', 'evidence': ev, 'age_s': None,
                 'text': '%s: home switch says away.' % name}
@@ -186,7 +181,7 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
         return {'person': person, 'home': True, 'room': None, 'confidence': 'none', 'evidence': ev, 'age_s': None,
                 'text': '%s: home, room unknown%s.' % (name, why)}
     room, age = recent[0]
-    others = [homes.get(p) for p in PEOPLE if p != person]
+    others = [h for p, h in homes.items() if p != person]
     if all(h is False for h in others):
         ev.append({'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(age), 'detail': 'someone, not who'})
         return {'person': person, 'home': True, 'room': room, 'confidence': 'likely', 'evidence': ev, 'age_s': int(age),
@@ -203,6 +198,19 @@ class Engine:
         self.last = {}
         self.active_rooms = set()
         self.anchors = {}
+        configured = pairs(opts.get('people'))
+        self.switches = {slug(name): entity for name, entity in configured.items()
+                         if valid_room(name) and entity.startswith(('switch.', 'binary_sensor.', 'input_boolean.'))}
+        if not opts.get('people'):
+            # Existing installations already have answer history. Recover the
+            # previous names locally without shipping any household identifiers.
+            existing = [row[0] for row in db.query('SELECT DISTINCT person FROM answers')]
+            self.switches = {name: SWITCH % name for name in existing if name and valid_room(name) == name}
+            if not self.switches:
+                self.switches = {name: SWITCH % name for name in PEOPLE}
+        self.people = tuple(self.switches)
+        previous = {room: entity for room, entity in db.query('SELECT room, entity FROM motion') if valid_room(room) and isinstance(entity, str) and entity.startswith('binary_sensor.')}
+        self.rooms = motion_rooms(opts, previous)
 
     def window_s(self):
         return int(self.opts.get('window_min', 10)) * 60
@@ -239,7 +247,7 @@ class Engine:
             # Other residents must have fresh, distinct person-linked anchors;
             # an unknown or unanchored resident keeps the route ambiguous.
             other_rooms = []
-            for other in PEOPLE:
+            for other in self.people:
                 if other == person or homes.get(other) is False:
                     continue
                 anchor = self.anchors.get(other)
@@ -267,7 +275,7 @@ class Engine:
         now = self.clock()
         states = {s['entity_id']: s for s in (self.ha.get('states') or []) if isinstance(s, dict) and 'entity_id' in s}
         active_now = set()
-        rooms = motion_rooms(self.opts)
+        rooms = self.rooms
         for room, ent in rooms.items():
             if (states.get(ent) or {}).get('state') == 'on':
                 active_now.add(room)
@@ -292,11 +300,11 @@ class Engine:
         available = bool(wifi)
         trackers = {k.lower(): v for k, v in pairs(self.opts.get('wifi_trackers')).items()}
         wifi_ages = {person: max(0, now - _epoch((states.get(trackers.get(person)) or {}).get('last_updated') or (states.get(trackers.get(person)) or {}).get('last_changed'))) for person in wifi}
-        linked = person_room_signals(states, self.opts, now, self.window_s())
+        linked = person_room_signals(states, self.opts, now, self.window_s(), self.people)
         signals, ages = dict(wifi), dict(wifi_ages)
         kinds = {p: 'wifi' for p in wifi}
         conflicts = []
-        beacon = ibeacon_signals(states, self.opts, now, self.window_s())
+        beacon = ibeacon_signals(states, self.opts, now, self.window_s(), self.people)
         for kind, observations in (('linked_device', linked), ('ibeacon', beacon)):
             for person, (room, age) in observations.items():
                 if person in conflicts:
@@ -306,13 +314,13 @@ class Engine:
                     del signals[person]; del ages[person]; del kinds[person]
                 else:
                     signals[person], ages[person], kinds[person] = room, age, kind
-        homes = {p: home_state(states, p) for p in PEOPLE}
-        people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms) for p in PEOPLE}
+        homes = {p: home_state(states, p, self.switches) for p in self.people}
+        people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches) for p in self.people}
         for person in conflicts:
             self.anchors.pop(person, None)
             if homes.get(person) is True:
                 people[person] = {'person': person, 'home': True, 'room': None, 'confidence': 'none',
-                                  'evidence': [{'kind': 'home_switch', 'entity': SWITCH % person, 'detail': 'home'}],
+                                  'evidence': [{'kind': 'home_switch', 'entity': self.switches[person], 'detail': 'home'}],
                                   'age_s': None, 'text': person.capitalize() + ': home, room unknown. Person-linked room reports disagree.'}
         self._log_changes(now, people)
         events = self.timeline()
@@ -320,7 +328,7 @@ class Engine:
         preview = self.preview_tracks(homes, signals, ages, now, events)
         unavailable = [room for room, ent in rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
         self.last = {'at': now, 'version': VERSION, 'window_min': self.window_s() // 60, 'wifi_available': available,
-                     'notes': [] if available else ['No recent usable Wi-Fi node reports; room activity is anonymous.'],
+                     'notes': ([] if self.people else ['Configure household members in the add-on settings.']) + ([] if available else ['No recent usable Wi-Fi node reports; room activity is anonymous.']),
                      'unavailable_rooms': unavailable, 'activity': activity, 'context': room_context(states, self.opts), 'timeline': events, 'preview': preview, 'preview_configured': bool(self.opts.get('room_links')), 'people': people}
         return self.last
 

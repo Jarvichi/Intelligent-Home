@@ -25,6 +25,7 @@ options:
   api_token: ""
   interval_s: 30
   window_min: 10
+  people: []
   wifi_trackers: []
   wifi_node_attributes: []
   node_rooms: []
@@ -39,6 +40,8 @@ schema:
   api_token: password
   interval_s: int(10,600)
   window_min: int(2,60)
+  people:
+    - str
   wifi_trackers:
     - str
   wifi_node_attributes:

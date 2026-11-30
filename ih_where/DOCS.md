@@ -4,7 +4,7 @@ IH Where is a read-only view of household location evidence. It reads Home Assis
 
 ## Answers and room activity
 
-Home/away comes from the configured household home switches. If a switch is unavailable, the answer is unknown. An away answer describes what the switch says; it is not a guarantee.
+Home/away comes from household on/off entities configured in `people`. If a switch is unavailable, the answer is unknown. An away answer describes what the switch says; it is not a guarantee.
 
 Motion identifies room activity, not the person who caused it and not whether anyone is still present. If several people are home, or anyone else's home status is unknown, anonymous motion is shown once under **Recent room activity** and a person's room remains unknown without person-linked evidence. If every other resident is known to be away, recent motion is a likely indication for the remaining resident, subject to visitors and other motion sources.
 
@@ -24,7 +24,7 @@ For step-by-step setup and verification, see [tracking setup](TRACKING_SETUP.md)
 
 Each list uses `left=right` entries in the add-on configuration. The lists start empty; installing this version does not create sensors, discover personal devices or change Home Assistant.
 
-- `room_motion_entities`: room key to HA binary motion/occupancy sensor, e.g. `office=binary_sensor.office_motion`. Adds to or replaces a built-in room mapping. Sensor `on` is an observation; `off` is not proof that a room is empty.
+- `room_motion_entities`: room key to HA binary motion/occupancy sensor, e.g. `office=binary_sensor.office_motion`. Adds to or replaces a recovered room mapping. Sensor `on` is an observation; `off` is not proof that a room is empty.
 - `room_context_entities`: room key to media player, e.g. `office=media_player.office`. Playing media is displayed as context, never as proof of occupancy or identity. A HomePod can be used this way if its playing state is available in HA.
 - `person_room_entities`: person to a sensor whose state is a room name, e.g. `<person>=sensor.example_room`. This can accept an existing room estimate from a separate phone/watch proximity system. It must actually report a room; a standard `home`/`not_home` phone tracker is not a room sensor.
 - `wifi_trackers`: person to device tracker, and `node_rooms`: reported Wi-Fi node to room. `wifi_node_attributes` selects the attribute names (the defaults include `node`, `ap` and `access_point`). Some router integrations do not expose the connected node; configuration alone does not make it available.
@@ -40,6 +40,8 @@ For room identifiers use simple names such as `living_room`; names are normalise
 `/healthz` is open. The answers endpoint returns 401 without a token, 404 for an unknown person, and 503 before the first successful update or when the result is stale. The admin-only ingress page displays the last result with a stale warning if necessary.
 
 ## Other options
+
+Add each household member to `people` as `person=home_status_entity`; the entity must be a switch, binary sensor or input boolean. New installations start with no household-specific people or room mappings. Existing installations can recover previously recorded names and motion entity mappings from the local database when `people` is empty, but any room without a prior motion record must be configured. Explicit settings take precedence.
 
 `api_token`, `interval_s` (30), `window_min` (10), `wifi_trackers`, `wifi_node_attributes`, and `node_rooms` are retained from the first version. Answer changes are retained for 14 days; the separate anonymous movement timeline is retained for 24 hours. Set `api_token` after installing and compare the page against real movements before relying on any inference.
 
