@@ -18,6 +18,20 @@
         <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
       </div>
       <p class="wh-purpose">See who is home, person-linked location evidence and anonymous room activity.</p>
+      <div class="wh-tabs" role="tablist" aria-label="Views">
+        <button id="tab-overview" class="wh-tab" role="tab" aria-selected="true" aria-controls="view-overview" type="button">Overview</button>
+        <button id="tab-plan" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-plan" type="button">Floor plan</button>
+      </div>
+      <section id="view-plan" class="wh-view" role="tabpanel" aria-labelledby="tab-plan" hidden>
+        <ih-card class="wh-card">
+          <h2>Likely locations</h2>
+          <p class="ih-metadata">Each person is shown in the room the evidence points to. Never certain: a person's circle appears only when the answer names a room, and faded circles are weak guesses.</p>
+          <div id="plan-floors" class="wh-floors"></div>
+          <p id="plan-empty" class="ih-empty-inline" hidden>No floor plan is installed yet. Put floorplan.json in the add-on's shared folder (see DOCS).</p>
+          <p id="plan-away" class="ih-metadata"></p>
+        </ih-card>
+      </section>
+      <div id="view-overview" class="wh-view" role="tabpanel" aria-labelledby="tab-overview">
       <ih-card class="wh-card">
         <div id="summary" class="wh-summary"></div>
         <p id="notes" class="ih-metadata"></p>
@@ -47,6 +61,7 @@
         <ul id="recent" class="wh-list"></ul>
         <p id="recent-empty" class="ih-empty-inline" hidden>No changes recorded yet.</p>
       </ih-card>
+      </div>
       <footer class="wh-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
     </main>
   </ih-app>

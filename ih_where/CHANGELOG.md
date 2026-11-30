@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.0] - 2026-11-30
+- New **Floor plan** tab: each person's circle (profile picture or initial) in the room the answer names, faded when only a weak guess. The plan and pictures are private and are read from `/share/ih_where` (`floorplan.json`, `avatars/`); nothing about the house layout is in this repository. Shared folder mounted read-only. Task #381.
+
 ## [0.2.0] - 2026-11-30
 - Separate anonymous motion from person locations, show a 24-hour movement timeline and add conservative route previews. Avoid stale and overconfident answers.
 
