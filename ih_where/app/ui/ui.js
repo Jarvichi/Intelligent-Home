@@ -34,6 +34,7 @@
     const room = str(e.room).replace(/_/g, ' ');
     if (kind === 'home_switch') return 'Home switch says ' + str(e.detail) + '.';
     if (kind === 'motion') return 'Motion in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + ' (someone, not who).';
+    if (kind === 'light') return typeof e.age_s === 'number' ? 'A room light in the ' + room + ' changed ' + Math.round(e.age_s / 60) + ' min ago (someone, not who).' : 'A light in the ' + room + ' has been on for a long time (a weak sign only).';
     if (kind === 'best_guess') return 'Best guess: the ' + room + ' (the best room in the rough odds).';
     if (kind === 'ibeacon') return 'A linked iBeacon was last detected near the ' + room + ' receiver ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; proximity is approximate.';
     if (kind === 'linked_device') return 'Linked device last reported in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; the person may be elsewhere.';

@@ -555,6 +555,109 @@ class RoomOverUnknown(unittest.TestCase):
         self.assertNotIn('is always kept', ui)
 
 
+class RoomLights(unittest.TestCase):
+    OPTS = {'people': ['resident=binary_sensor.resident_home'], 'room_light_entities': ['study=light.desk', 'study=light.shelf', 'lounge=light.lamp'],
+            'room_motion_entities': ['kitchen=binary_sensor.kitchen_m']}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = ihdb.open(os.path.join(self.tmp, 'ih.db'), E.MIGRATIONS)
+        self.t = NOW - 3600  # the engine "starts" an hour before the checks, so no change falls in the restart grace
+
+    def run_with(self, s, opts=None, others=False):
+        o = {'window_min': 10}; o.update(opts or self.OPTS)
+        s = dict({'binary_sensor.resident_home': st('on'), 'binary_sensor.kitchen_m': st('off')}, **s)
+        e = E.Engine(self.db, FakeHA(s), o, clock=lambda: self.t)
+        self.t = NOW
+        return e, e.run_once()
+
+    def test_light_switched_on_is_a_room_signal(self):
+        e, r = self.run_with({'light.desk': st('on', lc=NOW - 120), 'light.lamp': st('off')})
+        a = r['people']['resident']
+        self.assertEqual(a['room'], 'study')
+        self.assertEqual(a['confidence'], 'likely')
+        light = [x for x in a['evidence'] if x['kind'] == 'light']
+        self.assertEqual(light[0]['entity'], 'light.desk')
+        self.assertIn('someone, not who', light[0]['detail'])
+        self.assertFalse(any(x['kind'] == 'motion' for x in a['evidence']))
+        self.assertEqual(self.db.query('SELECT COUNT(*) FROM motion_events')[0][0], 0)
+
+    def test_second_light_in_room_and_fresh_beats_stale(self):
+        e, r = self.run_with({'light.desk': st('on', lc=NOW - 7200), 'light.shelf': st('on', lc=NOW - 60)})
+        a = r['people']['resident']
+        self.assertEqual(a['room'], 'study')
+        self.assertEqual([x['entity'] for x in a['evidence'] if x['kind'] == 'light'], ['light.shelf'])
+
+    def test_stale_on_light_is_weak_and_never_beats_fresh_motion(self):
+        e, r = self.run_with({'light.lamp': st('on', lc=NOW - 7200), 'binary_sensor.kitchen_m': st('on', lc=NOW - 400)})
+        a = r['people']['resident']
+        self.assertEqual(a['room'], 'kitchen')
+        odds = {o['room']: o['p'] for o in a['rooms']}
+        self.assertGreater(odds['kitchen'], odds['lounge'])
+        self.assertGreater(odds['lounge'], 0)
+        self.assertLess(odds['lounge'], 0.2)
+
+    def test_stale_on_light_alone_gives_only_a_weak_guess(self):
+        e, r = self.run_with({'light.lamp': st('on', lc=NOW - 7200)})
+        a = r['people']['resident']
+        self.assertEqual((a['room'], a['confidence']), ('lounge', 'weak'))
+        self.assertTrue(any(x['kind'] == 'light' and x['age_s'] is None for x in a['evidence']))
+        odds = {o['room']: o['p'] for o in a['rooms']}
+        self.assertAlmostEqual(odds['lounge'], 0.2 / 1.2, places=2)
+
+    def test_light_weight_is_half_of_motion(self):
+        o1 = E.room_probabilities('p', True, {'kitchen': 60}, {}, {}, None, False, W, NOW)
+        o2 = E.room_probabilities('p', True, {}, {}, {}, None, False, W, NOW, lights={'fresh': {'lounge': 60}, 'stale': set()})
+        w1 = o1['rooms'][0]['p'] / o1['rooms'][-1]['p']
+        w2 = o2['rooms'][0]['p'] / o2['rooms'][-1]['p']
+        self.assertAlmostEqual(w2, w1 * 0.5, places=1)
+
+    def test_light_off_is_an_event_only(self):
+        e, r = self.run_with({'light.lamp': st('off', lc=NOW - 90)})
+        a = r['people']['resident']
+        self.assertEqual(a['room'], 'lounge')
+        self.assertIn('off', [x for x in a['evidence'] if x['kind'] == 'light'][0]['detail'])
+        self.t = NOW + 3600
+        r = e.run_once()
+        self.assertIsNone(r['people']['resident']['room'])
+
+    def test_restart_timestamp_is_not_counted(self):
+        # Changed 2 min after the add-on started: HA restart artefact.
+        self.t = NOW - 100
+        o = dict(self.OPTS, window_min=10)
+        s = {'binary_sensor.resident_home': st('on'), 'light.desk': st('on', lc=NOW - 90)}
+        e = E.Engine(self.db, FakeHA(s), o, clock=lambda: self.t)
+        self.t = NOW
+        r = e.run_once()['people']['resident']
+        self.assertEqual(r['room'], 'study')
+        self.assertEqual(r['confidence'], 'weak')  # only the stale-on weak guess, not a fresh sighting
+        self.assertFalse(any(x['kind'] == 'light' and x['age_s'] is not None for x in r['evidence']))
+
+    def test_restart_burst_is_not_counted(self):
+        s = {'light.desk': st('on', lc=NOW - 120)}
+        for i in range(25):
+            s['sensor.x%d' % i] = st('on', lc=NOW - 118)
+        e, r = self.run_with(s)
+        a = r['people']['resident']
+        self.assertEqual(a['confidence'], 'weak')
+        self.assertFalse(any(x['kind'] == 'light' and x['age_s'] is not None for x in a['evidence']))
+
+    def test_brightness_change_while_on_is_a_sighting(self):
+        s = {'light.desk': st('on', lc=NOW - 7200, attributes={'brightness': 100})}
+        e, r = self.run_with(s)
+        self.assertEqual(r['people']['resident']['confidence'], 'weak')
+        s['light.desk'] = st('on', lc=NOW - 7200, attributes={'brightness': 200})
+        e.ha.states = dict(e.ha.states, **{'light.desk': s['light.desk']})
+        self.t = NOW + 30
+        a = e.run_once()['people']['resident']
+        self.assertEqual((a['room'], a['confidence']), ('study', 'likely'))
+
+    def test_fresh_motion_elsewhere_beats_fresh_light_in_odds(self):
+        e, r = self.run_with({'light.lamp': st('on', lc=NOW - 200), 'binary_sensor.kitchen_m': st('on', lc=NOW - 20)}, opts=dict(self.OPTS, people=['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home']),)
+        odds = {o['room']: o['p'] for o in r['people']['resident']['rooms']}
+        self.assertGreater(odds['kitchen'], odds['lounge'])
+
+
 class Api(unittest.TestCase):
     def setUp(self):
         db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)

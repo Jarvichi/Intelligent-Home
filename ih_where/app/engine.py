@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.11.0'
+VERSION = '0.13.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -19,6 +19,10 @@ DEFAULT_NODE_ATTRS = ('node', 'ap', 'ap_name', 'access_point', 'connected_to', '
 KEEP_DAYS = 14
 HOLD_S = 360  # motion sensors hold 'on' ~4 min after the last movement; an 'on' older than this is a sensor still being retriggered
 WIFI_NODE_MAX_S = 6 * 3600  # a phone stays on its Wi-Fi node (sticky) and reports only on change: an old reading is still a weak sign
+RESTART_GRACE_S = 300  # a light change this close to the add-on start is probably an HA restart artefact, not a person
+RESTART_BURST = 20     # this many non-light entities changing within ~30 s of a light = an HA restart, not a person
+LIGHT_FACTOR = 0.5     # a light is weaker evidence than motion: half the motion weight
+LIGHT_STALE_W = 0.2    # a light that has simply been on for longer than the window
 TV_ON = ('on', 'playing', 'paused', 'idle', 'buffering')  # a TV that is awake; 'off', 'standby', 'unavailable' give no signal
 
 
@@ -69,6 +73,67 @@ def tv_entities(opts):
         if room and ent.startswith('media_player.'):
             out[room] = ent
     return out
+
+
+def light_entities(opts):
+    """{room: [light entities]} from option room_light_entities ('room=light.x'; several per room allowed)."""
+    out = {}
+    for item in opts.get('room_light_entities') or []:
+        if isinstance(item, str) and '=' in item:
+            room, ent = item.split('=', 1)
+            room, ent = valid_room(room), ent.strip()
+            if room and ent.startswith('light.') and ent not in out.setdefault(room, []):
+                out[room].append(ent)
+    return out
+
+
+def restart_buckets(states):
+    """30 s time buckets in which many non-light entities changed at once: that is HA starting, not a person."""
+    counts = {}
+    for eid, s in states.items():
+        t = _epoch((s or {}).get('last_changed'))
+        if t is not None and not eid.startswith('light.'):
+            counts[int(t // 30)] = counts.get(int(t // 30), 0) + 1
+    return {b for b, n in counts.items() if n >= RESTART_BURST}
+
+
+def light_signals(states, opts, now, window_s, started, mem):
+    """Room lights as a weak room signal (someone, not who). -> {'fresh': {room: {age, entity, how}}, 'stale': {room: entity}}.
+    fresh: a real on/off change (last_changed) or a brightness change seen while on, within the window.
+    stale: on, but for longer than the window (or its change time is untrustworthy): a weak sign only.
+    A change within RESTART_GRACE_S of the add-on start, or inside a burst of other entities changing together, is ignored
+    (after an HA restart last_changed is the restart time). `mem` keeps {entity: (brightness, seen_at)} between runs."""
+    fresh, stale = {}, {}
+    burst = restart_buckets(states)
+    for room, ents in light_entities(opts).items():
+        for ent in ents:
+            st = states.get(ent) or {}
+            state = st.get('state')
+            if state not in ('on', 'off'):
+                mem.pop(ent, None)
+                continue
+            lc = _epoch(st.get('last_changed'))
+            suspect = lc is None or abs(lc - started) <= RESTART_GRACE_S or int(lc // 30) in burst or int(lc // 30) + 1 in burst or int(lc // 30) - 1 in burst
+            seen = None
+            if state == 'on':
+                b = (st.get('attributes') or {}).get('brightness')
+                prev = mem.get(ent)
+                seen = prev[1] if prev else None
+                if prev and b is not None and prev[0] is not None and b != prev[0]:
+                    seen = now
+                mem[ent] = (b, seen)
+            else:
+                mem.pop(ent, None)
+            t = None if suspect or not (-60 <= now - lc) else lc
+            if seen is not None and (t is None or seen > t):
+                t = seen
+            if t is not None and 0 <= now - t <= window_s:
+                age = max(0.0, now - t)
+                if room not in fresh or age < fresh[room]['age']:
+                    fresh[room] = {'age': age, 'entity': ent, 'how': 'on' if state == 'on' else 'off'}
+            elif state == 'on':
+                stale.setdefault(room, ent)
+    return {'fresh': fresh, 'stale': {r: e for r, e in stale.items() if r not in fresh}}
 
 
 def home_state(states, person, switches=None):
@@ -322,7 +387,7 @@ def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     return {'dist': dist, 'dark': dark}
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None):
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
@@ -351,6 +416,13 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
         add(track['room'], 2.0 * fade(max(0.0, now - track['at'])))
     for room, age in motion.items():
         add(room, (0.4 if others_home else 1.0) * fade(age))
+    # Room lights: half the motion weight, fading over the window. A light that is merely still on adds a small flat weight,
+    # capped at half the strongest other room so it never beats fresher motion, Wi-Fi or device reports.
+    for room, age in ((lights or {}).get('fresh') or {}).items():
+        add(room, LIGHT_FACTOR * (0.4 if others_home else 1.0) * fade(age))
+    cap = 0.5 * max(w.values()) if w else None
+    for room in sorted((lights or {}).get('stale') or ()):
+        add(room, LIGHT_STALE_W if cap is None else min(LIGHT_STALE_W, cap))
     total = sum(w.values()) + 1.0
     rooms = [{'room': r, 'p': round(v / total, 3)} for r, v in sorted(w.items(), key=lambda x: -x[1])]
     rooms.append({'room': 'unknown', 'p': round(1.0 / total, 3)})
@@ -366,6 +438,8 @@ class Engine:
         self.db, self.ha, self.opts, self.log = db, ha, opts, log
         self.clock = clock or (lambda: datetime.now(timezone.utc).timestamp())
         self.last = {}
+        self.started = self.clock()
+        self.light_mem = {}
         self.active_rooms = set()
         self.anchors = {}
         self.followed_people = set()
@@ -507,6 +581,15 @@ class Engine:
                 motion[room] = 0.0
             elif room in seen and room not in motion:
                 motion[room] = max(0.0, now - seen[room])
+        # Room lights: someone switched them (or dimmed them) recently, not who. Weaker than motion; kept in memory only
+        # (not in the motion table or the path timeline, so a light never starts or extends a followed route).
+        lights = light_signals(states, self.opts, now, self.window_s(), self.started, self.light_mem)
+        sensor_motion = dict(motion)
+        light_rooms = set()
+        for room, f in lights['fresh'].items():
+            rooms.setdefault(room, f['entity'])
+            if room not in motion or f['age'] < motion[room]:
+                motion[room] = f['age']; light_rooms.add(room)
         wifi = wifi_rooms(states, self.opts, now, self.window_s())
         available = bool(wifi)
         trackers = {k.lower(): v for k, v in pairs(self.opts.get('wifi_trackers')).items()}
@@ -540,6 +623,12 @@ class Engine:
                     self.changed[person] = t
         homes = {p: home_state(states, p, self.switches) for p in self.people}
         people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches, adjacency(self.opts)) for p in self.people}
+        for a in people.values():
+            for e in a['evidence']:
+                if e.get('kind') == 'motion' and e.get('room') in light_rooms:
+                    how = lights['fresh'][e['room']]['how']
+                    e['kind'] = 'light'
+                    e['detail'] = 'a room light was switched %s (or dimmed); someone, not who' % how
         for person in conflicts:
             self.anchors.pop(person, None)
             if homes.get(person) is True:
@@ -616,10 +705,14 @@ class Engine:
                 a.update({'text': '%s: home, in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), names, nice(lk[0]), mins(now - lk[1]))})
         for who, a in people.items():
             others_home = any(h is not False for q, h in homes.items() if q != who)
-            a.update(room_probabilities(who, homes.get(who), motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
-                                        stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who)))
+            a.update(room_probabilities(who, homes.get(who), sensor_motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
+                                        stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who),
+                                        {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}))
         for who in list(people):
             people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))
+            a = people[who]
+            if a.get('home') is True and a.get('room') in lights['stale'] and not any(e.get('kind') == 'light' for e in a['evidence']):
+                a['evidence'] = list(a['evidence']) + [{'kind': 'light', 'entity': lights['stale'][a['room']], 'room': a['room'], 'age_s': None, 'detail': 'a room light has been on for a long time; a weak sign only (nobody may be there)'}]
         self._log_changes(now, people)
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
