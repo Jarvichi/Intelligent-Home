@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.10.0'
+VERSION = '0.11.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -18,6 +18,7 @@ ROOMS = {}
 DEFAULT_NODE_ATTRS = ('node', 'ap', 'ap_name', 'access_point', 'connected_to', 'connected_node', 'access_host')
 KEEP_DAYS = 14
 HOLD_S = 360  # motion sensors hold 'on' ~4 min after the last movement; an 'on' older than this is a sensor still being retriggered
+WIFI_NODE_MAX_S = 6 * 3600  # a phone stays on its Wi-Fi node (sticky) and reports only on change: an old reading is still a weak sign
 TV_ON = ('on', 'playing', 'paused', 'idle', 'buffering')  # a TV that is awake; 'off', 'standby', 'unavailable' give no signal
 
 
@@ -136,6 +137,37 @@ def person_room_signals(states, opts, now, max_age, people=None):
     return candidates
 
 
+def norm_bssid(value):
+    """'AA:BB:CC:0:0:1' -> 'aa:bb:cc:00:00:01' (each hex group to 2 digits); None when it is not a 6-group address."""
+    parts = str(value or '').strip().lower().replace('-', ':').split(':')
+    if len(parts) != 6:
+        return None
+    out = []
+    for p in parts:
+        if not 1 <= len(p) <= 2 or any(c not in '0123456789abcdef' for c in p):
+            return None
+        out.append(p.zfill(2))
+    return ':'.join(out)
+
+
+def bssid_signals(states, opts, now, people=None, max_age=WIFI_NODE_MAX_S):
+    """{person: (room, age_s)} from a phone sensor whose STATE is the connected Wi-Fi node address.
+    Timed from last_changed (the phone reports only on change). Unmapped, unknown, unavailable or empty = no signal."""
+    node_rooms = {}
+    for addr, room in pairs(opts.get('bssid_rooms')).items():
+        a, r = norm_bssid(addr), valid_room(room)
+        if a and r:
+            node_rooms[a] = r
+    out = {}
+    for person, entity in pairs(opts.get('person_bssid_entities')).items():
+        person, st = person.lower(), states.get(entity) or {}
+        room = node_rooms.get(norm_bssid(st.get('state')))
+        changed = _epoch(st.get('last_changed'))
+        if person in (people if people is not None else PEOPLE) and room and changed is not None and -60 <= now - changed <= max_age:
+            out[person] = (room, max(0, now - changed))
+    return out
+
+
 def ibeacon_signals(states, opts, now, max_age, people=None):
     """Map a person's beacon distance sensor's reporting receiver to a room, if close and recent."""
     receivers = {slug(source): valid_room(room) for source, room in pairs(opts.get('ibeacon_receivers')).items()}
@@ -170,7 +202,7 @@ def room_context(states, opts):
     return result
 
 
-def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None, source_kinds=None, rooms=None, switches=None):
+def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None, source_kinds=None, rooms=None, switches=None, adj=None):
     """-> dict {person, home, room, confidence, evidence, age_s, text}. Pure function."""
     rooms = rooms or ROOMS
     name = person.capitalize()
@@ -185,6 +217,23 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
                 'text': '%s: home switch says away.' % name}
     recent = sorted(((r, a) for r, a in motion.items() if a <= window_s), key=lambda x: x[1])
     wroom = wifi.get(person)
+    if wroom and (source_kinds or {}).get(person) == 'wifi_node':
+        wifi_age = int((wifi_ages or {}).get(person, 0))
+        ev.append({'kind': 'wifi_node', 'room': wroom, 'age_s': wifi_age, 'detail': 'phone connected to this room\'s Wi-Fi node; sticky, so it may lag behind the person'})
+        # Fresher motion beats a sticky reading: in a room linked to the node's room, or anywhere once the reading is stale (> 2 windows).
+        stale = wifi_age > 2 * window_s
+        newer = [(r, a) for r, a in recent if r != wroom and a < wifi_age and (stale or not adj or r in adj.get(wroom, ()))]
+        if newer:
+            room, age = newer[0]
+            ev.append({'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(age), 'detail': 'someone, not who; newer than the Wi-Fi node reading'})
+            alone = all(h is False for p, h in homes.items() if p != person)
+            return {'person': person, 'home': True, 'room': room, 'confidence': 'likely' if alone else 'weak', 'evidence': ev, 'age_s': int(age),
+                    'text': '%s: home, probably in the %s (motion %s, newer than the %s Wi-Fi node reading from %s, which may lag).' % (name, nice(room), mins(age), nice(wroom), mins(wifi_age))}
+        agree = any(r == wroom for r, _ in recent)
+        if agree:
+            ev.append({'kind': 'motion', 'entity': rooms.get(wroom, ''), 'room': wroom, 'age_s': int(dict(recent)[wroom]), 'detail': 'someone, not who'})
+        return {'person': person, 'home': True, 'room': wroom, 'confidence': 'likely', 'evidence': ev, 'age_s': wifi_age,
+                'text': '%s: home, on the %s Wi-Fi node (may lag; reading %s)%s.' % (name, nice(wroom), mins(wifi_age), '; motion also detected there' if agree else '')}
     if wroom:
         wifi_age = int((wifi_ages or {}).get(person, 0))
         kind = (source_kinds or {}).get(person, 'wifi')
@@ -246,7 +295,7 @@ def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     return {'dist': dist, 'dark': dark}
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0):
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
@@ -263,7 +312,12 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
         if room and weight > 0:
             w[room] = w.get(room, 0.0) + weight
     fade = lambda age: max(0.0, 1.0 - float(age) / float(window_s)) if window_s else 0.0
-    if person in signals:
+    if person in signals and kind == 'wifi_node':
+        # Sticky reading: weight 1.5 fading to a floor of 0.3 of that; fresher motion in another room outranks it.
+        base = 1.5 * max(0.3, fade(ages.get(person, 0)))
+        newer = [(1.0 if not others_home else 0.4) * fade(a) for r, a in motion.items() if r != signals[person] and a < ages.get(person, 0)]
+        add(signals[person], min(base, 0.5 * max(newer)) if newer and max(newer) > 0 else base)
+    elif person in signals:
         stale = bool(track and len(track['path']) > 1 and track['path'][0] == signals[person])  # motion has moved on since the report
         add(signals[person], (0.3 if stale else 3.0) * fade(ages.get(person, 0)))
     if track:
@@ -435,6 +489,7 @@ class Engine:
         kinds = {p: 'wifi' for p in wifi}
         conflicts = []
         beacon = ibeacon_signals(states, self.opts, now, self.window_s(), self.people)
+        node = bssid_signals(states, self.opts, now, self.people)
         for kind, observations in (('linked_device', linked), ('ibeacon', beacon)):
             for person, (room, age) in observations.items():
                 if person in conflicts:
@@ -444,6 +499,11 @@ class Engine:
                     del signals[person]; del ages[person]; del kinds[person]
                 else:
                     signals[person], ages[person], kinds[person] = room, age, kind
+        # A Wi-Fi node address is sticky and can lag: it only fills in when no fresher kind of report exists, and it never conflicts.
+        for person, (room, age) in node.items():
+            if person not in signals and person not in conflicts:
+                signals[person], ages[person], kinds[person] = room, age, 'wifi_node'
+        available = available or bool(node)
         self.changed = {}
         for person, entity in pairs(self.opts.get('person_room_entities')).items():
             person = person.lower()
@@ -452,7 +512,7 @@ class Engine:
                 if t is not None:
                     self.changed[person] = t
         homes = {p: home_state(states, p, self.switches) for p in self.people}
-        people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches) for p in self.people}
+        people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches, adjacency(self.opts)) for p in self.people}
         for person in conflicts:
             self.anchors.pop(person, None)
             if homes.get(person) is True:
@@ -491,7 +551,7 @@ class Engine:
             if homes.get(item['person']) is True:
                 self.last_known[item['person']] = (item['room'], item['at'])
         for who, room in signals.items():
-            if homes.get(who) is True and kinds.get(who) in ('wifi', 'ibeacon', 'linked_device'):
+            if homes.get(who) is True and kinds.get(who) in ('wifi', 'ibeacon', 'linked_device', 'wifi_node'):
                 at = min(now - ages.get(who, 0), self.changed.get(who, now - ages.get(who, 0)))
                 if who not in by_person and (who not in self.last_known or self.last_known[who][1] <= at):
                     self.last_known[who] = (room, at)
@@ -513,8 +573,10 @@ class Engine:
             sp = stay_put(lk[0], lk[1], now, adj, sensor_rooms, {**seen, **{r: now for r in active_now}}, hint_rooms)
             if sp is None:
                 del self.last_known[who]; continue
-            # Only fills a gap: any answer that already names a room keeps priority.
-            if a['room'] is not None:
+            # Only fills a gap: any answer that already names a room keeps priority. Exception: a sticky Wi-Fi node
+            # reading (no motion since) yields to a sensorless neighbour that shows signs of use.
+            node_only = a['room'] is not None and kinds.get(who) == 'wifi_node' and a['evidence'] and a['evidence'][-1]['kind'] == 'wifi_node'
+            if a['room'] is not None and not (node_only and hint_rooms & (set(sp['dist']) - {a['room']}) and max(sp['dist'].items(), key=lambda x: x[1])[0] != a['room'] and max(sp['dist'].values()) >= 0.5):
                 continue
             stay[who] = (sp, lk)
             best = max(sp['dist'].items(), key=lambda x: x[1])
@@ -528,7 +590,7 @@ class Engine:
         for who, a in people.items():
             others_home = any(h is not False for q, h in homes.items() if q != who)
             a.update(room_probabilities(who, homes.get(who), motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
-                                        stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0))
+                                        stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who)))
         self._log_changes(now, people)
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]

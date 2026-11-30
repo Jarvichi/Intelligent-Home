@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.0] - 2026-11-30
+- New room signal: the phone's Wi-Fi node. Options `person_bssid_entities` (`person=sensor.entity`, the sensor state is the connected node address) and `bssid_rooms` (`address=room`, several addresses may share a room). Addresses are normalised (lowercase, hex groups padded to 2 digits); `unknown`, `unavailable`, empty and unmapped values are ignored. Timed from the sensor's last change. Because the phone sticks to its old node, it ranks below fresher motion: newer motion in a linked room (or anywhere once the reading is older than 2 windows) wins and both show in the odds; alone it gives `likely`, "on the X Wi-Fi node (may lag)". A node reading never conflicts with other device reports (they take precedence) and yields to a sensorless neighbour that shows signs of use.
+
 ## [0.10.0] - 2026-11-30
 - **A motion sensor's sighting is its ON edge, never its OFF edge.** Room sensors hold `on` for about 4 minutes after the last movement, then turn `off`; that off edge (and the per-poll refresh while `on`) was treated as fresh motion, so a person who had walked on was placed back in the room they left. Now a sensor that is `on` is timed from when it turned on (an `on` older than 6 min means it keeps being retriggered and counts as now), a short pulse found from history is timed from its start, and an off edge is ignored. A later on-edge in a linked room beats an earlier one in the room that is still held `on`.
 
