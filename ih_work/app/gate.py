@@ -96,6 +96,41 @@ def eta_hours(pace, start):
     return 0.0 if pace < start else round((pace - start) / PACE_PER_HOUR + 0.1, 1)
 
 
+Pickup = namedtuple('Pickup', 'at hours reason')   # at: local datetime or None (now / unknown / never within the horizon)
+
+
+def next_pickup(pace, session, week, stopped, local_dt, bands=DEFAULT_BANDS, mode='idle', horizon_hours=14 * 24, step_minutes=10):
+    """Earliest time the gate is expected to let an item start, assuming NO more usage (so it is a 'no earlier than' time).
+    Steps the clock forward: pace falls PACE_PER_HOUR an hour, the band (day/night) and its start level are taken for each moment,
+    and the end-of-week sprint (pace ignored) starts when the reset is SPRINT_HOURS away. The 5-hour session is not predicted.
+    -> Pickup(at, hours, reason). at is None with hours 0.0 for 'now', and None with hours None when stopped, unreadable or not reached."""
+    if stopped:
+        return Pickup(None, None, 'stopped (STOP switch is on)')
+    if pace is None or week is None:
+        return Pickup(None, None, 'pace cannot be read')
+    if decide(mode, None, pace, session, week, 0, False, local_dt, bands).ok:
+        return Pickup(None, 0.0, 'now')
+    from datetime import timedelta
+    h0 = hours_to_reset(pace, week)
+    n = int(horizon_hours * 60 / step_minutes)
+    for i in range(1, n + 1):
+        h = i * step_minutes / 60.0
+        t = local_dt + timedelta(minutes=i * step_minutes)
+        p = pace - PACE_PER_HOUR * h
+        left = h0 - h
+        if left <= SPRINT_HOURS:
+            if week < SPRINT_STOP:
+                return Pickup(t, h, 'end-of-week sprint (pace ignored)')
+            return Pickup(None, None, 'week is full (%g%%) until the reset' % week)
+        if week >= WEEK_STOP:
+            continue
+        band = band_of(t, bands)
+        start = levels(band, bands)[0]
+        if p < start:
+            return Pickup(t, h, 'waiting for pace under %+g, %s band' % (start, band))
+    return Pickup(None, None, 'not within %d days' % (horizon_hours // 24))
+
+
 def decide(mode, last_band, pace, session, week, recent_claims, stopped, local_dt, bands=DEFAULT_BANDS):
     """The whole gate. recent_claims = number of claims in the last hour. -> Decision(ok, mode, band, reason, start, stop)."""
     band = band_of(local_dt, bands)

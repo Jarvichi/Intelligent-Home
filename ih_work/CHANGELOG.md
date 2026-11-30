@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.0] - 2026-11-30
+- Next pickup (task #209): `gate.next_pickup` steps the clock forward (pace falls 0.6 points an hour, day/night start level per moment, end-of-week sprint) and gives the earliest time an item should start, assuming no more usage. Shown on `GET /status` as `next_pickup`, as a line on the page, and for the Agents dash. The 5-hour session is not predicted.
+
 ## [0.13.0] - 2026-11-29
 - Run-now items (task #379): a `todo`/`other` item whose ref starts with `runnow-` is claimed first and skips the pace pause like an urgent handoff. STOP, the 5-hour session limit, the week limit and a cap of 10 per 24 hours (counted apart from handoffs) still apply; the status shows why it waits.
 

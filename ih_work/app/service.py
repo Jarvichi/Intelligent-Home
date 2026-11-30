@@ -11,7 +11,7 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.11.0'
+VERSION = '0.14.0'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -80,6 +80,13 @@ class Service:
     def gate_line(self, d, r):
         return 'queue gate: %s, %s; state %s; session %s%%, week %s%%' % ('ok' if d.ok else 'STOP', d.reason, d.mode,
                                                                            r and r['session'], r and r['week'])
+
+    def pickup_view(self, d, r, now):
+        """When the gate is next expected to open if no more is used: {now, at (ISO with offset or None), hours, reason}."""
+        loc = self.local(now)
+        p = G.next_pickup(r and r['pace'], r and r['session'], r and r['week'], self.stopped(), loc, self.opts['bands'], d.mode)
+        return dict(now=p.hours == 0.0, at=p.at.isoformat(timespec='minutes') if p.at else None,
+                    hours=None if p.hours is None else round(p.hours, 1), reason=p.reason)
 
     def worker_view(self, items, d, r, st=None, now=None):
         active = next((i for i in items if i['status'] in ACTIVE), None)
@@ -332,12 +339,13 @@ class Service:
             fin = [i for i in items if i.get('finished_at') and i['status'] in ('done', 'failed')]
             w = self.worker_view(items, d, r, st, now)
             db = self.store.health()
+            npk = self.pickup_view(d, r, now)
             return dict(version=VERSION, run_mode=self.opts.get('mode'), counts=counts,
                         next=brief(next(iter(queue_order(items)), None)),
                         running=brief(next((i for i in items if i['status'] in ACTIVE), None)),
                         last_finished=brief(max(fin, key=lambda i: i['finished_at'])) if fin else None,
                         worker=dict(state=w['state'], reason=w['reason'], mode=w['mode'], band=w['band'], updated=iso(now)),
-                        gate=self.gate_line(d, r), tasks_warning=self.tasks_problem, gate_at=iso(now), pace=r and r['pace'], week=r and r['week'], session=r and r['session'],
+                        gate=self.gate_line(d, r), next_pickup=npk, tasks_warning=self.tasks_problem, gate_at=iso(now), pace=r and r['pace'], week=r and r['week'], session=r and r['session'],
                         corrupt_files=list(self.store.corrupt), db=db, db_degraded=db['degraded'])
 
     # ---- ticker ----
