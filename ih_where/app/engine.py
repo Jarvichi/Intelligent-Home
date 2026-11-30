@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.8.0'
+VERSION = '0.9.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -216,7 +216,7 @@ def adjacency(opts):
     return adj
 
 
-def stay_put(room, at, now, adj, sensor_rooms, seen):
+def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     """Stay-put rule: a person stays where they were last placed until a sensor on one of that room's exits fires.
     -> {'dist': {room: share}, 'dark': [...]} or None when an exit has fired since (we can no longer tell)."""
     exits = adj.get(room, set())
@@ -230,9 +230,11 @@ def stay_put(room, at, now, adj, sensor_rooms, seen):
     quiet = now - max(at, seen.get(room, 0))
     if not dark or quiet < STAY_QUIET_S:
         return {'dist': {room: 1.0}, 'dark': dark}
+    # Context hints (fire lit, TV on, speaker playing in a sensorless room) make that room 4x as likely as one without.
+    weights = {n: (4.0 if n in (hints or ()) else 1.0) for n in dark}
     dist = {room: STAY_ROOM_SHARE}
     for n in dark:
-        dist[n] = (1.0 - STAY_ROOM_SHARE) / len(dark)
+        dist[n] = (1.0 - STAY_ROOM_SHARE) * weights[n] / sum(weights.values())
     return {'dist': dist, 'dark': dark}
 
 
@@ -486,6 +488,12 @@ class Engine:
                     self.last_known[who] = (room, at)
         adj = adjacency(self.opts)
         sensor_rooms = set(self.rooms) | set(tvs)
+        # Rooms with a sign of use: a TV that is awake, or any room_hint_entities entry that is on / playing (a fire switch, a speaker).
+        hint_rooms = {r for r, ent in tvs.items() if (states.get(ent) or {}).get('state') in TV_ON}
+        for r, ent in pairs(self.opts.get('room_hint_entities')).items():
+            r = valid_room(r)
+            if r and (states.get(ent) or {}).get('state') in ('on', 'playing'):
+                hint_rooms.add(r)
         stay = {}
         for who, a in people.items():
             if homes.get(who) is not True:
@@ -493,7 +501,7 @@ class Engine:
             lk = self.last_known.get(who)
             if not lk:
                 continue
-            sp = stay_put(lk[0], lk[1], now, adj, sensor_rooms, {**seen, **{r: now for r in active_now}})
+            sp = stay_put(lk[0], lk[1], now, adj, sensor_rooms, {**seen, **{r: now for r in active_now}}, hint_rooms)
             if sp is None:
                 del self.last_known[who]; continue
             # Only fills a gap: any answer that already names a room keeps priority.
@@ -503,7 +511,7 @@ class Engine:
             best = max(sp['dist'].items(), key=lambda x: x[1])
             if best[1] >= 0.5:
                 a.update({'room': best[0], 'confidence': 'weak', 'age_s': int(now - lk[1]),
-                          'evidence': a['evidence'] + [{'kind': 'stay_put', 'room': lk[0], 'age_s': int(now - lk[1]), 'detail': 'last placed here; no exit sensor has fired since'}],
+                          'evidence': a['evidence'] + [{'kind': 'stay_put', 'room': lk[0], 'age_s': int(now - lk[1]), 'detail': 'last placed here; no exit sensor has fired since' + ('; ' + ', '.join(nice(h) for h in sorted(hint_rooms & set(sp['dist']))) + ' shows signs of use (fire, TV or speaker)' if hint_rooms & set(sp['dist']) else '')}],
                           'text': '%s: home, probably in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), nice(best[0]), nice(lk[0]), mins(now - lk[1]))})
             else:
                 names = ' or '.join(nice(r) for r in sorted(sp['dist']))

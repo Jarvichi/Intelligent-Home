@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.0] - 2026-11-30
+- Context hints for the stay-put rule. A sensorless room with a sign of use (a TV from `room_tv_entities` that is awake, or any entity in the new option `room_hint_entities`, e.g. `snug=input_boolean.snug_fire_lit`, that is `on` or `playing`) is 4 times as likely as a neighbour without one when a person is placed in a sensorless neighbour of the room they were last seen in. Hints never place a person by themselves.
+
 ## [0.8.0] - 2026-11-30
 - **Stay put until an exit fires.** `ih_where` remembers each person's last firm position (a followed path end or a person-linked report timed from its change). While no sensor on that room's exits has fired since, they are assumed still there; once the room's own sensor has been quiet for 2 min and the room has sensorless neighbours (listed in `room_links` but without a motion sensor, e.g. a snug), most of the odds move to those neighbours. The answer only fills a gap (when no other evidence names a room), is `weak`, and says so. If an exit sensor fires the memory is cleared. The odds no longer fade over the window in this case; `unknown` rises slowly (5 % an hour, at most 40 %). The memory is kept in RAM only (lost on restart).
 

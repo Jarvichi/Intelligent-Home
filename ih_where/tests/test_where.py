@@ -240,6 +240,28 @@ class Run(unittest.TestCase):
         r = e.run_once()['people']['resident']
         self.assertIsNone(r['room'])
 
+    def test_hint_tilts_a_sensorless_neighbour(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'person_room_entities': ['resident=sensor.guess_resident'],
+                'room_motion_entities': ['kitchen=binary_sensor.kitchen_motion'],
+                'room_links': ['kitchen=snug', 'kitchen=dining_room'], 'room_hint_entities': ['snug=input_boolean.snug_fire']}
+        def guess(v):
+            return dict(state=v, attributes={}, last_changed=iso(NOW), last_updated=iso(NOW))
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'), 'sensor.guess_resident': guess('kitchen'),
+             'binary_sensor.kitchen_motion': st('on'), 'input_boolean.snug_fire': st('on')}
+        self.t = NOW
+        e = self.eng(s, opts=opts); e.run_once()
+        s['binary_sensor.kitchen_motion'] = st('off'); s['sensor.guess_resident'] = guess('unknown')
+        self.t = NOW + 400
+        r = e.run_once()['people']['resident']
+        odds = {x['room']: x['p'] for x in r['rooms']}
+        self.assertEqual(r['room'], 'snug')
+        self.assertGreater(odds['snug'], 4 * odds['dining_room'] * 0.9)
+        s['input_boolean.snug_fire'] = st('off')
+        r = e.run_once()['people']['resident']
+        odds = {x['room']: x['p'] for x in r['rooms']}
+        self.assertAlmostEqual(odds['snug'], odds['dining_room'], places=2)
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))
