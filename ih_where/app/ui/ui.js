@@ -19,6 +19,14 @@
     return d;
   }
   function str(v) { return typeof v === 'string' ? v : ''; }
+  // A room beats 'unknown': the answer's room, else the best non-unknown room in the odds (older data).
+  function bestRoom(p) {
+    if (str(p.room)) return str(p.room);
+    if (p.home === false || !Array.isArray(p.rooms)) return '';
+    let best = '', bp = 0;
+    for (const o of p.rooms) if (str(o.room) && o.room !== 'unknown' && typeof o.p === 'number' && o.p > bp) { best = o.room; bp = o.p; }
+    return best;
+  }
   const CONF = ['certain', 'likely', 'weak', 'none'];
 
   function evidenceLine(e) {
@@ -26,6 +34,7 @@
     const room = str(e.room).replace(/_/g, ' ');
     if (kind === 'home_switch') return 'Home switch says ' + str(e.detail) + '.';
     if (kind === 'motion') return 'Motion in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + ' (someone, not who).';
+    if (kind === 'best_guess') return 'Best guess: the ' + room + ' (the best room in the rough odds).';
     if (kind === 'ibeacon') return 'A linked iBeacon was last detected near the ' + room + ' receiver ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; proximity is approximate.';
     if (kind === 'linked_device') return 'Linked device last reported in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; the person may be elsewhere.';
     if (kind === 'wifi') return 'Phone last reported by the ' + room + ' Wi-Fi node ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; the person may be elsewhere.';
@@ -71,7 +80,7 @@
           row.appendChild(el('span', 'wh-odds-pct', pct + '%'));
           det.appendChild(row);
         }
-        det.appendChild(el('p', 'ih-metadata', 'A rule-of-thumb estimate from recent evidence, not a measured probability. "unknown" is always kept.'));
+        det.appendChild(el('p', 'ih-metadata', 'A rule-of-thumb estimate from recent evidence, not a measured probability. "unknown" stays in the list, but the answer names the best room whenever any room has evidence, even if unknown has the higher share.'));
         card.appendChild(det);
       }
       box.appendChild(card);
@@ -145,7 +154,7 @@
     const here = {};
     const away = [];
     for (const p of (Array.isArray(lastData.people) ? lastData.people : [])) {
-      const name = str(p.person), room = str(p.room);
+      const name = str(p.person), room = bestRoom(p);
       if (room && p.home !== false) (here[planId(room)] = here[planId(room)] || []).push(p);
       else away.push(NICE(name) + (p.home === false ? ' (away)' : ' (room unknown)'));
     }

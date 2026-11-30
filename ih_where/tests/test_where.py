@@ -149,13 +149,14 @@ class Run(unittest.TestCase):
         r = e.run_once()
         self.assertEqual(r['people']['resident']['room'], 'landing')
         self.assertEqual(r['people']['resident']['confidence'], 'weak')
-        self.assertIsNone(r['people']['other']['room'])
+        self.assertEqual((r['people']['other']['room'], r['people']['other']['confidence']), ('landing', 'weak'))   # a room beats unknown, as a weak best guess
+        self.assertEqual(r['people']['other']['evidence'][-1]['kind'], 'best_guess')
         self.t = NOW + 20
         s['binary_sensor.landing_motion'] = st('off'); s['binary_sensor.hall_motion'] = st('on')
         r = e.run_once()
         self.assertEqual(r['people']['resident']['room'], 'hall')
         self.assertIn('followed', r['people']['resident']['text'])
-        self.assertIsNone(r['people']['other']['room'])
+        self.assertNotIn('followed', r['people']['other']['text'])   # only the anonymous weak best guess
         self.t = NOW + 4000  # trail gone cold: stay-put keeps him where he was last placed (no exit sensor fired since)
         s['binary_sensor.hall_motion'] = st('off')
         r = e.run_once()
@@ -175,7 +176,8 @@ class Run(unittest.TestCase):
         self.t = NOW + 20
         s['binary_sensor.hall_motion'] = st('off'); s['binary_sensor.landing_motion'] = st('on')
         r = e.run_once()
-        self.assertNotEqual(r['people']['other']['room'], 'landing')
+        self.assertNotIn('followed', r['people']['other']['text'])   # the path is the resident's; the other only gets the anonymous weak guess
+        self.assertEqual(r['people']['other']['confidence'], 'weak')
         self.assertEqual(r['people']['resident']['room'], 'landing')
         self.assertIn('followed', r['people']['resident']['text'])
 
@@ -238,7 +240,8 @@ class Run(unittest.TestCase):
         self.t = NOW + 800  # the hall (an exit of the snug's neighbour chain is not the utility room's own exit) -> kitchen fires: an exit of the utility room
         s['binary_sensor.kitchen_motion'] = st('on')
         r = e.run_once()['people']['resident']
-        self.assertIsNone(r['room'])
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'weak'))   # stay-put ended; the newest motion is the best guess, not 'unknown'
+        self.assertEqual(r['evidence'][-1]['kind'], 'best_guess')
 
     def test_hint_tilts_a_sensorless_neighbour(self):
         opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
@@ -353,7 +356,7 @@ class Run(unittest.TestCase):
         out = e.run_once()
         self.assertTrue(out['wifi_available'])
         self.assertEqual(out['people']['person_a']['confidence'], 'likely')
-        self.assertEqual(out['people']['person_b']['confidence'], 'none')
+        self.assertEqual((out['people']['person_b']['room'], out['people']['person_b']['confidence']), ('kitchen', 'weak'))   # anonymous motion: weak best guess
 
     def test_tracker_without_node_attribute_gives_nothing(self):
         s = states(home=('person_a', 'person_b'), extra={'device_tracker.a_phone': st('home', attributes={'source_type': 'router', 'band': '5G'})})
@@ -409,7 +412,8 @@ class Run(unittest.TestCase):
         e = self.eng(s, opts={'room_motion_entities': ['office=binary_sensor.office_motion']})
         out = e.run_once()
         self.assertIn('office', [a['room'] for a in out['activity']])
-        self.assertIsNone(out['people']['person_a']['room'])
+        self.assertEqual(out['people']['person_a']['room'], 'office')   # a room beats unknown (weak best guess)
+        self.assertEqual(out['people']['person_a']['confidence'], 'weak')
         self.assertIn('office', [a['room'] for a in out['timeline']])
 
     def test_crossing_simultaneous_motion_prevents_preview(self):
@@ -497,6 +501,60 @@ class Run(unittest.TestCase):
         self.assertTrue(all(c[0] == 'GET' for c in self.ha.calls))
 
 
+class RoomOverUnknown(unittest.TestCase):
+    """Andrew, 30 Nov 2026: when the choice is between unknown and a room, the room is used."""
+
+    def test_unknown_with_highest_odds_still_names_the_room(self):
+        a = {'person': 'person_a', 'home': True, 'room': None, 'confidence': 'none', 'age_s': None, 'evidence': [], 'text': 'Person_a: home, room unknown.'}
+        odds = [{'room': 'unknown', 'p': 0.7}, {'room': 'kitchen', 'p': 0.2}, {'room': 'hall', 'p': 0.1}]
+        r = E.best_room_guess(a, odds, NOW, {'kitchen': 720})
+        self.assertEqual((r['room'], r['confidence'], r['age_s']), ('kitchen', 'weak', 720))
+        self.assertIn('home, probably in the kitchen (last seen 12 min ago', r['text'])
+        self.assertNotIn('room unknown', r['text'])
+        self.assertEqual(r['evidence'][-1]['kind'], 'best_guess')
+
+    def test_last_known_room_age_is_used(self):
+        a = {'person': 'person_a', 'home': True, 'room': None, 'confidence': 'none', 'age_s': None, 'evidence': [], 'text': 'x'}
+        r = E.best_room_guess(a, [{'room': 'snug', 'p': 0.1}, {'room': 'unknown', 'p': 0.4}], NOW, {}, ('snug', NOW - 300))
+        self.assertEqual((r['room'], r['age_s']), ('snug', 300))
+
+    def test_no_room_evidence_stays_unknown(self):
+        a = {'person': 'person_a', 'home': True, 'room': None, 'confidence': 'none', 'age_s': None, 'evidence': [], 'text': 'Person_a: home, room unknown.'}
+        self.assertIs(E.best_room_guess(a, [{'room': 'unknown', 'p': 1.0}], NOW), a)
+        self.assertIs(E.best_room_guess(a, [], NOW), a)
+        self.assertIs(E.best_room_guess(a, [{'room': 'kitchen', 'p': 0}, {'room': 'unknown', 'p': 1.0}], NOW), a)
+
+    def test_away_and_named_rooms_are_untouched(self):
+        away = {'person': 'person_a', 'home': False, 'room': None, 'confidence': 'likely', 'evidence': [], 'text': 'away'}
+        self.assertIs(E.best_room_guess(away, [{'room': 'kitchen', 'p': 0.5}], NOW), away)
+        named = {'person': 'person_a', 'home': True, 'room': 'hall', 'confidence': 'likely', 'evidence': [], 'text': 'hall'}
+        self.assertIs(E.best_room_guess(named, [{'room': 'unknown', 'p': 0.9}, {'room': 'kitchen', 'p': 0.1}], NOW), named)
+
+    def test_engine_names_room_with_several_home_and_keeps_unknown_in_odds(self):
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        s = states(home=('person_a', 'person_b'), motion='kitchen')
+        out = E.Engine(db, FakeHA(s), {'window_min': 10}, clock=lambda: NOW).run_once()
+        a = out['people']['person_a']
+        odds = {o['room']: o['p'] for o in a['rooms']}
+        self.assertGreater(odds['unknown'], odds['kitchen'])   # unknown has the highest odds ...
+        self.assertEqual((a['room'], a['confidence']), ('kitchen', 'weak'))   # ... and the room still wins
+        self.assertIn('probably in the kitchen', a['text'])
+        self.assertNotIn('room unknown', a['text'])
+
+    def test_engine_without_evidence_says_room_unknown(self):
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        out = E.Engine(db, FakeHA(states(home=('person_a', 'person_b'))), {'window_min': 10}, clock=lambda: NOW).run_once()
+        a = out['people']['person_a']
+        self.assertEqual((a['room'], a['confidence']), (None, 'none'))
+        self.assertIn('room unknown', a['text'])
+
+    def test_ui_uses_best_room_and_footnote(self):
+        ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'ui', 'ui.js')).read()
+        self.assertIn('function bestRoom', ui)
+        self.assertIn('room = bestRoom(p)', ui)
+        self.assertNotIn('is always kept', ui)
+
+
 class Api(unittest.TestCase):
     def setUp(self):
         db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
@@ -540,7 +598,7 @@ class Api(unittest.TestCase):
         code, body = self.get('/where?person=Person_a')
         p = json.loads(body)
         self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text', 'rooms', 'moving'})
-        self.assertEqual((p['person'], p['room'], p['confidence']), ('person_a', None, 'none'))   # person_a and person_c both home
+        self.assertEqual((p['person'], p['room'], p['confidence']), ('person_a', 'hall', 'weak'))   # person_a and person_c both home: anonymous motion is a weak best guess
         self.assertEqual(self.get('/where?person=nobody')[0], 404)
         self.assertNotIn(b'tok', body)
 
