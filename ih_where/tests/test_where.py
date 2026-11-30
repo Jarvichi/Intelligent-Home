@@ -139,6 +139,28 @@ class Run(unittest.TestCase):
         result = self.eng(s, opts=opts).run_once()
         self.assertIsNone(result['people']['resident']['room'])
 
+    def test_identity_rule_follows_person_along_room_links(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'room_motion_entities': ['landing=binary_sensor.landing_motion', 'hall=binary_sensor.hall_motion', 'study=binary_sensor.study_motion'],
+                'room_links': ['landing=hall', 'hall=study'], 'room_person_rules': ['landing=resident']}
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'),
+             'binary_sensor.landing_motion': st('on'), 'binary_sensor.hall_motion': st('off'), 'binary_sensor.study_motion': st('off')}
+        e = self.eng(s, opts=opts)
+        r = e.run_once()
+        self.assertEqual(r['people']['resident']['room'], 'landing')
+        self.assertEqual(r['people']['resident']['confidence'], 'weak')
+        self.assertIsNone(r['people']['other']['room'])
+        self.t = NOW + 20
+        s['binary_sensor.landing_motion'] = st('off'); s['binary_sensor.hall_motion'] = st('on')
+        r = e.run_once()
+        self.assertEqual(r['people']['resident']['room'], 'hall')
+        self.assertIn('followed', r['people']['resident']['text'])
+        self.assertIsNone(r['people']['other']['room'])
+        self.t = NOW + 4000  # trail gone cold
+        s['binary_sensor.hall_motion'] = st('off')
+        r = e.run_once()
+        self.assertIsNone(r['people']['resident']['room'])
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))
