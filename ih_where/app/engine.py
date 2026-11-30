@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -202,6 +202,33 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
 
 
 
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now):
+    """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
+    NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
+    residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
+    if home is not True:
+        return {'rooms': [], 'moving': None}
+    w = {}
+    def add(room, weight):
+        if room and weight > 0:
+            w[room] = w.get(room, 0.0) + weight
+    fade = lambda age: max(0.0, 1.0 - float(age) / float(window_s)) if window_s else 0.0
+    if person in signals:
+        add(signals[person], 3.0 * fade(ages.get(person, 0)))
+    if track:
+        add(track['room'], 2.0 * fade(max(0.0, now - track['at'])))
+    for room, age in motion.items():
+        add(room, (0.4 if others_home else 1.0) * fade(age))
+    total = sum(w.values()) + 1.0
+    rooms = [{'room': r, 'p': round(v / total, 3)} for r, v in sorted(w.items(), key=lambda x: -x[1])]
+    rooms.append({'room': 'unknown', 'p': round(1.0 / total, 3)})
+    moving = None
+    if track and len(track['path']) > 1 and now - track['at'] <= 90:
+        moving = {'from': track['path'][-2], 'to': track['path'][-1], 'age_s': int(now - track['at']),
+                  'text': 'Moving from the %s to the %s (%d s ago).' % (nice(track['path'][-2]), nice(track['room']), int(now - track['at']))}
+    return {'rooms': rooms, 'moving': moving}
+
+
 class Engine:
     def __init__(self, db, ha, opts, clock=None, log=lambda *a: None):
         self.db, self.ha, self.opts, self.log = db, ha, opts, log
@@ -391,6 +418,10 @@ class Engine:
                                'evidence': people[who]['evidence'] + [{'kind': 'followed', 'room': item['path'][0], 'age_s': int(now - item['at']), 'detail': 'identity rule: motion in the starting room is taken to be them'}],
                                'age_s': int(now - item['at']),
                                'text': '%s: home, probably in the %s (followed from the %s; assumed from the last known position or identity rule and the motion path, not confirmed).' % (who.capitalize(), nice(item['room']), nice(item['path'][0]))}
+        by_person = {item['person']: item for item in tracks}
+        for who, a in people.items():
+            others_home = any(h is not False for q, h in homes.items() if q != who)
+            a.update(room_probabilities(who, homes.get(who), motion, signals, ages, by_person.get(who), others_home, self.window_s(), now))
         self._log_changes(now, people)
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]

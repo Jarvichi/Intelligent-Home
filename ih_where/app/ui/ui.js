@@ -57,6 +57,23 @@
       const ul = el('ul', 'wh-list');
       for (const e of (Array.isArray(p.evidence) ? p.evidence : [])) ul.appendChild(el('li', '', evidenceLine(e)));
       card.appendChild(ul);
+      const odds = Array.isArray(p.rooms) ? p.rooms : [];
+      if (p.moving && typeof p.moving === 'object') card.appendChild(el('p', 'wh-moving', '→ ' + str(p.moving.text)));
+      if (odds.length) {
+        const det = el('details', 'wh-odds');
+        det.appendChild(el('summary', '', 'Where might they be? (rough odds)'));
+        for (const o of odds) {
+          const pct = Math.round((typeof o.p === 'number' ? o.p : 0) * 100);
+          const row = el('div', 'wh-odds-row');
+          row.appendChild(el('span', 'wh-odds-name', NICE(o.room)));
+          const bar = el('span', 'wh-odds-bar'); const fill = el('i'); fill.style.width = Math.max(0, Math.min(100, pct)) + '%'; bar.appendChild(fill);
+          row.appendChild(bar);
+          row.appendChild(el('span', 'wh-odds-pct', pct + '%'));
+          det.appendChild(row);
+        }
+        det.appendChild(el('p', 'ih-metadata', 'A rule-of-thumb estimate from recent evidence, not a measured probability. "unknown" is always kept.'));
+        card.appendChild(det);
+      }
       box.appendChild(card);
     }
     const activity = Array.isArray(j.activity) ? j.activity : [];
