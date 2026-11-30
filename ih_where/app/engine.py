@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -17,6 +17,7 @@ SWITCH = 'switch.%s_home'
 ROOMS = {}
 DEFAULT_NODE_ATTRS = ('node', 'ap', 'ap_name', 'access_point', 'connected_to', 'connected_node', 'access_host')
 KEEP_DAYS = 14
+TV_ON = ('on', 'playing', 'paused', 'idle', 'buffering')  # a TV that is awake; 'off', 'standby', 'unavailable' give no signal
 
 
 def nice(room):
@@ -56,6 +57,16 @@ def motion_rooms(opts, previous=None):
         if room and entity.startswith('binary_sensor.'):
             result[room] = entity
     return result
+
+
+def tv_entities(opts):
+    """{room: media_player entity} from option room_tv_entities ('room=media_player.x')."""
+    out = {}
+    for room, ent in pairs(opts.get('room_tv_entities')).items():
+        room = valid_room(room)
+        if room and ent.startswith('media_player.'):
+            out[room] = ent
+    return out
 
 
 def home_state(states, person, switches=None):
@@ -292,10 +303,25 @@ class Engine:
                     if end:
                         self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, end, 'recovered'))
                         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=MAX(seen_at,excluded.seen_at)', (room, end, ent))
+        # A TV that is on is a room signal like motion (someone, not who). A TV that is off or offline (WiFi standby) is no signal.
+        tvs = tv_entities(self.opts)
+        for room, ent in tvs.items():
+            if (states.get(ent) or {}).get('state') in TV_ON:
+                active_now.add(room)
+                if room not in self.active_rooms:
+                    self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, now, 'tv'))
+                self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=excluded.seen_at', (room, now, ent))
         self.active_rooms = active_now
         self.db.execute('DELETE FROM motion_events WHERE at<?', (now - 86400,))
         seen = {r: t for r, t in self.db.query('SELECT room, seen_at FROM motion')}
         motion = motion_ages(states, seen, now, rooms)
+        rooms = dict(rooms)
+        for room, ent in tvs.items():
+            rooms.setdefault(room, ent)
+            if room in active_now:
+                motion[room] = 0.0
+            elif room in seen and room not in motion:
+                motion[room] = max(0.0, now - seen[room])
         wifi = wifi_rooms(states, self.opts, now, self.window_s())
         available = bool(wifi)
         trackers = {k.lower(): v for k, v in pairs(self.opts.get('wifi_trackers')).items()}
@@ -326,7 +352,7 @@ class Engine:
         events = self.timeline()
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
         preview = self.preview_tracks(homes, signals, ages, now, events)
-        unavailable = [room for room, ent in rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
+        unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
         self.last = {'at': now, 'version': VERSION, 'window_min': self.window_s() // 60, 'wifi_available': available,
                      'notes': ([] if self.people else ['Configure household members in the add-on settings.']) + ([] if available else ['No recent usable Wi-Fi node reports; room activity is anonymous.']),
                      'unavailable_rooms': unavailable, 'activity': activity, 'context': room_context(states, self.opts), 'timeline': events, 'preview': preview, 'preview_configured': bool(self.opts.get('room_links')), 'people': people}
