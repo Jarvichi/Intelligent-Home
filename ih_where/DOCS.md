@@ -20,6 +20,8 @@ The page can display experimental route suggestions, separately from the answers
 
 ## Optional evidence
 
+For step-by-step setup and verification, see [tracking setup](TRACKING_SETUP.md).
+
 Each list uses `left=right` entries in the add-on configuration. The lists start empty; installing this version does not create sensors, discover personal devices or change Home Assistant.
 
 - `room_motion_entities`: room key to HA binary motion/occupancy sensor, e.g. `office=binary_sensor.office_motion`. Adds to or replaces a built-in room mapping. Sensor `on` is an observation; `off` is not proof that a room is empty.
