@@ -1,5 +1,5 @@
 name: "Intelligent Home - Where"
-version: "0.2.0"
+version: "0.3.0"
 slug: ih_where
 image: "ghcr.io/jarvichi/{arch}-ih_where"
 description: "Read-only room finder: says whether each person is home and, when the evidence allows, which room. Uses the home/away switches and room motion sensors (and a Wi-Fi node, if one is set). Answers only: no notifications, no automations, no service calls."
@@ -17,6 +17,8 @@ panel_title: "IH · Where"
 panel_icon: mdi:map-marker-account
 panel_admin: true
 homeassistant_api: true
+map:
+  - share:ro   # optional private floor plan + avatars in /share/ih_where (never part of this repository)
 ports:
   8862/tcp: 8862
 ports_description:

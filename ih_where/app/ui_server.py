@@ -2,11 +2,14 @@
 The data endpoint returns the engine's last result and nothing else (no token, no options)."""
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
+PLAN_DIR = Path(os.environ.get('IHWH_PLAN_DIR', '/share/ih_where'))   # private floor plan: floorplan.json + avatars/<name>.png|jpg|webp (read-only, never in the repository)
+AVATAR_RE = re.compile(r'^[a-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$')
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js',
           '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
@@ -37,6 +40,31 @@ def public_data(eng, version):
     }
 
 
+AVATAR_TYPES = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp'}
+
+
+def load_plan():
+    """The private floor plan from /share/ih_where/floorplan.json, or {'floors': []} when none is installed.
+    Whitelisted shape only: floors[{id,label,viewBox[4],rooms[{id,label,points[[x,y]..]}]}], aliases{room key: plan room id}, avatars{person: file name}."""
+    try:
+        raw = json.loads((PLAN_DIR / 'floorplan.json').read_text())
+    except (OSError, ValueError):
+        return {'floors': [], 'aliases': {}, 'avatars': {}}
+    num = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+    floors = []
+    for f in (raw.get('floors') or []) if isinstance(raw, dict) else []:
+        rooms = []
+        for r in (f.get('rooms') or []):
+            pts = [[num(p[0]), num(p[1])] for p in (r.get('points') or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+            if len(pts) >= 3 and isinstance(r.get('id'), str):
+                rooms.append({'id': r['id'], 'label': str(r.get('label') or r['id']), 'points': pts})
+        vb = f.get('viewBox') if isinstance(f.get('viewBox'), list) and len(f['viewBox']) == 4 else [0, 0, 100, 100]
+        floors.append({'id': str(f.get('id', '')), 'label': str(f.get('label', '')), 'viewBox': [num(v) for v in vb], 'rooms': rooms})
+    aliases = {str(k): str(v) for k, v in (raw.get('aliases') or {}).items()} if isinstance(raw.get('aliases'), dict) else {}
+    avatars = {str(k): str(v) for k, v in (raw.get('avatars') or {}).items() if AVATAR_RE.match(str(v))} if isinstance(raw.get('avatars'), dict) else {}
+    return {'floors': floors, 'aliases': aliases, 'avatars': avatars}
+
+
 class QuietServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -59,6 +87,17 @@ def make_handler(eng, version):
             if path == '/api/where':
                 body = json.dumps(public_data(eng, version)).encode()
                 return self.reply(200, body, 'application/json; charset=utf-8')
+            if path == '/api/floorplan':
+                return self.reply(200, json.dumps(load_plan()).encode(), 'application/json; charset=utf-8')
+            if path.startswith('/avatar/'):
+                name = path[len('/avatar/'):]
+                if not AVATAR_RE.match(name):
+                    return self.send_error(404)
+                try:
+                    body = (PLAN_DIR / 'avatars' / name).read_bytes()
+                except OSError:
+                    return self.send_error(404)
+                return self.reply(200, body, AVATAR_TYPES[name.rsplit('.', 1)[1]])
             if path == '/ui.json':
                 try:
                     return self.reply(200, (ROOT / 'ui.json').read_bytes(), 'application/json; charset=utf-8')

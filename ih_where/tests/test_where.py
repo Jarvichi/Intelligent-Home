@@ -385,6 +385,23 @@ class Ui(unittest.TestCase):
             txt = open(os.path.join(ui, f)).read()
             self.assertFalse(re.search(r'(src|href)=["\']https?://|url\(https?://|fetch\(["\']https?://', txt), f)
 
+    def test_floorplan_private_and_whitelisted(self):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, 'avatars'))
+        open(os.path.join(d, 'avatars', 'a.png'), 'wb').write(b'x')
+        json.dump({'floors': [{'id': 'f', 'label': 'F', 'viewBox': [0, 0, 10, 10], 'rooms': [{'id': 'r1', 'label': 'R', 'points': [[0, 0], [5, 0], [5, 5]], 'secret': 1}, {'id': 'bad', 'points': [[0, 0]]}]}],
+                   'aliases': {'hall': 'r1'}, 'avatars': {'p': 'a.png', 'q': '../etc/passwd'}, 'token': 'zzz'}, open(os.path.join(d, 'floorplan.json'), 'w'))
+        ui_server.PLAN_DIR = ui_server.Path(d)
+        try:
+            plan = ui_server.load_plan()
+            self.assertEqual([r['id'] for r in plan['floors'][0]['rooms']], ['r1'])
+            self.assertNotIn('secret', json.dumps(plan)); self.assertNotIn('zzz', json.dumps(plan))
+            self.assertEqual(plan['avatars'], {'p': 'a.png'})
+            ui_server.PLAN_DIR = ui_server.Path(tempfile.mkdtemp())
+            self.assertEqual(ui_server.load_plan()['floors'], [])   # no plan installed
+        finally:
+            ui_server.PLAN_DIR = ui_server.Path('/share/ih_where')
+
     def test_ui_server_serves_only_gateway(self):
         db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
         eng = E.Engine(db, FakeHA(states()), {}, clock=lambda: NOW)

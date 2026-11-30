@@ -98,11 +98,108 @@
     $('recent-empty').hidden = rec.length > 0;
   }
 
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, attrs) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in (attrs || {})) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  let plan = null, lastData = null;
+  const NICE = (s) => str(s).replace(/_/g, ' ');
+  function centroid(pts) {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length], f = x1 * y2 - x2 * y1;
+      a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f;
+    }
+    if (Math.abs(a) < 1e-6) return pts[0];
+    return [cx / (3 * a), cy / (3 * a)];
+  }
+  function renderPlan() {
+    const box = $('plan-floors');
+    box.replaceChildren();
+    const floors = plan && Array.isArray(plan.floors) ? plan.floors : [];
+    $('plan-empty').hidden = floors.length > 0;
+    if (!floors.length || !lastData) return;
+    const alias = plan.aliases || {}, avatars = plan.avatars || {};
+    const sensed = new Set((lastData.activity || []).map(a => str(a.room)));
+    const active = new Set((lastData.activity || []).filter(a => a.active).map(a => str(a.room)));
+    const planId = (room) => alias[room] || room;
+    const here = {};
+    const away = [];
+    for (const p of (Array.isArray(lastData.people) ? lastData.people : [])) {
+      const name = str(p.person), room = str(p.room);
+      if (room && p.home !== false) (here[planId(room)] = here[planId(room)] || []).push(p);
+      else away.push(NICE(name) + (p.home === false ? ' (away)' : ' (room unknown)'));
+    }
+    const sensorPlanIds = new Set([...sensed].map(planId));
+    const activePlanIds = new Set([...active].map(planId));
+    const placed = new Set();
+    const ax = floors.flatMap(f => f.rooms.flatMap(r => r.points.map(p => p[0]))), ay = floors.flatMap(f => f.rooms.flatMap(r => r.points.map(p => p[1])));
+    const gvb = ax.length ? [Math.min(...ax) - 8, Math.min(...ay) - 8, Math.max(...ax) - Math.min(...ax) + 16, Math.max(...ay) - Math.min(...ay) + 16] : null;
+    for (const fl of floors) {
+      const wrap = el('div', 'wh-floor');
+      wrap.appendChild(el('h3', '', str(fl.label)));
+      const vb = gvb || fl.viewBox;   // one shared box for every floor so all floors have the same scale
+      const svg = sv('svg', { viewBox: vb.join(' '), role: 'img', 'aria-label': str(fl.label) + ' floor plan' });
+      for (const r of fl.rooms) {
+        const poly = sv('polygon', { points: r.points.map(p => p.join(',')).join(' '), class: 'wh-room' + (sensorPlanIds.has(r.id) ? ' has-sensor' : '') + (activePlanIds.has(r.id) ? ' active' : '') });
+        const title = sv('title'); title.textContent = str(r.label); poly.appendChild(title);
+        svg.appendChild(poly);
+        const [cx, cy] = centroid(r.points);
+        const lab = sv('text', { x: cx, y: cy + 36, class: 'wh-room-label' }); lab.textContent = str(r.label);
+        svg.appendChild(lab);
+        const people = here[r.id] || [];
+        people.forEach((p, i) => {
+          placed.add(str(p.person));
+          const px = cx + (i - (people.length - 1) / 2) * 62, py = cy - 14;
+          const g = sv('g', { class: 'wh-avatar' });
+          const conf = CONF.includes(p.confidence) ? p.confidence : 'none';
+          g.appendChild(sv('circle', { cx: px, cy: py, r: 28, class: 'wh-avatar-ring ' + conf }));
+          const file = avatars[str(p.person)];
+          if (file && /^[a-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$/.test(file)) {
+            const id = 'clip-' + fl.id + '-' + str(p.person);
+            const clip = sv('clipPath', { id }); clip.appendChild(sv('circle', { cx: px, cy: py, r: 24 })); g.appendChild(clip);
+            g.appendChild(sv('image', { href: base + 'avatar/' + file, x: px - 24, y: py - 24, width: 48, height: 48, 'clip-path': 'url(#' + id + ')', preserveAspectRatio: 'xMidYMid slice' }));
+          } else {
+            const t = sv('text', { x: px, y: py, class: 'wh-avatar-text' }); t.textContent = str(p.person).charAt(0).toUpperCase(); g.appendChild(t);
+          }
+          const tt = sv('title'); tt.textContent = NICE(p.person) + ': likely ' + NICE(room_of(p)) + ' (' + conf + ')'; g.appendChild(tt);
+          svg.appendChild(g);
+        });
+      }
+      wrap.appendChild(svg);
+      box.appendChild(wrap);
+    }
+    const missing = [];
+    for (const k in here) for (const p of here[k]) if (!placed.has(str(p.person))) missing.push(NICE(p.person) + ': ' + NICE(room_of(p)) + ' (not on the plan)');
+    $('plan-away').textContent = [...away, ...missing].join(' · ');
+  }
+  function room_of(p) { return str(p.room); }
+  async function loadPlan() {
+    try {
+      const r = await fetch(base + 'api/floorplan', { cache: 'no-store' });
+      plan = r.ok ? await r.json() : null;
+    } catch (e) { plan = null; }
+    renderPlan();
+  }
+  function tab(which) {
+    $('view-overview').hidden = which !== 'overview';
+    $('view-plan').hidden = which !== 'plan';
+    $('tab-overview').setAttribute('aria-selected', String(which === 'overview'));
+    $('tab-plan').setAttribute('aria-selected', String(which === 'plan'));
+    if (which === 'plan') renderPlan();
+  }
+  $('tab-overview').addEventListener('click', () => tab('overview'));
+  $('tab-plan').addEventListener('click', () => tab('plan'));
+
   async function load() {
     try {
       const r = await fetch(base + 'api/where', { cache: 'no-store' });
       if (!r.ok) throw new Error('where ' + r.status);
-      render(await r.json());
+      lastData = await r.json();
+      render(lastData);
+      if (!$('view-plan').hidden) renderPlan();
     } catch (e) {
       $('error').hidden = false;
       $('pill').setAttribute('status', 'error');
@@ -110,6 +207,7 @@
     }
   }
   if (window.IHNav) IHNav.setTitle('Where');
+  loadPlan();
   load();
   setInterval(load, 30000);
 })();
