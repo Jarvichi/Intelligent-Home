@@ -156,10 +156,11 @@ class Run(unittest.TestCase):
         self.assertEqual(r['people']['resident']['room'], 'hall')
         self.assertIn('followed', r['people']['resident']['text'])
         self.assertIsNone(r['people']['other']['room'])
-        self.t = NOW + 4000  # trail gone cold
+        self.t = NOW + 4000  # trail gone cold: stay-put keeps him where he was last placed (no exit sensor fired since)
         s['binary_sensor.hall_motion'] = st('off')
         r = e.run_once()
-        self.assertIsNone(r['people']['resident']['room'])
+        self.assertEqual(r['people']['resident']['room'], 'hall')
+        self.assertIn('no exit sensor', r['people']['resident']['text'])
 
     def test_path_from_a_known_person_beats_identity_rule(self):
         opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
@@ -214,6 +215,30 @@ class Run(unittest.TestCase):
         r = e.run_once()
         self.assertEqual(r['people']['resident']['room'], 'kitchen')
         self.assertGreater(dict((x['room'], x['p']) for x in r['people']['resident']['rooms'])['kitchen'], dict((x['room'], x['p']) for x in r['people']['resident']['rooms']).get('landing', 0))
+
+    def test_stay_put_moves_into_a_sensorless_room_and_ends_when_an_exit_fires(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'person_room_entities': ['resident=sensor.guess_resident'],
+                'room_motion_entities': ['utility=binary_sensor.utility_motion', 'kitchen=binary_sensor.kitchen_motion', 'hall=binary_sensor.hall_motion'],
+                'room_links': ['utility=snug', 'snug=kitchen', 'snug=hall']}
+        def guess():
+            return dict(state='utility', attributes={}, last_changed=iso(self.t), last_updated=iso(self.t))
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'), 'sensor.guess_resident': guess(),
+             'binary_sensor.utility_motion': st('on'), 'binary_sensor.kitchen_motion': st('off'), 'binary_sensor.hall_motion': st('off')}
+        self.t = NOW
+        e = self.eng(s, opts=opts); e.run_once()
+        s['binary_sensor.utility_motion'] = st('off')
+        s['sensor.guess_resident'] = dict(state='unknown', attributes={}, last_changed=iso(NOW + 30), last_updated=iso(NOW + 30))
+        self.t = NOW + 400
+        r = e.run_once()['people']['resident']
+        self.assertEqual(r['room'], 'snug')
+        self.assertIn('no exit sensor', r['text'])
+        self.assertEqual(r['rooms'][0]['room'], 'snug')
+        self.assertGreater(r['rooms'][0]['p'], 0.7)
+        self.t = NOW + 800  # the hall (an exit of the snug's neighbour chain is not the utility room's own exit) -> kitchen fires: an exit of the utility room
+        s['binary_sensor.kitchen_motion'] = st('on')
+        r = e.run_once()['people']['resident']
+        self.assertIsNone(r['room'])
 
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
@@ -371,8 +396,9 @@ class Run(unittest.TestCase):
         self.assertEqual((result['room'], result['confidence']), ('office', 'weak'))
         self.assertEqual(result['evidence'][-1]['kind'], 'ibeacon')
         for state, source, age in (('4', 'upstairs_receiver', 20), ('1', 'unmapped', 20), ('1', 'upstairs_receiver', 900), ('unknown', 'upstairs_receiver', 20)):
-            e.ha.states['sensor.beacon_distance'] = st(state, lc=NOW-age, attributes={'source': source})
-            self.assertIsNone(e.run_once()['people']['person_a']['room'])
+            fresh = self.eng(dict(s, **{'sensor.beacon_distance': st(state, lc=NOW-age, attributes={'source': source})}),
+                             opts={'ibeacon_sensors': ['person_a=sensor.beacon_distance'], 'ibeacon_receivers': ['upstairs_receiver=office'], 'ibeacon_max_distance_m': 3.0})
+            self.assertIsNone(fresh.run_once()['people']['person_a']['room'])
 
     def test_conflicting_ibeacon_and_linked_sensor_abstains(self):
         s = states(home=('person_a', 'person_b'), extra={
