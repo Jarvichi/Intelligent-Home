@@ -1,0 +1,7 @@
+{
+ "requires": [],
+ "ui": {
+  "title": "Where",
+  "purpose": "Says who is home and which room they are probably in, from presence switches and room motion. Answers only."
+ }
+}

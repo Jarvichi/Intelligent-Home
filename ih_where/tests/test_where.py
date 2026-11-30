@@ -1,0 +1,242 @@
+import http.client, json, os, sys, tempfile, threading, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
+import engine as E
+import main as MAIN
+import ui_server
+from ihlib import db as ihdb
+
+NOW = 1_800_000_000.0
+W = 600
+
+
+def iso(t):
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(t, timezone.utc).isoformat()
+
+
+class FakeHA:
+    def __init__(self, states, hist=None):
+        self.states, self.hist, self.calls = states, hist or {}, []
+
+    def get(self, path):
+        self.calls.append(('GET', path))
+        return [dict(entity_id=k, **v) for k, v in self.states.items()]
+
+    def history(self, ent, a, b=None):
+        return self.hist.get(ent, [])
+
+    def post(self, *a, **k):
+        raise AssertionError('no write allowed')
+
+    def call_service(self, *a, **k):
+        raise AssertionError('no service call allowed')
+
+
+def st(state, **kw):
+    return dict(state=state, attributes=kw.pop('attributes', {}), last_changed=iso(kw.pop('lc', NOW - 86400)))
+
+
+def states(home=('andrew',), motion=None, extra=None):
+    s = {'switch.%s_home' % p: st('on' if p in home else 'off') for p in E.PEOPLE}
+    for room, ent in E.ROOMS.items():
+        s[ent] = st('on' if room == motion else 'off')
+    s.update(extra or {})
+    return s
+
+
+class Decide(unittest.TestCase):
+    def d(self, person, homes, motion, wifi=None, avail=False):
+        return E.decide(person, homes, motion, wifi or {}, W, avail)
+
+    def test_away_is_certain_no_room(self):
+        r = self.d('rob', {'andrew': True, 'rob': False}, {'kitchen': 5})
+        self.assertEqual((r['home'], r['room'], r['confidence']), (False, None, 'certain'))
+        self.assertEqual(r['text'], 'Rob: away.')
+
+    def test_unknown_switch(self):
+        r = self.d('rob', {'rob': None}, {'kitchen': 5})
+        self.assertEqual((r['home'], r['room'], r['confidence']), (None, None, 'none'))
+
+    def test_only_one_home_motion_is_them(self):
+        r = self.d('andrew', {'andrew': True, 'claire': False, 'rob': False}, {'kitchen': 180, 'hall': 400})
+        self.assertEqual((r['room'], r['confidence'], r['age_s']), ('kitchen', 'likely', 180))
+        self.assertIn('probably in the kitchen', r['text'])
+        self.assertEqual([e['kind'] for e in r['evidence']], ['home_switch', 'motion', 'motion'])
+
+    def test_several_home_motion_does_not_name(self):
+        homes = {'andrew': True, 'claire': True, 'rob': False}
+        r = self.d('andrew', homes, {'kitchen': 60})
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'weak'))
+        self.assertIn('Someone is in the kitchen', r['text'])
+        self.assertIn('cannot tell who', r['text'])
+
+    def test_wifi_names_person_and_motion_agrees(self):
+        homes = {'andrew': True, 'claire': True, 'rob': False}
+        r = self.d('andrew', homes, {'kitchen': 60}, {'andrew': 'kitchen'}, True)
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'certain'))
+        r = self.d('claire', homes, {'kitchen': 60}, {'andrew': 'kitchen'}, True)   # claire has no wifi: still weak
+        self.assertEqual(r['confidence'], 'weak')
+
+    def test_wifi_without_motion_is_likely(self):
+        r = self.d('andrew', {'andrew': True, 'claire': True}, {}, {'andrew': 'hall'}, True)
+        self.assertEqual((r['room'], r['confidence']), ('hall', 'likely'))
+
+    def test_old_motion_ignored_never_invent_room(self):
+        r = self.d('andrew', {'andrew': True}, {'kitchen': W + 1})
+        self.assertEqual((r['room'], r['confidence'], r['age_s']), (None, 'none', None))
+        self.assertIn('room unknown', r['text'])
+        self.assertIn('motion only', r['text'])
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = ihdb.open(os.path.join(self.tmp, 'ih.db'), E.MIGRATIONS)
+        self.t = NOW
+
+    def eng(self, s, hist=None, opts=None):
+        o = {'window_min': 10}
+        o.update(opts or {})
+        self.ha = FakeHA(s, hist)
+        return E.Engine(self.db, self.ha, o, clock=lambda: self.t)
+
+    def test_motion_now_one_home(self):
+        e = self.eng(states(motion='kitchen'))
+        out = e.run_once()
+        a = out['people']['andrew']
+        self.assertEqual((a['home'], a['room'], a['confidence']), (True, 'kitchen', 'likely'))
+        self.assertFalse(out['wifi_available'])
+        self.assertTrue(out['notes'])
+        self.assertEqual(out['people']['claire']['text'], 'Claire: away.')
+
+    def test_motion_memory_survives_then_expires(self):
+        e = self.eng(states(motion='kitchen'))
+        e.run_once()
+        self.t = NOW + 120
+        e.ha.states = states()
+        self.assertEqual(e.run_once()['people']['andrew']['age_s'], 120)
+        self.t = NOW + W + 5
+        self.assertIsNone(e.run_once()['people']['andrew']['room'])
+
+    def test_restart_last_changed_is_not_motion(self):
+        s = states()
+        s[E.ROOMS['kitchen']] = st('off', lc=NOW - 30)     # HA restart: off, changed 30 s ago, no 'on' in history
+        e = self.eng(s, hist={E.ROOMS['kitchen']: [{'state': 'off', 'last_changed': iso(NOW - 30)}]})
+        self.assertIsNone(e.run_once()['people']['andrew']['room'])
+
+    def test_short_pulse_between_polls_found_in_history(self):
+        s = states()
+        s[E.ROOMS['hall']] = st('off', lc=NOW - 100)
+        h = [{'state': 'off', 'last_changed': iso(NOW - 400)}, {'state': 'on', 'last_changed': iso(NOW - 130)}, {'state': 'off', 'last_changed': iso(NOW - 100)}]
+        e = self.eng(s, hist={E.ROOMS['hall']: h})
+        a = e.run_once()['people']['andrew']
+        self.assertEqual((a['room'], a['age_s']), ('hall', 100))
+
+    def test_unavailable_sensor_is_no_signal(self):
+        s = states()
+        s[E.ROOMS['utility_room']] = st('unavailable', lc=NOW - 10)
+        self.assertIsNone(self.eng(s).run_once()['people']['andrew']['room'])
+
+    def test_wifi_from_tracker_attribute(self):
+        s = states(home=('andrew', 'claire'), motion='kitchen',
+                   extra={'device_tracker.a_phone': st('home', attributes={'access_point': 'Kitchen Deco'})})
+        e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen']})
+        out = e.run_once()
+        self.assertTrue(out['wifi_available'])
+        self.assertEqual(out['people']['andrew']['confidence'], 'certain')
+        self.assertEqual(out['people']['claire']['confidence'], 'weak')
+
+    def test_tracker_without_node_attribute_gives_nothing(self):
+        s = states(home=('andrew', 'claire'), extra={'device_tracker.a_phone': st('home', attributes={'source_type': 'router', 'band': '5G'})})
+        e = self.eng(s, opts={'wifi_trackers': ['andrew=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen']})
+        self.assertIsNone(e.run_once()['people']['andrew']['room'])
+
+    def test_answer_log_only_on_change(self):
+        e = self.eng(states(motion='kitchen'))
+        e.run_once()
+        e.run_once()
+        n = self.db.query("SELECT COUNT(*) FROM answers WHERE person='andrew'")[0][0]
+        self.assertEqual(n, 1)
+        e.ha.states = states(home=())
+        e.run_once()
+        self.assertEqual(self.db.query("SELECT COUNT(*) FROM answers WHERE person='andrew'")[0][0], 2)
+        self.assertEqual(e.recent(5)[0]['person'] in E.PEOPLE, True)
+
+    def test_only_reads(self):
+        e = self.eng(states(motion='kitchen'))
+        e.run_once()
+        self.assertTrue(all(c[0] == 'GET' for c in self.ha.calls))
+
+
+class Api(unittest.TestCase):
+    def setUp(self):
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        self.eng = E.Engine(db, FakeHA(states(home=('andrew', 'rob'), motion='hall')), {'window_min': 10}, clock=lambda: NOW)
+        self.srv = MAIN.Server(('127.0.0.1', 0), MAIN.make_handler(self.eng, lambda: 'tok'))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.port = self.srv.server_address[1]
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def get(self, path, tok='tok'):
+        c = http.client.HTTPConnection('127.0.0.1', self.port)
+        c.request('GET', path, headers={'Authorization': 'Bearer ' + tok} if tok else {})
+        r = c.getresponse()
+        return r.status, r.read()
+
+    def test_health_open_where_needs_token(self):
+        self.assertEqual(self.get('/healthz', None)[0], 200)
+        self.assertEqual(self.get('/where', None)[0], 401)
+        self.assertEqual(self.get('/where', 'bad')[0], 401)
+
+    def test_no_result_yet(self):
+        self.assertEqual(self.get('/where')[0], 503)
+
+    def test_where_all_and_one(self):
+        self.eng.run_once()
+        code, body = self.get('/where')
+        j = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(set(j['people']), set(E.PEOPLE))
+        code, body = self.get('/where?person=Andrew')
+        p = json.loads(body)
+        self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text'})
+        self.assertEqual((p['person'], p['room'], p['confidence']), ('andrew', 'hall', 'weak'))   # andrew and rob both home
+        self.assertEqual(self.get('/where?person=nobody')[0], 404)
+        self.assertNotIn(b'tok', body)
+
+
+class Ui(unittest.TestCase):
+    def test_public_data_is_whitelisted(self):
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        eng = E.Engine(db, FakeHA(states(motion='kitchen')), {'window_min': 10, 'api_token': 'SECRET-TOKEN'}, clock=lambda: NOW)
+        eng.run_once()
+        j = json.dumps(ui_server.public_data(eng, E.VERSION))
+        self.assertNotIn('SECRET-TOKEN', j)
+        self.assertIn('kitchen', j)
+
+    def test_files_and_no_external_urls(self):
+        import re
+        ui = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'ui')
+        for f in ('index.html', 'ui.css', 'ui.js', 'ih-ui.css', 'ih-ui.js', 'ih-patterns.css', 'ui.json'):
+            self.assertTrue(os.path.isfile(os.path.join(ui, f)), f)
+        for f in ('index.html', 'ui.js', 'ui.css'):
+            txt = open(os.path.join(ui, f)).read()
+            self.assertFalse(re.search(r'(src|href)=["\']https?://|url\(https?://|fetch\(["\']https?://', txt), f)
+
+    def test_ui_server_serves_only_gateway(self):
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        eng = E.Engine(db, FakeHA(states()), {}, clock=lambda: NOW)
+        srv = ui_server.make_server(eng, E.VERSION, 0, '127.0.0.1')
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        c = http.client.HTTPConnection('127.0.0.1', srv.server_address[1])
+        c.request('GET', '/api/where')
+        self.assertEqual(c.getresponse().status, 403)   # not the ingress peer
+        srv.shutdown()
+        srv.server_close()
+
+
+if __name__ == '__main__':
+    unittest.main()
