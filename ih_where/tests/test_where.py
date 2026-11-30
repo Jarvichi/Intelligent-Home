@@ -592,5 +592,87 @@ class Ui(unittest.TestCase):
         srv.server_close()
 
 
+class BssidNode(unittest.TestCase):
+    A1, A2, A3 = 'aa:bb:cc:00:00:01', 'aa:bb:cc:00:00:02', 'aa:bb:cc:00:00:03'
+    OPTS = {'person_bssid_entities': ['person_a=sensor.phone_bssid'], 'bssid_rooms': ['aa:bb:cc:00:00:01=kitchen', 'aa:bb:cc:00:00:02=hall', 'aa:bb:cc:00:00:03=kitchen']}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = ihdb.open(os.path.join(self.tmp, 'ih.db'), E.MIGRATIONS)
+        self.t = NOW
+
+    def eng(self, s, opts=None):
+        o = {'window_min': 10}
+        o.update(self.OPTS); o.update(opts or {})
+        return E.Engine(self.db, FakeHA(s), o, clock=lambda: self.t)
+
+    def run_a(self, state, age=60, home=('person_a', 'person_b'), motion=None, extra=None, opts=None):
+        s = states(home=home, extra=dict({'sensor.phone_bssid': st(state, lc=NOW - age)}, **(extra or {})))
+        for room, a in (motion or {}).items():
+            s[E.ROOMS[room]] = st('on', lc=NOW - a)
+        out = self.eng(s, opts).run_once()
+        return out['people']['person_a']
+
+    def test_mapped_address_gives_room(self):
+        r = self.run_a(self.A2)
+        self.assertEqual((r['room'], r['confidence']), ('hall', 'likely'))
+        self.assertIn('hall Wi-Fi node (may lag', r['text'])
+        self.assertEqual(r['evidence'][-1]['kind'], 'wifi_node')
+
+    def test_unmapped_unknown_and_empty_ignored(self):
+        for state in ('aa:bb:cc:00:00:99', 'unknown', 'unavailable', '', 'not connected', 'zz:bb:cc:00:00:01'):
+            self.assertIsNone(self.run_a(state)['room'], state)
+
+    def test_leading_zeros_and_case_normalised(self):
+        self.assertEqual(E.norm_bssid('AA:BB:CC:0:0:1'), self.A1)
+        self.assertEqual(self.run_a('AA:bb:cc:0:0:1')['room'], 'kitchen')
+
+    def test_two_addresses_one_room(self):
+        self.assertEqual(self.run_a(self.A1)['room'], 'kitchen')
+        self.assertEqual(self.run_a(self.A3)['room'], 'kitchen')
+
+    def test_timed_from_last_changed_not_last_updated(self):
+        s = states(extra={'sensor.phone_bssid': dict(st(self.A1, lc=NOW - 90), last_updated=iso(NOW))})
+        r = self.eng(s).run_once()['people']['person_a']
+        self.assertEqual(r['age_s'], 90)
+
+    def test_newer_motion_in_linked_room_beats_older_wifi(self):
+        r = self.run_a(self.A1, age=300, motion={'hall': 30}, opts={'room_links': ['kitchen=hall']})
+        self.assertEqual(r['room'], 'hall')
+        self.assertIn('may lag', r['text'])
+        kinds = [e['kind'] for e in r['evidence']]
+        self.assertIn('wifi_node', kinds); self.assertIn('motion', kinds)
+        odds = {x['room']: x['p'] for x in r['rooms']}
+        self.assertGreater(odds['hall'], odds['kitchen'])
+
+    def test_older_motion_does_not_beat_wifi(self):
+        r = self.run_a(self.A1, age=30, motion={'hall': 200}, opts={'room_links': ['kitchen=hall']})
+        self.assertEqual(r['room'], 'kitchen')
+
+    def test_stale_wifi_loses_to_newer_motion_anywhere(self):
+        r = self.run_a(self.A1, age=3 * W, motion={'utility_room': 40}, opts={'room_links': ['kitchen=hall']})
+        self.assertEqual(r['room'], 'utility_room')
+
+    def test_unlinked_newer_motion_does_not_override_fresh_wifi(self):
+        r = self.run_a(self.A1, age=300, motion={'utility_room': 30}, opts={'room_links': ['kitchen=hall']})
+        self.assertEqual(r['room'], 'kitchen')
+
+    def test_wifi_only_answer_text(self):
+        r = self.run_a(self.A1, age=2 * 3600, home=('person_a',))
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'likely'))
+        self.assertIn('on the kitchen Wi-Fi node (may lag', r['text'])
+
+    def test_too_old_reading_ignored(self):
+        self.assertIsNone(self.run_a(self.A1, age=7 * 3600)['room'])
+
+    def test_other_person_and_away_not_placed(self):
+        self.assertFalse(self.run_a(self.A1, home=('person_b',))['home'])
+
+    def test_sensorless_neighbour_with_hint_can_win(self):
+        r = self.run_a(self.A1, age=600, home=('person_a',), opts={'room_links': ['kitchen=snug'], 'room_hint_entities': ['snug=input_boolean.snug_fire']},
+                       extra={'input_boolean.snug_fire': st('on')})
+        self.assertEqual(r['room'], 'snug')
+
+
 if __name__ == '__main__':
     unittest.main()
