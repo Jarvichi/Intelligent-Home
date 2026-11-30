@@ -4,7 +4,7 @@ Trigger: new message in the house channel (setting channel_house, or the JSON fi
 HA: GET /states (lock, light, climate and the entities named in the settings house_entities / status_device), GET history of the
 presence switches in the setting presence (read only; they are never changed), fires the event command_event {text, author},
 light.turn_off for 'lights off' only. Nothing here touches doors or the alarm. Entities that are not set are simply not offered."""
-import collections, json, os, re, sys, time
+import collections, json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -47,6 +47,8 @@ def help_text(cfg):
     if h.get('free_power_events'):
         cmds.append("**free** (free electricity)")
     cmds.append("**temps** (room temperatures)")
+    if cfg.get('where_url'):
+        cmds.append("**where is andrew** (or claire, rob) / **who is where**")
     cmds += ["**shop** (the shopping list, grouped by aisle)", "**got milk, bread** (tick things off)"]
     if cfg['catchup_cmd']:
         cmds.append("**catchup on / off / status** (%s)" % cfg['catchup_label'])
@@ -56,6 +58,48 @@ def help_text(cfg):
     if names:
         out += " You can also ask things like \"when did %s go out\" or \"is %s home\"." % (names[0], names[-1])
     return out + " Doors and the alarm cannot be changed from here."
+
+
+WHERE_NAMES = ("andrew", "claire", "rob")
+WHERE_ONE_RE = re.compile(r"where(?:'s|s| is| are)\s+(?:is\s+)?(andrew|claire|rob)")
+WHERE_ALL_RE = re.compile(r"who(?:'s|s| is| are)\s+where|where\s+(?:is|are)\s+(?:everyone|everybody|all of us|we all|the family)")
+
+
+def where_names(text):
+    """None if not a 'where' command, else the list of people to ask about (WHERE_NAMES)."""
+    t = text.strip().lower().rstrip("?!. ")
+    m = WHERE_ONE_RE.fullmatch(t)
+    if m:
+        return [m.group(1)]
+    if WHERE_ALL_RE.fullmatch(t):
+        return list(WHERE_NAMES)
+    return None
+
+
+def where_fetch(base, token, person, timeout=8):
+    """GET <base>/where?person=<person> with the bearer token -> parsed JSON. Raises on any failure (the token is never put in a message)."""
+    req = urllib.request.Request(base.rstrip('/') + '/where?' + urllib.parse.urlencode({'person': person}),
+                                 headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read(1 << 20))
+
+
+def where_reply(cfg, names, fetch=where_fetch):
+    """The text to post for a where question. ih_where's own 'text' field is posted as it is."""
+    if not cfg.get('where_url'):
+        return "Location answers are not set up here yet."
+    out = []
+    for n in names:
+        try:
+            d = fetch(cfg['where_url'], cfg.get('where_token', ''), n)
+            txt = str(d.get('text') or '').strip()
+            out.append(txt or f"ih_where gave no answer for {n.capitalize()}.")
+        except Exception as e:
+            code = getattr(e, 'code', None)
+            why = "its token was refused" if code == 401 else f"it answered {code}" if code else "it did not answer"
+            out.append("I can't reach the location service (ih_where): " + why + ". Try again in a bit.")
+            break   # one plain failure line, not one per person
+    return "\n".join(out)
 
 
 def aliases(cfg, cmd):
@@ -235,6 +279,8 @@ class Feature:
         import subprocess
         return subprocess.run(args, capture_output=True, text=True, timeout=30).stdout
 
+    where_fetch = staticmethod(where_fetch)
+
     def history(self, ent, now):
         return self.c.ha.history(ent, now - timedelta(days=7))
 
@@ -264,6 +310,9 @@ class Feature:
             for i in done:
                 self.c.ha.call('todo', 'update_item', {'entity_id': self.shop.list, 'item': i, 'status': 'completed'})
             return S.got_reply(items, done, unsure, missing), None
+        wn = where_names(text)
+        if wn:
+            return where_reply(self.cfg, wn, self.where_fetch), None
         v = View(self.c.ha.states())
         reply, action = answer(v, text, now, self.cfg)
         if reply is None:
