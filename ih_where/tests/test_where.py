@@ -139,6 +139,45 @@ class Run(unittest.TestCase):
         result = self.eng(s, opts=opts).run_once()
         self.assertIsNone(result['people']['resident']['room'])
 
+    def test_identity_rule_follows_person_along_room_links(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'room_motion_entities': ['landing=binary_sensor.landing_motion', 'hall=binary_sensor.hall_motion', 'study=binary_sensor.study_motion'],
+                'room_links': ['landing=hall', 'hall=study'], 'room_person_rules': ['landing=resident']}
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'),
+             'binary_sensor.landing_motion': st('on'), 'binary_sensor.hall_motion': st('off'), 'binary_sensor.study_motion': st('off')}
+        e = self.eng(s, opts=opts)
+        r = e.run_once()
+        self.assertEqual(r['people']['resident']['room'], 'landing')
+        self.assertEqual(r['people']['resident']['confidence'], 'weak')
+        self.assertIsNone(r['people']['other']['room'])
+        self.t = NOW + 20
+        s['binary_sensor.landing_motion'] = st('off'); s['binary_sensor.hall_motion'] = st('on')
+        r = e.run_once()
+        self.assertEqual(r['people']['resident']['room'], 'hall')
+        self.assertIn('followed', r['people']['resident']['text'])
+        self.assertIsNone(r['people']['other']['room'])
+        self.t = NOW + 4000  # trail gone cold
+        s['binary_sensor.hall_motion'] = st('off')
+        r = e.run_once()
+        self.assertIsNone(r['people']['resident']['room'])
+
+    def test_path_from_a_known_person_beats_identity_rule(self):
+        opts = {'people': ['resident=binary_sensor.resident_home', 'other=binary_sensor.other_home'],
+                'person_room_entities': ['resident=sensor.guess_resident'],
+                'room_motion_entities': ['lounge=binary_sensor.lounge_motion', 'hall=binary_sensor.hall_motion', 'landing=binary_sensor.landing_motion'],
+                'room_links': ['lounge=hall', 'hall=landing'], 'room_person_rules': ['landing=other']}
+        s = {'binary_sensor.resident_home': st('on'), 'binary_sensor.other_home': st('on'),
+             'sensor.guess_resident': dict(state='lounge', attributes={}, last_changed=iso(NOW - 5), last_updated=iso(NOW - 5)),
+             'binary_sensor.lounge_motion': st('off'), 'binary_sensor.hall_motion': st('on'), 'binary_sensor.landing_motion': st('off')}
+        e = self.eng(s, opts=opts)
+        e.run_once()
+        self.t = NOW + 20
+        s['binary_sensor.hall_motion'] = st('off'); s['binary_sensor.landing_motion'] = st('on')
+        r = e.run_once()
+        self.assertNotEqual(r['people']['other']['room'], 'landing')
+        self.assertEqual(r['people']['resident']['room'], 'landing')
+        self.assertIn('followed', r['people']['resident']['text'])
+
     def test_existing_database_recovers_household_and_motion(self):
         self.db.execute("INSERT INTO answers(at,person,home,room,confidence,text) VALUES(?,?,?,?,?,?)", (NOW-10, 'resident', 1, None, 'none', 'home'))
         self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', ('study', NOW-10, 'binary_sensor.study_motion'))
@@ -224,12 +263,14 @@ class Run(unittest.TestCase):
         self.assertFalse(out['wifi_available'])
         self.assertIsNone(out['people']['person_a']['room'])
 
-    def test_route_preview_is_separate_and_expires(self):
+    def test_route_preview_and_followed_answer_expire(self):
         s = states(extra={'device_tracker.a_phone': st('home', lc=NOW - 30, attributes={'access_point': 'Kitchen Deco'})})
         e = self.eng(s, opts={'wifi_trackers': ['person_a=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen'], 'room_links': ['kitchen=hall']})
         e.run_once(); self.t += 30; e.ha.states = dict(s, **{E.ROOMS['hall']: st('on')})
         result = e.run_once()
-        self.assertEqual(result['people']['person_a']['room'], 'kitchen')
+        # Andrew 30 Nov: an unbroken path from a known position is assumed to be that person (weak answer).
+        self.assertEqual(result['people']['person_a']['room'], 'hall')
+        self.assertEqual(result['people']['person_a']['confidence'], 'weak')
         self.assertEqual(result['preview'][0]['path'], ['kitchen', 'hall'])
         self.assertIn('may be someone else', result['preview'][0]['text'])
         self.t += W + 1

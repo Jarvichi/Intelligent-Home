@@ -8,6 +8,7 @@
   "room_links": [],
   "room_motion_entities": [],
   "room_tv_entities": [],
+  "room_person_rules": [],
   "person_room_entities": [],
   "ibeacon_sensors": [],
   "ibeacon_receivers": [],

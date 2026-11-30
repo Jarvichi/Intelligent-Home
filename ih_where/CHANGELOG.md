@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-11-30
+- New option `room_person_rules` (`room=person`, e.g. `landing=resident`): motion in that room is taken to be that person while they are home. All later motion along the `room_links` is then followed as them (until the trail goes cold after `window_min`, a device report replaces it, or two rooms fire at once). When nothing better is known the answer is `weak`: "probably in the X (followed from the Y)". Fixes the case where the only exit of a room has a motion sensor. Also: a person with a known position (device or `person_room_entities`) is followed along the room links even when other residents are unlocated, a path that continues from a known person beats an identity rule, and a trail that keeps moving stays alive.
+
 ## [0.4.0] - 2026-11-30
 - New option `room_tv_entities` (`room=media_player.x`): a TV that is on, playing, paused or idle counts as a room signal like motion (someone is there, not who). A TV that is off, in standby or offline (Wi-Fi TVs drop off in standby) gives no signal.
 

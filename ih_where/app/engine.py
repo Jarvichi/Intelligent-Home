@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -209,6 +209,8 @@ class Engine:
         self.last = {}
         self.active_rooms = set()
         self.anchors = {}
+        self.followed_people = set()
+        self.trail_last = {}
         configured = pairs(opts.get('people'))
         self.switches = {slug(name): entity for name, entity in configured.items()
                          if valid_room(name) and entity.startswith(('switch.', 'binary_sensor.', 'input_boolean.'))}
@@ -235,7 +237,7 @@ class Engine:
         return [{'room': r[0], 'at': r[1], 'source': r[2]} for r in
                 self.db.query('SELECT room, at, source FROM motion_events ORDER BY at DESC, id DESC LIMIT ?', (int(limit),))]
 
-    def preview_tracks(self, homes, wifi, ages, now, events):
+    def preview_tracks(self, homes, wifi, ages, now, events, followed=None, relaxed=False):
         # Preview only. A route is plausible, not proof of who moved. No guessing
         # is made when another known/unknown person could explain the event.
         links = set()
@@ -249,16 +251,26 @@ class Engine:
             previous = self.anchors.get(person)
             if not previous or observed > previous[1]:
                 self.anchors[person] = (room, observed)
+                self.followed_people.discard(person)
+                self.trail_last.pop(person, None)
+        # Identity rule (room_person_rules): motion in that room is taken to be that person, then all later
+        # motion along the room links is followed as them until the trail goes cold or a device report replaces it.
+        for person, (room, at) in (followed or {}).items():
+            previous = self.anchors.get(person)
+            if not previous or at > previous[1]:
+                self.anchors[person] = (room, at)
+                self.followed_people.add(person)
+                self.trail_last.pop(person, None)
         result = []
         for person, (room, at) in list(self.anchors.items()):
-            if homes.get(person) is not True or now - at > self.window_s():
-                del self.anchors[person]; continue
+            if homes.get(person) is not True or now - max(at, self.trail_last.get(person, 0)) > self.window_s():
+                del self.anchors[person]; self.trail_last.pop(person, None); self.followed_people.discard(person); continue
             if not links:
                 continue
             # Other residents must have fresh, distinct person-linked anchors;
             # an unknown or unanchored resident keeps the route ambiguous.
             other_rooms = []
-            for other in self.people:
+            for other in ([] if relaxed or person in self.followed_people else self.people):
                 if other == person or homes.get(other) is False:
                     continue
                 anchor = self.anchors.get(other)
@@ -270,7 +282,7 @@ class Engine:
             route = [room]; last = at; ambiguous = False
             candidates = sorted((e for e in events if e['at'] > at), key=lambda e: e['at'])
             for i, event in enumerate(candidates):
-                if i + 1 < len(candidates) and candidates[i + 1]['room'] != event['room'] and candidates[i + 1]['at'] - event['at'] <= 30:
+                if not (relaxed or person in self.followed_people) and i + 1 < len(candidates) and candidates[i + 1]['room'] != event['room'] and candidates[i + 1]['at'] - event['at'] <= 30:
                     ambiguous = True; break
                 if event['room'] == route[-1]:
                     continue
@@ -278,6 +290,12 @@ class Engine:
                     ambiguous = True; break
                 route.append(event['room']); last = event['at']
             if len(route) > 1 and not ambiguous:
+                self.trail_last[person] = last  # a trail that keeps moving stays alive
+            if person in self.followed_people:
+                if not ambiguous:
+                    result.append({'person': person, 'room': route[-1], 'path': route, 'at': last, 'followed': True,
+                                   'text': 'Followed from the %s: motion since then is assumed to be them (not confirmed).' % nice(route[0])})
+            elif len(route) > 1 and not ambiguous:
                 result.append({'person': person, 'room': route[-1], 'path': route, 'at': last,
                                'text': 'Possible route from the device’s last reported room and later motion; it may be someone else.'})
         return result
@@ -348,10 +366,33 @@ class Engine:
                 people[person] = {'person': person, 'home': True, 'room': None, 'confidence': 'none',
                                   'evidence': [{'kind': 'home_switch', 'entity': self.switches[person], 'detail': 'home'}],
                                   'age_s': None, 'text': person.capitalize() + ': home, room unknown. Person-linked room reports disagree.'}
-        self._log_changes(now, people)
         events = self.timeline()
+        followed = {}
+        for room, person in pairs(self.opts.get('room_person_rules')).items():
+            room, person = valid_room(room), slug(person)
+            hits = [e['at'] for e in events if e['room'] == room and now - e['at'] <= self.window_s()]
+            if hits and person in self.people and homes.get(person) is True and person not in conflicts:
+                followed[person] = (room, max(hits))
+        # A path that continues from another person's known position wins over an identity rule: if the living-room
+        # resident walks up to the landing, motion on the landing is them, not the person the rule names.
+        if followed:
+            for item in self.preview_tracks(homes, signals, ages, now, events, {}, relaxed=True):
+                for person in list(followed):
+                    if item['person'] != person and followed[person][0] in item['path'][1:]:
+                        del followed[person]
+        preview = self.preview_tracks(homes, signals, ages, now, events, followed)
+        # Answers assume a known person's unbroken path is them (Andrew, 30 Nov): other residents' unknown positions do not block it.
+        tracks = self.preview_tracks(homes, signals, ages, now, events, followed, relaxed=True)
+        for item in tracks:
+            who = item['person']
+            newer = people[who].get('age_s') is not None and now - item['at'] < people[who]['age_s'] and item['room'] != people[who]['room']
+            if people[who]['home'] and (people[who]['confidence'] == 'none' or newer) and (item.get('followed') or len(item['path']) > 1):
+                people[who] = {'person': who, 'home': True, 'room': item['room'], 'confidence': 'weak',
+                               'evidence': people[who]['evidence'] + [{'kind': 'followed', 'room': item['path'][0], 'age_s': int(now - item['at']), 'detail': 'identity rule: motion in the starting room is taken to be them'}],
+                               'age_s': int(now - item['at']),
+                               'text': '%s: home, probably in the %s (followed from the %s; assumed from the last known position or identity rule and the motion path, not confirmed).' % (who.capitalize(), nice(item['room']), nice(item['path'][0]))}
+        self._log_changes(now, people)
         activity = [{'room': r, 'age_s': int(a), 'active': r in active_now} for r, a in sorted(motion.items(), key=lambda x: x[1]) if a <= self.window_s()]
-        preview = self.preview_tracks(homes, signals, ages, now, events)
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
         self.last = {'at': now, 'version': VERSION, 'window_min': self.window_s() // 60, 'wifi_available': available,
                      'notes': ([] if self.people else ['Configure household members in the add-on settings.']) + ([] if available else ['No recent usable Wi-Fi node reports; room activity is anonymous.']),
