@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.6.0'
+VERSION = '0.7.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -214,7 +214,8 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
             w[room] = w.get(room, 0.0) + weight
     fade = lambda age: max(0.0, 1.0 - float(age) / float(window_s)) if window_s else 0.0
     if person in signals:
-        add(signals[person], 3.0 * fade(ages.get(person, 0)))
+        stale = bool(track and len(track['path']) > 1 and track['path'][0] == signals[person])  # motion has moved on since the report
+        add(signals[person], (0.3 if stale else 3.0) * fade(ages.get(person, 0)))
     if track:
         add(track['room'], 2.0 * fade(max(0.0, now - track['at'])))
     for room, age in motion.items():
@@ -238,6 +239,8 @@ class Engine:
         self.anchors = {}
         self.followed_people = set()
         self.trail_last = {}
+        self.changed = {}    # person -> epoch when their person-linked room value last CHANGED
+        self.confirmed = {}  # person -> epoch of the latest report (a report may re-assert an unchanged value)
         configured = pairs(opts.get('people'))
         self.switches = {slug(name): entity for name, entity in configured.items()
                          if valid_room(name) and entity.startswith(('switch.', 'binary_sensor.', 'input_boolean.'))}
@@ -275,9 +278,13 @@ class Engine:
                     links.add((a, b)); links.add((b, a))
         for person, room in wifi.items():
             observed = now - ages[person]
+            self.confirmed[person] = observed
+            # A device report that is re-asserted every minute is timed from when its VALUE last changed,
+            # so motion that happened after the change can still overrule it.
+            anchor_at = min(observed, self.changed.get(person, observed))
             previous = self.anchors.get(person)
-            if not previous or observed > previous[1]:
-                self.anchors[person] = (room, observed)
+            if not previous or anchor_at > previous[1] or previous[0] != room:
+                self.anchors[person] = (room, anchor_at)
                 self.followed_people.discard(person)
                 self.trail_last.pop(person, None)
         # Identity rule (room_person_rules): motion in that room is taken to be that person, then all later
@@ -290,8 +297,8 @@ class Engine:
                 self.trail_last.pop(person, None)
         result = []
         for person, (room, at) in list(self.anchors.items()):
-            if homes.get(person) is not True or now - max(at, self.trail_last.get(person, 0)) > self.window_s():
-                del self.anchors[person]; self.trail_last.pop(person, None); self.followed_people.discard(person); continue
+            if homes.get(person) is not True or now - max(at, self.trail_last.get(person, 0), self.confirmed.get(person, 0)) > self.window_s():
+                del self.anchors[person]; self.trail_last.pop(person, None); self.confirmed.pop(person, None); self.followed_people.discard(person); continue
             if not links:
                 continue
             # Other residents must have fresh, distinct person-linked anchors;
@@ -307,7 +314,7 @@ class Engine:
             if other_rooms is None or room in other_rooms or len(set(other_rooms)) != len(other_rooms):
                 continue
             route = [room]; last = at; ambiguous = False
-            candidates = sorted((e for e in events if e['at'] > at), key=lambda e: e['at'])
+            candidates = sorted((e for e in events if e['at'] > max(at, now - self.window_s())), key=lambda e: e['at'])
             for i, event in enumerate(candidates):
                 if not (relaxed or person in self.followed_people) and i + 1 < len(candidates) and candidates[i + 1]['room'] != event['room'] and candidates[i + 1]['at'] - event['at'] <= 30:
                     ambiguous = True; break
@@ -385,6 +392,13 @@ class Engine:
                     del signals[person]; del ages[person]; del kinds[person]
                 else:
                     signals[person], ages[person], kinds[person] = room, age, kind
+        self.changed = {}
+        for person, entity in pairs(self.opts.get('person_room_entities')).items():
+            person = person.lower()
+            if kinds.get(person) == 'linked_device':
+                t = _epoch((states.get(entity) or {}).get('last_changed'))
+                if t is not None:
+                    self.changed[person] = t
         homes = {p: home_state(states, p, self.switches) for p in self.people}
         people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches) for p in self.people}
         for person in conflicts:
@@ -412,7 +426,8 @@ class Engine:
         tracks = self.preview_tracks(homes, signals, ages, now, events, followed, relaxed=True)
         for item in tracks:
             who = item['person']
-            newer = people[who].get('age_s') is not None and now - item['at'] < people[who]['age_s'] and item['room'] != people[who]['room']
+            # The answer still sits at the path's start (or is unknown) and motion has moved on since: the path wins.
+            newer = item['room'] != people[who]['room'] and people[who]['room'] == item['path'][0]
             if people[who]['home'] and (people[who]['confidence'] == 'none' or newer) and (item.get('followed') or len(item['path']) > 1):
                 people[who] = {'person': who, 'home': True, 'room': item['room'], 'confidence': 'weak',
                                'evidence': people[who]['evidence'] + [{'kind': 'followed', 'room': item['path'][0], 'age_s': int(now - item['at']), 'detail': 'identity rule: motion in the starting room is taken to be them'}],

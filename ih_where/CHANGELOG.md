@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.0] - 2026-11-30
+- A person-linked room report that is re-asserted every minute is now timed from when its value last CHANGED, not from the latest refresh. Motion along the room links after that change now overrules the stale report (before, a refreshed report hid the walk that followed it). Only motion in the last `window_min` is considered, and a report stays valid while it is re-asserted.
+
 ## [0.6.0] - 2026-11-30
 - Person cards get a collapsible "Where might they be? (rough odds)" list with a percentage per room (a rule-of-thumb estimate, not a measured probability; `unknown` is always kept) and a line when the person looks to be moving between rooms (a followed path with a step in the last 90 s). New fields `rooms` and `moving` on each person in `/where`.
 
