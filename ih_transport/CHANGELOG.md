@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.7
+- Reuse the Overview Cars dashboard in the Transport Cars tab.
+
 ## 0.1.6
 - Add a searchable Home Assistant entity picker for transport settings.
 
