@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.5] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.17.4] - 2026-11-29
 
 ### Added

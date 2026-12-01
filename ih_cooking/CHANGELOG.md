@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.9] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.11.8] - 2026-11-29
 - Docs: **plan ownership cut-over and rollback** (task #355). No code change. Describes how to switch `manage_plan` on so the add-on file is the only meal plan, how readers (Kindle sensor, weekly meal-vs-calendar check) read `GET /plan` with the old helpers as fallback, and how to roll back.
 

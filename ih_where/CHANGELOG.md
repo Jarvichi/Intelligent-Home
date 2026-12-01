@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.1] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.13.0] - 2026-11-30
 - **Room lights are a room signal.** New option `room_light_entities` (`room=light.x`, several per room). A light switched on, off or dimmed within the window counts like motion (someone, not who) at half the motion weight in the rough odds, with a new evidence kind `light`. It is timed from the light's last real change; changes within 5 min of the add-on start or inside a burst of other entities changing together (an HA restart) are ignored. A light that has been on for longer than the window is only a weak, flat 0.2 weight capped at half the strongest other room (never beats fresher motion, Wi-Fi or device reports). A light switched off is a short 'someone was here' event only. Lights stay out of the motion table and the path timeline. Also removed duplicate `person_bssid_entities`/`bssid_rooms` keys in config.yaml and corrected the engine's VERSION string.
 

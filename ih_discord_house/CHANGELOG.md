@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.19] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.2.18] - 2026-11-30
 - New command `where is <name>` (andrew, claire, rob) and `who is where`: asks the ih_where add-on (GET /where) and posts its answer. Everyone may ask about everyone. If ih_where cannot be reached it says so. New options `where_url`, `where_token`.
 

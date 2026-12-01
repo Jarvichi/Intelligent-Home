@@ -1,5 +1,5 @@
 name: "Intelligent Home - Polestar"
-version: "0.1.0"
+version: "0.1.1"
 slug: ih_polestar
 image: "ghcr.io/jarvichi/{arch}-ih_polestar"
 description: "Read-only Polestar 2 data (battery, range, charging state, odometer) published as polestar_* sensors. No commands: it cannot lock, unlock, heat or charge the car. Has a fixture mode with fake values so the Cars tab can be tested before the car exists. DRY by default (publishes nothing)."

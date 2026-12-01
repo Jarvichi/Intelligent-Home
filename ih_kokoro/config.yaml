@@ -1,5 +1,5 @@
 name: "Intelligent Home - Kokoro"
-version: "0.2.0"
+version: "0.2.1"
 slug: ih_kokoro
 image: "ghcr.io/jarvichi/{arch}-ih_kokoro"
 description: "A natural-sounding local voice (Kokoro) for Home Assistant speech, served over the Wyoming protocol. Runs on the home network only."

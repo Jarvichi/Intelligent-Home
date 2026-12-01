@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.2] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## 0.3.1
 - Restore usage gauges and discover a single matching account when default sensor names are unavailable.
 

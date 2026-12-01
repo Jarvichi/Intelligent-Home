@@ -1,5 +1,5 @@
 name: "Intelligent Home - Ollama"
-version: "0.1.0"
+version: "0.1.1"
 slug: ih_ollama
 image: "ghcr.io/jarvichi/{arch}-ih_ollama"
 description: "A small local AI engine (Ollama) for the other Intelligent Home add-ons: pictures, private text and search without sending anything off the home network. Only other add-ons on this machine can reach it."

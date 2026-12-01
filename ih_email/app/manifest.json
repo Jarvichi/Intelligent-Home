@@ -1,6 +1,6 @@
 {
  "name": "ih_email",
- "version": "0.1.2",
+ "version": "0.1.3",
  "kind": "addon",
  "description": "Mail API add-on (Gmail): search, read and send with confirmation. Health = /healthz only.",
  "owner": "local add-on ih_email",

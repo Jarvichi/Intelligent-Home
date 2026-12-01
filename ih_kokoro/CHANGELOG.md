@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.1] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.2.0] - 2026-11-29
 - New admin page in the Home Assistant sidebar ("IH · Kokoro"): status, version, model loaded or loading, the voices and their language, default voice and speed, the Wyoming port, a request count and the time of the last request.
 - "Try it" box: renders a short phrase (up to 200 characters, a voice from the list, one request every 5 seconds) and plays it in the browser only. It never goes to a speaker. It shares the synthesis lock with Home Assistant requests. Text is never logged.

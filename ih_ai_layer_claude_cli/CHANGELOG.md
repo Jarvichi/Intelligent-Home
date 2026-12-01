@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.12] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.1.11] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 
