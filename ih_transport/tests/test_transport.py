@@ -30,10 +30,10 @@ class RailTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.path=Path(self.temp.name)/'state.db'; self.now=1000000
-        self.source=Opener({'services':[{'temporalData':{'departure':{'scheduleAdvertised':'09:00','realtimeForecast':'09:03'}},'locationMetadata':{'platform':{'planned':'2'}},'destination':[{'location':{'name':'Example'}}]}]})
+        self.source=Opener({'services':[{'temporalData':{'departure':{'scheduleAdvertised':'09:00','realtimeForecast':'09:03'}},'locationMetadata':{'platform':{'planned':'2'}},'destination':[{'location':{'description':'Example'}}]}]})
         self.rail=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
     def test_cache_and_stale_after_rate_limit(self):
-        first=self.rail.search('ABC'); self.assertEqual(first['services'][0]['platform'],'2')
+        first=self.rail.search('ABC'); self.assertEqual(first['services'][0]['platform'],'2'); self.assertEqual(first['services'][0]['destination'],'Example')
         self.assertTrue(self.rail.search('ABC')['cached']); self.assertEqual(len(self.source.requests),1)
         self.now+=301
         self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())

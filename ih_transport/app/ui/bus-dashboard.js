@@ -90,6 +90,7 @@
         else if (config.type === 'custom:house-table-card') group.append(await table(config,hass));
         else { const note=text('p','A dashboard card is not yet supported here. Open the Transport dashboard to view it.','muted'); group.append(note); }
       }
+      updates.push(() => { group.hidden = !Array.from(group.children).some(child => child.tagName !== 'H3' && !child.hidden); });
       panel.append(group);
     }
     return panel;

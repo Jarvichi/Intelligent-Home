@@ -145,7 +145,12 @@
       matching.forEach(i=>root.append(itemCard(i)));
     }
     const routes=$('#rail-routes'); routes.replaceChildren();
-    items.filter(i=>i.kind==='rail').forEach(item=>{const card=el('div',null,'card block'); const select=el('button',item.name+' · '+stationName(item.entities.origin)+(item.entities.destination ? ' → '+stationName(item.entities.destination) : ''),'btn btn-outline');select.type='button';select.onclick=()=>{const f=$('#rail-search');f.elements.origin.value=stationName(item.entities.origin);f.elements.destination.value=stationName(item.entities.destination);f.requestSubmit();};card.append(select);routes.append(card);});
+    items.filter(i=>i.kind==='rail').forEach(item=>{
+      const select=el('button',null,'route-choice'); select.type='button';
+      select.append(el('strong',item.name),el('span',stationName(item.entities.origin)+(item.entities.destination ? ' → '+stationName(item.entities.destination) : ''),'muted'));
+      select.onclick=()=>{const f=$('#rail-search');f.elements.origin.value=stationName(item.entities.origin);f.elements.destination.value=stationName(item.entities.destination);f.requestSubmit();};
+      routes.append(select);
+    });
     for (const k of ['bus','rail','flight']) {
       const root = $('#config-'+k); root.replaceChildren();
       const matching = items.filter(item => item.kind === k);
@@ -161,7 +166,28 @@
     if(overview && !overview.rail_configured) message('#rail-status','Add the Realtime Trains token in the add-on settings to find trains.');
   }
   async function refresh(){try{const [config,view]=await Promise.all([api('items'),api('overview')]);items=config.items;overview=view;render();message('#message','');}catch(e){message('#message',e.message);}}
-  $('#rail-search').onsubmit=async event=>{event.preventDefault();const f=event.currentTarget;message('#rail-status','Finding trains…');$('#rail-results').replaceChildren();try{await loadStations();const params=new URLSearchParams({from:stationCode(f.elements.origin.value),to:stationCode(f.elements.destination.value)});const data=await api('rail/departures?'+params);message('#rail-status',(data.stale ? 'Showing older results. '+(data.notice||'') : (data.cached?'Cached results. ':'Updated. '))+' '+new Date(data.updated_at*1000).toLocaleString());if(!data.services.length) $('#rail-results').append(el('p','No departures found.','muted'));for(const train of data.services){const c=el('article',null,'card block');c.append(el('h3',train.destination||'Departure'));const time = value => { if (!value) return ''; const d = new Date(value); return Number.isNaN(d.valueOf()) ? value : d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }; c.append(el('p',[time(train.scheduled),train.expected && train.expected!==train.scheduled ? 'Expected '+time(train.expected):'',train.cancelled?'Cancelled':'',train.platform?'Platform '+train.platform:'',train.operator].filter(Boolean).join(' · ')));$('#rail-results').append(c);}}catch(e){message('#rail-status',e.message);}};
+  $('#rail-search').onsubmit=async event=>{
+    event.preventDefault(); const f=event.currentTarget; message('#rail-status','Finding trains…'); $('#rail-results').replaceChildren();
+    try {
+      await loadStations();
+      const params=new URLSearchParams({from:stationCode(f.elements.origin.value),to:stationCode(f.elements.destination.value)});
+      const data=await api('rail/departures?'+params);
+      message('#rail-status',(data.stale ? 'Showing older results. '+(data.notice||'') : (data.cached?'Cached results. ':'Updated. '))+' '+new Date(data.updated_at*1000).toLocaleString());
+      if(!data.services.length) $('#rail-results').append(el('p','No departures found.','muted'));
+      const time=value=>{if(!value)return '';const d=new Date(value);return Number.isNaN(d.valueOf()) ? value : d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});};
+      for(const train of data.services){
+        const row=el('article',null,'card train-row');
+        const clock=el('strong',time(train.scheduled)||'—','train-time');
+        const info=el('div',null,'train-info');
+        info.append(el('strong',train.destination||'Destination unavailable'));
+        const detail=[train.platform?'Platform '+train.platform:'',train.operator].filter(Boolean).join(' · ');
+        if(detail) info.append(el('span',detail,'muted'));
+        const status=train.cancelled?'Cancelled':train.expected && train.expected!==train.scheduled ? 'Expected '+time(train.expected) : '';
+        row.append(clock,info); if(status) row.append(el('span',status,train.cancelled?'train-status cancelled':'train-status'));
+        $('#rail-results').append(row);
+      }
+    }catch(e){message('#rail-status',e.message);}
+  };
   async function busTypes(){const root=$('#bus-types');root.replaceChildren();try{const data=await api('bus/types');const unknown=data.unknown || data.unknown_codes || [];if(!Array.isArray(unknown)||!unknown.length){root.append(el('p','No unclassified buses to show.','muted'));return;}for(const entry of unknown){const code=String(typeof entry==='object' ? (entry.code || entry.vehicle || '') : entry);if(!code)continue;const row=el('div',null,'value-row');row.append(el('span',code));const select=el('select');[['','Choose type'],['single','Single-decker'],['double','Double-decker']].forEach(([v,l])=>{const option=el('option',l);option.value=v;select.append(option);});select.onchange=async()=>{if(!select.value)return;try{await api('bus/types',json('POST',{code,deck:select.value}));await busTypes();}catch(e){message('#message',e.message);}};row.append(select);root.append(row);}}catch(e){root.append(el('p',e.message,'muted'));}}
   async function busSettings(){try{const data=await api('bus/settings');const target=$('#bus-fields');target.replaceChildren();busFields.forEach(([k,l])=>formField(target,k,l,String(data[k]??''),false,k.endsWith('_entity')));}catch(e){message('#bus-settings-message',e.message);}}
   $('#bus-settings').onsubmit=async event=>{event.preventDefault();const value={};busFields.forEach(([k])=>value[k]=event.currentTarget.elements[k].dataset.entityId || event.currentTarget.elements[k].value);try{await api('bus/settings',json('PUT',value));message('#bus-settings-message','Saved.');}catch(e){message('#bus-settings-message',e.message);}};
