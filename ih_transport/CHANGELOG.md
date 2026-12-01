@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.5
+- Try exchanging a refresh token when the default access setting is rejected.
+
 ## 0.1.4
 - Cache a public station directory and clarify train authentication errors.
 
