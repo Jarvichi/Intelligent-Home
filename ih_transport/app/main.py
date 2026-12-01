@@ -15,7 +15,7 @@ import store
 from ihlib import ha as ha_lib, state as state_lib
 
 ROOT = Path(__file__).parent / 'ui'
-ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/ui.json':('ui.json','application/json')}
+ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/ui.json':('ui.json','application/json')}
 PEER = '172.30.32.2'
 BUS_FIELDS = ('operator_ref','line_ref','sweep_stop','promise_stop','direction','morning_entity','publish_entity','promise_entity','schedule_entity')
 
@@ -73,6 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             path=path[4:]
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
+            if method=='GET' and path=='/entities' and self.ingress: return self.reply(200,{'entities':entities.directory(self.svc.ha)})
             if method=='GET' and path=='/items': return self.reply(200,{'items':self.svc.store.list()})
             if method=='POST' and path=='/items' and self.ingress: return self.reply(201,self.svc.store.save(self.body()))
             match=re.fullmatch(r'/items/([a-f0-9]{32})',path)

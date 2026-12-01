@@ -8,7 +8,7 @@ Enter the existing Realtime Trains token in `rtt_api_token` and select its type 
 
 ## Cars and flights
 
-In the Settings tab, use Add car or Add flight and select the entity IDs supplied by the existing Home Assistant integrations. Only the selected states are displayed; cars remain read-only. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
+In the Settings tab, use Add car or Add flight and search by name or entity ID and choose entities supplied by the existing Home Assistant integrations. Suggestions show the entity ID and current state. Only the selected states are displayed; cars remain read-only. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
 
 ## Move buses from IH Jobs
 

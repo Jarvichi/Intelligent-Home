@@ -25,3 +25,9 @@ Licence: design tokens and component patterns adapted from shadcn/ui, Copyright 
 `IHUI.menu(details, onClose)` gives a native details menu outside-click and Escape dismissal, restoring focus to its summary on Escape. It returns `close(focus)` and `destroy()`; call `destroy()` when removing the menu. Page code owns the content and can use `onClose` to close nested disclosures.
 
 `IHUI.tabs(tablist, panels)` binds existing `role="tab"` buttons and their matching panels in the same order. It maintains `aria-selected`, roving keyboard focus and panel visibility, and supports Left, Right, Home and End. Give each tab `aria-controls` and each panel `aria-labelledby`. It returns `select(index, focus)`; keep the nodes in place when switching tabs so entered form values survive.
+
+## Entity picker
+
+The optional `entity-picker.js` and `entity-picker.css` provide a searchable picker for existing Home Assistant entities. Adopt them by copying them into an add-on UI as `ih-entity-picker.js` and `ih-entity-picker.css`, serving and loading both files, and including them in the add-on image. The UI sync script updates opted-in copies.
+
+Call `IHEntityPicker.attach(input, loadEntities, {hints: ['battery']})`; `loadEntities` returns a promise for an array of `{id, name, state}`. The add-on supplies the directory through its own authenticated backend or Home Assistant session; the shared component never fetches or stores it. The returned `value()` gives the selected ID or manually entered text. Existing selections can be initialised by setting the input value to the saved ID. Attach once per input; hints only order results and never exclude entities.
