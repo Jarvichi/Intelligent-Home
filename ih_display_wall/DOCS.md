@@ -1,6 +1,9 @@
 # IH Wall Display
 
-Set `source_url` to an existing trusted PNG or JPEG image endpoint in the add-on configuration, then open the administrator-only ingress page. The page refreshes its preview every minute while open. If the source fails, the app retains the last valid image in memory and marks it stale; a restart clears that cache. Without a configured source or a valid cached picture, the page reports that no picture is available. Source addresses and picture content are never written to logs.
+The admin page shows the wall renderer preview. If IH Displays is configured, a specific wall profile can be requested using `profile_id` on the admin preview and the bearer-protected `/v1/render.png` endpoint. The profile must exist and be a wall display. The app’s default profile is still used when no ID is supplied. The hub’s image link is an administrator ingress URL requiring Home Assistant sign-in; a device must use the separately configured authenticated image endpoint.
+
+
+Open the administrator-only ingress page to view the rendered preview; it refreshes every minute while open. The optional `source_url` still supplies the separate compatibility image feed. If that source fails, the app retains its last valid image in memory; a restart clears that cache. Source addresses and picture content are never written to logs.
 
 The source is a trusted administrator-supplied URL. The app follows no redirects, enforces a size limit and accepts PNG or JPEG image signatures. Do not point it at a URL containing credentials. The optional protected image endpoints are disabled without a token, and their port is not published by default.
 
@@ -10,7 +13,7 @@ This is a staged preview adapter: it renders an independent layout, but does not
 
 ## Own picture prototype
 
-Configure `render_entities` with up to six Home Assistant entity IDs and optionally `render_todo_entity` with a to-do list. The add-on reads their current states and open items through the Home Assistant API; it never writes them. The private side-by-side PNG preview uses the shared profile dimensions and reserves the bottom quarter and upper-right area for television overlays. The preview shows unavailable data explicitly and refreshes every 60 seconds. Its optional protected PNG endpoint does not by itself establish feature parity or switch any display. No entity IDs or household data are shipped in the add-on.
+Configure `render_entities` with up to six Home Assistant entity IDs and optionally `render_todo_entity` with a to-do list. The add-on reads their current states and open items through the Home Assistant API; it never writes them. The private PNG preview uses the shared profile dimensions and reserves the bottom quarter and upper-right area for television overlays. The preview shows unavailable data explicitly and refreshes every 60 seconds. Its optional protected PNG endpoint does not by itself establish feature parity or switch any display. No entity IDs or household data are shipped in the add-on.
 
 ## Structured task feed
 

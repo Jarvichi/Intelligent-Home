@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.2] - 2026-12-01
+- Show the Kindle renderer preview without the old comparison.
+
 ## [0.17.1] - 2026-11-29
 - READ ALOUD no longer waits for audio that is still being made (task #362). When a story page 1 is drawn, the story's speech text (exactly what a READ ALOUD tap would send) is prepared ahead with `POST <speaker_url>/prepare` on `ih_speaker` (needs ih_speaker 0.5.0). The list page prepares its first three stories. Prepare runs in a background thread, once per story and voice (kept 1 h, a failure is retried after 2 min), at most two at a time; it never blocks or changes a frame and never raises. An older `ih_speaker` without `/prepare` (404) is left alone for 10 minutes and logged once. Prepare also runs in quiet hours (it is silent).
 - READ ALOUD sends `"filler": "one moment"`: the speaker plays the cached filler at once while the real clip finishes. The tap still returns at once and the same story is redrawn immediately.

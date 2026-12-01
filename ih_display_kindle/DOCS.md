@@ -1,10 +1,13 @@
 # Kindle Display
 
-Set `source_url` to the existing Kindle picture URL to see the current picture. Import a validated Wall source mapping to configure read-only Home Assistant sources for the new preview. To include shared tasks and alerts, configure the existing IH Displays API URL and token and enable the corresponding settings. The current image is retained with a stale warning if its source stops responding.
+The admin page shows the Kindle renderer preview, with a selector for its screens. The image link requires a signed-in Home Assistant session. The Kindle device interface is a separate authenticated protocol and must be configured on the device; the preview URL is not a replacement for that client.
+
+
+Import a validated Wall source mapping to configure read-only Home Assistant sources for the preview. To include shared tasks and alerts, configure the existing IH Displays API URL and token and enable the corresponding settings.
 
 The new picture is an early read-only preview, with explicit unavailable labels. Import a mapping containing the Kindle battery, last-seen and page helpers to use the power-aware preview and page offset. IH Displays 0.11.0 or newer supplies task groups for pinned messages and collections; earlier versions show a grouping warning. The selected media and game sources can replace their forecast areas.
 
-Choose a screen to compare the dinner menu, home and birthday pictures. Configure the Cooking URL and token to preview meals and an active cooking session. The ingress preview remains read-only.
+Choose a screen to preview the dinner menu, home and birthday pictures. Configure the Cooking URL and token to preview meals and an active cooking session. The ingress preview remains read-only.
 
 The optional device interface serves pictures and their touch zones as one authenticated generation. Set `device_enabled` and a unique `device_token` of at least 32 characters, publish its port only to a trusted network, and configure the device client with that token. Use an encrypted network if the device supports it: bearer credentials sent over HTTP are not encrypted. The adapter rejects stale frames and rechecks action sources. Home Assistant helper updates are checked immediately before writing but cannot be atomic with writes from other automations.
 
@@ -16,7 +19,7 @@ For kindle-dash v2, `device/integrate_legacy.py CURRENT COPY` generates a separa
 
 While charging, the client can prefetch dinner, home and birthday pictures. Navigation shows a cached picture immediately, then loads the live screen. If the service is unavailable, the cached picture remains read-only and offers a local Back action. Cached pictures cannot show new alerts while offline.
 
-Set `renderer` to `html` to use HTML pages for every Kindle screen (default `svg`): the main screen, the dinner menu, who is home, birthdays, the Kindle menu and cooking. It draws the normal screen at the same positions as the SVG picture so the tap zones still line up. Halloween and event-day headers use the SVG picture, and so does any picture Chromium cannot make. Compare the two in the preview before switching the device to the new add-on.
+Set `renderer` to `html` to use HTML pages for every Kindle screen (default `svg`): the main screen, the dinner menu, who is home, birthdays, the Kindle menu and cooking. It draws the normal screen at the same positions as the SVG picture so the tap zones still line up. Halloween and event-day headers use the SVG picture, and so does any picture Chromium cannot make. Verify the rendered output and touch zones on the device before switching its feed.
 
 **Changing the layout.** With `renderer: html` every screen is a template in `app/templates/` plus one stylesheet, `kindle.css`, which holds every position (repeated items use `--i`, the item number). To change the layout, copy a file from the add-on's config folder `templates/default/` (rewritten at each start) up one level into `templates/` and edit it: `kindle.css` for sizes, positions and fonts, `main.html` and the other templates for what is shown. Your files are used before the built-in ones, and the next picture picks them up. A template error falls back to the SVG picture and is written to the add-on log. The tap zones are fixed positions in the device code: if you move a button, move its zone too. In Home Assistant the folder appears in the `addon_configs` share as `32c8114c_ih_display_kindle`.
 

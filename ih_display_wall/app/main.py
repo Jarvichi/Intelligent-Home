@@ -7,7 +7,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler,HTTPServer,ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse,parse_qs
 import frames
 import legacy_proxy
 import cooking_client
@@ -32,7 +32,8 @@ def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,ale
             raw=body if isinstance(body,bytes) else json.dumps(body).encode()
             self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw)
         def run(self,method):
-            path=urlparse(self.path).path
+            request=urlparse(self.path);path=request.path
+            profile_id=(parse_qs(request.query).get('profile_id') or [None])[0]
             if not ingress:
                 if path=='/healthz' and method=='GET':return self.reply(200,{'ok':True})
                 match=re.fullmatch(r'/v1/render/([A-Za-z0-9_-]{32,128})\.png',path) if allow_url_token else None
@@ -42,7 +43,7 @@ def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,ale
                     if not bearer and not capability:return self.reply(401,{'error':'Unauthorised.'})
                     if not profile or not render_data:return self.reply(503,{'error':'Renderer unavailable.'})
                     try:
-                        p=profile.read()
+                        p=profile.read(profile_id) if profile_id is not None else profile.read()
                         if p.get('state')!='ready' or any(type(p.get(k)) is not int or not 1<=p[k]<=4096 for k in ('width','height')):raise ValueError()
                         warnings=(profile.alerts() or {'configured':True,'complete':False,'alerts':[]}) if alert_preview else None
                         return self.reply(200,png_encoder(wall_tv.svg(p,render_data(),warnings)),'image/png')
@@ -78,7 +79,7 @@ def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,ale
                 except (OSError,ValueError,TypeError):return self.reply(503,{'error':'Diagnostics unavailable.'})
             if method=='GET' and path in ('/api/render.svg','/api/render.png'):
                 if not profile or not render_data:return self.reply(503,{'error':'Renderer unavailable.'})
-                p=profile.read()
+                p=profile.read(profile_id) if profile_id is not None else profile.read()
                 if p.get('state')!='ready' or any(type(p.get(k)) is not int or not 1<=p[k]<=4096 for k in ('width','height')):return self.reply(503,{'error':'Display profile unavailable.'})
                 try:
                     warnings=(profile.alerts() or {'configured':True,'complete':False,'alerts':[]}) if alert_preview else None
