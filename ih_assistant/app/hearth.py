@@ -7,6 +7,8 @@ import datetime
 import json
 import re
 import threading
+import urllib.parse
+import urllib.error
 import urllib.request
 
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
@@ -123,13 +125,68 @@ def make_speaker_client(url, token, opener=None, timeout=200):
     return speak
 
 
+def news_digest(stories, n=5):
+    """Short spoken-style list of headlines with the source, newest first. Pure text, never raises."""
+    out = []
+    for st in (stories if isinstance(stories, list) else []):
+        if not isinstance(st, dict):
+            continue
+        title = ' '.join(str(st.get('title') or '').split())
+        if not title:
+            continue
+        src = ' '.join(str(st.get('source') or '').split())
+        out.append('%s (%s)' % (title, src) if src else title)
+        if len(out) >= max(1, int(n)):
+            break
+    if not out:
+        return 'There is no news to report right now.'
+    return 'Top headlines: ' + '; '.join('%d. %s' % (i + 1, t) for i, t in enumerate(out)) + '.'
+
+
+def make_news_client(url, token, opener=None, timeout=5):
+    """-> callable(limit=5, unseen=False) -> {'ok', 'available', 'text', 'stories'}. Read only (GET /stories, never /seen). Never raises:
+    a failure comes back as a plain sentence in 'text'. The token is sent as a bearer header and never put in a message."""
+    base = str(url or '').strip().rstrip('/')
+
+    def news(limit=5, unseen=False):
+        if not (base.startswith('http://') or base.startswith('https://')) or not token:
+            return {'ok': False, 'available': False, 'text': 'News lookup is not set up yet.', 'stories': []}
+        try:
+            limit = max(1, min(20, int(limit)))
+        except (TypeError, ValueError):
+            limit = 5
+        q = urllib.parse.urlencode({'limit': limit, 'unseen': 1 if unseen else 0})
+        r = urllib.request.Request(base + '/stories?' + q, headers={'Authorization': 'Bearer ' + token})
+        try:
+            with (opener or urllib.request.urlopen)(r, timeout=timeout) as resp:
+                data = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            return {'ok': False, 'available': False, 'text': 'The news service refused the lookup (HTTP %s), so I cannot read the news right now.' % e.code, 'stories': []}
+        except Exception:
+            return {'ok': False, 'available': False, 'text': 'I could not reach the news service just now.', 'stories': []}
+        rows = data.get('stories') if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return {'ok': False, 'available': False, 'text': 'The news service gave an answer I could not read.', 'stories': []}
+        stories = [{'title': str(x.get('title') or ''), 'source': str(x.get('source') or ''), 'summary': str(x.get('summary') or ''),
+                    'published': str(x.get('published') or ''), 'seen': bool(x.get('seen'))} for x in rows if isinstance(x, dict)][:limit]
+        return {'ok': True, 'available': True, 'text': news_digest(stories, limit), 'stories': stories}
+    return news
+
+
 class Hearth:
     def __init__(self, ha, cfg, speak, now, sleep, log, live, store=None, rng=None):
         """live: callable -> bool (add-on live AND the Hearth persona live). store: PersonaStore-like (state(), update_state(fn)) or None."""
         self.ha, self.cfg, self.speak, self.now, self.sleep, self.log = ha, cfg, speak, now, sleep, log
         self.live, self.store, self.rng = live, store, rng
+        self.news = None                   # optional news client (make_news_client); None = off
         self.lock = threading.Lock()       # bedtime messages one at a time, in order
         self._mem = {}
+
+    def news_digest(self, n=5):
+        """Headlines as one short sentence for Hearth to say. Read only."""
+        if not self.news:
+            return 'News lookup is not set up yet.'
+        return self.news(n, False)['text']
 
     # ---- reading Home Assistant ----
     def _st(self, entity):
