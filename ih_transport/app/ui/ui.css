@@ -1,68 +1,34 @@
-/* One renderer for every adapter implementing the IH vehicle contract. */
-(() => {
-  'use strict';
-  let selected = '', root = null, lastCars = [], busy = false;
-  const labels={battery:'Battery',fuel:'Fuel',range:'Range',odometer:'Odometer',location:'Location',charging:'Charging',lock_state:'Lock status',doors:'Doors',windows:'Windows',boot:'Boot',bonnet:'Bonnet',cable:'Cable',charge_limit:'Charge limit',time_to_full:'Time to full',voltage_12v:'12V battery',service_due:'Service due',oil_level:'Oil level',tyre_fl:'Front left',tyre_fr:'Front right',tyre_rl:'Rear left',tyre_rr:'Rear right'};
-  const actionNames={lock:'Lock',unlock:'Unlock',preheat:'Preheat',cool:'Cool'};
-  function node(tag,value,cls){const n=document.createElement(tag);if(value!=null)n.textContent=String(value);if(cls)n.className=cls;return n;}
-  function value(metric){return metric ? [metric.state,metric.unit].filter(Boolean).join(' ') : '—';}
-  async function action(button, action, message) {
-    if(busy)return; busy=true;button.disabled=true;message.textContent='Sending…';
-    try {
-      const hass=window.top.document.querySelector('home-assistant')?.hass;
-      if(!hass)throw new Error('Home Assistant is unavailable.');
-      await hass.callService(action.domain,action.service,{entity_id:action.entity});
-      message.textContent='Command sent.';
-    } catch (_) { message.textContent='Could not send the command.'; }
-    finally {busy=false;button.disabled=false;}
-  }
-  function gauge(metric, fuelType){
-    const box=node('div',null,'vehicle-gauge');const raw=metric ? Number(metric.state) : NaN;
-    const circle=document.createElementNS('http://www.w3.org/2000/svg','svg');circle.setAttribute('viewBox','0 0 120 70');circle.setAttribute('role','img');circle.setAttribute('aria-label',(fuelType==='electric'?'Battery':'Fuel')+' '+value(metric));
-    const arc=(cls)=>{const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M 10 60 A 50 50 0 0 1 110 60');path.setAttribute('class',cls);return path;};
-    circle.append(arc('vehicle-gauge-track'));
-    if(Number.isFinite(raw)){const fill=arc('vehicle-gauge-fill');fill.setAttribute('pathLength','100');fill.setAttribute('stroke-dasharray',Math.max(0,Math.min(100,raw))+' 100');circle.append(fill);}
-    box.append(circle,node('strong',Number.isFinite(raw)?Math.round(raw)+'%':'—'),node('span',fuelType==='electric'?'Battery':'Fuel','muted'));return box;
-  }
-  function render(car){
-    const card=node('article',null,'card vehicle-card'), header=node('div',null,'vehicle-header');
-    const timestamp=Date.parse(car.updated_at), stale=!Number.isFinite(timestamp)||Date.now()-timestamp>car.valid_for_seconds*1000;
-    header.append(node('h3',car.name)); if(car.plate)header.append(node('span',car.plate,'vehicle-plate')); const badges=node('div',null,'vehicle-badges'); if(car.fixture)badges.append(node('span','Sample data','badge')); if(stale)badges.append(node('span','Unavailable','badge')); header.append(badges); card.append(header);
-    const m=car.metrics || {};
-    if(m.image?.picture){const image=node('img');image.className='vehicle-image';image.src=m.image.picture;image.alt=car.name;card.append(image);}
-    const overview=node('div',null,'vehicle-overview'), stats=node('div',null,'vehicle-stats');
-    const level=m.battery||m.fuel; const showGauge=level && level.unit === '%';
-    for(const key of [...(showGauge?[]:['battery','fuel']),'range','odometer','location','charging','lock_state','doors','windows','boot','bonnet','cable','charge_limit','time_to_full','voltage_12v','service_due','oil_level'])if(m[key]){const entry=node('div',null,'vehicle-stat');entry.append(node('span',labels[key],'muted'),node('strong',value(m[key])));if(m[key].updated && Date.now()-Date.parse(m[key].updated)>86400000) {const last=new Date(m[key].updated);if(!Number.isNaN(last.valueOf()))entry.append(node('span','As of '+last.toLocaleString(),'muted'));}if(key==='location' && Number.isFinite(m[key].latitude) && Number.isFinite(m[key].longitude))entry.append(node('span',m[key].latitude.toFixed(5)+', '+m[key].longitude.toFixed(5),'muted'));stats.append(entry);}
-    if(!stats.children.length)stats.append(node('p','No vehicle readings available yet.','muted'));
-    overview.append(stats);if(showGauge)overview.append(gauge(level,m.battery?'electric':car.fuel_type));card.append(overview);
-    const tyres=['tyre_fl','tyre_fr','tyre_rl','tyre_rr'];if(tyres.some(key=>m[key]) || m.top_image?.picture){const section=node('section',null,'vehicle-section');section.append(node('h4','Tyres'));const wrap=node('div',null,'vehicle-tyres');if(m.top_image?.picture){const img=node('img');img.src=m.top_image.picture;img.alt='';wrap.append(img);}const grid=node('div',null,'vehicle-tyre-grid');for(const key of tyres){const cell=node('div');cell.append(node('span',labels[key],'muted'),node('strong',value(m[key])));grid.append(cell);}wrap.append(grid);section.append(wrap);card.append(section);}
-    if(Array.isArray(m.history?.rows) && m.history.rows.length){
-      const section=node('section',null,'vehicle-section'); section.append(node('h4','Recent charging or fuel history'));
-      const list=node('div',null,'vehicle-history');
-      for(const item of m.history.rows.slice(0,20)){
-        const row=node('div',null,'vehicle-history-row');
-        const summary=[item.t||item.date,item.p||item.label,item.kwh!=null?item.kwh+' kWh':item.litres!=null?item.litres+' L':''].filter(Boolean).join(' · ');
-        const cost=item.cost || (item.cost_gbp!=null ? '£'+Number(item.cost_gbp).toFixed(2) : '');
-        row.append(node('span',summary||'Session'),node('strong',cost));list.append(row);
-      }
-      section.append(list);card.append(section);
-    }
-    if(car.actions?.length && !stale){const section=node('section',null,'vehicle-section'), controls=node('div',null,'vehicle-actions'), message=node('p','','muted');section.append(node('h4','Controls'));for(const command of car.actions){const button=node('button',actionNames[command.id]||command.id,'btn btn-outline');button.type='button';button.onclick=()=>action(button,command,message);controls.append(button);}section.append(controls,message);card.append(section);}
-    if(car.updated_at){const date=new Date(car.updated_at);if(!Number.isNaN(date.valueOf()))card.append(node('p','Adapter updated '+date.toLocaleString(),'muted vehicle-updated'));}
-    return card;
-  }
-  function draw(){
-    if(!root)return;root.replaceChildren();
-    if(!lastCars.length){root.append(node('p','No vehicle add-ons are reporting a car yet. Open a vehicle add-on to set it up.','muted'));return;}
-    if(!lastCars.some(car=>car.id===selected))selected=lastCars[0].id;
-    const tabs=node('div',null,'vehicle-tabs');tabs.setAttribute('role','tablist');
-    for(const car of lastCars){const button=node('button',car.name);button.type='button';button.setAttribute('role','tab');button.setAttribute('aria-selected',String(car.id===selected));button.onclick=()=>{selected=car.id;draw();};tabs.append(button);}
-    root.append(tabs,render(lastCars.find(car=>car.id===selected)));
-  }
-  async function refresh(target){
-    root=target||root;if(!root)return false;
-    try {const response=await fetch('api/cars');const data=await response.json();if(!response.ok||!Array.isArray(data.cars))throw new Error();const old=JSON.stringify(lastCars);lastCars=data.cars;if(JSON.stringify(lastCars)!==old||!root.children.length)draw();return lastCars.length>0;}
-    catch(_){if(!lastCars.length){root.replaceChildren(node('p','Vehicle information is temporarily unavailable.','muted'));}return false;}
-  }
-  window.IHVehiclePanel={refresh};
-})();
+ih-app{width:100%;padding:0}.transport{width:100%;padding:12px 20px 48px;box-sizing:border-box}.transport>section,.transport>#message{max-width:1100px;margin-left:auto;margin-right:auto}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.section-head p{margin:4px 0}.muted{color:var(--muted-foreground);font-size:14px}.tabs{display:flex;gap:4px;overflow:auto;padding:4px;margin:18px 0;background:var(--muted);border:1px solid var(--border);border-radius:var(--radius)}.tabs button{flex:1 1 0;min-width:0;min-height:44px;border:0;border-radius:calc(var(--radius) - 2px);background:transparent;color:var(--muted-foreground);font:inherit;cursor:pointer}.tabs button[aria-selected=true]{background:var(--card);color:var(--foreground);box-shadow:var(--ih-shadow);font-weight:600}.section-head{margin:18px 0}.section-head h2{margin:0;font-size:20px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.card h3{margin:0 0 8px}.card p{margin:5px 0}.block{margin-top:14px}.block summary{font-weight:600;cursor:pointer}.block[open] summary{margin-bottom:10px}.stat{display:grid;grid-template-columns:1fr auto;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}.stat span{color:var(--muted-foreground)}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.end{justify-content:flex-end}.empty{grid-column:1/-1;border:1px dashed var(--border);border-radius:var(--radius);padding:24px;color:var(--muted-foreground);text-align:center}.rail-search,.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}.rail-search{align-items:end;margin:14px 0}.route-list{display:flex;gap:8px;flex-wrap:wrap}.route-list button{min-height:40px}label{display:grid;gap:6px;font-size:14px;font-weight:500}input,select{width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);background:var(--background);color:var(--foreground);font:inherit}dialog{width:min(650px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);background:var(--card);color:var(--foreground);padding:20px;box-shadow:0 12px 40px #0005}dialog::backdrop{background:#0009}.icon{border:0;background:transparent;color:var(--foreground);font-size:26px;cursor:pointer}.form-grid{margin-top:12px}.badge{display:inline-flex;width:max-content;padding:3px 8px;border-radius:99px;background:var(--muted);color:var(--muted-foreground);font-size:12px}.stale{color:var(--ih-warn)}[hidden]{display:none!important}@media(max-width:600px){.transport{padding:12px 14px 32px}.tabs{gap:2px}.tabs button{font-size:clamp(11px,3.3vw,14px);padding:4px 2px}}
+.value-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border)}.value-row select{width:auto;max-width:60%}
+
+.station-options{display:grid;gap:0;max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--popover, var(--card));box-shadow:var(--ih-shadow)}.station-option{text-align:left;padding:10px 12px;border:0;background:transparent;color:var(--foreground);font:inherit;cursor:pointer}.station-option:hover,.station-option:focus,.station-option.selected{background:var(--accent);color:var(--accent-foreground)}.station-hint{font-size:13px;font-weight:400;color:var(--muted-foreground)}
+
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}.settings-grid .block{margin-top:0}.settings-grid .section-head{margin:0 0 12px}.config-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border)}.config-item .actions{margin:0;justify-content:flex-end}.config-item p{margin:4px 0}.settings-subhead{margin:28px 0 4px}@media(max-width:600px){.config-item{align-items:flex-start;flex-wrap:wrap}}
+
+.cars-dashboard{--primary-text-color:var(--foreground);--secondary-text-color:var(--muted-foreground);--primary-color:var(--primary);--secondary-background-color:var(--muted);--card-background-color:var(--card);--ha-card-background:var(--card);--divider-color:var(--border);--house-surface:var(--card);--house-text:var(--foreground);--house-line:var(--border);--success-color:var(--ih-success,#43a047);--warning-color:var(--ih-warn,#ffa600);--error-color:var(--destructive,#db4437);display:grid;gap:14px}.cars-dashboard>*{min-width:0}.cars-heading{margin:12px 0 0;font-size:19px}.cars-summary{margin:0;color:var(--foreground)}
+
+.charging-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.charging-total{display:grid;gap:4px;padding:14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}.charging-total span{font-size:13px;color:var(--muted-foreground)}.charging-total strong{font-size:21px;font-weight:600}
+
+.bus-view-tabs{display:flex;gap:6px;flex-wrap:wrap}.bus-view-tabs button{border:1px solid var(--border);border-radius:var(--radius);background:var(--muted);color:var(--muted-foreground);padding:10px 16px;font:inherit;cursor:pointer}.bus-view-tabs button[aria-selected=true]{background:var(--card);color:var(--foreground);box-shadow:var(--ih-shadow);font-weight:600}.bus-view{display:grid;gap:16px}.bus-section{display:grid;gap:10px}.bus-section h3{margin:8px 0 0;font-size:18px}.bus-section h4{margin:0 0 8px}.bus-tile{display:grid;gap:5px;text-align:left;color:var(--foreground);cursor:pointer}.bus-tile strong{font-size:22px}.bus-markdown{white-space:pre-wrap;line-height:1.5}.bus-entity-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--border);flex-wrap:wrap}.bus-entity-label{color:var(--muted-foreground)}.bus-entity-value{font-weight:500}.bus-entity-row select,.bus-entity-row input{width:auto;max-width:65%}
+
+/* Keep grids and embedded tables within the viewport on small screens. */
+.transport>section,.cars-dashboard,.bus-view,.bus-section,.route-list,.cards{min-width:0;max-width:100%}
+.cars-dashboard,.bus-view,.bus-section{grid-template-columns:minmax(0,1fr)}
+.bus-section>*,.cars-dashboard>*{min-width:0;max-width:100%}
+.bus-markdown,.cars-summary,.config-item{overflow-wrap:anywhere}
+.route-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin:14px 0}
+.route-choice{display:grid;gap:4px;width:100%;min-width:0;text-align:left;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--foreground);font:inherit;cursor:pointer}
+.route-choice span{white-space:normal;overflow-wrap:anywhere}
+.route-choice:hover,.route-choice:focus-visible{border-color:var(--primary);background:var(--muted)}
+#rail-results{grid-template-columns:minmax(0,1fr);gap:8px}
+.train-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;margin:0;padding:14px 16px;min-width:0}
+.train-time{font-size:20px;font-variant-numeric:tabular-nums}.train-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.train-status{color:var(--ih-warn);font-size:13px;font-weight:600}.train-status.cancelled{color:var(--destructive)}
+@media(max-width:480px){.train-row{grid-template-columns:auto minmax(0,1fr)}.train-status{grid-column:2}.bus-view-tabs button{flex:1 1 0;min-width:0;padding:10px 8px;font-size:13px}.bus-entity-value{overflow-wrap:anywhere;min-width:0}}
+
+/* Vehicle panel (vehicle-panel.js): themed with the shared variables so it stays readable in light and dark */
+.vehicle-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 12px}.vehicle-tabs button{min-height:40px;padding:6px 14px;border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);background:var(--card);color:var(--foreground);font:inherit;cursor:pointer}.vehicle-tabs button[aria-selected=true]{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground);font-weight:600}
+.vehicle-card{display:grid;gap:14px;background:var(--card);color:var(--card-foreground,var(--foreground))}.vehicle-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vehicle-header h3{margin:0}.vehicle-plate{padding:2px 8px;border:1px solid var(--border);border-radius:6px;background:var(--muted);color:var(--foreground);font-size:13px;font-weight:600;letter-spacing:.04em}.vehicle-badges{display:flex;gap:6px;margin-left:auto}
+.vehicle-image{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:var(--radius)}.vehicle-overview{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}.vehicle-stats{display:grid;gap:0}.vehicle-stat{display:grid;grid-template-columns:1fr auto;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}.vehicle-stat span{color:var(--muted-foreground)}
+.vehicle-gauge{display:grid;justify-items:center;gap:2px;width:150px}.vehicle-gauge svg{width:100%;height:auto}.vehicle-gauge strong{font-size:24px;margin-top:-26px}.vehicle-gauge-track,.vehicle-gauge-fill{fill:none;stroke-width:10;stroke-linecap:round}.vehicle-gauge-track{stroke:var(--muted)}.vehicle-gauge-fill{stroke:var(--primary)}
+.vehicle-section{border-top:1px solid var(--border);padding-top:12px}.vehicle-section h4{margin:0 0 8px}.vehicle-tyres{display:grid;grid-template-columns:minmax(0,160px) 1fr;gap:14px;align-items:center}.vehicle-tyres img{width:100%;height:auto}.vehicle-tyre-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.vehicle-tyre-grid div{display:grid;gap:2px;padding:8px 10px;border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);background:var(--muted)}
+.vehicle-history{display:grid;gap:0}.vehicle-history-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}.vehicle-actions{display:flex;gap:8px;flex-wrap:wrap}.vehicle-updated{margin:0}#legacy-cars>summary{color:var(--foreground)}@media(max-width:600px){.vehicle-overview,.vehicle-tyres{grid-template-columns:1fr}.vehicle-gauge{margin:0 auto}}
