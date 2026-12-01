@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.24.0] - 2026-12-01
+- New plugin `trust`: the monthly AI trust test, ported from the add-on ih_jobs_trust (task #359, first step of the Jobs family merge). Day 1 of the month at or after `run_hour`, 8 fixed non-private questions to each eligible AI through the AI layer, scored, one row per month in its OWN database `/data/trust/trust.db` (not ih.db). Dry by default (records, adds no to-do); live = `plugins[].live` true and no `STOP_LIVE` / `STOP_trust` file. Uses the options `ai_layer_url` and `ai_layer_token`; settings JSON: `run_hour`, `pause_s`, `providers`, `exclude`, `keep_answers`, `todo_entity`, `timezone`.
+- The old child's history is copied, never moved: host helper `ih/trust_copy.py` reads the child's new `GET /export` and posts the files to `POST /plugin/trust/import`; the plugin then copies them into `trust.db` (verified) and trashes only the flat files.
+- Page: new "AI trust test" card (latest month and score per AI; names and scores only).
+- `backupstore` and `metoffice` already run here, so nothing changes for them. The child add-ons stay installed and keep registering; nothing is switched off by this release.
+
 ## [0.23.1] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

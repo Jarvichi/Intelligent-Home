@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.5] - 2026-12-01
+- New `GET /export` (bearer register_key, read-only): every stored month and the state as JSON files, for the copy into the ih_jobs `trust` plugin (task #359). Nothing is changed or removed here.
+
 ## [0.4.4] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

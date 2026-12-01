@@ -52,6 +52,19 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class Export(unittest.TestCase):
+    def test_export_lists_every_month_and_the_state(self):
+        d = tempfile.mkdtemp()
+        st = trustdb.get(d)
+        st.save_run('2026-10', dict(RESULT, month='2026-10')); st.save_run('2026-11', RESULT)
+        st.save_state({'month': '2026-11', 'done': True})
+        out = scores.export(d)
+        self.assertTrue(out['ok'])
+        self.assertEqual(sorted(out['files']), ['trust_run_2026-10.json', 'trust_run_2026-11.json', 'trust_state.json'])
+        self.assertEqual(json.loads(out['files']['trust_state.json']), {'month': '2026-11', 'done': True})
+        trustdb.forget(d)
+
+
 class Wired(unittest.TestCase):
     def test_scores_route_answers_over_http(self):
         """0.3.0 never switched the route on (404), 0.3.2 forgot an import (500). Go through main's own wiring and a real socket."""

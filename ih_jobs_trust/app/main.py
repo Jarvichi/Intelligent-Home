@@ -6,7 +6,7 @@ sys.path.insert(0, HERE)
 import jobs_child
 import trustjob, trustdb, scores
 
-VERSION = '0.4.3'
+VERSION = '0.4.5'
 DATA = os.environ.get('IHJ_DATA', '/data')
 
 SPEC = dict(job='trust', source='ih_jobs_trust', slug='ih_jobs_trust', title='Intelligent Home - Jobs - AI Trust Test', version=VERSION, port=8810, runner=trustjob.run)
@@ -33,7 +33,12 @@ def _with_scores():
 
         class H(base):
             def do_GET(self):
-                if self.path.split('?')[0] != '/scores':
+                path = self.path.split('?')[0]
+                if path == '/export':      # 0.4.5: every stored month + the state, for the copy into ih_jobs (plugin trust). Read-only.
+                    if not scores.authorised(child.opts.get('register_key', ''), self.headers.get('Authorization')):
+                        return self._send(401, {'ok': False, 'why': 'not authorised'})
+                    return self._send(200, scores.export(DATA))
+                if path != '/scores':
                     return base.do_GET(self)
                 if not scores.authorised(child.opts.get('register_key', ''), self.headers.get('Authorization')):
                     return self._send(401, {'ok': False, 'why': 'not authorised'})

@@ -254,6 +254,18 @@ class TrustStore:
                 self._runtime_failed(e)
         _write_json(os.path.join(self.degraded_dir, RUNS_DIR, month + '.json'), obj)
 
+    def months(self):
+        """Every stored month, oldest first (database rows plus any plain files in degraded mode)."""
+        out = set()
+        if self.db is not None:
+            try:
+                out.update(r[0] for r in self._call(lambda: self.db.query('SELECT month FROM trust_runs')))
+            except Exception as e:
+                self._runtime_failed(e)
+        for folder in (os.path.join(self.degraded_dir, RUNS_DIR), os.path.join(self.data_dir, RUNS_DIR)):
+            out.update(_run_files(folder))
+        return sorted(out)
+
     def get_run(self, month):
         if self.db is not None:
             try:

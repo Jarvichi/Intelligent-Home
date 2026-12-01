@@ -33,6 +33,16 @@ def bus_call(method,body=None):
   try: return e.code,json.loads(e.read(65536))
   except Exception: return e.code,{'ok':False}
  except Exception: return 503,{'ok':False,'why':'unavailable'}
+DATA=os.environ.get('IHJ_DATA','/data')
+def trust_payload(data_dir=None):
+ """AI trust test card: newest month and the score per AI, read-only from the plugin's own database. Counts and names only, never question or answer text."""
+ try:
+  from plugins import trust
+  r=trust.status_line(os.path.join(data_dir or DATA,'trust'))
+ except Exception: return {'available':False}
+ rows=[{'name':str(x.get('name') or '')[:40],'test':x['test'] if isinstance(x.get('test'),(int,float)) and not isinstance(x.get('test'),bool) else None,
+  'scored':x.get('scored') if isinstance(x.get('scored'),int) else 0,'unscored':x.get('unscored') if isinstance(x.get('unscored'),int) else 0,'invented':x.get('invented') is True} for x in r.get('rows') or [] if isinstance(x,dict)]
+ return {'available':bool(r.get('month')),'month':str(r.get('month') or '')[:7],'dry':r.get('dry') is True,'rows':rows}
 SCHEDULE_KINDS=('daily','every','service','event')
 def clean_schedule(value):
  """Keep only the plain schedule fields the page shows."""
@@ -88,6 +98,8 @@ class Handler(BaseHTTPRequestHandler):
   if path=='/api/bus-types':
    code,obj=bus_call('GET'); out=bus_types_payload(obj)
    return self.reply(200 if out['available'] else 503,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/trust':
+   out=trust_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)
   if not name:return self.send_error(404)
   try: body=(ROOT/name).read_bytes()
