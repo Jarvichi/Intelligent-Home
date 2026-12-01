@@ -128,11 +128,19 @@ document.addEventListener('click',function(e){if(ARMED&&!ARMED.contains(e.target
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ARMED)disarm(true)});
 function stateBox(kind,msg,retry,detail){var s=E('div',null,'state '+kind);s.setAttribute('role',kind=='fail'?'alert':'status');if(kind=='fail'){var p=E('p');p.appendChild(E('b',msg));s.appendChild(p);if(detail)s.appendChild(E('p',detail));if(retry)s.appendChild(btn('Try again',retry))}else{s.appendChild(document.createTextNode(msg));if(retry){s.appendChild(document.createTextNode(' '));s.appendChild(btn('Clear filters',retry))}}return s}
 /* ---- reading data. A failed read keeps the old data if there is any, and is never shown as empty. */
-function load(name){var s=S[name]||(S[name]={state:'idle',data:null,err:null});if(!s.data)s.state='loading';
- return fetch(U(SRC[name]),{cache:'no-store'}).then(function(r){return r.json().then(function(j){return[r.status,j]},function(){return[r.status,{}]})}).then(function(x){
+/* A timeout covers both the response and its body. An aborted request may
+   still finish server-side; the race guarantees the page can recover. */
+function readJSON(path,timeout){var controller=typeof AbortController==='function'?new AbortController():null,timer;
+ var request=fetch(U(path),{cache:'no-store',signal:controller?controller.signal:undefined}).then(function(r){return r.json().then(function(j){return[r.status,j]},function(){return[r.status,{}]})});
+ var limit=new Promise(function(_,reject){timer=setTimeout(function(){if(controller)controller.abort();reject(Error('Request timed out. Please try again.'))},timeout||20000)});
+ return Promise.race([request,limit]).then(function(v){clearTimeout(timer);return v},function(e){clearTimeout(timer);throw e})}
+function load(name){var s=S[name]||(S[name]={state:'idle',data:null,err:null});if(s.pending)return s.pending;if(!s.data)s.state='loading';
+ s.pending=readJSON(SRC[name]).then(function(x){
   if(x[0]!==200||(x[1]&&x[1].error))throw Error(x[1]&&x[1].error?String(x[1].error):'Request failed ('+x[0]+')');
-  s.data=x[1];s.state='ok';s.err=null;s.stale=false;LASTOK=clock()}).catch(function(e){s.err=String(e&&e.message||e);if(s.data){s.stale=true;s.state='ok'}else s.state='fail'})}
+  s.data=x[1];s.state='ok';s.err=null;s.stale=false;LASTOK=clock()}).catch(function(e){s.err=String(e&&e.message||e);if(s.data){s.stale=true;s.state='ok'}else s.state='fail'}).then(function(){s.pending=null});return s.pending}
 function loadAll(names){return Promise.all(names.map(load)).then(paintHead)}
+/* Repaint each section as its data arrives, not after the slowest request. */
+function loadEach(names,rid,paint){names.forEach(function(name){load(name).then(function(){if(rid!==RID)return;paintHead();if(!ARMED&&!$('main').querySelector('pre'))paint()})})}
 function ctx(){var c={failed:{}};['addons','health','usage','plugins','settings','traces'].forEach(function(n){var s=S[n];c.failed[n]=!!s&&s.state=='fail';c[n]=s&&s.data?(n=='addons'?s.data.addons:n=='traces'?s.data.traces||[]:s.data):null});return c}
 function paintHead(){var c=ctx(),p=IHM.pill(c),el=$('pill');el.className='pill'+(p.tone?' '+p.tone:'');$('pilltext').textContent=p.text;
  var l=$('lede'),stale=Object.keys(S).filter(function(n){return S[n].stale});
@@ -168,10 +176,10 @@ function healthOf(a){var h=S.health&&S.health.data;if(!h)return{txt:'Not reporte
 function contributionOf(slug){var h=S.health&&S.health.data;return h&&h.ui_contributions?h.ui_contributions.filter(function(v){return v.source==slug})[0]:null}
 function reportBlock(c){var p=E('section',null,'report');p.appendChild(E('b','Add-on report'));if(c.stale){p.appendChild(E('p','Report out of date: open the add-on page or check its logs.','warnt'))}else{p.appendChild(E('p',c.summary,c.state=='attention'?'warnt':'meta'));var m=(c.metrics||[]).map(function(x){return[x.label,String(x.value)]});if(c.last_activity_at!=null)m.push(['Last useful work',T(c.last_activity_at)]);if(m.length)p.appendChild(kvl(m));p.appendChild(E('p','Next: '+c.next_step,'meta'))}return p}
 function logsToggle(slug,holder){var p=holder.querySelector('pre');if(p){p.remove();return}p=E('pre','loading...');holder.appendChild(p);
- fetch(U('api/logs/'+slug)).then(function(r){return r.json()}).then(function(j){p.textContent=j.error?j.error:(j.lines||[]).join('\n')}).catch(function(){p.textContent='Could not read the logs. Try again.'})}
+ readJSON('api/logs/'+slug).then(function(x){if(x[0]!==200)throw Error('Request failed');return x[1]}).then(function(j){p.textContent=j.error?j.error:(j.lines||[]).join('\n')}).catch(function(){p.textContent='Could not read the logs. Try again.'})}
 /* Setup wizards (OK #101): the list comes from api/wizards; an installed add-on that has nothing set opens its wizard once per browser session. */
 var WIZ=[];
-function loadWiz(){return fetch(U('api/wizards')).then(function(r){return r.json()}).then(function(j){WIZ=j.wizards||[]}).catch(function(){WIZ=[]})}
+function loadWiz(){return readJSON('api/wizards').then(function(x){if(x[0]!==200)throw Error('Request failed');WIZ=x[1].wizards||[]}).catch(function(){WIZ=[]})}
 function wizardFor(slug){return WIZ.filter(function(w){return w.slug==slug&&w.installed})[0]}
 function autoWizard(){var w=WIZ.filter(function(x){return x.installed&&x.first_run})[0];if(!w)return;var k='ihwiz:'+w.slug;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}IHWizard.open({base:B,slug:w.slug,onDone:function(){loadWiz().then(function(){show(true)})}})}
 function addonBody(b,a){var h=healthOf(a),sd=S.settings&&S.settings.data?S.settings.data.addons.filter(function(x){return x.slug==a.slug})[0]:null,con=contributionOf(a.slug);
@@ -237,7 +245,7 @@ function tabAddons(m,rid){
   r.list.forEach(function(a){lst.appendChild(addonItem(a,S.usage&&S.usage.data))})}
  m.appendChild(top);top.className='cols';top.appendChild(tb);top.appendChild(cnt);top.appendChild(sharedHolder);top.appendChild(lst);
  paintShared();paintList();REPAINT=function(){paintShared();paintList()};
- Promise.all([load('addons'),load('health'),load('settings'),load('usage')]).then(function(){if(rid!==RID)return;paintHead();REPAINT()})}
+ loadEach(['addons','health','settings','usage'],rid,REPAINT)}
 /* ---- Today */
 function tabToday(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);
  function paint(){holder.textContent='';var c=ctx();
@@ -251,7 +259,7 @@ function tabToday(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);
   var jt=IHM.jumpTargets(c.addons);
   if(jt.length){var cj=card('Jump to','Open the page of any installed add-on.'),ch=E('div',null,'chips');ch.setAttribute('role','list');jt.forEach(function(t){var a=E('a',null,'chip'+(t.running?'':' off'));a.href=t.href;a.target='_top';a.setAttribute('role','listitem');var d=E('span',null,'dot'+(t.running?'':' off'));d.setAttribute('aria-hidden','true');a.appendChild(d);a.appendChild(document.createTextNode(t.name+(t.running?'':' (stopped)')));a.onclick=function(e){if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();goHA(t.href)};ch.appendChild(a)});cj.appendChild(ch);holder.appendChild(cj)}
   var c2=card('Worth a look','Things that are not right, or not finished.'),w=IHM.worthALook(c),shown=SHOWALL?w:w.slice(0,6);
-  if(!w.length)c2.appendChild(stateBox('empty','Nothing needs a look right now.'));
+  if(!w.length)c2.appendChild(stateBox(['addons','health','usage','plugins','traces'].some(function(n){return !S[n]||S[n].state==='loading'})?'loading':'empty',['addons','health','usage','plugins','traces'].some(function(n){return !S[n]||S[n].state==='loading'})?'Checking for issues...':'Nothing needs a look right now.'));
   shown.forEach(function(x){c2.appendChild(row(x.tone,x.title,x.detail,btn('Open',function(){go(x.go)})))});
   if(w.length>6){var mb=btn(SHOWALL?'Show fewer':'Show all '+w.length,function(){SHOWALL=!SHOWALL;paint()});mb.style.marginTop='8px';c2.appendChild(mb)}
   holder.appendChild(c2);
@@ -265,11 +273,12 @@ function tabToday(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);
   holder.appendChild(c3)}
  holder.appendChild(stateBox('loading','Reading live add-ons, health, jobs and requests...'));
  REPAINT=paint;
- Promise.all(['addons','health','usage','plugins','traces'].map(load)).then(function(){if(rid!==RID)return;paintHead();paint()})}
+ loadEach(['addons','health','usage','plugins','traces'],rid,paint)}
 function go(g){if(g.q!==undefined){AQ.q=g.q;AQ.show=g.show||'all';OPEN['a:'+g.q]=true}jump(g.tab)}
 /* ---- Jobs */
 function tabJobs(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);holder.appendChild(stateBox('loading','Reading the jobs...'));
  function paint(){holder.textContent='';var s=S.plugins;
+  if(!s||s.state=='loading'||s.state=='idle'){holder.appendChild(stateBox('loading','Reading the jobs...'));return}
   if(s.state=='fail'){holder.appendChild(stateBox('fail','Could not read the jobs.',function(){show(true)},s.err));return}
   var j=s.data,pl=j.plugins||[],live=pl.filter(function(p){return p.live}).length;
   var c1=card('House jobs',j.installed?live+' live, '+(pl.length-live)+' in test mode. Results are since the Jobs add-on started. A success can be a skip or a test run, so it does not prove delivery.':'The Jobs add-on is not installed.');
@@ -289,7 +298,7 @@ function tabJobs(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);ho
      ask(me,(p.live?'Make '+p.name+' DRY (stops real actions)':'Make '+p.name+' LIVE (real actions)')+'? The Jobs add-on will restart.',function(){
       say('saving ...');post('api/plugin/'+encodeURIComponent(p.name)+'/'+(p.live?'dry':'live')).then(function(y){say(y[0]==200?p.name+' is now '+(y[1].live?'live':'in test mode')+'. The Jobs add-on restarted.':(y[1].error||'failed'));show(true)}).catch(function(e){say('error: '+e)})})},'danger'));b.appendChild(bs)}))});
   holder.appendChild(lst)}
- Promise.all([load('plugins'),load('addons')]).then(function(){if(rid!==RID)return;paintHead();paint()})}
+ loadEach(['plugins','addons'],rid,paint)}
 /* ---- Requests */
 function tabRequests(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);holder.appendChild(stateBox('loading','Reading recent requests...'));
  function paint(){holder.textContent='';var s=S.traces;
@@ -315,7 +324,7 @@ function tabRequests(m,rid){var holder=E('div',null,'cols');m.appendChild(holder
   function choose(id,user){var same=SHOWN==id&&dd.firstChild&&!dd.querySelector('.state');TQ.sel=id;Array.prototype.forEach.call(lst.querySelectorAll('.sel'),function(b){b.setAttribute('aria-current',b.dataset.id==id?'true':'false')});
    if(user&&!wide.matches){TQ.mobileDetail=true;tr.classList.add('detail');BACKFN=backFn;navSync();window.scrollTo(0,0);back.focus()}
    if(same&&!user)return;SHOWN=id;dd.textContent='';dd.appendChild(stateBox('loading','Loading the steps...'));
-   fetch(U('api/trace/'+encodeURIComponent(id))).then(function(r){return r.json().then(function(j){return[r.status,j]})}).then(function(y){if(TQ.sel!==id)return;dd.textContent='';
+   readJSON('api/trace/'+encodeURIComponent(id)).then(function(y){if(TQ.sel!==id)return;dd.textContent='';
     if(y[0]!=200){dd.appendChild(stateBox('fail','Could not load this request.',function(){choose(id,false)},y[1]&&y[1].error));return}
     var t=y[1];dd.appendChild(E('p','Request trace','sect'));dd.appendChild(E('h2',t.trace_id,'mono')).style.cssText='font-size:14px;color:var(--text);margin:4px 0';dd.appendChild(E('p',t.spans.length+' steps, content-free metadata.','meta'));
     var by={};t.spans.forEach(function(s){by[s.span_id]=s});
@@ -329,7 +338,8 @@ function tabRequests(m,rid){var holder=E('div',null,'cols');m.appendChild(holder
 /* ---- Health */
 function tabHealth(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);holder.appendChild(stateBox('loading','Reading health...'));
  function paint(){holder.textContent='';var s=S.health;
-  if(s.state=='fail'){holder.appendChild(stateBox('fail','Could not read the health checks.',function(){show(true)},s.err))}
+  if(!s||s.state=='loading'||s.state=='idle'){holder.appendChild(stateBox('loading','Reading health...'))}
+  else if(s.state=='fail'){holder.appendChild(stateBox('fail','Could not read the health checks.',function(){show(true)},s.err))}
   else{var j=s.data,cn=j.counts||{},svc=j.services||[],unk=svc.filter(function(x){return x.state!='OK'&&x.state!='FAIL'}).length;
    var c1=card('Health checks',(cn.OK||0)+' OK, '+(cn.FAIL||0)+' failing, '+unk+' unknown. '+(j.stale?'Data is OUT OF DATE.':'Data is current.'));holder.appendChild(c1);
    if(j.stale)c1.appendChild(E('p','The health data is stale or unavailable. Do not rely on these numbers.','warnt'));
@@ -358,7 +368,8 @@ function tabHealth(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);
   return c}
  function usageItem(){var u=S.usage,box=E('div');
   var it=item('usage',u&&u.state=='fail'?'bad':'off','Usage, last 7 days',[],u&&u.data?'Calls per add-on. '+u.data.addons.length+' add-ons, '+u.data.addons.filter(function(a){return a.total==0}).length+' not used.':u&&u.state=='fail'?'Could not read.':'Reading...',function(b){
-   if(!u||u.state=='fail'){b.appendChild(stateBox('fail','Could not read the usage.',function(){show(true)},u&&u.err)).style.marginTop='10px';return}
+   if(!u||u.state=='loading'||u.state=='idle'){b.appendChild(stateBox('loading','Reading usage...'));return}
+   if(u.state=='fail'){b.appendChild(stateBox('fail','Could not read the usage.',function(){show(true)},u.err)).style.marginTop='10px';return}
    var j=u.data,mx=1;j.addons.forEach(function(a){a.per_day.forEach(function(n){if(n>mx)mx=n})});
    b.appendChild(E('p','Calls per day, last 7 days (oldest left, today right). Counted from the recent log of each add-on and saved, so older days are kept. Add-ons not used in 7 days are marked.','meta')).style.marginTop='10px';
    if(!j.addons.length)b.appendChild(stateBox('empty','No installed add-ons to count.'));
@@ -367,7 +378,7 @@ function tabHealth(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);
     g.appendChild(bt);g.appendChild(E('span',a.total+' calls · '+a.failed+' failed'+(a.last?' · last '+a.last+(a.last_day?' '+a.last_day.slice(5):''):''),'m'));
     var bars=E('div',null,'days');bars.setAttribute('role','img');bars.setAttribute('aria-label','Calls per day: '+a.per_day.join(', '));a.per_day.forEach(function(n,i){var s=E('i',null,n?'':'z');s.title=j.days[i]+': '+n;s.style.height=(n?Math.max(2,Math.round(22*n/mx)):2)+'px';bars.appendChild(s)});g.appendChild(bars);r.appendChild(g);b.appendChild(r)})});
   return it}
- Promise.all([load('health'),load('usage'),load('addons')]).then(function(){if(rid!==RID)return;paintHead();paint()})}
+ loadEach(['health','usage','addons'],rid,paint)}
 /* ---- tabs */
 function jump(t){TAB=t;if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}say('');disarm(false);show(false);window.scrollTo(0,0)}
 function show(silent){var rid=++RID;REPAINT=null;SHOWN='';BACKFN=null;navSync();var old=$('main'),m=E('main');m.id='main';m.setAttribute('role','tabpanel');m.tabIndex=-1;m.setAttribute('aria-labelledby','tab-'+TAB);
@@ -381,5 +392,5 @@ show(false);
 loadWiz().then(autoWizard);
 /* refresh quietly while a data tab is open; never while logs are open or a button is armed */
 setInterval(function(){if(document.hidden||ARMED||!REPAINT)return;var rid=RID,names=TAB=='addons'?['addons','health','settings','usage']:TAB=='today'?['addons','health','usage','plugins','traces']:null;if(!names||$('main').querySelector('pre'))return;
- Promise.all(names.map(load)).then(function(){if(rid!==RID||ARMED||$('main').querySelector('pre'))return;paintHead();REPAINT()})},30000);
+ loadEach(names,rid,function(){if(REPAINT)REPAINT()})},30000);
 </script></body></html>
