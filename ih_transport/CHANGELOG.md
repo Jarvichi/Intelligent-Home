@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.14
+- Restore the page styles. The previous release replaced `ui.css` with the vehicle panel script, so the whole page lost its styling (white on white). The old stylesheet is back, with new styles for the vehicle panel (tabs, card, gauge, tyres, history) that use the shared theme colours.
+
 ## 0.1.13
 - Discover vehicle adapters and render a shared car panel with supported controls.
 
