@@ -11,7 +11,7 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.14.0'
+VERSION = '0.15.0'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -45,6 +45,25 @@ class Service:
 
     def stopped(self):
         return bool(self.opts.get('stop')) or os.path.exists(os.path.join(self.dir, 'STOP'))
+
+    def switch_view(self):
+        """The master Worker switch: on = work may start (the gates still apply), off = nothing starts (no pace pickups, handoffs, run-now, runs or sprint).
+        Off is the STOP file in /data (this switch) or the `stop` option (set in the add-on configuration; this switch cannot turn that one back on)."""
+        by_option = bool(self.opts.get('stop'))
+        return dict(on=not self.stopped(), by_option=by_option, by_switch=os.path.exists(os.path.join(self.dir, 'STOP')))
+
+    def set_switch(self, on):
+        path = os.path.join(self.dir, 'STOP')
+        if on:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+        else:
+            with open(path, 'w') as f:
+                f.write('off from the page\n')
+        self.log('Worker switch turned %s (%s)' % ('ON' if on else 'OFF', 'the STOP option is still set' if on and self.opts.get('stop') else 'STOP file ' + ('removed' if on else 'created')))
+        return self.switch_view()
 
     def local(self, now=None):
         return (now or self.clock()).astimezone(self.opts.get('tz') or timezone.utc)
@@ -340,7 +359,7 @@ class Service:
             w = self.worker_view(items, d, r, st, now)
             db = self.store.health()
             npk = self.pickup_view(d, r, now)
-            return dict(version=VERSION, run_mode=self.opts.get('mode'), counts=counts,
+            return dict(version=VERSION, run_mode=self.opts.get('mode'), switch=self.switch_view(), counts=counts,
                         next=brief(next(iter(queue_order(items)), None)),
                         running=brief(next((i for i in items if i['status'] in ACTIVE), None)),
                         last_finished=brief(max(fin, key=lambda i: i['finished_at'])) if fin else None,

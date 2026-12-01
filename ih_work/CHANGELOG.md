@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.0] - 2026-12-01
+- Worker master switch (Andrew, 1 Dec 2026): a clear ON/OFF switch at the top of the page and `POST /switch {on}`. OFF creates `/data/STOP`, so nothing starts at all: no pace pickups, handoffs, run-now items, timed runs or end-of-week sprint (the same as the `stop` option). ON removes the file. If the `stop` option is set in the add-on configuration the page says so and the switch cannot override it. `GET /status` has `switch {on, by_option, by_switch}`. Items already running finish.
+
 ## [0.14.0] - 2026-11-30
 - Next pickup (task #209): `gate.next_pickup` steps the clock forward (pace falls 0.6 points an hour, day/night start level per moment, end-of-week sprint) and gives the earliest time an item should start, assuming no more usage. Shown on `GET /status` as `next_pickup`, as a line on the page, and for the Agents dash. The 5-hour session is not predicted.
 

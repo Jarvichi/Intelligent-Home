@@ -5,7 +5,7 @@ API (bearer api_token; an empty token refuses everything except /healthz):
   POST /claim {consumer, lease_s?}   POST /heartbeat {id, consumer, lease_s?}   POST /complete {id, consumer, summary?}   POST /fail {id, consumer, error?}   POST /wait {id, consumer, kind, summary?}   POST /requeue {id}
   POST /cancel {id}   POST /retry {id}   GET /status
   POST /workers/status {worker, stage, title?, ref?, started_at?, detail?, progress?, updated_at?}   GET /workers
-  GET /runs   POST /runs/settings {night?, day?}   POST /runs/start {pace_target, max_items|null, block_size?}   POST /runs/stop   GET /healthz (open)
+  GET /runs   POST /runs/settings {night?, day?}   POST /runs/start {pace_target, max_items|null, block_size?}   POST /runs/stop   POST /switch {on: bool} (Worker master switch)   GET /healthz (open)
 Unknown fields are refused. Nothing secret is logged or returned. stdlib only."""
 import hmac, json, logging, os, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +35,7 @@ FIELDS = {   # POST path -> (allowed fields, required fields)
     '/runs/settings': ({'night', 'day'}, set()),
     '/runs/start': ({'pace_target', 'max_items', 'block_size', 'review_batch_size'}, {'pace_target', 'max_items'}),
     '/runs/stop': (set(), set()),
+    '/switch': ({'on'}, {'on'}),
     '/workers/status': ({'worker', 'title', 'ref', 'started_at', 'stage', 'detail', 'progress', 'updated_at'}, {'worker', 'stage'}),
 }
 DEFAULT_PREFIXES = ['IH:', 'Check:', 'Review:']
@@ -143,6 +144,10 @@ def make_handler(svc, token_of):
             return svc.run_start_now(d['pace_target'], d['max_items'], d.get('block_size'), d.get('review_batch_size'))
         if path == '/runs/stop':
             return svc.run_stop(bool(d.get('graceful')))
+        if path == '/switch':
+            if not isinstance(d['on'], bool):
+                raise StoreError('bad', 'on must be true or false')
+            return svc.set_switch(d['on'])
 
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, ct='application/json'):
