@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.3
+- Move transport setup and editing into a dedicated Settings tab.
+
 ## 0.1.2
 - Show selectable station results and lookup errors in the route editor.
 
