@@ -72,8 +72,8 @@ class Fixture(unittest.TestCase):
         eng, ha = mk({'mode': 'fixture'})
         eng.publish(eng.run_once())
         names = [p[0] for p in ha.posts]
-        self.assertEqual(names, ['states/sensor.polestar_' + n for n in ('battery', 'range', 'charging', 'odometer', 'summary', 'last_update')])
-        self.assertTrue(all(p[1]['attributes']['fixture'] for p in ha.posts))
+        self.assertEqual(names[:-1], ['states/sensor.polestar_' + n for n in ('battery', 'range', 'charging', 'odometer', 'summary', 'last_update')]); self.assertEqual(names[-1], 'states/sensor.ih_vehicle_polestar')
+        self.assertTrue(all(p[1]['attributes']['fixture'] for p in ha.posts[:-1])); self.assertTrue(ha.posts[-1][1]['attributes']['ih_vehicle']['fixture'])
 
 
 class Engine(unittest.TestCase):
@@ -90,7 +90,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(d['states/sensor.polestar_battery']['state'], 72.5)
         self.assertEqual(d['states/sensor.polestar_range']['state'], 193)
         self.assertEqual(d['states/sensor.polestar_charging']['state'], 'charging')
-        self.assertFalse(d['states/sensor.polestar_battery']['attributes']['fixture'])
+        self.assertFalse(d['states/sensor.polestar_battery']['attributes']['fixture']); self.assertEqual(d['states/sensor.ih_vehicle_polestar']['attributes']['ih_vehicle']['metrics']['battery']['state'], '72.5')
         rows = d['states/sensor.polestar_summary']['attributes']['rows']
         self.assertEqual([r['item'] for r in rows], ['Battery', 'Range', 'Charging', 'Last update']); self.assertEqual(rows[0]['value'], '72 %' if False else '%d %%' % round(72.5))
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.2] - 2026-12-01
+- Publish the IH Transport vehicle contract and label fixture readings.
+
 ## [0.1.1] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

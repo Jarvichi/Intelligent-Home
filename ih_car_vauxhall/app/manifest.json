@@ -1,0 +1,1 @@
+{"name":"ih_car_vauxhall","version":"0.1.0","kind":"addon","description":"Vauxhall vehicle adapter for IH Transport.","owner":"local add-on ih_car_vauxhall","start":"Supervisor add-on (boot auto)","health":[],"schedules":[],"declares_secrets":[],"restore":"Restore the add-on data directory from backup.","requires":[]}

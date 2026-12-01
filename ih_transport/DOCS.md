@@ -8,9 +8,11 @@ Enter the existing Realtime Trains token in `rtt_api_token` and select its type 
 
 ## Cars and flights
 
-The Cars tab displays the existing Overview / Cars dashboard using its live card configuration and Home Assistant session, including its vehicle tabs, charging history, Polestar summary and available actions. It requires that dashboard and its custom cards to be installed; if they cannot be loaded, the tab offers a retry. Vehicle names, registration numbers and entity mappings stay in the existing private dashboard configuration. Charging totals use the sessions available on the dashboard history sensor; if the sensor only contains a subset of the recorded sessions, totals are marked unavailable rather than presented as complete.
+The Cars tab discovers installed vehicle add-ons through the [IH vehicle contract](../ih_vehicle_common/README.md) and renders a consistent panel for each car. Install the appropriate MINI, Volkswagen, Vauxhall or Polestar add-on and open its panel to configure the vehicle. The entity-backed adapters wrap existing Home Assistant integrations; they do not require another manufacturer login. Choose a name, fuel type, available readings, images and optional controls using the entity picker. Only explicitly configured, available controls appear. A stale adapter is marked unavailable and its controls are hidden. IH Polestar currently supports read-only readings; its fixture mode is clearly marked as sample data and its real API connection is not yet verified.
 
-In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
+The existing Overview / Cars dashboard remains accessible in the Cars tab during migration, including charging and fuel history. Configure the new add-ons before relying on their panels. Registration numbers and private entity IDs stay in Home Assistant and add-on data.
+
+In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider.
 
 ## Bus dashboard
 

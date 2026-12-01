@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.13
+- Discover vehicle adapters and render a shared car panel with supported controls.
+
 ## 0.1.12
 - Sort weekly bus days in calendar order.
 
