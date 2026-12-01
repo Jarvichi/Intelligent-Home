@@ -100,12 +100,12 @@ class Rail:
             if row and self.clock() - row[0] < 7 * 86400:
                 return {'stations': json.loads(row[1]), 'stale': False}
             try:
-                data = self._request('/data/locations_ungrouped', self._token(), max_body=16 * 1024 * 1024)
-                if not isinstance(data, dict) or not isinstance(data.get('locations'), list):
+                data = self._request('/data/stops', self._token(), max_body=16 * 1024 * 1024)
+                if not isinstance(data, dict) or not isinstance(data.get('stops'), list):
                     raise RailError('The station directory is unavailable.')
                 stations = {}
-                for loc in data['locations']:
-                    if not isinstance(loc, dict) or loc.get('namespace') != 'gb-nr': continue
+                for loc in data['stops']:
+                    if not isinstance(loc, dict) or loc.get('namespace', 'gb-nr') != 'gb-nr': continue
                     code, name = loc.get('shortCode'), loc.get('description')
                     if isinstance(code, str) and re.fullmatch(r'[A-Z]{3}', code) and isinstance(name, str) and name.strip():
                         stations.setdefault(code, name.strip()[:120])

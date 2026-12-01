@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.2
+- Show selectable station results and lookup errors in the route editor.
+
 ## 0.1.1
 - Find train stations by name in searches and saved routes.
 

@@ -46,7 +46,7 @@ class RailTests(unittest.TestCase):
         with self.assertRaises(rail.RailError): other._reserve()
         self.now+=61; other._reserve()
     def test_station_directory_deduplicates_and_caches(self):
-        self.source.data={'locations':[
+        self.source.data={'stops':[
             {'namespace':'gb-nr','shortCode':'ABC','description':'Example Central'},
             {'namespace':'gb-nr','shortCode':'ABC','description':'Example Central platform'},
             {'namespace':'gb-nr','shortCode':'DEF','description':'Other station'},
@@ -56,6 +56,7 @@ class RailTests(unittest.TestCase):
         self.assertEqual(result['stations'],[{'code':'ABC','name':'Example Central'},{'code':'DEF','name':'Other station'}])
         self.assertEqual(self.rail.stations(),result)
         self.assertEqual(len(self.source.requests),1)
+        self.assertTrue(self.source.requests[0].full_url.endswith('/data/stops'))
         self.now += 7 * 86400 + 1
         self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())
         self.assertTrue(self.rail.stations()['stale'])
