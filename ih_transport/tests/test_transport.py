@@ -1,0 +1,82 @@
+import io
+import json
+import sys
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+import bus
+import rail
+import store
+
+class Response:
+    status = 200
+    def __init__(self, data): self.data = json.dumps(data).encode()
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def read(self, size): return self.data[:size]
+
+class Opener:
+    def __init__(self, data): self.data=data; self.requests=[]
+    def open(self, request, timeout=0):
+        self.requests.append(request)
+        if isinstance(self.data, Exception): raise self.data
+        return Response(self.data)
+
+class RailTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.path=Path(self.temp.name)/'state.db'; self.now=1000000
+        self.source=Opener({'services':[{'temporalData':{'departure':{'scheduleAdvertised':'09:00','realtimeForecast':'09:03'}},'locationMetadata':{'platform':{'planned':'2'}},'destination':[{'location':{'name':'Example'}}]}]})
+        self.rail=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
+    def test_cache_and_stale_after_rate_limit(self):
+        first=self.rail.search('ABC'); self.assertEqual(first['services'][0]['platform'],'2')
+        self.assertTrue(self.rail.search('ABC')['cached']); self.assertEqual(len(self.source.requests),1)
+        self.now+=301
+        self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())
+        result=self.rail.search('ABC'); self.assertTrue(result['stale'])
+        other=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
+        with self.assertRaises(rail.RailError): other.search('XYZ')
+        self.assertEqual(len(self.source.requests),2)
+    def test_shared_budget_across_instances(self):
+        for _ in range(9): self.rail._reserve()
+        other=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
+        with self.assertRaises(rail.RailError): other._reserve()
+        self.now+=61; other._reserve()
+    def test_invalid_code_makes_no_request(self):
+        with self.assertRaises(ValueError): self.rail.search('ABC&token=oops')
+        self.assertFalse(self.source.requests)
+    def test_unexpected_shapes_are_safe(self):
+        self.assertEqual(rail.normalise({'services':[{'temporalData':[]},{'temporalData':'x'}]}),[])
+
+class StoreTests(unittest.TestCase):
+    def test_save_validation_and_delete(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=store.Store(Path(d)/'test.db'); item=s.save({'kind':'vehicle','name':'Car','entities':{'battery':'sensor.car_battery'}})
+            self.assertEqual(s.list()[0]['id'],item['id']); self.assertTrue(s.delete(item['id']))
+            with self.assertRaises(store.Invalid): s.save({'kind':[],'name':'Car','entities':{}})
+
+class BusTests(unittest.TestCase):
+    def test_live_blocks_when_jobs_unknown_or_live(self):
+        with tempfile.TemporaryDirectory() as d:
+            runner=bus.Bus(d,{'bus_mode':'live'},ha=object())
+            runner.jobs_status=lambda:'unknown'; self.assertEqual(runner.run_once()['state'],'blocked')
+            runner.jobs_status=lambda:'live'; self.assertEqual(runner.run_once()['state'],'blocked')
+    def test_import_preserves_snapshot_and_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory() as d:
+            runner=bus.Bus(d,{'bus_mode':'disabled'},ha=object()); runner.jobs_status=lambda:'off'
+            def get(path,*args,**kwargs):
+                if path.endswith('/files'): return b'{"files":{"config.json":10,"promise_log.jsonl":20}}'
+                if path.endswith('/overrides'): return b'{"overrides":{"12345":"double"}}'
+                if path.endswith('config.json'): return b'{"stops":{"a":{}}}'
+                return b'{"vehicle":"12345"}\n'
+            runner._get=get
+            result=runner.migrate({'line_ref':'x','schedule':{'mon':[]}})
+            self.assertEqual(result['imported_files'],2)
+            self.assertEqual(json.loads((Path(d)/'bus_watch'/'deck_overrides.json').read_text()),{'12345':'double'})
+            self.assertEqual(runner.settings()['line_ref'],'x')
+            with self.assertRaises(bus.BusError): runner.migrate({})
+
+if __name__=='__main__': unittest.main()
