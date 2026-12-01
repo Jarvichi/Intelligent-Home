@@ -288,10 +288,11 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
         # Fresher motion beats a sticky reading: in a room linked to the node's room, or anywhere once the reading is stale (> 2 windows).
         stale = wifi_age > 2 * window_s
         alone_home = all(h is False for q, h in homes.items() if q != person)
-        # A stale reading (the phone only reports when its app wakes) must not outlive the motion that proves the person moved on:
-        # when they are the only one home, motion newer than the reading counts even after the recent window has passed.
-        pool = sorted(motion.items(), key=lambda x: x[1]) if (stale and alone_home) else recent
-        newer = [(r, a) for r, a in pool if r != wroom and a < wifi_age and (stale or not adj or r in adj.get(wroom, ()))]
+        # Most recent data wins (Andrew, 1 Dec 2026). When the person is the only one home, any motion newer than the Wi-Fi reading
+        # beats it, in any room and even after the recent window has passed (the phone only reports when its app wakes).
+        # With others home motion cannot say who moved, so the old rule stays: the window, and a linked room unless the reading is stale.
+        pool = sorted(motion.items(), key=lambda x: x[1]) if alone_home else recent
+        newer = [(r, a) for r, a in pool if r != wroom and a < wifi_age and (alone_home or stale or not adj or r in adj.get(wroom, ()))]
         if newer:
             room, age = newer[0]
             ev.append({'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(age), 'detail': 'someone, not who; newer than the Wi-Fi node reading'})
