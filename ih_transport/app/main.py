@@ -9,13 +9,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import bus
+import cars
 import entities
 import rail
 import store
 from ihlib import ha as ha_lib, state as state_lib
 
 ROOT = Path(__file__).parent / 'ui'
-ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/cars-dashboard.js':('cars-dashboard.js','text/javascript'),'/vehicle-panel.js':('vehicle-panel.js','text/javascript'),'/bus-dashboard.js':('bus-dashboard.js','text/javascript'),'/ui.json':('ui.json','application/json')}
+ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/cars-dashboard.js':('cars-dashboard.js','text/javascript'),'/vehicle-panel.js':('vehicle-panel.js','text/javascript'),'/car-settings.js':('car-settings.js','text/javascript'),'/bus-dashboard.js':('bus-dashboard.js','text/javascript'),'/ui.json':('ui.json','application/json')}
 PEER = '172.30.32.2'
 BUS_FIELDS = ('operator_ref','line_ref','sweep_stop','promise_stop','direction','morning_entity','publish_entity','promise_entity','schedule_entity')
 
@@ -25,6 +26,7 @@ class Services:
         self.root.mkdir(parents=True,exist_ok=True)
         self.ha = ha or ha_lib.HA()
         self.store = store.Store(self.root / 'transport.sqlite')
+        self.cars = cars.CarStore(self.root / 'transport.sqlite')
         self.rail = rail.Rail(self.root / 'transport.sqlite', opts.get('rtt_api_token'), opts.get('rtt_token_type','access'), opts.get('rail_cache_seconds',300), opener=rail_opener)
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
     def overview(self):
@@ -73,7 +75,14 @@ class Handler(BaseHTTPRequestHandler):
             path=path[4:]
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
-            if method=='GET' and path=='/cars' and self.ingress: return self.reply(200,{'cars':entities.vehicles(self.svc.ha)})
+            if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [])})
+            if method=='GET' and path=='/cars/config' and self.ingress: return self.reply(200,{'cars':self.svc.cars.list(),'sources':cars.source_list()})
+            if method=='GET' and path=='/cars/suggest' and self.ingress:
+                query=parse_qs(parsed.query); return self.reply(200,cars.suggest((query.get('source') or [''])[0],self.svc.ha.get('states') or [],(query.get('contains') or [''])[0]))
+            if method=='POST' and path=='/cars/config' and self.ingress: return self.reply(201,self.svc.cars.save(self.body()))
+            match=re.fullmatch(r'/cars/config/([a-f0-9]{32})',path)
+            if match and self.ingress and method=='PUT': return self.reply(200,self.svc.cars.save(self.body(),match.group(1)))
+            if match and self.ingress and method=='DELETE': return self.reply(200,{'removed':self.svc.cars.delete(match.group(1))})
             if method=='GET' and path=='/entities' and self.ingress: return self.reply(200,{'entities':entities.directory(self.svc.ha)})
             if method=='GET' and path=='/items': return self.reply(200,{'items':self.svc.store.list()})
             if method=='POST' and path=='/items' and self.ingress: return self.reply(201,self.svc.store.save(self.body()))
@@ -96,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
                         code,value=bus.bus_watch.http_overrides(str(self.svc.bus.folder),method,self.body() if method=='POST' else None)
                     return self.reply(code,value)
             return self.reply(404,{'error':'Not found.'})
-        except (ValueError,store.Invalid,rail.RailError,bus.BusError) as e:
+        except (ValueError,store.Invalid,cars.Invalid,rail.RailError,bus.BusError) as e:
             return self.reply(400,{'error':str(e)})
         except Exception:
             return self.reply(503,{'error':'Transport data is temporarily unavailable.'})

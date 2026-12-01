@@ -8,9 +8,36 @@ Enter the existing Realtime Trains token in `rtt_api_token` and select its type 
 
 ## Cars and flights
 
-The Cars tab discovers installed vehicle add-ons through the [IH vehicle contract](../ih_vehicle_common/README.md) and renders a consistent panel for each car. Install the appropriate MINI, Volkswagen, Vauxhall or Polestar add-on and open its panel to configure the vehicle. The entity-backed adapters wrap existing Home Assistant integrations; they do not require another manufacturer login. Choose a name, fuel type, available readings, images and optional controls using the entity picker. Only explicitly configured, available controls appear. A stale adapter is marked unavailable and its controls are hidden. IH Polestar currently supports read-only readings; its fixture mode is clearly marked as sample data and its real API connection is not yet verified.
+## Cars
 
-The existing Overview / Cars dashboard remains accessible in the Cars tab during migration, including charging and fuel history. Configure the new add-ons before relying on their panels. Registration numbers and private entity IDs stay in Home Assistant and add-on data.
+The Cars tab shows every car you have set up in **Settings > Cars**, one panel per car, all built from the same car format. Everything lives inside this add-on: there are no separate car add-ons.
+
+**Add a car (supported source).** Settings > Cars > Add car. Choose the *source* (how the car's data reaches Home Assistant), give it a name, optional registration and fuel type, then press **Suggest entities**. Transport looks for the entities that source normally creates and fills them in; check them and fix any that are wrong. Type part of the car's name in "Only match entities containing" (for example `t_roc`) when you have more than one car on the same source. Save. You can add several cars on the same source, and **Turn off** hides a car from the Cars page without losing its setup. Only controls you choose appear, and only while the car's data is fresh.
+
+**Sources today:** `vag_connect` (Volkswagen, checked against the real T-Roc entities), `bmw_cardata` (BMW and Mini, patterns are guesses), `polestar_api` (the Polestar HACS integration, patterns are guesses until the car arrives on 23 Dec 2026), and `ha_entities` (choose every entity yourself; works for any car).
+
+**Add a car that has no source yet.** Use `ha_entities` and choose each entity by hand. That works at once and needs no code. To make it one click for the next car of that kind, add a source (below).
+
+**Add a source (a developer step, about 15 lines).** Create `app/car_sources/<name>.py` with:
+
+| Name | Meaning |
+|---|---|
+| `NAME` | short id stored with each car; never rename it once cars use it |
+| `LABEL` | the name shown in the source list |
+| `WHERE` | which integration or HACS repository supplies the data (so a future change is easy to trace) |
+| `FUEL` | default fuel: electric, petrol, diesel, hybrid or unknown |
+| `HINTS` | `{field: [regex, ...]}` entity-id patterns tried in order to suggest an entity for each field |
+| `ACTIONS` | the same for controls (`lock`, `preheat`, `cool`) |
+| `CONFIRMED` | `False` while the patterns are guesses not yet checked against real entities |
+| `adapt(metrics)` | optional: convert odd values into the car format |
+
+The fields are `battery, fuel, range, odometer, location, charging, lock_state, doors, windows, boot, bonnet, cable, charge_limit, time_to_full, voltage_12v, service_due, oil_level, history`. The file is found automatically; add a test line in `tests/test_transport.py` (the source test already checks the required names and fields) and bump the version. Copy `car_sources/vag_connect.py` as the model.
+
+**When the integration for a car changes.** If a HACS integration renames its entities or adds new ones, only that source file needs updating: change the patterns in `HINTS` or `ACTIONS` (and `WHERE`). Cars already saved keep their chosen entities, so open the car, press **Suggest entities** (it only fills empty boxes, so clear a box first to re-suggest it), check and save. Use `adapt` if a value's format changed rather than its name. Set `CONFIRMED` to `True` once you have checked the patterns against the real car.
+
+The Cars page reads `GET api/cars` (the same format for every car), so a new source never needs a change to the panel.
+
+The existing Overview / Cars dashboard remains in the Cars tab during migration, including charging and fuel history. Registration numbers and private entity IDs stay in Home Assistant and in this add-on's data.
 
 In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider.
 

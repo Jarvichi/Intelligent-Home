@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import bus
+import cars
 import entities
 import rail
 import store
@@ -117,16 +118,42 @@ class EntityDirectoryTests(unittest.TestCase):
         self.assertEqual(result, [{'id':'binary_sensor.example_charging','name':'binary_sensor.example_charging','state':'on'},
                                   {'id':'sensor.example_battery','name':'Example battery','state':'80'}])
 
-class VehicleContractTests(unittest.TestCase):
-    def test_discovery_accepts_only_supported_fields_and_actions(self):
-        class HA:
-            def get(self, path):
-                return [{'entity_id':'sensor.ih_vehicle_demo','state':'ready','attributes':{'ih_vehicle':{'version':1,'id':'demo','name':'Example','fuel_type':'electric','fixture':True,'metrics':{'battery':{'state':'60','unit':'%'},'secret':{'state':'hidden'}},'actions':[{'id':'lock','domain':'lock','service':'lock','entity':'lock.example'},{'id':'lock','domain':'script','service':'run','entity':'script.example'}]}}},
-                        {'entity_id':'sensor.other','state':'ready','attributes':{'ih_vehicle':{'version':1,'id':'fake','name':'Wrong source'}}}]
-        result=entities.vehicles(HA())
-        self.assertEqual(len(result),1);self.assertTrue(result[0]['fixture'])
-        self.assertEqual(result[0]['metrics']['battery']['state'],'60');self.assertNotIn('secret',result[0]['metrics'])
-        self.assertEqual(len(result[0]['actions']),1);self.assertEqual(result[0]['actions'][0]['service'],'lock')
+class CarTests(unittest.TestCase):
+    STATES=[{'entity_id':'sensor.garage_t_roc_fuel_level','state':'55','attributes':{'unit_of_measurement':'%'}},
+            {'entity_id':'sensor.garage_t_roc_range','state':'480','attributes':{'unit_of_measurement':'km'}},
+            {'entity_id':'sensor.garage_t_roc_secondary_engine_range','state':'1','attributes':{}},
+            {'entity_id':'sensor.other_car_fuel_level','state':'10','attributes':{}},
+            {'entity_id':'lock.garage_volkswagen_central_locking','state':'locked','attributes':{}}]
+    def car(self,**extra):
+        return dict({'source':'vag_connect','name':'T-Roc','fuel_type':'petrol','entities':{'fuel':'sensor.garage_t_roc_fuel_level'},'actions':{}},**extra)
+    def test_sources_are_discovered_with_the_documented_fields(self):
+        ids={s['id'] for s in cars.source_list()}
+        self.assertTrue({'ha_entities','vag_connect','polestar_api','bmw_cardata'} <= ids)
+        for mod in cars.SOURCES.values():
+            for attr in ('NAME','LABEL','WHERE','FUEL','HINTS','ACTIONS'): self.assertTrue(hasattr(mod,attr),mod.NAME+' '+attr)
+            self.assertTrue(set(mod.HINTS) <= set(cars.FIELDS)); self.assertTrue(set(mod.ACTIONS) <= set(cars.ACTION_FIELDS))
+    def test_suggest_finds_entities_and_can_narrow_to_one_car(self):
+        got=cars.suggest('vag_connect',self.STATES,'t_roc')
+        self.assertEqual(got['entities']['fuel'],'sensor.garage_t_roc_fuel_level')
+        self.assertEqual(got['entities']['range'],'sensor.garage_t_roc_range')
+        self.assertEqual(got['actions'],{} )
+        self.assertEqual(cars.suggest('vag_connect',self.STATES)['actions']['lock'],'lock.garage_volkswagen_central_locking')
+        with self.assertRaises(cars.Invalid): cars.suggest('nope',self.STATES)
+    def test_build_gives_the_common_format_without_extra_attributes(self):
+        doc=cars.build('abc',cars.validate(self.car()),self.STATES)
+        self.assertEqual((doc['version'],doc['id'],doc['name']),(1,'abc','T-Roc'))
+        self.assertEqual(doc['metrics']['fuel']['state'],'55'); self.assertNotIn('range',doc['metrics'])
+    def test_validation_rejects_bad_cars(self):
+        for bad in (dict(self.car(),source='nope'),dict(self.car(),enabled='yes'),dict(self.car(),entities={'fuel':'not an entity'}),dict(self.car(),extra=1)):
+            with self.assertRaises(cars.Invalid): cars.validate(bad)
+    def test_store_allows_several_cars_of_one_source_and_can_disable_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=cars.CarStore(Path(d)/'t.db'); a=s.save(self.car(name='Car A')); b=s.save(self.car(name='Car B'))
+            self.assertEqual([c['name'] for c in s.list()],['Car A','Car B'])
+            self.assertEqual(len(cars.build_all(s.list(),self.STATES)),2)
+            s.save(dict(self.car(name='Car B'),enabled=False),b['id'])
+            self.assertEqual([c['name'] for c in cars.build_all(s.list(),self.STATES)],['Car A'])
+            self.assertTrue(s.delete(a['id'])); self.assertEqual(len(s.list()),1)
 
 class StoreTests(unittest.TestCase):
     def test_save_validation_and_delete(self):

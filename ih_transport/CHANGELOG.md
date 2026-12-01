@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+- Cars are now set up inside Transport (Settings > Cars): add a car, choose a source, suggest and check its entities, turn it on or off. Several cars may share a source. Sources are small files in `app/car_sources/` (vag_connect, bmw_cardata, polestar_api, ha_entities); DOCS.md explains how to add a car or a source and what to change when an integration changes.
+- The separate vehicle add-ons (ih_car_*, ih_vehicle_common) and ih_polestar are removed. The Cars page no longer discovers add-ons; it reads the car list in Transport.
+- New tables: `cars` in `transport.sqlite`. New API: `GET api/cars/config`, `GET api/cars/suggest`, `POST/PUT/DELETE api/cars/config`.
+
 ## 0.1.14
 - Restore the page styles. The previous release replaced `ui.css` with the vehicle panel script, so the whole page lost its styling (white on white). The old stylesheet is back, with new styles for the vehicle panel (tabs, card, gauge, tyres, history) that use the shared theme colours.
 
