@@ -8,9 +8,9 @@ Enter the existing Realtime Trains token in `rtt_api_token` and select its type 
 
 ## Cars and flights
 
-The Cars tab displays the existing Overview / Cars dashboard using its live card configuration and Home Assistant session, including its vehicle tabs, charging history, Polestar summary and available actions. It requires that dashboard and its custom cards to be installed; if they cannot be loaded, the tab offers a retry. Transport's separately configured car cards remain available under Other cars. Vehicle names, registration numbers and entity mappings stay in the existing private dashboard configuration.
+The Cars tab displays the existing Overview / Cars dashboard using its live card configuration and Home Assistant session, including its vehicle tabs, charging history, Polestar summary and available actions. It requires that dashboard and its custom cards to be installed; if they cannot be loaded, the tab offers a retry. Vehicle names, registration numbers and entity mappings stay in the existing private dashboard configuration.
 
-In the Settings tab, use Add car or Add flight and search by name or entity ID and choose entities supplied by the existing Home Assistant integrations. Suggestions show the entity ID and current state. Only the selected states are displayed; cars remain read-only. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
+In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
 
 ## Move buses from IH Jobs
 

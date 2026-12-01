@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.8
+- Remove the separate Other cars view and use the existing Cars dashboard.
+
 ## 0.1.7
 - Reuse the Overview Cars dashboard in the Transport Cars tab.
 
