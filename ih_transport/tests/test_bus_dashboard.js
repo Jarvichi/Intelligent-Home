@@ -17,6 +17,11 @@ const window={top:{document:{querySelector:()=>host},CustomEvent:class{}}};
 const IHCarsDashboard={ensureCardContainer:async()=>{},ensureResource:async()=>{}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','bus-dashboard.js'),'utf8'),{window,document,IHCarsDashboard,Promise,Date,Array,String,Error});
 (async()=>{
+ const raw={rows:[{day:'Fri'},{day:'Mon'},{day:'Sun'},{day:'Wed'}],columns:[{key:'day',label:'Day'}],sort:{key:'day',dir:'asc'}};
+ const sorted=window.IHBusDashboard.weekdaySortConfig(raw);
+ assert.equal(sorted.columns[0].sort_by,'_ih_weekday_order');
+ assert.deepEqual(Array.from(sorted.rows).sort((a,b)=>a._ih_weekday_order-b._ih_weekday_order).map(row=>row.day),['Mon','Wed','Fri','Sun']);
+ assert.equal(raw.columns[0].sort_by,undefined); assert.equal(JSON.stringify(sorted.rows),JSON.stringify(raw.rows));
  const root=new Element('main');await window.IHBusDashboard.start(root);
  assert.equal(root.children.length,3); const tabs=root.children[0], first=root.children[1], second=root.children[2];
  assert.equal(tabs.children.length,2);assert.equal(first.hidden,false);assert.equal(second.hidden,true);
