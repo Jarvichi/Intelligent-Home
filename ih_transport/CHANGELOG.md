@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.9
+- Fix Cars dashboard card rendering and add charging-period totals.
+
 ## 0.1.8
 - Remove the separate Other cars view and use the existing Cars dashboard.
 
