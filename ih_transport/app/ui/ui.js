@@ -90,6 +90,7 @@
   function showTab(name) {
     active = name;
     if (name === 'trains') loadStations().catch(() => {});
+    if (name === 'cars') IHCarsDashboard.start($('#cars-dashboard'));
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
   }
   Object.keys(tabs).forEach(t => $('#tab-'+t).addEventListener('click', () => showTab(t)));
@@ -174,4 +175,5 @@
   }catch(e){message('#import-message',e.message||'Could not import the bus job.');}};
   document.querySelectorAll('#rail-search input').forEach(stationInput);
   showTab(active);refresh();busTypes();busSettings();
+  setInterval(() => { if (active === 'cars') IHCarsDashboard.refresh(); }, 5000);
 })();
