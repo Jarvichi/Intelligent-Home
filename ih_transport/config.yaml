@@ -1,0 +1,44 @@
+name: "Intelligent Home - Transport"
+version: "0.1.0"
+slug: ih_transport
+image: "ghcr.io/jarvichi/{arch}-ih_transport"
+description: "Buses, trains, cars and selected flight information in one place."
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: manual
+init: false
+homeassistant_api: true
+ingress: true
+ingress_port: 8865
+panel_title: "IH · Transport"
+panel_icon: mdi:train-car
+panel_admin: true
+watchdog: "http://[HOST]:[PORT:8864]/healthz"
+ports:
+  8864/tcp: null
+options:
+  api_token: ""
+  rtt_api_token: ""
+  rtt_token_type: access
+  rail_cache_seconds: 300
+  jobs_url: ""
+  jobs_token: ""
+  bus_mode: disabled
+  timezone: Europe/London
+  bods_api_key: ""
+  ai_layer_url: ""
+  ai_layer_token: ""
+schema:
+  api_token: password
+  rtt_api_token: password?
+  rtt_token_type: list(access|refresh)
+  rail_cache_seconds: int(180,3600)
+  jobs_url: str?
+  jobs_token: password?
+  bus_mode: list(disabled|preview|live)
+  timezone: str
+  bods_api_key: password?
+  ai_layer_url: str?
+  ai_layer_token: password?

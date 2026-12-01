@@ -1,0 +1,64 @@
+"""Local user-configured transport items. Credentials stay in add-on options."""
+import json
+from contextlib import contextmanager
+import re
+import sqlite3
+import uuid
+
+ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
+FIELDS = {
+    'vehicle': ('status','battery','range','odometer','fuel','charging'),
+    'flight': ('status','departure','arrival','departure_time','arrival_time'),
+    'bus': ('outbound','return','promise','schedule'),
+    'rail': ('origin','destination'),
+}
+
+class Invalid(ValueError): pass
+
+class Store:
+    def __init__(self, path):
+        self.path = str(path)
+        with self.db() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL)')
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        try:
+            db.execute('PRAGMA busy_timeout=5000')
+            with db:
+                yield db
+        finally:
+            db.close()
+    def validate(self, data):
+        if not isinstance(data, dict) or set(data) != {'kind','name','entities'}: raise Invalid('Check the item fields.')
+        kind, name, entities = data['kind'], data['name'], data['entities']
+        if not isinstance(kind, str) or kind not in FIELDS or not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or any(ord(c)<32 for c in name): raise Invalid('Choose a type and name.')
+        if not isinstance(entities, dict) or any(k not in FIELDS[kind] for k in entities): raise Invalid('Check the entity fields.')
+        clean = {}
+        for key, value in entities.items():
+            if not isinstance(value, str): raise Invalid('Entity IDs must be text.')
+            value = value.strip().upper() if kind == 'rail' else value.strip().lower()
+            if value and not (re.fullmatch(r'[A-Z0-9]{3,12}', value) if kind == 'rail' else ENTITY.fullmatch(value)): raise Invalid('Enter a valid station code.' if kind == 'rail' else 'Enter a valid Home Assistant entity ID.')
+            if value: clean[key] = value
+        if kind == 'rail' and not clean.get('origin'): raise Invalid('Enter a departure station code.')
+        if not clean: raise Invalid('Add at least one Home Assistant entity.')
+        return {'kind':kind,'name':name.strip(),'entities':clean}
+    def list(self):
+        with self.db() as db:
+            return [dict(json.loads(data), id=ident) for ident,data in db.execute('SELECT id,data FROM items ORDER BY name COLLATE NOCASE')]
+    def save(self, data, ident=None):
+        doc = self.validate(data)
+        creating = ident is None
+        if creating: ident = uuid.uuid4().hex
+        elif not re.fullmatch(r'[a-f0-9]{32}', ident): raise Invalid('Invalid item ID.')
+        with self.db() as db:
+            if db.execute('SELECT 1 FROM items WHERE id=?',(ident,)).fetchone():
+                db.execute('UPDATE items SET kind=?,name=?,data=? WHERE id=?',(doc['kind'],doc['name'],json.dumps(doc),ident))
+            elif creating:
+                db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',(ident,doc['kind'],doc['name'],json.dumps(doc)))
+            else: raise Invalid('Item not found.')
+        return dict(doc,id=ident)
+    def delete(self, ident):
+        if not re.fullmatch(r'[a-f0-9]{32}', str(ident)): raise Invalid('Invalid item ID.')
+        with self.db() as db:
+            return bool(db.execute('DELETE FROM items WHERE id=?',(ident,)).rowcount)

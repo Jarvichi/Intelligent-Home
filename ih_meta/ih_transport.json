@@ -1,0 +1,7 @@
+{
+  "requires": [],
+  "ui": {
+    "title": "Transport",
+    "purpose": "Shows bus journeys, train departures, vehicles and selected flights."
+  }
+}
