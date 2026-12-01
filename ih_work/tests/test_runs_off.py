@@ -27,7 +27,14 @@ class RunsOff(Base):
         self.svc.store.finish(self.svc.store.list(['running', 'claimed'])[0]['id'], 'w', True, summary='x')
         self.assertTrue(self.svc.claim('w')['claimed'])
 
-    def test_one_switch_on_restores_pace_pickup(self):
+    def test_day_switch_covers_the_day_band(self):
+        self.make(); self.settings(True, False); self.add('1')          # DAY clock: night on, day off
+        r = self.svc.claim('w')
+        self.assertFalse(r['claimed']); self.assertIn('day run is switched off', r['reason'])
+        npk = self.svc.status()['next_pickup']
+        self.assertIn('day run is switched off', npk['reason']); self.assertIsNotNone(npk['at'])
+
+    def test_day_on_restores_day_pickup(self):
         self.make(); self.settings(False, True); self.add('1')
         self.assertTrue(self.svc.claim('w')['claimed'])
 

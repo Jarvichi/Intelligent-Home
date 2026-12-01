@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.2] - 2026-12-01
+- Each run switch is the on/off for its own band (Andrew, 1 Dec 2026): day run off = no pace-gated pickup, backlog feed or end-of-week sprint in the day band; night run off = none at night. Before, both had to be off. The next-pickup line says which run is off and, if the other one is on, when its band opens. Handoffs, Work this now and Now runs are unchanged.
+
 ## [0.15.1] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

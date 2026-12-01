@@ -7,6 +7,7 @@ import test_phases as TP
 
 
 class Review(TP.Phases):
+    keep_run_settings = True   # these tests drive the run settings themselves
     # reuse the Phases helpers (make/tick/kinds/work); the inherited tests run again with review off (default review=0 in make)
     def test_phase_order_drain_plan_review_block(self):
         self.make(block=3, review=7)

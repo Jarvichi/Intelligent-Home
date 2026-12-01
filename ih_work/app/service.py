@@ -11,7 +11,7 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.15.0'
+VERSION = '0.15.2'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -75,19 +75,29 @@ class Service:
                      self.stopped(), self.local(now), self.opts['bands'])
         if r is None and not self.stopped():
             d = d._replace(reason='%s band: %s, nothing runs' % (d.band, err or 'pace cannot be read'))
-        elif self.runs_off(st) and not self.stopped():
-            d = d._replace(ok=False, reason=self.RUNS_OFF)
+        elif self.runs_off(st, d.band) and not self.stopped():
+            d = d._replace(ok=False, reason=self.RUNS_OFF % d.band)
         return d, r
 
-    RUNS_OFF = 'worker off: the day and night runs are both switched off (handoffs and Work this now still go through)'
+    RUNS_OFF = 'worker off: the %s run is switched off (handoffs and Work this now still go through)'
 
-    def runs_off(self, st):
-        """0.15.0 (Andrew 1 Dec 2026): the day and night run switches are the worker's on/off. Both off and no run active = no pace-gated pickup, no backlog feed
-        and no end-of-week sprint. Interactive items (assistant handoffs, Work this now) are not affected: someone is waiting for them."""
+    def runs_off(self, st, band):
+        """0.15.2 (Andrew 1 Dec 2026): each run switch is the on/off for its own band. Day run off = no pace-gated pickup, backlog feed or end-of-week sprint in the
+        day band; same for night. A manual Now run counts as on. Interactive items (assistant handoffs, Work this now) are not affected: someone is waiting for them."""
         if st.get('run'):
             return False
-        s = self.run_settings()
-        return not (s['night'].get('enabled') or s['day'].get('enabled'))
+        return not self.run_settings()[band].get('enabled')
+
+    def _next_band_open(self, loc, band):
+        """Local time the other band next begins (night_from / night_to), or None."""
+        b = self.opts['bands']
+        hhmm = b.night_from if band == 'day' else b.night_to
+        try:
+            h, m = (int(x) for x in str(hhmm).split(':'))
+        except ValueError:
+            return None
+        t = loc.replace(hour=h, minute=m, second=0, microsecond=0)
+        return t if t > loc else t + timedelta(days=1)
 
     def gate_line(self, d, r):
         return 'queue gate: %s, %s; state %s; session %s%%, week %s%%' % ('ok' if d.ok else 'STOP', d.reason, d.mode,
@@ -96,8 +106,13 @@ class Service:
     def pickup_view(self, d, r, now):
         """When the gate is next expected to open if no more is used: {now, at (ISO with offset or None), hours, reason}."""
         loc = self.local(now)
-        if not self.stopped() and self.runs_off(self.load_state()):
-            return dict(now=False, at=None, hours=None, reason='worker off: day and night runs are switched off')
+        if not self.stopped() and self.runs_off(self.load_state(), d.band):
+            other = 'night' if d.band == 'day' else 'day'
+            nxt = self._next_band_open(loc, d.band) if not self.runs_off(self.load_state(), other) else None
+            if nxt is None:
+                return dict(now=False, at=None, hours=None, reason='worker off: the %s run is switched off' % d.band)
+            return dict(now=False, at=nxt.isoformat(timespec='minutes'), hours=round((nxt - loc).total_seconds() / 3600, 1),
+                        reason='the %s run is switched off; the %s band opens then (pace still has to be under its start level)' % (d.band, other))
         p = G.next_pickup(r and r['pace'], r and r['session'], r and r['week'], self.stopped(), loc, self.opts['bands'], d.mode)
         return dict(now=p.hours == 0.0, at=p.at.isoformat(timespec='minutes') if p.at else None,
                     hours=None if p.hours is None else round(p.hours, 1), reason=p.reason)
