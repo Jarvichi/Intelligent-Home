@@ -1,8 +1,10 @@
 """Native bus runner, with a read-only bridge for a staged IH Jobs migration."""
 import json
+from contextlib import closing
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -48,6 +50,7 @@ class Bus:
         self.http = http_lib.Http()
         self.lock = threading.Lock()
         self.last = {'state':'disabled'}
+        self.jobs_problem = ''
     def _base(self):
         url = str(self.options.get('jobs_url') or '').rstrip('/')
         parts = urllib.parse.urlsplit(url)
@@ -66,7 +69,7 @@ class Bus:
                 data = response.read(max_bytes+1)
                 if response.status != 200 or len(data)>max_bytes: raise BusError('IH Jobs returned an invalid response.')
                 return data
-        except (OSError, urllib.error.URLError): raise BusError('IH Jobs is unavailable.') from None
+        except (OSError, urllib.error.URLError): raise BusError('Cannot reach IH Jobs. Check that it is running and the Jobs URL is correct.') from None
     def set_job_override(self, value):
         if not isinstance(value,dict) or set(value) != {'code','deck'} or not re.fullmatch(r'(?:[A-Za-z]+-)?\d{1,8}',str(value.get('code') or '')) or value.get('deck') not in ('single','double','unknown'):
             raise BusError('Choose a bus and a valid type.')
@@ -81,11 +84,20 @@ class Bus:
         except (OSError,ValueError): raise BusError('Could not save the bus type in IH Jobs.') from None
 
     def jobs_status(self):
+        self.jobs_problem = ''
         try:
-            result=json.loads(self._get('/status',max_bytes=1024*1024))
-            state=(result.get('plugins') or {}).get('bus_watch')
-            return state.get('mode') if isinstance(state,dict) and state.get('mode') in ('off','dry','live') else 'unknown'
-        except (BusError,ValueError,AttributeError): return 'unknown'
+            result = json.loads(self._get('/status', max_bytes=1024*1024))
+            plugins = result.get('plugins') if isinstance(result, dict) else None
+            state = plugins.get('bus_watch') if isinstance(plugins, dict) else None
+            if isinstance(state, dict) and state.get('mode') in ('off','dry','live'):
+                return state['mode']
+            self.jobs_problem = 'IH Jobs did not report the bus job status. Check that the add-on is running and up to date.'
+        except BusError as error:
+            self.jobs_problem = str(error)
+        except (ValueError, TypeError):
+            self.jobs_problem = 'IH Jobs returned an invalid status response. Check the Jobs URL.'
+        return 'unknown'
+
     def settings(self):
         try:
             value = state_lib.Store(str(self.folder)).load('transport_settings',{})
@@ -95,12 +107,32 @@ class Bus:
             result.update({k:v for k,v in value.items() if k in bus_watch.DEFAULTS})
             return result
         except ValueError: raise BusError('Bus settings are invalid.') from None
+    def _check_import_database(self):
+        # Merely opening the bus-types view can create an empty database.
+        # Keep it intact, but never import over existing answers or import markers.
+        path = self.root / 'ih.db'
+        if not path.exists(): return
+        try:
+            with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
+                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+                expected = {'schema_version', 'kv', 'ih_legacy_import', 'bus_deck_overrides'}
+                if not {'schema_version','ih_legacy_import','bus_deck_overrides'} <= tables or tables - expected:
+                    raise BusError('Transport already has bus data; import would overwrite it.')
+                for table in tables & {'kv','ih_legacy_import','bus_deck_overrides'}:
+                    if db.execute('SELECT 1 FROM ' + table + ' LIMIT 1').fetchone():
+                        raise BusError('Transport already has bus data; import would overwrite it.')
+        except sqlite3.Error:
+            raise BusError('Could not verify the existing bus database. Import was not started.') from None
+
     def migrate(self, settings):
         if not isinstance(settings,dict) or set(settings)-IMPORT_FIELDS: raise BusError('Check the imported bus settings.')
         if self.options.get('bus_mode','disabled') != 'disabled': raise BusError('Disable the Transport bus runner before importing.')
         with self.lock:
-            if self.jobs_status() not in ('off','dry'):
-                raise BusError('Turn off the IH Jobs bus job before taking the final snapshot.')
+            source_mode = self.jobs_status()
+            if source_mode == 'live':
+                raise BusError('The IH Jobs bus job is still live. Switch it off before taking the final snapshot.')
+            if source_mode not in ('off','dry'):
+                raise BusError(self.jobs_problem or 'Cannot verify the IH Jobs bus job status.')
             if self.folder.exists() and any(self.folder.iterdir()): raise BusError('Bus data already exists in Transport; import would overwrite it.')
             try:
                 manifest=json.loads(self._get('/plugin/bus_watch/files',True,max_bytes=65536))
@@ -112,8 +144,7 @@ class Bus:
                 if not isinstance(answers,dict): raise ValueError()
             except (ValueError,TypeError): raise BusError('IH Jobs returned an invalid migration snapshot.') from None
             # Build the complete snapshot separately; never overwrite existing data.
-            target_db = self.root / 'ih.db'
-            if target_db.exists(): raise BusError('Transport already has bus type data; import would overwrite it.')
+            self._check_import_database()
             self.root.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='.bus-import-',dir=str(self.root)) as temp:
                 stage=Path(temp); folder=stage/'bus_watch'; folder.mkdir()
@@ -132,7 +163,7 @@ class Bus:
                     os.chmod(path,0o600)
                     # Reject concurrent target creation rather than replacing it.
                     if self.folder.exists() and any(self.folder.iterdir()): raise BusError('Bus data already exists.')
-                    if target_db.exists(): raise BusError('Bus type data already exists.')
+                    self._check_import_database()
                     if self.folder.exists(): self.folder.rmdir()
                     os.rename(folder,self.folder)
                 except OSError:
@@ -144,8 +175,12 @@ class Bus:
             self.last={'state':'disabled'}; return self.last
         # Never knowingly run a second live publisher. Require a readable Jobs
         # status for every live pass; jobs must stay running with bus_watch off.
-        if mode=='live' and self.jobs_status() not in ('off','dry'):
-            self.last={'state':'blocked','reason':'IH Jobs bus status is live or unavailable.'}; return self.last
+        if mode == 'live':
+            source_mode = self.jobs_status()
+            if source_mode == 'live':
+                self.last={'state':'blocked','reason':'IH Jobs is still running the bus job live. Switch that job off before Transport takes over.'}; return self.last
+            if source_mode not in ('off','dry'):
+                self.last={'state':'blocked','reason':self.jobs_problem or 'Cannot verify the IH Jobs bus job status.'}; return self.last
         if not self.lock.acquire(blocking=False): return self.last
         try:
             settings=self.settings()
