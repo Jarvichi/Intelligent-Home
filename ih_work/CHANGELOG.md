@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.0] - 2026-12-01
+- The day and night run switches are the worker's on/off (Andrew, 1 Dec 2026). With both off and no run active, nothing new starts on its own: no pace-gated pickup, no backlog feed, no end-of-week sprint. The gate line, worker state and next pickup say "worker off". Assistant handoffs and "Work this now" still go through (someone is waiting), with their usual limits. A manual Now run works as before. STOP still stops everything.
+
 ## [0.14.0] - 2026-11-30
 - Next pickup (task #209): `gate.next_pickup` steps the clock forward (pace falls 0.6 points an hour, day/night start level per moment, end-of-week sprint) and gives the earliest time an item should start, assuming no more usage. Shown on `GET /status` as `next_pickup`, as a line on the page, and for the Agents dash. The 5-hour session is not predicted.
 
