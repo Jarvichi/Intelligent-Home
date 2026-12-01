@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.6] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.1.5] - 2026-11-27
 - Add five themes with shared colours and visual details.
 

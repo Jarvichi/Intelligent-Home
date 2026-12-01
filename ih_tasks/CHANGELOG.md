@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.18] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.10.17] - 2026-11-28
 - Restyle to the shared shadcn look: sync shared UI, trim local CSS overrides to the shared radius and border tokens.
 

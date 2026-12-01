@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.4] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.16.3] - 2026-12-01
 - Load dashboard sections independently and time out stalled reads, retaining last good data when available.
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.1] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
+
 ## [0.5.0] - 2026-11-29
 - Add `POST /prepare` (same body as `/speak`): renders the message and keeps the clip in the cache. It plays nothing and never touches a volume. Answers `prepared`, `cached` (cheap, nothing rendered) or `error` with a reason, plus `duration_s`. Same text limit and persona/speaker permission rules as `/speak`; quiet hours do not apply (it is silent). Two requests for the same clip share one render. `dry` when the add-on or request is dry.
 - Fix: a message longer than 120 characters is never streamed with `tts.speak` any more when `base_url` is set. The add-on waits (up to 90 s) for the clip and plays the cached clip by link; if it is not ready it answers `error`, reason `clip not ready: ...`, and plays nothing. (A HomePod that starts on audio that is still being made fails with `failed to init decoder`.) Short messages still fall back to `tts.speak`.
