@@ -21,6 +21,9 @@ MAX_BODY = 2 * 1024 * 1024
 class RailError(Exception):
     pass
 
+class AuthenticationError(RailError):
+    pass
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -77,23 +80,28 @@ class Rail:
                 with self.db() as db:
                     db.execute("INSERT OR REPLACE INTO rail_meta(key,value) VALUES('blocked_until',?)", (self.clock()+wait,))
                 raise RailError('The train service is rate limiting requests. Try again later.') from None
-            if e.code in (401, 403):
-                raise RailError('Realtime Trains rejected the credentials or access to this feature. Check the token and token type in add-on settings.') from None
+            if e.code == 401:
+                raise AuthenticationError('Realtime Trains rejected the token. Check the token and token type in add-on settings.') from None
+            if e.code == 403:
+                raise RailError('Realtime Trains denied access to this feature. Check the account permissions.') from None
             raise RailError('Realtime Trains could not complete the request (HTTP %d).' % e.code) from None
         except (OSError, ValueError, json.JSONDecodeError):
             raise RailError('The train service is unavailable.') from None
 
-    def _token(self):
-        if not self.token: raise RailError('Configure the Realtime Trains token in the add-on settings.')
-        if self.token_type != 'refresh': return self.token
-        if self.access and self.clock() < self.expires - 60: return self.access
+    def _refresh_token(self):
         reply = self._request('/api/get_access_token', self.token)
         try:
             token = reply['token']; expires = datetime.fromisoformat(reply['validUntil'].replace('Z','+00:00')).timestamp()
-            if not isinstance(token, str) or not token or not math.isfinite(expires): raise ValueError()
+            if not isinstance(token, str) or not token or not math.isfinite(expires) or expires <= self.clock(): raise ValueError()
         except (KeyError, TypeError, ValueError): raise RailError('The train service could not refresh its access token.') from None
         self.access, self.expires = token, expires
         return token
+
+    def _token(self):
+        if not self.token: raise RailError('Configure the Realtime Trains token in the add-on settings.')
+        if self.access and self.clock() < self.expires - 60: return self.access
+        if self.token_type == 'refresh': return self._refresh_token()
+        return self.token
 
     def stations(self):
         # Download the public directory as a whole, without user searches or
@@ -139,7 +147,16 @@ class Rail:
             try:
                 params = {'code':station}
                 if destination: params['filterTo'] = destination
-                data = self._request('/gb-nr/location?' + urllib.parse.urlencode(params), self._token())
+                path = '/gb-nr/location?' + urllib.parse.urlencode(params)
+                token = self._token()
+                try:
+                    data = self._request(path, token)
+                except AuthenticationError:
+                    # Some accounts supply a refresh token even when the default
+                    # setting says access. Try the documented exchange once, and
+                    # charge both calls to the same persistent budget.
+                    if self.token_type != 'access' or token != self.token: raise
+                    data = self._request(path, self._refresh_token())
                 services = normalise(data)
                 now = self.clock()
                 with self.db() as db:

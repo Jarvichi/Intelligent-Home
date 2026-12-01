@@ -71,6 +71,32 @@ class RailTests(unittest.TestCase):
         with self.assertRaisesRegex(rail.RailError, 'token and token type'):
             self.rail.search('ABC')
 
+    def test_refresh_token_detected_after_access_rejected(self):
+        class Sequence:
+            def __init__(self): self.calls = []
+            def open(self, request, timeout=0):
+                self.calls.append(request)
+                if len(self.calls) == 1:
+                    raise urllib.error.HTTPError(request.full_url, 401, 'unauthorised', {}, io.BytesIO())
+                if len(self.calls) == 2:
+                    self.assert_refresh(request)
+                    return Response({'token':'short-lived', 'validUntil':'2099-01-01T00:00:00Z'})
+                return Response({'services':[]})
+            def assert_refresh(self, request):
+                if not request.full_url.endswith('/api/get_access_token'): raise AssertionError('Expected token exchange')
+        source = Sequence(); self.rail.opener = source
+        self.rail.search('ABC')
+        self.assertEqual(len(source.calls), 3)
+        self.assertEqual(source.calls[-1].get_header('Authorization'), 'Bearer short-lived')
+        self.rail.search('XYZ')
+        self.assertEqual(len(source.calls), 4)
+        self.assertEqual(source.calls[-1].get_header('Authorization'), 'Bearer short-lived')
+
+    def test_forbidden_does_not_try_refresh(self):
+        self.source.data = urllib.error.HTTPError('https://data.rtt.io', 403, 'forbidden', {}, io.BytesIO())
+        with self.assertRaisesRegex(rail.RailError, 'account permissions'): self.rail.search('ABC')
+        self.assertEqual(len(self.source.requests), 1)
+
     def test_invalid_code_makes_no_request(self):
         with self.assertRaises(ValueError): self.rail.search('ABC&token=oops')
         self.assertFalse(self.source.requests)
