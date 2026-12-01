@@ -12,6 +12,10 @@ The Cars tab displays the existing Overview / Cars dashboard using its live card
 
 In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
 
+## Bus dashboard
+
+The Buses tab displays the views from the existing Home Assistant dashboard named Transport, including live status, the weekly timetable, journey history and bus-type controls. It reads the dashboard configuration through the signed-in Home Assistant session; route details and entity IDs remain in Home Assistant. The shared house table card must be installed. The settings below are for the optional bus-runner handover.
+
 ## Move buses from IH Jobs
 
 1. Set IH Jobs' `files_token` and enable its internal HTTP port. Set `jobs_url` and the matching `jobs_token` in Transport's add-on settings. Keep both add-ons running.

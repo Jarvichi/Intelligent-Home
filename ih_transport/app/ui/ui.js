@@ -88,6 +88,7 @@
   }
   function showTab(name) {
     active = name;
+    if (name === 'buses') IHBusDashboard.start($('#bus-dashboard'));
     if (name === 'trains') loadStations().catch(() => {});
     if (name === 'cars') IHCarsDashboard.start($('#cars-dashboard'));
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
@@ -140,7 +141,7 @@
   function render() {
     for(const [section,k] of [['bus','bus'],['flight','flight']]) {
       const root=$('#'+section+'-items');root.replaceChildren(); const matching=items.filter(i=>i.kind===k);
-      if(!matching.length) root.append(el('p','Nothing added yet. Add one in Settings.','muted'));
+      if(!matching.length && section !== 'bus') root.append(el('p','Nothing added yet. Add one in Settings.','muted'));
       matching.forEach(i=>root.append(itemCard(i)));
     }
     const routes=$('#rail-routes'); routes.replaceChildren();
@@ -174,5 +175,5 @@
   }catch(e){message('#import-message',e.message||'Could not import the bus job.');}};
   document.querySelectorAll('#rail-search input').forEach(stationInput);
   showTab(active);refresh();busTypes();busSettings();
-  setInterval(() => { if (active === 'cars') IHCarsDashboard.refresh(); }, 5000);
+  setInterval(() => { if (active === 'cars') IHCarsDashboard.refresh(); if (active === 'buses') IHBusDashboard.refresh(); }, 5000);
 })();
