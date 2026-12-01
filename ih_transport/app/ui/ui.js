@@ -11,7 +11,7 @@
   const labels = {bus:'bus journey',rail:'train route',flight:'flight'};
   const busFields = [['operator_ref','Operator reference'],['line_ref','Line reference'],['sweep_stop','Outbound stop reference'],['promise_stop','Promise stop reference'],['direction','Direction'],['morning_entity','Outbound entity'],['publish_entity','Return entity'],['promise_entity','Promise entity'],['schedule_entity','Schedule entity']];
   const importedKeys = new Set(['operator_ref','line_ref','presence_entity','direction','stops','schedule','closed','route_stops','route_polyline','start_before_min','shadow_after_min','dm_when_eta_min','avg_speed_kmh','road_factor','stale_min','sweep_start','sweep_end','sweep_km','sweep_stop','promise_stop','keep_days','seconds','poll_seconds','operator_name','ai_order','ai_retry_days','return_leg','return_route_stops','publish_entity','morning_entity','promise_entity','schedule_entity','publish_name','morning_name','publish_interval','promise_rows','return_row_prefix','direction_label']);
-  let active = 'buses', items = [], overview = null, editing = null, kind = 'bus';
+  let active = 'buses', items = [], overview = null, editing = null, kind = 'bus', vehiclePollAt = 0;
   async function api(path, options) {
     const response = await fetch('api/' + path, options);
     let data; try { data = await response.json(); } catch (_) { throw new Error('The service returned an unexpected response.'); }
@@ -90,7 +90,7 @@
     active = name;
     if (name === 'buses') IHBusDashboard.start($('#bus-dashboard'));
     if (name === 'trains') loadStations().catch(() => {});
-    if (name === 'cars') IHCarsDashboard.start($('#cars-dashboard'));
+    if (name === 'cars') { vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel')).then(() => { if (IHVehiclePanel.hasLiveCars() && !$('#legacy-cars').dataset.initialized) $('#legacy-cars').open=false; $('#legacy-cars').dataset.initialized='true'; }); IHCarsDashboard.start($('#cars-dashboard')); }
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
   }
   Object.keys(tabs).forEach(t => $('#tab-'+t).addEventListener('click', () => showTab(t)));
@@ -201,5 +201,5 @@
   }catch(e){message('#import-message',e.message||'Could not import the bus job.');}};
   document.querySelectorAll('#rail-search input').forEach(stationInput);
   showTab(active);refresh();busTypes();busSettings();
-  setInterval(() => { if (active === 'cars') IHCarsDashboard.refresh(); if (active === 'buses') IHBusDashboard.refresh(); }, 5000);
+  setInterval(() => { if (active === 'cars') { IHCarsDashboard.refresh(); IHVehiclePanel.tick(); if (Date.now()-vehiclePollAt >= 30000) {vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel'));} } if (active === 'buses') IHBusDashboard.refresh(); }, 5000);
 })();

@@ -1,5 +1,5 @@
 name: "Intelligent Home - Polestar"
-version: "0.1.1"
+version: "0.1.2"
 slug: ih_polestar
 image: "ghcr.io/jarvichi/{arch}-ih_polestar"
 description: "Read-only Polestar 2 data (battery, range, charging state, odometer) published as polestar_* sensors. No commands: it cannot lock, unlock, heat or charge the car. Has a fixture mode with fake values so the Cars tab can be tested before the car exists. DRY by default (publishes nothing)."
@@ -22,6 +22,10 @@ ports:
 ports_description:
   8813/tcp: "Health and readings (/healthz open; /status and /readings need the bearer api_token)"
 options:
+  vehicle_name: "Polestar"
+  vehicle_plate: ""
+  vehicle_image: ""
+  vehicle_top_image: ""
   mode: "dry"
   api_token: ""
   polestar_email: ""
@@ -30,6 +34,10 @@ options:
   interval_min: 10
   keep_days: 90
 schema:
+  vehicle_name: str
+  vehicle_plate: str?
+  vehicle_image: str?
+  vehicle_top_image: str?
   mode: list(dry|fixture|live)
   api_token: password
   polestar_email: str?

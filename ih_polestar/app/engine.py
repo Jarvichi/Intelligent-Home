@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import sources as S
 
-VERSION = '0.1.0'
+VERSION = '0.1.2'
 MIGRATIONS = [
     (1, 'CREATE TABLE readings(id INTEGER PRIMARY KEY, at TEXT NOT NULL, source TEXT NOT NULL, battery_pct REAL, range_km REAL, charging TEXT, '
         'charger_connected INTEGER, odometer_km REAL, eta_full_min REAL)'),
@@ -63,6 +63,25 @@ class Engine:
                 {'id': 'updated', 'item': 'Last update', 'value': self.last['reading']['at'].replace('T', ' ').replace('Z', ' UTC')}]
         w('polestar_summary', 'unknown' if rd['battery_pct'] is None else rd['battery_pct'], {'friendly_name': 'Polestar summary', 'unit_of_measurement': '%', 'rows': rows})
         w('polestar_last_update', self.last['reading']['at'], {'friendly_name': 'Polestar last update', 'device_class': 'timestamp'})
+        metrics = {}
+        def metric(key, value, unit=''):
+            if value is not None and value != 'unknown':
+                metrics[key] = {'state':str(value), 'unit':unit, 'updated':self.last['reading']['at']}
+        metric('battery',rd['battery_pct'],'%')
+        metric('range',None if km is None else round(km / KM_PER_MILE),'mi')
+        metric('odometer',None if o is None else round(o / KM_PER_MILE),'mi')
+        metric('charging',rd['charging'])
+        metric('time_to_full',rd['eta_full_min'],'min')
+        metric('cable',None if rd['charger_connected'] is None else 'connected' if rd['charger_connected'] else 'disconnected')
+        for key, option in (('image','vehicle_image'),('top_image','vehicle_top_image')):
+            path = self.opts.get(option) or ''
+            if isinstance(path,str) and path.startswith('/local/') and not path.startswith('//'):
+                metrics[key] = {'state':'available','unit':'','updated':self.last['reading']['at'],'picture':path}
+        contract = {'version':1,'id':'polestar','name':str(self.opts.get('vehicle_name') or 'Polestar')[:80],
+                    'plate':str(self.opts.get('vehicle_plate') or '')[:24], 'fuel_type':'electric','metrics':metrics,'actions':[], 'updated_at':self.last['reading']['at'],
+                    'valid_for_seconds':max(600, int(self.opts.get('interval_min',10))*120), 'fixture':fx}
+        self.ha.post('states/sensor.ih_vehicle_polestar', {'state':'ready','attributes':{'friendly_name':contract['name'],'ih_vehicle':contract}})
+
 
     def readings(self, limit=200):
         rows = self.db.query('SELECT at,source,battery_pct,range_km,charging,charger_connected,odometer_km FROM readings ORDER BY id DESC LIMIT ?', (int(limit),))

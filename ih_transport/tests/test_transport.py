@@ -117,6 +117,17 @@ class EntityDirectoryTests(unittest.TestCase):
         self.assertEqual(result, [{'id':'binary_sensor.example_charging','name':'binary_sensor.example_charging','state':'on'},
                                   {'id':'sensor.example_battery','name':'Example battery','state':'80'}])
 
+class VehicleContractTests(unittest.TestCase):
+    def test_discovery_accepts_only_supported_fields_and_actions(self):
+        class HA:
+            def get(self, path):
+                return [{'entity_id':'sensor.ih_vehicle_demo','state':'ready','attributes':{'ih_vehicle':{'version':1,'id':'demo','name':'Example','fuel_type':'electric','fixture':True,'metrics':{'battery':{'state':'60','unit':'%'},'secret':{'state':'hidden'}},'actions':[{'id':'lock','domain':'lock','service':'lock','entity':'lock.example'},{'id':'lock','domain':'script','service':'run','entity':'script.example'}]}}},
+                        {'entity_id':'sensor.other','state':'ready','attributes':{'ih_vehicle':{'version':1,'id':'fake','name':'Wrong source'}}}]
+        result=entities.vehicles(HA())
+        self.assertEqual(len(result),1);self.assertTrue(result[0]['fixture'])
+        self.assertEqual(result[0]['metrics']['battery']['state'],'60');self.assertNotIn('secret',result[0]['metrics'])
+        self.assertEqual(len(result[0]['actions']),1);self.assertEqual(result[0]['actions'][0]['service'],'lock')
+
 class StoreTests(unittest.TestCase):
     def test_save_validation_and_delete(self):
         with tempfile.TemporaryDirectory() as d:
