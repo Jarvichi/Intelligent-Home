@@ -8,7 +8,7 @@
     flight: [['status','Status entity'],['departure','Departure entity'],['arrival','Arrival entity'],['departure_time','Departure time entity'],['arrival_time','Arrival time entity']],
     rail: [['origin','From station'],['destination','To station']]
   };
-  const tabs = {buses:'bus',trains:'rail',cars:'vehicle',flights:'flight'};
+  const tabs = {buses:'bus',trains:'rail',cars:'vehicle',flights:'flight',settings:null};
   const labels = {bus:'bus journey',rail:'train route',vehicle:'car',flight:'flight'};
   const busFields = [['operator_ref','Operator reference'],['line_ref','Line reference'],['sweep_stop','Outbound stop reference'],['promise_stop','Promise stop reference'],['direction','Direction'],['morning_entity','Outbound entity'],['publish_entity','Return entity'],['promise_entity','Promise entity'],['schedule_entity','Schedule entity']];
   const importedKeys = new Set(['operator_ref','line_ref','presence_entity','direction','stops','schedule','closed','route_stops','route_polyline','start_before_min','shadow_after_min','dm_when_eta_min','avg_speed_kmh','road_factor','stale_min','sweep_start','sweep_end','sweep_km','sweep_stop','promise_stop','keep_days','seconds','poll_seconds','operator_name','ai_order','ai_retry_days','return_leg','return_route_stops','publish_entity','morning_entity','promise_entity','schedule_entity','publish_name','morning_name','publish_interval','promise_rows','return_row_prefix','direction_label']);
@@ -91,7 +91,6 @@
     active = name;
     if (name === 'trains') loadStations().catch(() => {});
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
-    $('#add').textContent = '+ Add ' + labels[tabs[name]];
   }
   Object.keys(tabs).forEach(t => $('#tab-'+t).addEventListener('click', () => showTab(t)));
   function formField(target, key, label, value, station) {
@@ -109,7 +108,6 @@
     fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail'));
     $('#editor').showModal();
   }
-  $('#add').onclick=()=>openEditor(tabs[active]);
   $('#add-bus').onclick=()=>openEditor('bus'); $('#add-rail').onclick=()=>openEditor('rail'); $('#add-car').onclick=()=>openEditor('vehicle'); $('#add-flight').onclick=()=>openEditor('flight');
   $('#close').onclick=$('#cancel').onclick=()=>$('#editor').close();
   $('#item-form').onsubmit=async event=>{
@@ -132,16 +130,27 @@
       row.append(el('span',label.replace(' entity',''),'muted'),el('strong',value?.available ? [value.state,value.unit].filter(Boolean).join(' ') : 'Unavailable')); card.append(row);
       if (item.kind==='bus' && value?.details) { const detail=value.details; const summary=[detail.stop,detail.arrives,detail.vehicle,detail.deck,detail.note].filter(v=>typeof v==='string'||typeof v==='number').join(' · '); if(summary) card.append(el('p',summary,'muted')); }
     }
-    editActions(card,item); return card;
+    return card;
   }
   function render() {
     for(const [section,k] of [['bus','bus'],['car','vehicle'],['flight','flight']]) {
       const root=$('#'+section+'-items');root.replaceChildren(); const matching=items.filter(i=>i.kind===k);
-      if(!matching.length) root.append(el('p','Nothing added yet. Use Add to get started.','muted'));
+      if(!matching.length) root.append(el('p','Nothing added yet. Add one in Settings.','muted'));
       matching.forEach(i=>root.append(itemCard(i)));
     }
     const routes=$('#rail-routes'); routes.replaceChildren();
-    items.filter(i=>i.kind==='rail').forEach(item=>{const card=el('div',null,'card block'); const select=el('button',item.name+' · '+stationName(item.entities.origin)+(item.entities.destination ? ' → '+stationName(item.entities.destination) : ''),'btn btn-outline');select.type='button';select.onclick=()=>{const f=$('#rail-search');f.elements.origin.value=stationName(item.entities.origin);f.elements.destination.value=stationName(item.entities.destination);f.requestSubmit();};card.append(select);editActions(card,item);routes.append(card);});
+    items.filter(i=>i.kind==='rail').forEach(item=>{const card=el('div',null,'card block'); const select=el('button',item.name+' · '+stationName(item.entities.origin)+(item.entities.destination ? ' → '+stationName(item.entities.destination) : ''),'btn btn-outline');select.type='button';select.onclick=()=>{const f=$('#rail-search');f.elements.origin.value=stationName(item.entities.origin);f.elements.destination.value=stationName(item.entities.destination);f.requestSubmit();};card.append(select);routes.append(card);});
+    for (const k of ['bus','rail','vehicle','flight']) {
+      const root = $('#config-'+k); root.replaceChildren();
+      const matching = items.filter(item => item.kind === k);
+      if (!matching.length) root.append(el('p', 'Nothing added yet.', 'muted'));
+      for (const item of matching) {
+        const row = el('div', null, 'config-item');
+        const details = el('div'); details.append(el('strong', item.name));
+        if (k === 'rail') details.append(el('p', stationName(item.entities.origin) + (item.entities.destination ? ' → ' + stationName(item.entities.destination) : ''), 'muted'));
+        row.append(details); editActions(row, item); root.append(row);
+      }
+    }
     const b=overview?.bus; message('#bus-state',b ? 'Bus runner: '+b.state+(b.reason ? ' — '+b.reason : '') : '');
     if(overview && !overview.rail_configured) message('#rail-status','Add the Realtime Trains token in the add-on settings to find trains.');
   }
