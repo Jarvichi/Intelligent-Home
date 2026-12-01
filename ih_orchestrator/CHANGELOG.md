@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.3] - 2026-12-01
+- Load dashboard sections independently and time out stalled reads, retaining last good data when available.
+
 ## [0.16.2] - 2026-11-28
 - Add GET /health/summary: one plain-words line per area (assistant bridge, voice, email, AI mailbox) plus an overall state, for assistants to relay. Same bearer key as /facts (off with no fact_clients). OK / FAIL / UNKNOWN with the age of the last report; UNKNOWN (never an error) when a check is missing or the report is stale. No secrets, addresses or message text. The AI mailbox has no check yet, so it reads UNKNOWN.
 

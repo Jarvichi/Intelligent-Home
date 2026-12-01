@@ -15,6 +15,7 @@ LOG_LINES = 50
 JOB_KEEP = 50
 USAGE_EVERY = 300   # seconds between usage counts (done by the cache warmer, never on a page load)
 SLOW = 900   # seconds: install and update can take minutes (local build)
+READ_TIMEOUT = 10   # ordinary Supervisor reads should not wait for install/build jobs
 
 
 def client_allowed(ip):
@@ -22,7 +23,7 @@ def client_allowed(ip):
 
 
 def sup_slow(method, path, body=None):
-    return provisioner.supervisor(method, path, body, timeout=SLOW)
+    return provisioner.supervisor(method, path, body, timeout=READ_TIMEOUT if method.upper() == "GET" else SLOW)
 
 
 def sup_text(path, timeout=20):
@@ -432,9 +433,14 @@ class Manager:
                  "needs": [{"slug": n, "status": dep_status(n, states)} for n in needs.get(s, [])],
                  "needed_by": [{"slug": n, "status": dep_status(n, states)} for n in by.get(s, [])],
                  "image": bool(c.get("image")), "can_act": s != "ih_orchestrator", "used": self.used(s) if i else None}
-            if i:
-                self._live(prefix + "_" + s, r)
             out.append(r)
+        # A slow add-on should not serially delay every other stats lookup.
+        # Each worker only updates its own row; preserve catalogue order.
+        from concurrent.futures import ThreadPoolExecutor
+        installed = [(r["full"], r) for r in out if r["installed"]]
+        if installed:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                list(pool.map(lambda pair: self._live(*pair), installed))
         return out
 
     def _live(self, full, r):
@@ -662,7 +668,10 @@ class Manager:
             full = self._jobs_full()
             try:
                 info = self.sup("GET", "/addons/%s/info" % full)
-            except provisioner.SupError:
+            except provisioner.SupError as e:
+                # A timed-out or unreachable Supervisor does not mean Jobs is absent.
+                if str(e) in ("TimeoutError", "timeout", "URLError", "ConnectionError"):
+                    return 502, {"error": "Could not read the Jobs add-on status."}
                 return 200, {"installed": False, "running": False, "plugins": []}
         except provisioner.SupError as e:
             return 502, {"error": str(e)}

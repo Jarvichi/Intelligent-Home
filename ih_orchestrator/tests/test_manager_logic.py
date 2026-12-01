@@ -22,6 +22,11 @@ class ManagerLogic(unittest.TestCase):
         r = subprocess.run(["node", str(HERE / "wizard_ui_test.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_stalled_reads_and_progressive_loading(self):
+        r = subprocess.run(["node", str(HERE / "manager_loading_test.js")], capture_output=True, text=True, timeout=10)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_page_rules(self):
         page = (UI / "index.html").read_text(encoding="utf-8")
         logic = (UI / "manager-logic.js").read_text(encoding="utf-8")
