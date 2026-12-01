@@ -1,5 +1,7 @@
 """Realtime Trains, with durable shared limits and a server-side token."""
 import json
+import csv
+import io
 from contextlib import contextmanager
 import math
 import re
@@ -75,7 +77,9 @@ class Rail:
                 with self.db() as db:
                     db.execute("INSERT OR REPLACE INTO rail_meta(key,value) VALUES('blocked_until',?)", (self.clock()+wait,))
                 raise RailError('The train service is rate limiting requests. Try again later.') from None
-            raise RailError('The train service could not complete the request.') from None
+            if e.code in (401, 403):
+                raise RailError('Realtime Trains rejected the credentials or access to this feature. Check the token and token type in add-on settings.') from None
+            raise RailError('Realtime Trains could not complete the request (HTTP %d).' % e.code) from None
         except (OSError, ValueError, json.JSONDecodeError):
             raise RailError('The train service is unavailable.') from None
 
@@ -92,31 +96,34 @@ class Rail:
         return token
 
     def stations(self):
-        # Reference data changes infrequently. One account-budgeted request serves
-        # every station field and all clients for seven days.
+        # Download the public directory as a whole, without user searches or
+        # credentials, and keep it locally for offline use after the first load.
         with self.lock:
             with self.db() as db:
-                row = db.execute("SELECT at,data FROM rail_cache WHERE key='stations'").fetchone()
-            if row and self.clock() - row[0] < 7 * 86400:
+                row = db.execute("SELECT at,data FROM rail_cache WHERE key='public-stations'").fetchone()
+            if row and self.clock() - row[0] < 30 * 86400:
                 return {'stations': json.loads(row[1]), 'stale': False}
             try:
-                data = self._request('/data/stops', self._token(), max_body=16 * 1024 * 1024)
-                if not isinstance(data, dict) or not isinstance(data.get('stops'), list):
-                    raise RailError('The station directory is unavailable.')
+                url = 'https://raw.githubusercontent.com/davwheat/uk-railway-stations/main/stations.csv'
+                request = urllib.request.Request(url, headers={'User-Agent': 'IH-Transport/0.1'})
+                with self.opener.open(request, timeout=15) as response:
+                    raw = response.read(2 * 1024 * 1024 + 1)
+                if len(raw) > 2 * 1024 * 1024: raise ValueError()
+                rows = csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
                 stations = {}
-                for loc in data['stops']:
-                    if not isinstance(loc, dict) or loc.get('namespace', 'gb-nr') != 'gb-nr': continue
-                    code, name = loc.get('shortCode'), loc.get('description')
-                    if isinstance(code, str) and re.fullmatch(r'[A-Z]{3}', code) and isinstance(name, str) and name.strip():
-                        stations.setdefault(code, name.strip()[:120])
-                if not stations: raise RailError('The station directory is unavailable.')
+                for entry in rows:
+                    name = (entry.get('stationName') or '').strip()
+                    code = (entry.get('crsCode') or '').strip().upper()
+                    if name and re.fullmatch(r'[A-Z]{3}', code):
+                        stations.setdefault(code, name[:120])
+                if len(stations) < 1000: raise ValueError()
                 result = [{'code': code, 'name': name} for code, name in sorted(stations.items(), key=lambda pair: (pair[1].casefold(), pair[0]))]
                 with self.db() as db:
-                    db.execute('INSERT OR REPLACE INTO rail_cache(key,at,data) VALUES(?,?,?)', ('stations', self.clock(), json.dumps(result)))
+                    db.execute('INSERT OR REPLACE INTO rail_cache(key,at,data) VALUES(?,?,?)', ('public-stations', self.clock(), json.dumps(result)))
                 return {'stations': result, 'stale': False}
-            except RailError:
+            except (OSError, UnicodeError, ValueError, csv.Error):
                 if row: return {'stations': json.loads(row[1]), 'stale': True}
-                raise
+                raise RailError('The station directory is unavailable. Try again when the add-on can reach the internet.') from None
 
     def search(self, station, destination=''):
         station, destination = str(station or '').strip().upper(), str(destination or '').strip().upper()

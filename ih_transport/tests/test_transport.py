@@ -45,22 +45,31 @@ class RailTests(unittest.TestCase):
         other=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
         with self.assertRaises(rail.RailError): other._reserve()
         self.now+=61; other._reserve()
-    def test_station_directory_deduplicates_and_caches(self):
-        self.source.data={'stops':[
-            {'namespace':'gb-nr','shortCode':'ABC','description':'Example Central'},
-            {'namespace':'gb-nr','shortCode':'ABC','description':'Example Central platform'},
-            {'namespace':'gb-nr','shortCode':'DEF','description':'Other station'},
-            {'namespace':'other','shortCode':'XYZ','description':'Outside network'},
-            {'namespace':'gb-nr','shortCode':None,'description':'No public code'}]}
-        result=self.rail.stations()
-        self.assertEqual(result['stations'],[{'code':'ABC','name':'Example Central'},{'code':'DEF','name':'Other station'}])
-        self.assertEqual(self.rail.stations(),result)
-        self.assertEqual(len(self.source.requests),1)
-        self.assertTrue(self.source.requests[0].full_url.endswith('/data/stops'))
-        self.now += 7 * 86400 + 1
-        self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())
+    def test_station_directory_does_not_send_token_and_uses_cache(self):
+        class CsvResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, size):
+                rows = ['stationName,crsCode'] + ['Station %d,%s' % (i, chr(65+i//676)+chr(65+(i//26)%26)+chr(65+i%26)) for i in range(1000)]
+                return ('\n'.join(rows)).encode()[:size]
+        class CsvOpener:
+            requests = []
+            def open(self, request, timeout=0): self.requests.append(request); return CsvResponse()
+        source = CsvOpener()
+        self.rail.opener = source
+        first = self.rail.stations()
+        self.assertEqual(len(first['stations']), 1000)
+        self.assertFalse(source.requests[0].has_header('Authorization'))
+        self.assertEqual(self.rail.stations(), first)
+        self.assertEqual(len(source.requests), 1)
+        self.now += 31 * 86400
+        self.rail.opener = Opener(urllib.error.URLError('offline'))
         self.assertTrue(self.rail.stations()['stale'])
-        self.assertEqual(self.rail.stations()['stations'],result['stations'])
+
+    def test_authentication_failure_has_actionable_error(self):
+        self.source.data = urllib.error.HTTPError('https://data.rtt.io',401,'unauthorised',{},io.BytesIO())
+        with self.assertRaisesRegex(rail.RailError, 'token and token type'):
+            self.rail.search('ABC')
 
     def test_invalid_code_makes_no_request(self):
         with self.assertRaises(ValueError): self.rail.search('ABC&token=oops')
