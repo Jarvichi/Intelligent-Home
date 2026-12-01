@@ -1,0 +1,1 @@
+{"name":"ih_car_polestar","version":"0.1.0","kind":"addon","description":"Polestar vehicle adapter for IH Transport.","owner":"local add-on ih_car_polestar","start":"Supervisor add-on (boot auto)","health":[],"schedules":[],"declares_secrets":[],"restore":"Restore the add-on data directory from backup.","requires":[]}
