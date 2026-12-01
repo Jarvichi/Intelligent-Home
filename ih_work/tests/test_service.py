@@ -49,6 +49,9 @@ class Base(unittest.TestCase):
         self.c = Clock(when)
         self.r = Reader()
         self.logs = []
+        if not getattr(self, 'keep_run_settings', False):
+            with open(os.path.join(self.dir, 'run_settings.json'), 'w') as f:   # 0.15.2: each run switch is the on/off of its band; the gate tests want both bands open
+                json.dump(dict(night=dict(enabled=True, start='03:00', stop_by='03:01'), day=dict(enabled=True, start='03:00', stop_by='03:01')), f)   # enabled, but no timed run starts in the tests
         self.svc = Service(self.dir, opts(**o), self.r, ha, self.c, self.logs.append)
         self.addCleanup(self.svc.close)
         return self.svc

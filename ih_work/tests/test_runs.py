@@ -106,6 +106,7 @@ class Pure(unittest.TestCase):
 
 
 class Runs(Base):
+    keep_run_settings = True   # these tests drive the run settings themselves
     def make(self, when=T0, items=3, **o):
         o.setdefault('runs_options', {'night_run_review_batch_size': 0, 'day_run_review_batch_size': 0})   # the review phase has its own tests (test_review.py)
         return super().make(when, FakeHA(todo(items)), **o)
@@ -193,6 +194,7 @@ class Runs(Base):
 
     def test_run_pace_target_replaces_band_levels(self):
         self.make(when=T0.replace(hour=12), mode='live')    # day band: would wait until pace is below -5
+        self.svc.set_run_settings({'day': {'enabled': True, 'start': '03:00', 'stop_by': '03:01'}})
         self.add()
         self.pace(-0.5)
         c = self.svc.claim('w1')
@@ -305,6 +307,7 @@ class Runs(Base):
 
     def test_no_run_means_old_behaviour(self):
         self.make(when=T0.replace(hour=12))                  # day band, no run
+        self.svc.set_run_settings({'day': {'enabled': True, 'start': '03:00', 'stop_by': '03:01'}})   # 0.15.2: the day switch is on (no timed run in this window)
         self.add()
         self.pace(-6.0)
         self.assertTrue(self.svc.claim('w1')['claimed'])

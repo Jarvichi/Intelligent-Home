@@ -11,6 +11,7 @@ from test_service import Base, opts
 
 
 class Phases(Base):
+    keep_run_settings = True   # these tests drive the run settings themselves
     def make(self, items=12, block=5, max_items=None, review=0, **o):
         super().make(T0, FakeHA(todo(items)), **o)
         self.svc.set_run_settings({'night': {'block_size': block, 'max_items': max_items, 'pace_target': 0.0, 'review_batch_size': review}})
