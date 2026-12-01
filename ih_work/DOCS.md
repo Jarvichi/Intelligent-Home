@@ -64,6 +64,8 @@ The top of the page has a **Working now** card: one row for each Claude worker t
 | `mode` | No | `dry` (default): keeps the line, hands out nothing, logs `[DRY] would hand out ...`. `live`: hands out jobs. |
 | `api_token` | Yes | Secret for the API (bearer). Empty = every call is refused except `/healthz`. |
 | `stop` | No | On = nothing is handed out. The file `/data/STOP` does the same. |
+
+**On/off (0.15.0):** the day and night run switches are the worker's on/off. Both off and no run active = no pace-gated pickup, no backlog feed, no end-of-week sprint (the page says "worker off"). Assistant handoffs and Work this now still go through, with their usual limits. A Now run works as before. `stop` / `/data/STOP` still stops everything.
 | `timezone` | No | For day and night. Default `Europe/London`. |
 | `lease_minutes` | No | How long a helper may hold a job without a heartbeat. Default 20. |
 | `day_start` / `day_stop` | No | Day level: start below -5.0, stop at -4.0. |

@@ -11,7 +11,7 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.14.0'
+VERSION = '0.15.0'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -75,7 +75,19 @@ class Service:
                      self.stopped(), self.local(now), self.opts['bands'])
         if r is None and not self.stopped():
             d = d._replace(reason='%s band: %s, nothing runs' % (d.band, err or 'pace cannot be read'))
+        elif self.runs_off(st) and not self.stopped():
+            d = d._replace(ok=False, reason=self.RUNS_OFF)
         return d, r
+
+    RUNS_OFF = 'worker off: the day and night runs are both switched off (handoffs and Work this now still go through)'
+
+    def runs_off(self, st):
+        """0.15.0 (Andrew 1 Dec 2026): the day and night run switches are the worker's on/off. Both off and no run active = no pace-gated pickup, no backlog feed
+        and no end-of-week sprint. Interactive items (assistant handoffs, Work this now) are not affected: someone is waiting for them."""
+        if st.get('run'):
+            return False
+        s = self.run_settings()
+        return not (s['night'].get('enabled') or s['day'].get('enabled'))
 
     def gate_line(self, d, r):
         return 'queue gate: %s, %s; state %s; session %s%%, week %s%%' % ('ok' if d.ok else 'STOP', d.reason, d.mode,
@@ -84,6 +96,8 @@ class Service:
     def pickup_view(self, d, r, now):
         """When the gate is next expected to open if no more is used: {now, at (ISO with offset or None), hours, reason}."""
         loc = self.local(now)
+        if not self.stopped() and self.runs_off(self.load_state()):
+            return dict(now=False, at=None, hours=None, reason='worker off: day and night runs are switched off')
         p = G.next_pickup(r and r['pace'], r and r['session'], r and r['week'], self.stopped(), loc, self.opts['bands'], d.mode)
         return dict(now=p.hours == 0.0, at=p.at.isoformat(timespec='minutes') if p.at else None,
                     hours=None if p.hours is None else round(p.hours, 1), reason=p.reason)
