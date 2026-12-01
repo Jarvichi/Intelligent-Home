@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.11
+- Remove the redundant heading and make navigation tabs span the page.
+
 ## 0.1.10
 - Show the existing Transport dashboard bus views and controls in the Buses tab.
 
