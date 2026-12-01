@@ -1,7 +1,7 @@
 # Changelog
 
-## [0.4.5] - 2026-12-01
-- New logo and icon (purple house with a brain). No code change.
+## [0.4.6] - 2026-12-03
+- New `GET /export` (bearer register_key, read-only): every stored month and the state as JSON files, for the copy into the ih_jobs `trust` plugin (task #359). Nothing is changed or removed here.
 
 ## [0.4.4] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
@@ -128,3 +128,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## 0.1.5
 - Add a shared-style, Supervisor-ingress add-on console with live health status and capability summary.
+
+## [0.4.5] - 2026-12-01
+- New logo and icon (purple house with a brain). No code change.
