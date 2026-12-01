@@ -4,7 +4,7 @@ Install IH Transport and open its panel from Home Assistant. Access is restricte
 
 ## Trains
 
-Enter the existing Realtime Trains token in `rtt_api_token` and select its type (access or refresh) in the add-on settings. The existing Home Assistant secret is not automatically passed to the add-on. Add station codes in the Trains tab or search directly. Searches are on demand, cached for at least three minutes and shared across screens. The add-on keeps a persistent request budget of 9 per minute, 90 per hour and 900 per day; this leaves headroom below the provider's published limits of 10, 100 and 1,000 respectively. Other applications using the same account do not share this local budget. If Realtime Trains returns a rate limit response, the add-on honours its retry delay and shows cached results when available.
+Enter the existing Realtime Trains token in `rtt_api_token` and select its type (access or refresh) in the add-on settings. The existing Home Assistant secret is not automatically passed to the add-on. Search for station names in the Trains tab or when adding a saved route. The station directory is cached for seven days and uses the same request budget. Searches are on demand, cached for at least three minutes and shared across screens. The add-on keeps a persistent request budget of 9 per minute, 90 per hour and 900 per day; this leaves headroom below the provider's published limits of 10, 100 and 1,000 respectively. Other applications using the same account do not share this local budget. If Realtime Trains returns a rate limit response, the add-on honours its retry delay and shows cached results when available.
 
 ## Cars and flights
 

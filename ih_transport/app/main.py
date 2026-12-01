@@ -78,6 +78,7 @@ class Handler(BaseHTTPRequestHandler):
             match=re.fullmatch(r'/items/([a-f0-9]{32})',path)
             if match and self.ingress and method=='PUT': return self.reply(200,self.svc.store.save(self.body(),match.group(1)))
             if match and self.ingress and method=='DELETE': return self.reply(200,{'removed':self.svc.store.delete(match.group(1))})
+            if method=='GET' and path=='/rail/stations': return self.reply(200,self.svc.rail.stations())
             if method=='GET' and path=='/rail/departures':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.rail.search((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
             if method=='GET' and path=='/bus/settings' and self.ingress: return self.reply(200,self.svc.bus_settings())

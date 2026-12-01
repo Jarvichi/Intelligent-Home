@@ -57,15 +57,15 @@ class Rail:
             db.execute('DELETE FROM rail_calls WHERE ts<?', (now-86400,))
             db.execute('INSERT INTO rail_calls(ts) VALUES(?)', (now,))
 
-    def _request(self, path, token):
+    def _request(self, path, token, max_body=MAX_BODY):
         self._reserve()
         request = urllib.request.Request(BASE + path, headers={'Authorization':'Bearer '+token, 'Accept':'application/json', 'User-Agent':'IH-Transport/0.1'})
         try:
             with self.opener.open(request, timeout=15) as response:
                 if response.status == 204:
                     return {'services': []}
-                raw = response.read(MAX_BODY+1)
-                if len(raw) > MAX_BODY:
+                raw = response.read(max_body+1)
+                if len(raw) > max_body:
                     raise RailError('The train service returned too much data.')
                 return json.loads(raw)
         except urllib.error.HTTPError as e:
@@ -90,6 +90,33 @@ class Rail:
         except (KeyError, TypeError, ValueError): raise RailError('The train service could not refresh its access token.') from None
         self.access, self.expires = token, expires
         return token
+
+    def stations(self):
+        # Reference data changes infrequently. One account-budgeted request serves
+        # every station field and all clients for seven days.
+        with self.lock:
+            with self.db() as db:
+                row = db.execute("SELECT at,data FROM rail_cache WHERE key='stations'").fetchone()
+            if row and self.clock() - row[0] < 7 * 86400:
+                return {'stations': json.loads(row[1]), 'stale': False}
+            try:
+                data = self._request('/data/locations_ungrouped', self._token(), max_body=16 * 1024 * 1024)
+                if not isinstance(data, dict) or not isinstance(data.get('locations'), list):
+                    raise RailError('The station directory is unavailable.')
+                stations = {}
+                for loc in data['locations']:
+                    if not isinstance(loc, dict) or loc.get('namespace') != 'gb-nr': continue
+                    code, name = loc.get('shortCode'), loc.get('description')
+                    if isinstance(code, str) and re.fullmatch(r'[A-Z]{3}', code) and isinstance(name, str) and name.strip():
+                        stations.setdefault(code, name.strip()[:120])
+                if not stations: raise RailError('The station directory is unavailable.')
+                result = [{'code': code, 'name': name} for code, name in sorted(stations.items(), key=lambda pair: (pair[1].casefold(), pair[0]))]
+                with self.db() as db:
+                    db.execute('INSERT OR REPLACE INTO rail_cache(key,at,data) VALUES(?,?,?)', ('stations', self.clock(), json.dumps(result)))
+                return {'stations': result, 'stale': False}
+            except RailError:
+                if row: return {'stations': json.loads(row[1]), 'stale': True}
+                raise
 
     def search(self, station, destination=''):
         station, destination = str(station or '').strip().upper(), str(destination or '').strip().upper()

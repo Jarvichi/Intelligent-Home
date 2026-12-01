@@ -45,6 +45,22 @@ class RailTests(unittest.TestCase):
         other=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
         with self.assertRaises(rail.RailError): other._reserve()
         self.now+=61; other._reserve()
+    def test_station_directory_deduplicates_and_caches(self):
+        self.source.data={'locations':[
+            {'namespace':'gb-nr','shortCode':'ABC','description':'Example Central'},
+            {'namespace':'gb-nr','shortCode':'ABC','description':'Example Central platform'},
+            {'namespace':'gb-nr','shortCode':'DEF','description':'Other station'},
+            {'namespace':'other','shortCode':'XYZ','description':'Outside network'},
+            {'namespace':'gb-nr','shortCode':None,'description':'No public code'}]}
+        result=self.rail.stations()
+        self.assertEqual(result['stations'],[{'code':'ABC','name':'Example Central'},{'code':'DEF','name':'Other station'}])
+        self.assertEqual(self.rail.stations(),result)
+        self.assertEqual(len(self.source.requests),1)
+        self.now += 7 * 86400 + 1
+        self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())
+        self.assertTrue(self.rail.stations()['stale'])
+        self.assertEqual(self.rail.stations()['stations'],result['stations'])
+
     def test_invalid_code_makes_no_request(self):
         with self.assertRaises(ValueError): self.rail.search('ABC&token=oops')
         self.assertFalse(self.source.requests)
