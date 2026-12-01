@@ -16,23 +16,24 @@ class ProfileClient:
         self.token=token if isinstance(token,str) else ''
         self.profile_id=profile_id if isinstance(profile_id,str) else ''
         self.opener=opener or urllib.request.build_opener(frames.NoRedirect())
-    def read(self):
-        if not self.url and not self.token and not self.profile_id:
+    def read(self, profile_id=None):
+        ident = self.profile_id if profile_id is None else profile_id
+        if not self.url and not self.token and not ident:
             return {'state':'not_configured'}
-        if not frames.valid_url(self.url) or urlsplit(self.url).query or not self.token or not ID.fullmatch(self.profile_id):
+        if not frames.valid_url(self.url) or urlsplit(self.url).query or not self.token or not isinstance(ident,str) or not ID.fullmatch(ident):
             return {'state':'not_configured'}
         try:
-            req=urllib.request.Request(self.url+'/v1/profiles/'+self.profile_id,headers={'Authorization':'Bearer '+self.token,'Accept':'application/json'})
+            req=urllib.request.Request(self.url+'/v1/profiles/'+ident,headers={'Authorization':'Bearer '+self.token,'Accept':'application/json'})
             with self.opener.open(req,timeout=3) as response:
                 raw=response.read(MAX_SIZE+1)
                 if response.status!=200 or len(raw)>MAX_SIZE:raise ValueError()
             value=json.loads(raw)
-            if not isinstance(value,dict) or value.get('id')!=self.profile_id or value.get('kind')!='wall':
+            if not isinstance(value,dict) or value.get('id')!=ident or value.get('kind')!='wall':
                 return {'state':'invalid'}
             name=value.get('name');width=value.get('width');height=value.get('height');refresh=value.get('refresh_seconds')
             if not isinstance(name,str) or not name or len(name)>80 or type(value.get('touch')) is not bool or any(type(n) is not int or n<1 for n in (width,height,refresh)):
                 return {'state':'invalid'}
-            return {'state':'ready','name':name,'width':width,'height':height,'refresh_seconds':refresh,'touch':value.get('touch') is True}
+            return {'state':'ready','id':ident,'name':name,'width':width,'height':height,'refresh_seconds':refresh,'touch':value.get('touch') is True}
         except (OSError,ValueError,urllib.error.URLError,http.client.HTTPException):
             return {'state':'unavailable'}
 

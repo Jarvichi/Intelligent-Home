@@ -74,6 +74,24 @@ class TestFrames(unittest.TestCase):
             conn.request('GET','/v1/render.png',headers={'Authorization':auth} if auth else {});response=conn.getresponse();return response.status,response.getheader('Content-Type'),response.read()
         self.assertEqual(request()[0],401);self.assertEqual(calls,[])
         status,kind,data=request('Bearer test-token');self.assertEqual((status,kind,data),(200,'image/png',PNG));self.assertIn(b'<svg',calls[0])
+    def test_selected_profile_controls_render_and_remains_authenticated(self):
+        store=frames.Frames('',Opener())
+        chosen='b'*32
+        class Profile:
+            def read(self, ident=None):
+                if ident != chosen:return {'state':'unavailable'}
+                return {'state':'ready','width':640,'height':480}
+        calls=[]
+        server=HTTPServer(('127.0.0.1',0),main.make_handler(store,profile=Profile(),render_data=lambda:{},image_token='test-token',png_encoder=lambda data:(calls.append(data) or PNG)))
+        threading.Thread(target=server.serve_forever,daemon=True).start();self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
+        def request(auth):
+            conn=http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=3);self.addCleanup(conn.close)
+            conn.request('GET','/v1/render.png?profile_id='+chosen,headers={'Authorization':auth} if auth else {});response=conn.getresponse();return response.status,response.read()
+        self.assertEqual(request(None)[0],401)
+        self.assertEqual(request('Bearer test-token'),(200,PNG))
+        self.assertIn(b'width="640"',calls[0])
+        self.assertIn(b'height="480"',calls[0])
+
     def test_private_image_feed_auth_and_stale_frame(self):
         opener=Opener();store=frames.Frames('http://display.example/image',opener)
         server=HTTPServer(('127.0.0.1',0),main.make_handler(store,image_token='test-token'))

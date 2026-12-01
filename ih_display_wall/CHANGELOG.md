@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.5] - 2026-12-01
+- Preview and serve a selected wall display profile; show only the current renderer in the admin page.
+
 ## [0.14.4] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

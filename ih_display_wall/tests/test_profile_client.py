@@ -43,6 +43,15 @@ class Tests(unittest.TestCase):
                 self.assertEqual(ProfileClient(client.url,'wrong',profile['id']).read()['state'],'unavailable')
             finally:server.shutdown();server.server_close()
 
+    def test_profile_override_requires_valid_matching_wall_profile(self):
+        ident = 'b' * 32
+        value = dict(PROFILE, id=ident, width=1280, height=720)
+        client = ProfileClient('http://profiles.example', 'token', '', Opener(value))
+        result = client.read(ident)
+        self.assertEqual((result['state'], result['id'], result['width']), ('ready', ident, 1280))
+        self.assertEqual(client.read('bad')['state'], 'not_configured')
+        self.assertEqual(ProfileClient('http://profiles.example', 'token', '', Opener(dict(value, kind='eink'))).read(ident)['state'], 'invalid')
+
     def test_messages_against_shared_api(self):
         root=pathlib.Path(__file__).resolve().parents[2]/'ih_displays'/'app'
         sys.path.insert(0,str(root));self.addCleanup(sys.path.remove,str(root))

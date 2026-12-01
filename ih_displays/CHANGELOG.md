@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.6] - 2026-12-01
+- Show display apps, profile previews and screen links in a simpler display hub.
+
 ## [0.12.5] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 
