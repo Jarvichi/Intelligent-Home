@@ -1,5 +1,5 @@
 name: "Intelligent Home - Lifestyle - Shopping"
-version: "0.1.5"
+version: "0.1.6"
 slug: ih_lifestyle_shopping
 image: "ghcr.io/jarvichi/{arch}-ih_lifestyle_shopping"
 description: "Shopping list, store layouts, staples and spending."
@@ -13,7 +13,7 @@ ingress: true
 ingress_port: 8826
 panel_title: "IH · Shopping"
 panel_icon: mdi:cart-variant
-panel_admin: true
+panel_admin: false
 homeassistant_api: true
 ports:
   8804/tcp: null
