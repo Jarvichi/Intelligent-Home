@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.6
+- Add a searchable Home Assistant entity picker for transport settings.
+
 ## 0.1.5
 - Try exchanging a refresh token when the default access setting is rejected.
 

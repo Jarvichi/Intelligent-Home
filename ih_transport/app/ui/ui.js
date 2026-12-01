@@ -93,26 +93,31 @@
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
   }
   Object.keys(tabs).forEach(t => $('#tab-'+t).addEventListener('click', () => showTab(t)));
-  function formField(target, key, label, value, station) {
+  let entityDirectory = null;
+  function loadEntities() {
+    if (!entityDirectory) entityDirectory = api('entities').then(data => data.entities).catch(error => { entityDirectory = null; throw error; });
+    return entityDirectory;
+  }
+  function formField(target, key, label, value, station, entity = false) {
     const l = el('label', label); const input = el('input'); input.name = key; input.value = value || '';
-    input.placeholder = station ? 'Start typing a station name' : 'sensor.example';
+    input.placeholder = station ? 'Start typing a station name' : entity ? 'Search Home Assistant entities' : '';
     input.maxLength = 150;
     if (station) { input.value = stationName(value); }
     if (station && key === 'origin') input.required = true;
-    if (!station) input.setAttribute('list','ha-entities');
     l.append(input); target.append(l); if (station) stationInput(input);
+    if (entity) IHEntityPicker.attach(input, loadEntities, {hints: [key.replace('_entity','')]});
   }
   function openEditor(k, item) {
     kind=k; editing=item || null; $('#editor-title').textContent=(item ? 'Edit ' : 'Add ') + labels[k];
     $('#item-form').elements.name.value=item?.name || ''; $('#item-fields').replaceChildren(); message('#editor-message','');
-    fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail'));
+    fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail',k !== 'rail'));
     $('#editor').showModal();
   }
   $('#add-bus').onclick=()=>openEditor('bus'); $('#add-rail').onclick=()=>openEditor('rail'); $('#add-car').onclick=()=>openEditor('vehicle'); $('#add-flight').onclick=()=>openEditor('flight');
   $('#close').onclick=$('#cancel').onclick=()=>$('#editor').close();
   $('#item-form').onsubmit=async event=>{
     event.preventDefault(); const form=event.currentTarget; const values={};
-    try { if (kind === 'rail') await loadStations(); fields[kind].forEach(([key])=>{const v=form.elements[key].value.trim(); if(v) values[key]=kind === 'rail' ? stationCode(v) : v;}); await api('items'+(editing ? '/'+editing.id : ''),json(editing ? 'PUT':'POST',{kind,name:form.elements.name.value,entities:values})); $('#editor').close(); await refresh(); }
+    try { if (kind === 'rail') await loadStations(); fields[kind].forEach(([key])=>{const field=form.elements[key]; const v=field.dataset.entityId || field.value.trim(); if(v) values[key]=kind === 'rail' ? stationCode(v) : v;}); await api('items'+(editing ? '/'+editing.id : ''),json(editing ? 'PUT':'POST',{kind,name:form.elements.name.value,entities:values})); $('#editor').close(); await refresh(); }
     catch(e){message('#editor-message',e.message);}
   };
   function editActions(card, item) {
@@ -157,8 +162,8 @@
   async function refresh(){try{const [config,view]=await Promise.all([api('items'),api('overview')]);items=config.items;overview=view;render();message('#message','');}catch(e){message('#message',e.message);}}
   $('#rail-search').onsubmit=async event=>{event.preventDefault();const f=event.currentTarget;message('#rail-status','Finding trains…');$('#rail-results').replaceChildren();try{await loadStations();const params=new URLSearchParams({from:stationCode(f.elements.origin.value),to:stationCode(f.elements.destination.value)});const data=await api('rail/departures?'+params);message('#rail-status',(data.stale ? 'Showing older results. '+(data.notice||'') : (data.cached?'Cached results. ':'Updated. '))+' '+new Date(data.updated_at*1000).toLocaleString());if(!data.services.length) $('#rail-results').append(el('p','No departures found.','muted'));for(const train of data.services){const c=el('article',null,'card block');c.append(el('h3',train.destination||'Departure'));const time = value => { if (!value) return ''; const d = new Date(value); return Number.isNaN(d.valueOf()) ? value : d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }; c.append(el('p',[time(train.scheduled),train.expected && train.expected!==train.scheduled ? 'Expected '+time(train.expected):'',train.cancelled?'Cancelled':'',train.platform?'Platform '+train.platform:'',train.operator].filter(Boolean).join(' · ')));$('#rail-results').append(c);}}catch(e){message('#rail-status',e.message);}};
   async function busTypes(){const root=$('#bus-types');root.replaceChildren();try{const data=await api('bus/types');const unknown=data.unknown || data.unknown_codes || [];if(!Array.isArray(unknown)||!unknown.length){root.append(el('p','No unclassified buses to show.','muted'));return;}for(const entry of unknown){const code=String(typeof entry==='object' ? (entry.code || entry.vehicle || '') : entry);if(!code)continue;const row=el('div',null,'value-row');row.append(el('span',code));const select=el('select');[['','Choose type'],['single','Single-decker'],['double','Double-decker']].forEach(([v,l])=>{const option=el('option',l);option.value=v;select.append(option);});select.onchange=async()=>{if(!select.value)return;try{await api('bus/types',json('POST',{code,deck:select.value}));await busTypes();}catch(e){message('#message',e.message);}};row.append(select);root.append(row);}}catch(e){root.append(el('p',e.message,'muted'));}}
-  async function busSettings(){try{const data=await api('bus/settings');const target=$('#bus-fields');target.replaceChildren();busFields.forEach(([k,l])=>formField(target,k,l,String(data[k]??''),false));}catch(e){message('#bus-settings-message',e.message);}}
-  $('#bus-settings').onsubmit=async event=>{event.preventDefault();const value={};busFields.forEach(([k])=>value[k]=event.currentTarget.elements[k].value);try{await api('bus/settings',json('PUT',value));message('#bus-settings-message','Saved.');}catch(e){message('#bus-settings-message',e.message);}};
+  async function busSettings(){try{const data=await api('bus/settings');const target=$('#bus-fields');target.replaceChildren();busFields.forEach(([k,l])=>formField(target,k,l,String(data[k]??''),false,k.endsWith('_entity')));}catch(e){message('#bus-settings-message',e.message);}}
+  $('#bus-settings').onsubmit=async event=>{event.preventDefault();const value={};busFields.forEach(([k])=>value[k]=event.currentTarget.elements[k].dataset.entityId || event.currentTarget.elements[k].value);try{await api('bus/settings',json('PUT',value));message('#bus-settings-message','Saved.');}catch(e){message('#bus-settings-message',e.message);}};
   $('#import-bus').onclick=async()=>{message('#import-message','Reading IH Jobs settings…');try{
     let hass=window.parent?.document.querySelector('home-assistant')?.hass;
     if(!hass?.callWS) throw new Error('Open Transport inside Home Assistant to import the bus settings.');
@@ -167,7 +172,6 @@
     let source=typeof plugin.settings==='string'?JSON.parse(plugin.settings):plugin.settings;if(!source || typeof source!=='object')throw new Error('Could not read the bus job settings.');const settings={};for(const key of importedKeys)if(source[key] !== undefined)settings[key]=source[key];
     const result=await api('bus/import',json('POST',{settings}));message('#import-message','Imported '+result.imported_files+' files and '+result.imported_bus_types+' bus type answers. Configure the BODS key and enable the Transport bus runner in add-on settings.');await busSettings();await busTypes();await refresh();
   }catch(e){message('#import-message',e.message||'Could not import the bus job.');}};
-  try { const hass=window.parent?.document.querySelector('home-assistant')?.hass; if(hass?.states){const list=el('datalist');list.id='ha-entities';Object.keys(hass.states).sort().forEach(id=>{const o=el('option');o.value=id;list.append(o);});document.body.append(list);} }catch(_){}
   document.querySelectorAll('#rail-search input').forEach(stationInput);
   showTab(active);refresh();busTypes();busSettings();
 })();

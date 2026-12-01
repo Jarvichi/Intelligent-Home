@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import bus
+import entities
 import rail
 import store
 
@@ -102,6 +103,19 @@ class RailTests(unittest.TestCase):
         self.assertFalse(self.source.requests)
     def test_unexpected_shapes_are_safe(self):
         self.assertEqual(rail.normalise({'services':[{'temporalData':[]},{'temporalData':'x'}]}),[])
+
+class EntityDirectoryTests(unittest.TestCase):
+    def test_only_safe_entity_fields_are_returned(self):
+        class HA:
+            def get(self, path):
+                self.path = path
+                return [{'entity_id':'sensor.example_battery','state':'80','attributes':{'friendly_name':'Example battery','unit_of_measurement':'%','private':'hidden'}},
+                        {'entity_id':'binary_sensor.example_charging','state':'on','attributes':{}},
+                        {'entity_id':'invalid','state':'bad'}, None]
+        ha = HA(); result = entities.directory(ha)
+        self.assertEqual(ha.path, 'states')
+        self.assertEqual(result, [{'id':'binary_sensor.example_charging','name':'binary_sensor.example_charging','state':'on'},
+                                  {'id':'sensor.example_battery','name':'Example battery','state':'80'}])
 
 class StoreTests(unittest.TestCase):
     def test_save_validation_and_delete(self):
