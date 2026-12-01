@@ -30,10 +30,10 @@ class RailTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.path=Path(self.temp.name)/'state.db'; self.now=1000000
-        self.source=Opener({'services':[{'temporalData':{'departure':{'scheduleAdvertised':'09:00','realtimeForecast':'09:03'}},'locationMetadata':{'platform':{'planned':'2'}},'destination':[{'location':{'name':'Example'}}]}]})
+        self.source=Opener({'services':[{'temporalData':{'departure':{'scheduleAdvertised':'09:00','realtimeForecast':'09:03'}},'locationMetadata':{'platform':{'planned':'2'}},'destination':[{'location':{'description':'Example'}}]}]})
         self.rail=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
     def test_cache_and_stale_after_rate_limit(self):
-        first=self.rail.search('ABC'); self.assertEqual(first['services'][0]['platform'],'2')
+        first=self.rail.search('ABC'); self.assertEqual(first['services'][0]['platform'],'2'); self.assertEqual(first['services'][0]['destination'],'Example')
         self.assertTrue(self.rail.search('ABC')['cached']); self.assertEqual(len(self.source.requests),1)
         self.now+=301
         self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())
@@ -130,6 +130,49 @@ class BusTests(unittest.TestCase):
             runner=bus.Bus(d,{'bus_mode':'live'},ha=object())
             runner.jobs_status=lambda:'unknown'; self.assertEqual(runner.run_once()['state'],'blocked')
             runner.jobs_status=lambda:'live'; self.assertEqual(runner.run_once()['state'],'blocked')
+    def test_blocked_reason_identifies_live_job_and_unreachable_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            runner=bus.Bus(d,{'bus_mode':'live'},ha=object())
+            runner._get=lambda *args,**kwargs: b'{"plugins":{"bus_watch":{"mode":"live"}}}'
+            self.assertIn('still running',runner.run_once()['reason'])
+            def unavailable(*args, **kwargs): raise bus.BusError('Cannot reach IH Jobs.')
+            runner._get=unavailable
+            self.assertEqual(runner.run_once()['reason'],'Cannot reach IH Jobs.')
+            runner._get=lambda *args,**kwargs: b'{"plugins":{}}'
+            self.assertIn('did not report',runner.run_once()['reason'])
+
+    def test_import_reports_unverified_source_without_mutating(self):
+        with tempfile.TemporaryDirectory() as d:
+            runner=bus.Bus(d,{'bus_mode':'disabled'},ha=object())
+            def unavailable(*args, **kwargs): raise bus.BusError('Cannot reach IH Jobs.')
+            runner._get=unavailable
+            with self.assertRaisesRegex(bus.BusError,'Cannot reach IH Jobs'): runner.migrate({})
+            self.assertFalse((Path(d)/'bus_watch').exists())
+
+    def test_import_allows_empty_database_created_by_bus_types_view(self):
+        with tempfile.TemporaryDirectory() as d:
+            runner=bus.Bus(d,{'bus_mode':'disabled'},ha=object()); runner.jobs_status=lambda:'off'
+            code, _ = bus.bus_watch.http_overrides(str(Path(d)/'bus_watch'), 'GET')
+            self.assertEqual(code,200); self.assertTrue((Path(d)/'ih.db').exists())
+            def get(path,*args,**kwargs):
+                if path.endswith('/files'): return b'{"files":{}}'
+                if path.endswith('/overrides'): return b'{"overrides":{"12345":"double"}}'
+                raise AssertionError(path)
+            runner._get=get
+            runner.migrate({'line_ref':'x'})
+            code, data=bus.bus_watch.http_overrides(str(Path(d)/'bus_watch'),'GET')
+            self.assertEqual(code,200); self.assertEqual(data['overrides'],{'12345':'double'})
+
+    def test_import_refuses_database_with_existing_answers(self):
+        with tempfile.TemporaryDirectory() as d:
+            runner=bus.Bus(d,{'bus_mode':'disabled'},ha=object()); runner.jobs_status=lambda:'off'
+            code, _ = bus.bus_watch.http_overrides(str(Path(d)/'bus_watch'), 'POST', {'code':'12345','deck':'single'})
+            self.assertEqual(code,200)
+            runner._get=lambda path,*args,**kwargs: b'{"files":{}}' if path.endswith('/files') else b'{"overrides":{"12345":"double"}}'
+            with self.assertRaisesRegex(bus.BusError,'already has bus data'): runner.migrate({})
+            self.assertFalse((Path(d)/'bus_watch'/'transport_settings.json').exists())
+            self.assertEqual(bus.bus_watch.http_overrides(str(Path(d)/'bus_watch'),'GET')[1]['overrides']['12345'],'single')
+
     def test_import_preserves_snapshot_and_refuses_overwrite(self):
         with tempfile.TemporaryDirectory() as d:
             runner=bus.Bus(d,{'bus_mode':'disabled'},ha=object()); runner.jobs_status=lambda:'off'

@@ -91,7 +91,8 @@ class Handler(BaseHTTPRequestHandler):
                         data=json.loads(self.svc.bus._get('/plugin/bus_watch/overrides',True,max_bytes=1024*1024));return self.reply(200,data)
                     if method=='POST': return self.reply(200,self.svc.bus.set_job_override(self.body()))
                 if method in ('GET','POST'):
-                    code,value=bus.bus_watch.http_overrides(str(self.svc.bus.folder),method,self.body() if method=='POST' else None)
+                    with self.svc.bus.lock:
+                        code,value=bus.bus_watch.http_overrides(str(self.svc.bus.folder),method,self.body() if method=='POST' else None)
                     return self.reply(code,value)
             return self.reply(404,{'error':'Not found.'})
         except (ValueError,store.Invalid,rail.RailError,bus.BusError) as e:
