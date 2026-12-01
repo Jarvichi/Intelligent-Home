@@ -4,12 +4,11 @@
   const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
   const fields = {
     bus: [['outbound','Outbound entity'],['return','Return entity'],['promise','Promise entity'],['schedule','Schedule entity']],
-    vehicle: [['status','Status entity'],['battery','Battery entity'],['range','Range entity'],['odometer','Odometer entity'],['fuel','Fuel entity'],['charging','Charging entity']],
     flight: [['status','Status entity'],['departure','Departure entity'],['arrival','Arrival entity'],['departure_time','Departure time entity'],['arrival_time','Arrival time entity']],
     rail: [['origin','From station'],['destination','To station']]
   };
-  const tabs = {buses:'bus',trains:'rail',cars:'vehicle',flights:'flight',settings:null};
-  const labels = {bus:'bus journey',rail:'train route',vehicle:'car',flight:'flight'};
+  const tabs = {buses:'bus',trains:'rail',cars:null,flights:'flight',settings:null};
+  const labels = {bus:'bus journey',rail:'train route',flight:'flight'};
   const busFields = [['operator_ref','Operator reference'],['line_ref','Line reference'],['sweep_stop','Outbound stop reference'],['promise_stop','Promise stop reference'],['direction','Direction'],['morning_entity','Outbound entity'],['publish_entity','Return entity'],['promise_entity','Promise entity'],['schedule_entity','Schedule entity']];
   const importedKeys = new Set(['operator_ref','line_ref','presence_entity','direction','stops','schedule','closed','route_stops','route_polyline','start_before_min','shadow_after_min','dm_when_eta_min','avg_speed_kmh','road_factor','stale_min','sweep_start','sweep_end','sweep_km','sweep_stop','promise_stop','keep_days','seconds','poll_seconds','operator_name','ai_order','ai_retry_days','return_leg','return_route_stops','publish_entity','morning_entity','promise_entity','schedule_entity','publish_name','morning_name','publish_interval','promise_rows','return_row_prefix','direction_label']);
   let active = 'buses', items = [], overview = null, editing = null, kind = 'bus';
@@ -114,7 +113,7 @@
     fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail',k !== 'rail'));
     $('#editor').showModal();
   }
-  $('#add-bus').onclick=()=>openEditor('bus'); $('#add-rail').onclick=()=>openEditor('rail'); $('#add-car').onclick=()=>openEditor('vehicle'); $('#add-flight').onclick=()=>openEditor('flight');
+  $('#add-bus').onclick=()=>openEditor('bus'); $('#add-rail').onclick=()=>openEditor('rail'); $('#add-flight').onclick=()=>openEditor('flight');
   $('#close').onclick=$('#cancel').onclick=()=>$('#editor').close();
   $('#item-form').onsubmit=async event=>{
     event.preventDefault(); const form=event.currentTarget; const values={};
@@ -139,14 +138,14 @@
     return card;
   }
   function render() {
-    for(const [section,k] of [['bus','bus'],['car','vehicle'],['flight','flight']]) {
+    for(const [section,k] of [['bus','bus'],['flight','flight']]) {
       const root=$('#'+section+'-items');root.replaceChildren(); const matching=items.filter(i=>i.kind===k);
       if(!matching.length) root.append(el('p','Nothing added yet. Add one in Settings.','muted'));
       matching.forEach(i=>root.append(itemCard(i)));
     }
     const routes=$('#rail-routes'); routes.replaceChildren();
     items.filter(i=>i.kind==='rail').forEach(item=>{const card=el('div',null,'card block'); const select=el('button',item.name+' · '+stationName(item.entities.origin)+(item.entities.destination ? ' → '+stationName(item.entities.destination) : ''),'btn btn-outline');select.type='button';select.onclick=()=>{const f=$('#rail-search');f.elements.origin.value=stationName(item.entities.origin);f.elements.destination.value=stationName(item.entities.destination);f.requestSubmit();};card.append(select);routes.append(card);});
-    for (const k of ['bus','rail','vehicle','flight']) {
+    for (const k of ['bus','rail','flight']) {
       const root = $('#config-'+k); root.replaceChildren();
       const matching = items.filter(item => item.kind === k);
       if (!matching.length) root.append(el('p', 'Nothing added yet.', 'muted'));
