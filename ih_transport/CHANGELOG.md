@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.4
+- Cache a public station directory and clarify train authentication errors.
+
 ## 0.1.3
 - Move transport setup and editing into a dedicated Settings tab.
 

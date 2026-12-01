@@ -4,7 +4,7 @@ Install IH Transport and open its panel from Home Assistant. Access is restricte
 
 ## Trains
 
-Enter the existing Realtime Trains token in `rtt_api_token` and select its type (access or refresh) in the add-on settings. The existing Home Assistant secret is not automatically passed to the add-on. Search for station names in the Trains tab or when adding a saved route. The station directory is cached for seven days and uses the same request budget. Searches are on demand, cached for at least three minutes and shared across screens. The add-on keeps a persistent request budget of 9 per minute, 90 per hour and 900 per day; this leaves headroom below the provider's published limits of 10, 100 and 1,000 respectively. Other applications using the same account do not share this local budget. If Realtime Trains returns a rate limit response, the add-on honours its retry delay and shows cached results when available.
+Enter the existing Realtime Trains token in `rtt_api_token` and select its type (access or refresh) in the add-on settings. The existing Home Assistant secret is not automatically passed to the add-on. Search for station names in the Trains tab or when adding a saved route. Station names and codes come from a public directory downloaded in full and cached locally for 30 days. Individual station searches and credentials are not sent to the directory provider, and the download does not use the Realtime Trains request allowance. An internet connection is needed the first time; the last cached directory is used if a later refresh fails. Searches are on demand, cached for at least three minutes and shared across screens. The add-on keeps a persistent request budget of 9 per minute, 90 per hour and 900 per day; this leaves headroom below the provider's published limits of 10, 100 and 1,000 respectively. Other applications using the same account do not share this local budget. If Realtime Trains returns a rate limit response, the add-on honours its retry delay and shows cached results when available.
 
 ## Cars and flights
 
@@ -23,3 +23,7 @@ Custom feed, fleet and webhook URLs are not imported because they can contain cr
 ## Private API
 
 The unpublished port 8864 offers `GET /healthz` and a bearer-token-protected read-only API. Set a nonempty `api_token` before using it. The administrative panel is served through Home Assistant ingress on port 8865.
+
+## Station data attribution
+
+Station names and CRS codes are downloaded from [UK railway stations](https://github.com/davwheat/uk-railway-stations), by davwheat, based on [Trainline EU station data](https://github.com/trainline-eu/stations) and its listed sources. The data is licensed under the [Open Database License](STATION-DATA-LICENCE.txt). The locally cached copy contains only names and CRS codes.
