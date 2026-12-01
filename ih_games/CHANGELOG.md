@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.6] - 2026-12-01
+- A finished play session (20+ min) now always gets its after-game message: it may go one over `max_per_day`, like a big trophy. Before, an earlier message the same day (a trophy in the morning) used up the limit and the evening session got no message.
+
 ## [0.17.5] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

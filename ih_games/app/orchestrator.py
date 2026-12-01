@@ -185,6 +185,7 @@ def run(ctx, now=None):
             continue
 
         has_big = any(e.get("big") for e in valid_events)
+        has_session = any(e.get("kind") == "session" for e in valid_events)   # a finished 20+ min session always gets its after-game message
         in_quiet = _is_quiet(now_dt, p.get("quiet_start") or q_start, p.get("quiet_end") or q_end)   # per-player override
 
         # Check constraints
@@ -194,7 +195,7 @@ def run(ctx, now=None):
         if is_playing and not has_big:
             continue
 
-        if len(msgs_today) >= int(p.get("max_per_day", 1)) + (1 if has_big else 0):
+        if len(msgs_today) >= int(p.get("max_per_day", 1)) + (1 if (has_big or has_session) else 0):
             continue
 
         if last_time and (now_dt - last_time) < datetime.timedelta(hours=3):
