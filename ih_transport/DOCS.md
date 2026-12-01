@@ -8,7 +8,7 @@ Enter the existing Realtime Trains token in `rtt_api_token` and select its type 
 
 ## Cars and flights
 
-The Cars tab displays the existing Overview / Cars dashboard using its live card configuration and Home Assistant session, including its vehicle tabs, charging history, Polestar summary and available actions. It requires that dashboard and its custom cards to be installed; if they cannot be loaded, the tab offers a retry. Vehicle names, registration numbers and entity mappings stay in the existing private dashboard configuration. Charging totals use the sessions available on the dashboard history sensor; if the sensor only contains a subset of the recorded sessions, totals are marked unavailable rather than presented as complete.
+The Cars tab displays the existing Overview / Cars dashboard using its live card configuration and Home Assistant session, including its vehicle tabs, charging history and available actions. Polestar data comes from the existing car card and its configured vehicle integration. It requires that dashboard and its custom cards to be installed; if they cannot be loaded, the tab offers a retry. Vehicle names, registration numbers and entity mappings stay in the existing private dashboard configuration. Charging totals use the sessions available on the dashboard history sensor; if the sensor only contains a subset of the recorded sessions, totals are marked unavailable rather than presented as complete.
 
 In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider or discover vehicle accounts automatically.
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.13
+- Remove the separate Polestar summary and use the existing Polestar car tab.
+
 ## 0.1.12
 - Sort weekly bus days in calendar order.
 

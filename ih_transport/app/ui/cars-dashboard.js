@@ -84,6 +84,19 @@
       catch (_) { element.textContent = 'Charging summary is temporarily unavailable.'; }
     }));
   }
+  function dashboardCards(view) {
+    // The Polestar vehicle is already in the main cars card. The old
+    // standalone table uses a separate data source and would duplicate it.
+    const result = [];
+    for (const section of view.sections || [{cards:view.cards || []}]) {
+      let skip = false;
+      for (const card of section.cards || []) {
+        if (card.type === 'heading') skip = /^polestar(?:\s+2)?$/i.test(String(card.heading || '').trim());
+        if (!skip) result.push(card);
+      }
+    }
+    return result;
+  }
   async function start(root) {
     if (mounted) return;
     if (loading) return loading;
@@ -95,7 +108,7 @@
         const config = await hass.callWS({type:'lovelace/config'});
         const view = findView(config);
         if (!view) throw new Error('The Cars view was not found in Overview.');
-        const configs = cardConfigs(view);
+        const configs = dashboardCards(view);
         if (!configs.some(card => card.type === 'custom:house-cars-card')) throw new Error('The Cars dashboard card was not found in Overview.');
         const used = [...new Set(configs.map(card => card.type).filter(type => resources[type]))];
         ensureCardContainer();
@@ -137,5 +150,5 @@
   document.addEventListener('hass-more-info', event => {
     try { home()?.dispatchEvent(new window.top.CustomEvent('hass-more-info', {bubbles:true, composed:true, detail:event.detail})); } catch (_) {}
   });
-  window.IHCarsDashboard = {start, refresh, findView, cardConfigs, chargeTotals, ensureResource, ensureCardContainer};
+  window.IHCarsDashboard = {start, refresh, findView, cardConfigs, chargeTotals, ensureResource, ensureCardContainer, dashboardCards};
 })();
