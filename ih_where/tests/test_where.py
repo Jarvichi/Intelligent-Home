@@ -814,6 +814,10 @@ class BssidNode(unittest.TestCase):
         r = self.run_a(self.A1, age=3 * W, motion={'utility_room': 40}, opts={'room_links': ['kitchen=hall']})
         self.assertEqual(r['room'], 'utility_room')
 
+    def test_stale_wifi_loses_to_older_motion_outside_window_when_alone(self):
+        r = self.run_a(self.A1, age=3 * W, motion={'utility_room': 2 * W}, opts={'room_links': ['kitchen=hall']}, home=('person_a',))
+        self.assertEqual(r['room'], 'utility_room')
+
     def test_unlinked_newer_motion_does_not_override_fresh_wifi(self):
         r = self.run_a(self.A1, age=300, motion={'utility_room': 30}, opts={'room_links': ['kitchen=hall']})
         self.assertEqual(r['room'], 'kitchen')

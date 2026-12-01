@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.2] - 2026-12-01
+- A stale Wi-Fi reading no longer outlives the motion that proves the person moved on. When the Wi-Fi reading is older than two windows and the person is the only one home, motion newer than the reading counts even after the recent window has passed. Before, a phone that only reports when its app wakes kept the answer on the old room (or unknown) once the motion aged out.
+
 ## [0.13.1] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

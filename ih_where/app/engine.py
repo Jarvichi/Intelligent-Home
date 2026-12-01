@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.13.0'
+VERSION = '0.13.2'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -287,7 +287,11 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
         ev.append({'kind': 'wifi_node', 'room': wroom, 'age_s': wifi_age, 'detail': 'phone connected to this room\'s Wi-Fi node; sticky, so it may lag behind the person'})
         # Fresher motion beats a sticky reading: in a room linked to the node's room, or anywhere once the reading is stale (> 2 windows).
         stale = wifi_age > 2 * window_s
-        newer = [(r, a) for r, a in recent if r != wroom and a < wifi_age and (stale or not adj or r in adj.get(wroom, ()))]
+        alone_home = all(h is False for q, h in homes.items() if q != person)
+        # A stale reading (the phone only reports when its app wakes) must not outlive the motion that proves the person moved on:
+        # when they are the only one home, motion newer than the reading counts even after the recent window has passed.
+        pool = sorted(motion.items(), key=lambda x: x[1]) if (stale and alone_home) else recent
+        newer = [(r, a) for r, a in pool if r != wroom and a < wifi_age and (stale or not adj or r in adj.get(wroom, ()))]
         if newer:
             room, age = newer[0]
             ev.append({'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(age), 'detail': 'someone, not who; newer than the Wi-Fi node reading'})
