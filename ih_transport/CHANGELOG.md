@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.12
+- Sort weekly bus days in calendar order.
+
 ## 0.1.11
 - Improve mobile layouts for bus and train information, show train destinations, remove the redundant heading and make navigation tabs span the page.
 - Fix bus import after an empty database is created, and explain why a handover is blocked.

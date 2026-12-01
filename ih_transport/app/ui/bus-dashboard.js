@@ -72,10 +72,23 @@
     const element=text('div','Loading…','card bus-markdown'); bindVisibility(element,config);
     templates.push({element,template:config.content || ''}); return element;
   }
+  function weekdaySortConfig(config) {
+    if (!Array.isArray(config.rows) || !Array.isArray(config.columns)) return config;
+    const days = {mon:1, monday:1, tue:2, tuesday:2, wed:3, wednesday:3, thu:4, thursday:4, fri:5, friday:5, sat:6, saturday:6, sun:7, sunday:7};
+    const column = config.columns.find(c => c.key === 'day');
+    if (!column || column.sort_by || !config.rows.some(row => days[String(row?.day || '').trim().toLowerCase()])) return config;
+    const rows = config.rows.map(row => {
+      if (!row || typeof row !== 'object') return row;
+      const copy = {...row};
+      Object.defineProperty(copy, '_ih_weekday_order', {value:days[String(row.day || '').trim().toLowerCase()] || 99, enumerable:false});
+      return copy;
+    });
+    return {...config, rows, columns:config.columns.map(c => c === column ? {...c, sort_by:'_ih_weekday_order'} : c)};
+  }
   async function table(config,hass) {
     await IHCarsDashboard.ensureCardContainer();
     await IHCarsDashboard.ensureResource({tag:'house-table-card',url:'/local/house-cards/house-table-card.js'});
-    const card=document.createElement('house-table-card'); card.setConfig(config); card.hass=hass;
+    const card=document.createElement('house-table-card'); card.setConfig(weekdaySortConfig(config)); card.hass=hass;
     bindVisibility(card,config); updates.push(current=>{card.hass=current;}); return card;
   }
   async function renderView(view,hass) {
@@ -129,5 +142,5 @@
     if(!mounted)return;
     try {const hass=home()?.hass;if(!hass)return;updates.forEach(update=>update(hass));updateTemplates(hass);}catch(_){}
   }
-  window.IHBusDashboard={start,refresh,visible};
+  window.IHBusDashboard={start,refresh,visible,weekdaySortConfig};
 })();
