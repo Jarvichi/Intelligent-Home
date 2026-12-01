@@ -137,5 +137,5 @@
   document.addEventListener('hass-more-info', event => {
     try { home()?.dispatchEvent(new window.top.CustomEvent('hass-more-info', {bubbles:true, composed:true, detail:event.detail})); } catch (_) {}
   });
-  window.IHCarsDashboard = {start, refresh, findView, cardConfigs, chargeTotals};
+  window.IHCarsDashboard = {start, refresh, findView, cardConfigs, chargeTotals, ensureResource, ensureCardContainer};
 })();

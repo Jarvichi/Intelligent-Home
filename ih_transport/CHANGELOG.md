@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.10
+- Show the existing Transport dashboard bus views and controls in the Buses tab.
+
 ## 0.1.9
 - Fix Cars dashboard card rendering and add charging-period totals.
 
