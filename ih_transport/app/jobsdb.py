@@ -26,6 +26,10 @@ MAINTAIN_EVERY_S = 3600                # housekeeping looks at most this often
 MIGRATIONS = [
     (1, "CREATE TABLE bus_deck_overrides(code TEXT PRIMARY KEY, deck TEXT NOT NULL CHECK(deck IN ('single','double')), "
         "set_at TEXT NOT NULL, set_by TEXT NOT NULL)"),
+    # 2: petrol / diesel fill-up log of the Cars tab (fuel.py); one row per fill-up
+    (2, "CREATE TABLE fuel_fillups(id INTEGER PRIMARY KEY AUTOINCREMENT, car_id TEXT NOT NULL, date TEXT NOT NULL, litres REAL NOT NULL, "
+        "cost_gbp REAL NOT NULL, odometer REAL, full INTEGER NOT NULL DEFAULT 1, added TEXT NOT NULL)"),
+    (3, "CREATE INDEX fuel_fillups_car ON fuel_fillups(car_id, date)"),
 ]
 
 _LOG = logging.getLogger('ih_jobs')

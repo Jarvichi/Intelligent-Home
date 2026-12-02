@@ -115,7 +115,7 @@ class Bus:
         try:
             with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
                 tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-                expected = {'schema_version', 'kv', 'ih_legacy_import', 'bus_deck_overrides'}
+                expected = {'schema_version', 'kv', 'ih_legacy_import', 'bus_deck_overrides', 'fuel_fillups'}   # fuel_fillups: the Cars fuel log, not bus data
                 if not {'schema_version','ih_legacy_import','bus_deck_overrides'} <= tables or tables - expected:
                     raise BusError('Transport already has bus data; import would overwrite it.')
                 for table in tables & {'kv','ih_legacy_import','bus_deck_overrides'}:

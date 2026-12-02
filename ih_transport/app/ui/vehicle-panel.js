@@ -3,6 +3,7 @@
   'use strict';
   let selected = '', root = null, lastCars = [], lastSignature = '', busy = false;
   const histories = {};   // car id -> {at, points, limit, hours, busy}: the 48 h battery graph, loaded from api/cars/<id>/history (cached 10 minutes)
+  const fuels = {};   // car id -> {at, data, busy}: the fuel log numbers of a petrol car, from api/cars/<id>/fuel (cached 10 minutes)
   const labels={door_fl:'Door',status:'Status',since_refuel:'Since refuel',oil_change_in:'Oil change in',service_in:'Service in',battery:'Battery',fuel:'Fuel',range:'Range',odometer:'Odometer',location:'Location',charging:'Charging',lock_state:'Lock status',doors:'Doors',windows:'Windows',boot:'Boot',bonnet:'Bonnet',cable:'Cable',charge_limit:'Charge limit',time_to_full:'Time to full',voltage_12v:'12V battery',service_due:'Service due',oil_level:'Oil level',tyre_fl:'Front left',tyre_fr:'Front right',tyre_rl:'Rear left',tyre_rr:'Rear right'};
   const actionNames={lock:'Lock',unlock:'Unlock',preheat:'Preheat',cool:'Cool'};
   function node(tag,value,cls){const n=document.createElement(tag);if(value!=null)n.textContent=String(value);if(cls)n.className=cls;return n;}
@@ -45,8 +46,14 @@
     box.append(g,node('div',Number.isFinite(raw)?Math.round(raw)+'%':'—','vp-pct'));return box;
   }
   function isStale(car){const timestamp=Date.parse(car.updated_at);return !Number.isFinite(timestamp)||Date.now()-timestamp>car.valid_for_seconds*1000;}
+  // 'today' / 'yesterday' / 'N days ago' from the date (YYYY-MM-DD) of the last fill-up; '' when there is no usable date.
+  function fuelAgo(day){
+    const p=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(day||''));if(!p)return '';
+    const now=new Date(),n=Math.round((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-Date.UTC(+p[1],+p[2]-1,+p[3]))/86400000);
+    return n<=0?'today':n===1?'yesterday':n+' days ago';
+  }
   // Status lines, in the old card's words: open / closed / locked.
-  function statusLines(m,electric){
+  function statusLines(m,electric,fuelLast){
     const out=[], line=(label,text,warn)=>{const l=node('div',label+': '+text,'vp-line'+(warn?' vp-warn':''));out.push(l);};
     const doorKeys=['door_fl','door_fr','door_rl','door_rr'], windowKeys=['window_fl','window_fr','window_rl','window_rr'];
     const doorOpen=doorKeys.some(k=>isOn(m[k]))||(m.doors&&String(m.doors.state).toLowerCase()==='on');
@@ -60,7 +67,9 @@
     const wOpen=windowKeys.some(k=>isOn(m[k]))||isOn(m.windows);
     if(wOpen||m.windows||windowKeys.some(k=>m[k]))line('windows',wOpen?'open':'closed',wOpen);
     for(const [key,label] of [['boot','boot'],['bonnet','bonnet']])if(m[key])line(label,isOn(m[key])?'open':'closed',isOn(m[key]));
-    if(m.since_refuel&&known(m.since_refuel)){const d=distance(m.since_refuel);line('last fill',d==null?'—':d.toLocaleString('en-GB')+' mi ago',false);}
+    const ago=fuelAgo(fuelLast&&fuelLast.date);
+    if(ago)line('last fill',ago,false);
+    else if(m.since_refuel&&known(m.since_refuel)){const d=distance(m.since_refuel);line('last fill',d==null?'—':d.toLocaleString('en-GB')+' mi ago',false);}
     else if(m.cable&&electric){const t=String(m.cable.state).toUpperCase();line('cable',t==='CONNECTED'||t==='CHARGING_CABLE_LOCKED'||t==='ON'||t==='PLUGGED'||t==='PLUGGED_IN'?'in':'out',false);}
     return out;
   }
@@ -133,6 +142,33 @@
     g.append(svg('text',{x:0,y:h-2,class:'vp-spark-txt'},hours+'h ago'),svg('text',{x:w,y:h-2,'text-anchor':'end',class:'vp-spark-txt'},'now'));
     box.append(g);return box;
   }
+  // Fuel cost graph (the old card's hcFuelGraph): bars = cost of each fill-up, line = price per litre.
+  function fuelGraph(series){
+    const W=200,H=96,P=8,n=series.length,bw=Math.max(6,Math.min(22,(W-P*2)/n-4)),mc=Math.max(...series.map(x=>x.cost),1),pl=series.map(x=>x.ppl),lo=Math.min(...pl),span=Math.max(Math.max(...pl)-lo,4);
+    const X=(i)=>P+(n===1?(W-P*2)/2:i*(W-P*2-bw)/(n-1))+bw/2,Y=(v)=>H-6-(v/mc)*(H-22),YP=(v)=>10+(1-(v-lo)/span)*(H-40);
+    const box=node('div',null,'vp-spark'),g=svg('svg',{viewBox:'0 0 '+W+' '+H,class:'vp-spark-svg vp-fuelgraph',role:'img','aria-label':'Fuel cost per fill-up and price per litre'});
+    series.forEach((x,i)=>g.append(svg('rect',{x:(X(i)-bw/2).toFixed(1),y:Y(x.cost).toFixed(1),width:bw,height:(H-6-Y(x.cost)).toFixed(1),rx:2,class:'vp-bar'})));
+    if(n>1)g.append(svg('polyline',{points:series.map((x,i)=>X(i).toFixed(1)+','+YP(x.ppl).toFixed(1)).join(' '),class:'vp-ppl'}));
+    series.forEach((x,i)=>g.append(svg('circle',{cx:X(i).toFixed(1),cy:YP(x.ppl).toFixed(1),r:2.5,class:'vp-dot'})));
+    box.append(g);return box;
+  }
+  // Information rows of a petrol car: only the ones the fuel log can fill.
+  function fuelInfo(info,fu){
+    if(!fu||!fu.n)return;
+    if(fu.mpg!=null){const v=node('div',fmt(fu.mpg),'vp-val');v.append(' ',small('mpg'));info.append(pair('miles per gallon',v));}
+    if(fu.ppm!=null){const v=node('div',fmt(fu.ppm),'vp-val');v.append(' ',small('p/mi'));info.append(pair('cost per mile',v));}
+    info.append(pair('this month','£'+Number(fu.month_cost||0).toFixed(2)));
+    if(Array.isArray(fu.series)&&fu.series.length)info.append(fuelGraph(fu.series));
+  }
+  function loadFuel(car){
+    const rec=fuels[car.id]=fuels[car.id]||{at:0,data:null,busy:false};
+    if(rec.busy||Date.now()-rec.at<600000)return;
+    rec.busy=true;rec.at=Date.now();
+    fetch('api/cars/'+encodeURIComponent(car.id)+'/fuel').then(r=>r.json()).then(data=>{
+      rec.busy=false;if(!data||typeof data.n!=='number'||data.error)return;
+      rec.data=data;if(root&&selected===car.id)draw();
+    }).catch(()=>{rec.busy=false;});
+  }
   function loadHistory(car){
     const rec=histories[car.id]=histories[car.id]||{at:0,points:[],limit:null,hours:48,busy:false};
     if(rec.busy||Date.now()-rec.at<600000)return;
@@ -189,7 +225,8 @@
     card.append(top);
     const level=m.battery||m.fuel, showGauge=!!level&&level.unit==='%';
     const overview=node('div',null,'vehicle-overview vp-row3'), lines=node('div',null,'vp-lines');
-    for(const l of statusLines(m,electric))lines.append(l);
+    const fu=electric?null:(loadFuel(car),(fuels[car.id]||{}).data);
+    for(const l of statusLines(m,electric,fu&&fu.last))lines.append(l);
     const mid=node('div',null,'vp-mid');
     if(m.range)mid.append(pair('range',miles(m.range)));
     if(m.odometer)mid.append(pair('odometer',odometer(m.odometer)));
@@ -208,9 +245,10 @@
     }
     const v=twelveVolt(m.voltage_12v);if(v)info.append(pair('12V battery',v));
     if(electric&&showGauge&&level.unit==='%'){loadHistory(car);const rec=histories[car.id]||{};info.append(spark(rec.points,rec.limit==null?num(m.charge_limit):rec.limit,Math.max(1,Math.min(rec.hours||48,rec.points&&rec.points.length?Math.ceil((Date.now()-rec.points[0][0])/3600000):48))));}
+    if(!electric)fuelInfo(info,fu);
     const hasTyres=['fl','fr','rl','rr'].some(k=>m['tyre_'+k])||m.top_image?.picture;
     if(info.children.length||hasTyres){const section=node('section',null,'vehicle-section vp-infosec');section.append(node('div','information','vp-div'));const row=node('div',null,'vp-inforow');if(info.children.length)row.append(info);if(hasTyres)row.append(tyres(m));section.append(row);card.append(section);}
-    const rows=Array.isArray(m.history?.rows)?m.history.rows:[], latest=m.history?.last||rows[0];
+    const rows=Array.isArray(m.history?.rows)?m.history.rows:[], latest=(fu&&fu.last)||m.history?.last||rows[0];
     if(latest)card.append(sessionLine(latest,electric));
     const allow=allowance(car,m);if(allow)card.append(allow);
     const maint=maintenance(m);if(maint)card.append(maint);
