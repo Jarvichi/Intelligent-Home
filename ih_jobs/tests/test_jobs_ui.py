@@ -99,6 +99,13 @@ class PayloadTests(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(ui_server.ROOT, name)), name)
         self.assertEqual(ui_server.ASSETS['/jobs-logic.js'], 'jobs-logic.js')
 
+    def test_bus_types_card_is_gone_but_points_to_transport(self):
+        html = open(os.path.join(ui_server.ROOT, 'index.html')).read()
+        js = open(os.path.join(ui_server.ROOT, 'ui.js')).read()
+        self.assertNotIn('bus-card', html); self.assertNotIn('api/bus-types', js)
+        self.assertIn('Bus types are now in IH Transport', html)
+        self.assertFalse(hasattr(ui_server, 'bus_call')); self.assertFalse(hasattr(ui_server.Handler, 'do_POST'))
+
 
 if __name__ == '__main__':
     unittest.main()

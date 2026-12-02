@@ -53,14 +53,14 @@ class Card(unittest.TestCase):
         titles = [c.get('title') for c in P.build_config(self.s())['views'][1]['sections'][0]['cards']]
         self.assertNotIn('Bus types', titles)
 
-    def test_card_has_dropdown_choice_save_and_admin_link(self):
-        s = self.s(type_code_entity='input_select.code', type_deck_entity='input_select.deck', type_save_entity='script.save', type_admin_url='/x')
+    def test_card_has_dropdown_choice_and_save(self):
+        s = self.s(type_code_entity='input_select.code', type_deck_entity='input_select.deck', type_save_entity='script.save')
         cards = P.build_config(s)['views'][1]['sections'][0]['cards']
         ent = [c for c in cards if c.get('title') == 'Bus types'][0]['entities']
         self.assertEqual([e['entity'] for e in ent], ['input_select.code', 'input_select.deck', 'script.save'])
         self.assertEqual(ent[2]['type'], 'button')
-        self.assertIn('unknown_codes', cards[-3]['content'])
-        self.assertIn('(/x)', cards[-1]['content'])
+        self.assertTrue(any('unknown_codes' in c.get('content', '') for c in cards))
+        self.assertNotIn('admin Bus types', json.dumps(cards))
 
 
 class Question(Base):
