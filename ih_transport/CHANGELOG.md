@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- The Cars tab now looks and behaves like the old Home Assistant car card: photo, status lines in words (doors, windows, boot, bonnet: open / closed / locked; cable in / out; last fill), range and odometer in rounded miles, round gauge with red / amber / green bands and a tick at the charge limit, time to full (`2h 15m`, charged, paused, waiting), limit, 12V battery as good / low / very low, tyre pressures in PSI at each wheel over the top-down picture (amber under 90% and red under 80% of target, "target N PSI"), a maintenance box (service, oil change, oil level) and a last charge or fill-up box. Controls and the sample / unavailable badges are unchanged.
+- Car format (still contract version 1, all new fields optional, saved cars keep working): `door_fl`, `door_fr`, `door_rl`, `door_rr`, `window_fl`, `window_fr`, `window_rl`, `window_rr`, `doors_secured`, `tyre_target_fl`, `tyre_target_fr`, `tyre_target_rl`, `tyre_target_rr`, `since_refuel`, `oil_change_in`, `service_in`, `status`. The `history` field also passes on its `last` attribute. The car settings form lists every field, including the tyres, which could not be chosen before.
+- Source patterns: `bmw_cardata` and `vag_connect` suggest the new fields (doors, windows, tyres and targets, tailgate, bonnet, since refuel, oil change, service, all-closures-secured); `bmw_cardata` now prefers the HV state of charge, range and vehicle mileage entities; `polestar_api` suggests cable and tyres (guesses).
+
 ## 0.2.1
 - New option `api_admin_token` (empty = off). A client that sends it as a bearer token on port 8864 may use every `api/` route the admin page uses (add, change and remove cars and saved items, bus settings, entity list), so the add-on can be set up without the page. `api_token` stays read-only.
 

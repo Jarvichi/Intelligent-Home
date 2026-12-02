@@ -143,6 +143,28 @@ class CarTests(unittest.TestCase):
         doc=cars.build('abc',cars.validate(self.car()),self.STATES)
         self.assertEqual((doc['version'],doc['id'],doc['name']),(1,'abc','T-Roc'))
         self.assertEqual(doc['metrics']['fuel']['state'],'55'); self.assertNotIn('range',doc['metrics'])
+    def test_new_optional_fields_validate_and_old_cars_still_work(self):
+        new=('door_fl','door_rr','window_fl','window_rr','doors_secured','tyre_target_fl','tyre_target_rr','since_refuel','oil_change_in','service_in','status')
+        for key in new: self.assertIn(key,cars.FIELDS)
+        old=cars.validate(self.car())   # a car saved before 0.3.0 has none of them
+        self.assertEqual(set(old['entities']),{'fuel'})
+        full=cars.validate(self.car(entities={k:'binary_sensor.x_'+k for k in new}))
+        self.assertEqual(set(full['entities']),set(new))
+        with self.assertRaises(cars.Invalid): cars.validate(self.car(entities={'door_fl':'not an entity'}))
+        with self.assertRaises(cars.Invalid): cars.validate(self.car(entities={'door_xx':'binary_sensor.x'}))
+    def test_hints_suggest_the_old_card_entities(self):
+        mini=[{'entity_id':e,'state':'1','attributes':{}} for e in ('sensor.cooper_e_battery_ev_target_state_of_charge','sensor.cooper_e_battery_hv_state_of_charge','binary_sensor.garage_cooper_e_door_state_front_driver','binary_sensor.garage_cooper_e_window_open_front_passenger','binary_sensor.garage_cooper_e_tailgate_door_state','binary_sensor.garage_cooper_e_hood_state','sensor.garage_cooper_e_tire_pressure_target_rear_left','sensor.garage_cooper_e_tire_pressure_rear_left')]
+        got=cars.suggest('bmw_cardata',mini)['entities']
+        self.assertEqual(got['battery'],'sensor.cooper_e_battery_hv_state_of_charge'); self.assertEqual(got['door_fl'],'binary_sensor.garage_cooper_e_door_state_front_driver')
+        self.assertEqual(got['window_fr'],'binary_sensor.garage_cooper_e_window_open_front_passenger'); self.assertEqual(got['boot'],'binary_sensor.garage_cooper_e_tailgate_door_state'); self.assertEqual(got['bonnet'],'binary_sensor.garage_cooper_e_hood_state')
+        self.assertEqual(got['tyre_rl'],'sensor.garage_cooper_e_tire_pressure_rear_left'); self.assertEqual(got['tyre_target_rl'],'sensor.garage_cooper_e_tire_pressure_target_rear_left')
+        troc=[{'entity_id':e,'state':'1','attributes':{}} for e in ('binary_sensor.garage_t_roc_door_front_left','binary_sensor.garage_t_roc_all_closures_secured','sensor.garage_t_roc_distance_since_refuelling','sensor.garage_t_roc_oil_change_in','sensor.garage_t_roc_service_in')]
+        got=cars.suggest('vag_connect',troc)['entities']
+        self.assertEqual((got['door_fl'],got['doors_secured'],got['since_refuel'],got['oil_change_in'],got['service_in']),('binary_sensor.garage_t_roc_door_front_left','binary_sensor.garage_t_roc_all_closures_secured','sensor.garage_t_roc_distance_since_refuelling','sensor.garage_t_roc_oil_change_in','sensor.garage_t_roc_service_in'))
+    def test_build_passes_the_new_metrics_and_the_history_last_session(self):
+        states=[{'entity_id':'sensor.t','state':'220','attributes':{'unit_of_measurement':'kPa'}},{'entity_id':'sensor.h','state':'3','attributes':{'last':{'t':'2026-12-01 09:00','kwh':12.5,'cost':'£2.00','secret':'x','nested':{'a':1}}}}]
+        doc=cars.build('abc',cars.validate(self.car(entities={'tyre_fl':'sensor.t','history':'sensor.h'})),states)
+        self.assertEqual(doc['metrics']['tyre_fl']['unit'],'kPa'); self.assertEqual(doc['metrics']['history']['last'],{'t':'2026-12-01 09:00','kwh':12.5,'cost':'£2.00'})
     def test_validation_rejects_bad_cars(self):
         for bad in (dict(self.car(),source='nope'),dict(self.car(),enabled='yes'),dict(self.car(),entities={'fuel':'not an entity'}),dict(self.car(),extra=1)):
             with self.assertRaises(cars.Invalid): cars.validate(bad)
