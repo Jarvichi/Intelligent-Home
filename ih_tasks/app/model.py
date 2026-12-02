@@ -37,6 +37,8 @@ TASK_FIELDS = (
      'options': [{'id': 'high', 'label': 'High'}, {'id': 'normal', 'label': 'Normal'}, {'id': 'low', 'label': 'Low'}], 'default': 'normal'},
     {'id': 'labels', 'label': 'Labels', 'type': 'labels', 'create': True, 'edit': True,
      'help': 'Type any label, or pick one already in use. Letters, digits and dashes; up to 8.'},
+    {'id': 'pr', 'label': 'Pull request', 'type': 'text', 'create': False, 'edit': True, 'max': 200,
+     'help': 'GitHub pull request link (https://github.com/owner/repo/pull/12). A task cannot go to Verifying without one. Leave empty to clear.'},
     {'id': 'raised_by', 'label': 'Raised by', 'type': 'readonly', 'create': True, 'edit': False,
      'help': 'Filled in for you: the signed-in user on this page, the caller on the API.'},
     {'id': 'blocked_by', 'label': 'Blocked by', 'type': 'tasks', 'create': True, 'edit': False},
@@ -151,7 +153,39 @@ def check_actor(actor):
     return actor
 
 
-def check_transition(task, to, actor, reason='', plan='', result='', has_open_question=False):
+PR_MAX = 200
+PR_RE = re.compile(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]{0,8}')
+VERIFY_GATE = 'a task cannot go to Verifying without a pull request: give it a PR link, or (for a parent) every child task needs its own PR link and must be in Verifying or Done'
+
+
+def check_pr(value):
+    """None or '' -> ''. Otherwise a GitHub pull request link: https://github.com/<owner>/<repo>/pull/<n>."""
+    if value in (None, ''):
+        return ''
+    if not isinstance(value, str):
+        raise RuleError('bad', 'pr must be text')
+    v = value.strip()
+    if len(v) > PR_MAX or not PR_RE.fullmatch(v):
+        raise RuleError('bad', 'pr must be a GitHub pull request link: https://github.com/<owner>/<repo>/pull/<number>')
+    return v
+
+
+def check_verify_gate(task, pr='', children=()):
+    """The Verifying gate. `pr` is the PR sent with the move ('' if none); `children` is [{id, stage, pr}] of the task's child tasks.
+    Allowed when the task has a PR (sent now or stored), or it has children and every child that is not Closed has a PR and is in
+    Verifying or Done. A Closed child (dropped work) is ignored; a parent whose children are all Closed needs a PR of its own."""
+    if pr or (task.get('pr') or ''):
+        return
+    live = [c for c in children if c['stage'] != 'closed']
+    if not live:
+        raise RuleError('conflict', 'task has no pull request. Rule: ' + VERIFY_GATE)
+    bad = ['#%d %s' % (c['id'], 'has no PR' if not c.get('pr') else 'is in %s' % STAGE_LABELS[c['stage']])
+           for c in live if not c.get('pr') or c['stage'] not in ('verifying', 'done')]
+    if bad:
+        raise RuleError('conflict', 'child task(s) not ready: %s. Rule: %s' % (', '.join(bad[:6]), VERIFY_GATE))
+
+
+def check_transition(task, to, actor, reason='', plan='', result='', has_open_question=False, pr='', children=()):
     """Refuse (RuleError) or return the cleaned {reason, plan, result} for a move of `task` (dict with stage, plan, verify_by) to stage `to`.
     Closing is not a transition: use check_close."""
     check_actor(actor)
@@ -175,6 +209,11 @@ def check_transition(task, to, actor, reason='', plan='', result='', has_open_qu
         raise RuleError('bad', 'a plan is needed to move to Planning')
     if 'no_question' in needs and has_open_question:
         raise RuleError('conflict', 'answer the open questions first: approving is the last step')
+    pr = check_pr(pr)
+    if pr and to != 'verifying':
+        raise RuleError('bad', 'pr is only sent with a move to Verifying (set it on its own with edit)')
+    if to == 'verifying':
+        check_verify_gate(task, pr, children)
     if (frm, to) == ('verifying', 'done'):
         by = task.get('verify_by') or 'check'
         if actor == 'check':
@@ -182,7 +221,7 @@ def check_transition(task, to, actor, reason='', plan='', result='', has_open_qu
                 raise RuleError('forbidden', 'this task needs the owner to look at it before it is done')
             if not result:
                 raise RuleError('bad', 'a check must give its result')
-    return {'reason': reason, 'plan': plan, 'result': result}
+    return {'reason': reason, 'plan': plan, 'result': result, 'pr': pr}
 
 
 def check_close(task, actor, reason_kind, detail='', duplicate_of=None):

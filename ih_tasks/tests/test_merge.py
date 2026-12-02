@@ -112,7 +112,7 @@ class Merge(Case):
         self.refused('conflict', self.s.merge, c, [a], 'owner')                     # a closed task cannot be the kept one
         self.refused('conflict', self.s.merge, a, [c], 'owner')
         d = self.new('Task four')
-        self.to_planning(d); self.s.transition(d, 'approved', 'owner'); self.s.transition(d, 'implementing', 'worker'); self.s.transition(d, 'verifying', 'worker')
+        self.to_planning(d); self.s.transition(d, 'approved', 'owner'); self.s.transition(d, 'implementing', 'worker'); self.s.transition(d, 'verifying', 'worker', pr='https://github.com/example/repo/pull/1')
         self.s.transition(d, 'done', 'check', result='ok')
         self.refused('conflict', self.s.merge, a, [d], 'owner')                     # nor a finished one
         self.assertEqual(self.s.merge(a, [b], 'worker')['merged'], [b])             # a worker may merge, as it may close

@@ -3,7 +3,7 @@ import os, shutil, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
 import main as APP
 from test_api import OWNER, WORKER, Server, call
-from test_store import Case
+from test_store import Case, PR
 
 
 class Children(Case):
@@ -48,18 +48,16 @@ class Children(Case):
     def test_parent_cannot_verify_until_children_finished(self):
         p = self.parent()
         a = self.s.create_child(p, 'a', 'worker')['id']; b = self.s.create_child(p, 'b', 'worker')['id']
-        self.refused('conflict', self.s.transition, p, 'verifying', 'worker')
-        for c in (a, b):
-            self.s.transition(c, 'implementing', 'worker'); self.s.transition(c, 'verifying', 'worker', verify_by='owner')
-        self.refused('conflict', self.s.transition, p, 'verifying', 'worker')
+        self.refused('conflict', self.s.transition, p, 'verifying', 'worker', pr=PR)      # children still open, even with a PR of its own
+        self.s.transition(a, 'implementing', 'worker'); self.s.transition(a, 'verifying', 'worker', verify_by='owner', pr=PR)
+        self.refused('conflict', self.s.transition, p, 'verifying', 'worker', pr=PR)      # b is still Approved
         self.s.transition(a, 'done', 'owner')
-        self.refused('conflict', self.s.transition, p, 'verifying', 'worker')
         self.assertEqual(self.s.get(p)['waiting_on'], 'children')
         self.s.close_task(b, 'worker', 'wont_do', 'not needed')          # Closed also counts as finished
         t = self.s.get(p)
         self.assertEqual((t['children_open'], t['waiting_on']), (0, 'worker'))
         self.assertIn('children_finished', [e['kind'] for e in t['history']])
-        self.assertEqual(self.s.transition(p, 'verifying', 'worker', verify_by='owner')['stage'], 'verifying')
+        self.assertEqual(self.s.transition(p, 'verifying', 'worker', verify_by='owner', pr=PR)['stage'], 'verifying')
 
     def test_list_counts_and_limits_and_merge(self):
         p = self.parent(); c = self.s.create_child(p, 'a', 'worker')['id']
@@ -115,7 +113,7 @@ class Api(unittest.TestCase):
         self.assertEqual((code, ch['stage'], ch['parent_id']), (200, 'approved', n))
         code, par = call(self.p, 'GET', '/tasks/%d' % n, None, WORKER)
         self.assertEqual((par['stage'], par['children'][0]['id']), ('implementing', ch['id']))
-        code, _ = call(self.p, 'POST', '/tasks/%d/move' % n, {'to': 'verifying'}, WORKER)
+        code, _ = call(self.p, 'POST', '/tasks/%d/move' % n, {'to': 'verifying', 'pr': 'https://github.com/example/repo/pull/3'}, WORKER)
         self.assertEqual(code, 409)
         self.assertEqual(call(self.p, 'POST', '/tasks/%d/children' % n, {'nope': 1}, WORKER)[0], 400)
 

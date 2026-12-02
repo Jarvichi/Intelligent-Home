@@ -92,6 +92,12 @@
     }
     return el('button', { 'class': 't-card', type: 'button', 'aria-label': 'Task ' + t.id + ': ' + t.title, on: { click: function () { openTask(t.id); } } }, body);
   }
+  /* The task's pull request as a link (only a real GitHub pull request link becomes one). A task without one shows nothing, except while it is being worked on: then a hint, because it cannot go to Verifying without one. */
+  function prLine(t) {
+    if (t.pr && /^https:\/\/github\.com\//.test(t.pr)) return el('p', { 'class': 't-overview-meta t-pr' }, ['Pull request: ', el('a', { href: t.pr, target: '_blank', rel: 'noopener noreferrer', text: t.pr.replace(/^https:\/\/github\.com\//, '') })]);
+    if (!t.pr && (t.stage === 'implementing' || t.stage === 'approved')) return el('p', { 'class': 't-overview-meta t-pr', text: 'No pull request yet. A task cannot go to Verifying without one (add it under Details, Edit details).' });
+    return null;
+  }
   function labelChips(t) {
     return (t.labels || []).length ? el('span', { 'class': 't-labels' }, t.labels.map(function (x) { return el('span', { 'class': 't-label', text: x }); })) : null;
   }
@@ -516,7 +522,7 @@
       el('div', { 'class': 't-overview-top' }, [el('span', { 'class': 't-eyebrow', text: 'TASK #' + t.id }), el('span', { 'class': 't-stage', text: t.stage_label })]),
       el('h2', { text: t.title }),
       el('p', { 'class': 't-overview-meta', text: [WAIT_TEXT[t.waiting_on] || '', (t.priority || 'normal') + ' priority', t.due ? 'Due ' + t.due : '', t.raised_by ? 'Raised by ' + t.raised_by : '', t.run_now ? 'Work now requested' : '', t.remind_at ? 'Reminder ' + t.remind_at : '', t.stage === 'closed' ? closeLabel(t.closed_reason) + (t.duplicate_of ? ' of #' + t.duplicate_of : '') + (t.closed_detail ? ': ' + t.closed_detail : '') : ''].filter(Boolean).join(' · ') }),
-      labelChips(t), t.description ? el('p', { 'class': 't-text t-overview-description', text: t.description }) : el('p', { 'class': 't-empty', text: 'No description yet.' })]);
+      prLine(t), labelChips(t), t.description ? el('p', { 'class': 't-text t-overview-description', text: t.description }) : el('p', { 'class': 't-empty', text: 'No description yet.' })]);
     root.appendChild(summary);
     var message = msgLine();
     if (t.question) {

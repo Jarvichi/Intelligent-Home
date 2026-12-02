@@ -20,6 +20,7 @@ Rules the add-on enforces (a request that breaks one is refused):
 - **"Needs input" is a flag, not a stage.** A task has at most one open question set. Question types: `choice`, `multi`, `yesno`, `text`. Each set carries a plain line saying what happens after the answer. The answer is stored on the SAME task, which stays in its stage. In Planning the task is flagged for the worker to update the plan.
 - **Comments are notes on the task.** They never create another task and never change the stage.
 - **Going back.** Approved, Implementing or Verifying can go back to Planning with a reason; the plan must then be approved again. Verifying can go back to Implementing with a reason (the check failed). An approved plan cannot be edited in place.
+- **The Verifying gate (0.11.0).** A task cannot go to Verifying without a pull request. Each task has an optional `pr` (a GitHub link, `https://github.com/<owner>/<repo>/pull/<n>`). The move to Verifying is refused (409, "a task cannot go to Verifying without a pull request ...") unless the task has a `pr` (stored, or sent with the move as `pr`), or it is a parent whose child tasks (ignoring Closed ones) all have a `pr` and are in Verifying or Done. A parent whose children are all Closed needs a PR of its own. Children have no children, so there is no deeper level. Done and Closed moves are not affected. To add a PR to an existing task, `POST /tasks/<n>/edit {"pr": "..."}` (owner or worker; works in any stage); `"pr": ""` clears it.
 - **Closing** needs one of the four reasons. `duplicate` needs the number of the task it repeats. A worker must also give a detail for won't do and dropped. Only the owner reopens a Closed or Done task.
 - **Duplicates on create.** A new task whose title nearly matches an OPEN task is still stored (nothing is lost), then closed at once as a duplicate of that task, with a line in both histories. Send `allow_duplicate: true` to skip the check.
 - **Merge.** Open tasks that are the same piece of work can be merged into one (see "Merge and duplicates"). An approval is never lost in a merge.
@@ -110,13 +111,13 @@ Port 8818. Send `Authorization: Bearer <token>` and JSON. Unknown fields are ref
 | `GET /tasks/<n>/history` | | The history only. |
 | `GET /legacy?kind=todo_uid&value=...` | | The task that carries an old id. |
 | `POST /tasks` | `title`, `description?`, `due?` (YYYY-MM-DD), `priority?` (`high`, `normal` default, `low`), `labels?` (list of words), `raised_by?` (who asked; default: the caller, "claude" for the worker token), `blocked_by?` / `depends_on?` / `relates_to?` (lists of task numbers; all must exist), `source?`, `legacy?`, `allow_duplicate?` | Reply: `task`, `duplicate_of`, `similar`, `existing`. |
-| `POST /tasks/<n>/move` | `to`, `reason?`, `plan?`, `result?`, `verify_by?` | `plan` only with a move to Planning. `verify_by` (`check` or `owner`) with a move to Planning or Verifying. |
+| `POST /tasks/<n>/move` | `to`, `reason?`, `plan?`, `result?`, `verify_by?`, `pr?` | `plan` only with a move to Planning. `verify_by` (`check` or `owner`) with a move to Planning or Verifying. `pr` (a GitHub pull request link) only with a move to Verifying; see the Verifying gate. |
 | `POST /tasks/<n>/plan` | `plan`, `verify_by?` | Worker, in Planning: a rewritten plan (after a rejection or an answer). |
 | `POST /tasks/<n>/reject` | `comment` | Owner, in Planning. |
 | `POST /tasks/<n>/close` | `reason`, `detail?`, `duplicate_of?` | `reason` is `wont_do`, `duplicate`, `already_done` or `dropped`. |
 | `POST /tasks/<n>/comment` | `text` | |
 | `GET /labels` | | Labels in use: `labels` `[{label, count}]`, most used first. |
-| `POST /tasks/<n>/edit` | `title?`, `description?`, `due?`, `priority?`, `labels?` (a list replaces the old labels; `[]` clears them) | Workers take `high` tasks before `normal` before `low`, whatever the stage. |
+| `POST /tasks/<n>/edit` | `title?`, `description?`, `due?`, `priority?`, `labels?` (a list replaces the old labels; `[]` clears them), `pr?` (a GitHub pull request link; `""` clears it) | Workers take `high` tasks before `normal` before `low`, whatever the stage. |
 | `POST /tasks/<n>/run_now` | `on?` (true by default) | Owner: ask for "Work this now" (To do, Approved or a plan sent back for revision; no open question) or cancel it. A worker may only clear it (`on: false`). History line added; a move or close clears it. `409` when a worker has nothing to do on the task. |
 | `POST /tasks/<n>/ask` | `questions` `[{id?, text, type, options?}]`, `after` | Worker. `409` if a set is already open. |
 | `POST /tasks/<n>/answer` | `answers` `{id: value}`, `note?` | Owner. Every question must be answered. |
