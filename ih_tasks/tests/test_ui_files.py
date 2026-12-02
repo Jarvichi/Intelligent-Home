@@ -99,7 +99,7 @@ class Files(unittest.TestCase):
         version = re.search(r'^version: "([^"]+)"', cfg, re.M).group(1)
         self.assertEqual(json.loads((ADDON / 'app' / 'manifest.json').read_text())['version'], version)
         self.assertIn("VERSION = '%s'" % version, (ADDON / 'app' / 'main.py').read_text())
-        self.assertIn('## %s' % version, (ADDON / 'CHANGELOG.md').read_text())
+        self.assertRegex((ADDON / 'CHANGELOG.md').read_text(), r'## \[?%s\]?' % re.escape(version))
         self.assertIn('boot: auto', cfg)
         self.assertIn('watchdog: "http://[HOST]:[PORT:8818]/healthz"', cfg)
         self.assertIn('ingress_port: 8823', cfg)
@@ -119,6 +119,8 @@ class Files(unittest.TestCase):
 
     def test_own_copy_of_ihlib_is_current(self):
         for f in (ROOT / 'ihlib').glob('*.py'):
+            if not (ADDON / 'app' / 'ihlib' / f.name).exists():
+                continue    # master-only modules (broker, series, ...) are copied into an add-on only when it uses them
             self.assertEqual((ADDON / 'app' / 'ihlib' / f.name).read_text(), f.read_text(), f.name)
 
 

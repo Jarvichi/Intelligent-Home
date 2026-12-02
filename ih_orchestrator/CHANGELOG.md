@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.1] - 2026-12-02
+
+### Changed
+- The Appearance button is now inside a tools dropdown menu (burger glyph, no "Tools" text), matching IH Tasks.
+
 ## [0.17.0] - 2026-12-02
 
 ### Added

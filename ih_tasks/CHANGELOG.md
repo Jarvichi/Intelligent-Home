@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.19] - 2026-12-02
+- The Tools dropdown trigger is now the burger glyph (no "Tools" text).
+
 ## [0.10.18] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 
