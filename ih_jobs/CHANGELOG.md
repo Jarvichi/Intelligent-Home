@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.23.3] - 2026-12-02
+- Bus types now live only in IH Transport. The "Bus types" card is gone from the Jobs admin page (a one-line note points to IH Transport), and so are its ingress endpoints `/api/bus-types` (GET and POST). The Transport page card (`transport_page`) no longer shows the "Open the admin Bus types card" link, and the `type_admin_url` setting is ignored.
+- Unchanged: `GET` and `POST /plugin/bus_watch/overrides` (used by IH Transport and the Home Assistant save script), the answers in `/data/ih.db`, and the `unknown_codes` attributes.
+
 ## [0.23.2] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 
