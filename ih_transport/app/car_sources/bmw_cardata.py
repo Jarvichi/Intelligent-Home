@@ -5,6 +5,7 @@ WHERE = 'Custom integration custom_components/cardata.'
 FUEL = 'electric'
 CONFIRMED = False
 HINTS = {
+    'allowed_mileage': [r'^sensor\..*allowed_mileage$'],
     'battery': [r'^sensor\..*battery_hv_state_of_charge$', r'^sensor\..*(battery|state_of_charge|soc)'],
     'range': [r'^sensor\..*range_ev_remaining_range$', r'^sensor\..*(remaining_range|_range)'],
     'odometer': [r'^sensor\..*vehicle_mileage$', r'^sensor\..*(odometer|mileage)'],

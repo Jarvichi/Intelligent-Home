@@ -5,6 +5,7 @@ WHERE = 'Custom integration custom_components/vag_connect. Entity ids look like 
 FUEL = 'petrol'
 CONFIRMED = True
 HINTS = {
+    'allowed_mileage': [r'^sensor\..*allowed_mileage$'],
     'fuel': [r'^sensor\..*_fuel_level$'],
     'range': [r'^sensor\..*(?<!secondary_engine)_range$'],
     'odometer': [r'^sensor\..*_odometer$'],

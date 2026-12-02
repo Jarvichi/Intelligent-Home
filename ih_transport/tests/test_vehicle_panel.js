@@ -12,7 +12,7 @@ const window={top:{document:{querySelector:()=>({hass})}}};
 let clock=Date.now(); class Clock extends Date {constructor(...args){super(...(args.length?args:[clock]));} static now(){return clock;}}
 const now=new Clock().toISOString();
 let data={cars:[{id:'a',name:'Electric car',fuel_type:'electric',updated_at:now,valid_for_seconds:120,fixture:true,metrics:{battery:{state:'65',unit:'%'},range:{state:'200',unit:'mi'}},actions:[{id:'lock',domain:'lock',service:'lock',entity:'lock.example'}]},{id:'b',name:'Petrol car',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,metrics:{fuel:{state:'30',unit:'L'}},actions:[]}]};
-let offline=false;const fetch=async()=>{if(offline)throw new Error('offline');return {ok:true,json:async()=>data};};
+let offline=false,historyBody={};const fetch=async(url)=>{if(offline)throw new Error('offline');return {ok:true,json:async()=>/history/.test(url)?historyBody:data};};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','vehicle-panel.js'),'utf8'),{window,document,fetch,Date:Clock,Number,JSON,Math,String});
 function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const hit=walk(c,pred);if(hit)return hit;}return null;}
 (async()=>{
@@ -33,7 +33,7 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
    top_image:{state:'available',unit:'',picture:'/local/house-cards/img/mini_top.png'},
    history:{state:'3',unit:'',last:{t:'2026-12-01 09:00',kwh:12.5,cost:'£2.00',p:'7p'}}}}]};
  await window.IHVehiclePanel.refresh(root);let all=text(root);
- for(const want of ['range|62 mi','odometer|7,671 mi','doors: open','windows: closed','boot: closed','bonnet: open','cable: in','60%','limit|80%','2h 15m','low','12.2 V','36','target 36 PSI','12.5 kWh · £2.00','last charge session'])assert(all.includes(want),'missing '+want+' in '+all);
+ for(const want of ['range|62 mi','odometer|7671.2 mi','doors: open','windows: closed','boot: closed','bonnet: open','cable: in','60%','limit|80%','2h 15m','low','12.2 V','36','target 36 PSI','12.5 kWh · £2.00','last charge session'])assert(all.includes(want),'missing '+want+' in '+all);
  const classes=[];(function w(n){if(n.attributes&&n.attributes.class)classes.push([n.attributes.class,n.children.map(c=>c.textContent).join('')]);(n.children||[]).forEach(w);})(root);
  assert(classes.some(c=>/vp-tyre vp-bad/.test(c[0])&&c[1]==='29PSI'),'200 kPa (29 PSI) of 36 is red');assert(classes.some(c=>/vp-tyre vp-warn/.test(c[0])&&c[1]==='32PSI'),'220 kPa of 250 is amber');
  assert(walk(root,n=>n.attributes&&n.attributes.class==='vp-tick'),'limit tick');
@@ -41,5 +41,14 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  await window.IHVehiclePanel.refresh(root);all=text(root);
  for(const want of ['doors: unlocked','last fill: 100 mi ago','service in about 3 months (90 days)','oil change in 20 days','oil level 80%','55%','fuel'])assert(all.includes(want),'missing '+want+' in '+all);
  assert(!all.includes('12V battery')&&!all.includes('time to full')&&!all.includes('Tyre'));
+ data={cars:[{id:'e2',name:'Mini',plate:'AB12 CDE',fuel_type:'electric',updated_at:now,valid_for_seconds:120,actions:[],metrics:{battery:{state:'60',unit:'%'},charge_limit:{state:'80',unit:'%'},odometer:{state:'8069.14',unit:'mi'},allowed_mileage:{state:'11770',unit:'mi',odometer:8069.1,lease_end_allowance:24000,annual_allowance:6000},history:{state:'2',unit:'',rows:[{t:'2026-12-01 09:00',p:'7p',kwh:12.5,cost:'£2.00',off:'100%'},{t:'2026-11-20 20:00',p:'28p',kwh:30,cost:'£8.40'}]}}}]};
+ const hist=Date.now();historyBody={points:[[hist-40*3600000,50],[hist-20*3600000,40],[hist-2*3600000,70]],limit:80,hours:48};
+ await window.IHVehiclePanel.refresh(root);await new Promise(r=>setTimeout(r,5));all=text(root);
+ for(const want of ['AB12 CDE','UK','odometer|8069.1 mi','Mini lease mileage','3,701 mi under','8,069','6,000 miles a year · 24,000 total lease allowance','Charging history','40h ago','now'])assert(all.includes(want),'missing '+want+' in '+all);
+ assert(walk(root,n=>n.attributes&&n.attributes.class==='vp-spark-limit'),'dashed limit line');assert(walk(root,n=>n.attributes&&/vp-spark-line vp-up/.test(n.attributes.class||'')),'rising segments are green');
+ const table=walk(root,n=>n.tag==='table'),filter=walk(root,n=>n.tag==='input'&&/Filter charges/.test(n.placeholder||''));assert(table&&filter);
+ const bodyRows=()=>walk(table,n=>n.tag==='tbody').children.filter(r=>r.className==='vp-row');assert.equal(bodyRows().length,2);assert(text(bodyRows()[0]).includes('2026-12-01'),'newest first');
+ filter.value='28p';filter.oninput();assert.equal(bodyRows().length,1);assert(text(bodyRows()[0]).includes('8.40')||text(bodyRows()[0]).includes('£8.40'));
+ const row=bodyRows()[0];row.onclick();assert.equal(row.attributes['aria-expanded'],'true');
  console.log('Shared vehicle panel handles selection, actions, fixture and stale data.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

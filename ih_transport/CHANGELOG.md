@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- Cars tab closer to the old car card: compact top block (grey car name left, yellow UK number plate right, photo, then status lines | range and odometer | gauge); odometer shows one decimal (8069.1 mi); the Information block has label-left / value-right rows (time to full, limit, 12V battery) beside the tyres, with the 48 h charge graph (0 / 50 / 100 grid, dashed charge-limit line, `48h ago` / `now`).
+- New read-only route `GET api/cars/<id>/history?hours=48` (battery, else fuel, history from Home Assistant; cached 10 minutes; the read token may use it).
+- New optional car field `allowed_mileage` (settings form, source hints for bmw_cardata and vag_connect): draws the lease mileage bar (driven against allowed today, under / over, "miles a year" and total allowance when the sensor has those attributes).
+- Charge and fuel history is now a table with a filter box, sortable date and expandable rows (up to 50 sessions).
+
 ## 0.3.0
 - The Cars tab now looks and behaves like the old Home Assistant car card: photo, status lines in words (doors, windows, boot, bonnet: open / closed / locked; cable in / out; last fill), range and odometer in rounded miles, round gauge with red / amber / green bands and a tick at the charge limit, time to full (`2h 15m`, charged, paused, waiting), limit, 12V battery as good / low / very low, tyre pressures in PSI at each wheel over the top-down picture (amber under 90% and red under 80% of target, "target N PSI"), a maintenance box (service, oil change, oil level) and a last charge or fill-up box. Controls and the sample / unavailable badges are unchanged.
 - Car format (still contract version 1, all new fields optional, saved cars keep working): `door_fl`, `door_fr`, `door_rl`, `door_rr`, `window_fl`, `window_fr`, `window_rl`, `window_rr`, `doors_secured`, `tyre_target_fl`, `tyre_target_fr`, `tyre_target_rl`, `tyre_target_rr`, `since_refuel`, `oil_change_in`, `service_in`, `status`. The `history` field also passes on its `last` attribute. The car settings form lists every field, including the tyres, which could not be chosen before.
