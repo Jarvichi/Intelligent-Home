@@ -8,7 +8,7 @@
     ['window_fl','Window: front left (open sensor)'],['window_fr','Window: front right'],['window_rl','Window: rear left'],['window_rr','Window: rear right'],
     ['tyre_fl','Tyre pressure: front left'],['tyre_fr','Tyre pressure: front right'],['tyre_rl','Tyre pressure: rear left'],['tyre_rr','Tyre pressure: rear right'],
     ['tyre_target_fl','Tyre target: front left'],['tyre_target_fr','Tyre target: front right'],['tyre_target_rl','Tyre target: rear left'],['tyre_target_rr','Tyre target: rear right'],
-    ['since_refuel','Distance since last refuel'],['oil_change_in','Oil change in (days)'],['service_in','Service in (days)']];
+    ['since_refuel','Distance since last refuel'],['oil_change_in','Oil change in (days)'],['service_in','Service in (days)'],['allowed_mileage','Lease mileage allowed to date (miles)']];
   const ACTIONS = [['lock','Lock control (lock entity)'],['preheat','Preheat (button entity)'],['cool','Cool (button entity)']];
   const FUEL = ['electric','petrol','diesel','hybrid','unknown'];
   let root = null, dialog = null, sources = [], cars = [], editing = null, entityDirectory = null, onChange = () => {};

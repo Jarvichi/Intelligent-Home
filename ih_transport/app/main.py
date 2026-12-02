@@ -4,6 +4,8 @@ import json
 import os
 import re
 import threading
+import time
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -28,6 +30,7 @@ class Services:
         self.store = store.Store(self.root / 'transport.sqlite')
         self.cars = cars.CarStore(self.root / 'transport.sqlite')
         self.rail = rail.Rail(self.root / 'transport.sqlite', opts.get('rtt_api_token'), opts.get('rtt_token_type','access'), opts.get('rail_cache_seconds',300), opener=rail_opener)
+        self.history_cache={}
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
     def overview(self):
         items=self.store.list()
@@ -35,6 +38,33 @@ class Services:
         result['rail_routes']=[{'id':i['id'],'name':i['name'],'origin':i['entities']['origin'],'destination':i['entities'].get('destination','')} for i in items if i['kind']=='rail']
         result['bus']={'state':self.bus.last.get('state','disabled'),'reason':self.bus.last.get('reason','')}
         result['rail_configured']=bool(self.opts.get('rtt_api_token'))
+        return result
+    def car_history(self, ident, hours=48):
+        """Read-only: the last `hours` of the car's battery (or fuel) level for the graph, cached for 10 minutes. Returns {points, limit, hours}."""
+        hours=max(1,min(168,int(hours)))
+        key=(ident,hours); hit=self.history_cache.get(key)
+        if hit and time.time()-hit[0]<600: return hit[1]
+        car=next((c for c in self.cars.list() if c['id']==ident and c.get('enabled',True)),None)
+        if not car: raise ValueError('Car not found.')
+        entity=cars.history_entity(car)
+        points=[]
+        if entity:
+            end=datetime.now(timezone.utc); span=hours
+            while True:
+                start=end-timedelta(hours=span)
+                path='history/period/%s?end_time=%s&filter_entity_id=%s&minimal_response&no_attributes'%(start.strftime('%Y-%m-%dT%H:%M:%SZ'),end.strftime('%Y-%m-%dT%H:%M:%SZ'),entity)
+                rows=(self.ha.get(path,60) or [[]])[0]
+                points=cars.history_points(rows,int(start.timestamp()*1000),int(end.timestamp()*1000))
+                if len(points)==1: points.append([int(end.timestamp()*1000),points[0][1]])   # unchanged sensor: flat line to now
+                if len(points)>=2 or span<=6: break
+                span=max(6,span//2)   # a young recorder can return nothing for a long window: retry shorter
+        limit=None
+        limit_entity=car['entities'].get('charge_limit')
+        if limit_entity:
+            try: limit=float(next((r.get('state') for r in (self.ha.get('states') or []) if r.get('entity_id')==limit_entity),None))
+            except (TypeError,ValueError): limit=None
+        result={'points':points[-400:],'limit':limit,'hours':hours}
+        self.history_cache[key]=(time.time(),result)
         return result
     def bus_settings(self):
         settings=self.bus.settings()
@@ -78,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
             if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [])})
+            match=re.fullmatch(r'/cars/([a-f0-9]{32})/history',path)
+            if match and method=='GET':
+                query=parse_qs(parsed.query); return self.reply(200,self.svc.car_history(match.group(1),int((query.get('hours') or ['48'])[0])))
             if method=='GET' and path=='/cars/config' and admin: return self.reply(200,{'cars':self.svc.cars.list(),'sources':cars.source_list()})
             if method=='GET' and path=='/cars/suggest' and admin:
                 query=parse_qs(parsed.query); return self.reply(200,cars.suggest((query.get('source') or [''])[0],self.svc.ha.get('states') or [],(query.get('contains') or [''])[0]))

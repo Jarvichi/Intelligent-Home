@@ -248,6 +248,38 @@ class BusTests(unittest.TestCase):
             self.assertEqual(runner.settings()['line_ref'],'x')
             with self.assertRaises(bus.BusError): runner.migrate({})
 
+class CarHistoryTests(unittest.TestCase):
+    def test_points_drop_bad_values_and_clamp_to_the_window(self):
+        rows=[{'state':'50','last_changed':'2026-12-01T10:00:00+00:00'},{'state':'unavailable','last_changed':'2026-12-01T11:00:00+00:00'},{'state':'60','last_updated':'2026-12-01T12:00:00Z'},'x']
+        pts=cars.history_points(rows,0,2**60)
+        self.assertEqual([p[1] for p in pts],[50.0,60.0]); self.assertLess(pts[0][0],pts[1][0])
+    def test_history_entity_prefers_battery(self):
+        self.assertEqual(cars.history_entity({'entities':{'battery':'sensor.b','fuel':'sensor.f'}}),'sensor.b')
+        self.assertEqual(cars.history_entity({'entities':{'fuel':'sensor.f'}}),'sensor.f'); self.assertEqual(cars.history_entity({'entities':{}}),'')
+    def test_route_is_read_only_cached_and_minimal(self):
+        import main
+        calls=[]
+        class HA:
+            def get(self,path,timeout=30):
+                calls.append(path)
+                if path.startswith('history'): return [[{'state':'40','last_changed':'2026-12-01T10:00:00+00:00'}]]
+                return [{'entity_id':'sensor.lim','state':'80'}]
+        with tempfile.TemporaryDirectory() as d:
+            svc=main.Services.__new__(main.Services); svc.opts={'api_token':'read'}; svc.history_cache={}; svc.ha=HA(); svc.cars=cars.CarStore(Path(d)/'t.sqlite')
+            saved=svc.cars.save({'source':'ha_entities','name':'Mini','fuel_type':'electric','entities':{'battery':'sensor.b','charge_limit':'sensor.lim'},'actions':{}})
+            out=svc.car_history(saved['id'],48)
+            self.assertEqual(out['limit'],80.0); self.assertEqual(len(out['points']),2)   # one recorded state becomes a flat line to now
+            self.assertIn('minimal_response',calls[0]); self.assertIn('no_attributes',calls[0])
+            n=len(calls); svc.car_history(saved['id'],48); self.assertEqual(len(calls),n)   # cached
+            with self.assertRaises(ValueError): svc.car_history('0'*32,48)
+            self.assertEqual(ApiTokenTests().call(svc,'GET','/cars/%s/history?hours=48'%saved['id'],'read'),200)
+            self.assertEqual(ApiTokenTests().call(svc,'GET','/cars/%s/history'%saved['id']),401)
+    def test_allowed_mileage_field_and_attributes(self):
+        self.assertIn('allowed_mileage',cars.FIELDS)
+        states=[{'entity_id':'sensor.a','state':'11770','attributes':{'unit_of_measurement':'mi','odometer':8069.1,'lease_end_allowance':24000,'junk':'x'}}]
+        doc=cars.build('x',cars.validate({'source':'ha_entities','name':'M','fuel_type':'electric','entities':{'allowed_mileage':'sensor.a'},'actions':{}}),states)
+        m=doc['metrics']['allowed_mileage']; self.assertEqual((m['odometer'],m['lease_end_allowance']),(8069.1,24000)); self.assertNotIn('junk',m)
+
 class ApiTokenTests(unittest.TestCase):
     def call(self, svc, method, path, token=None, body=None):
         import threading, http.client

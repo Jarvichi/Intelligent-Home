@@ -10,7 +10,9 @@ from datetime import datetime, timezone
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 FIELDS = ('battery','fuel','range','odometer','location','charging','lock_state','doors','windows','boot','bonnet','cable','charge_limit','time_to_full','voltage_12v','service_due','oil_level','history','tyre_fl','tyre_fr','tyre_rl','tyre_rr','image','top_image',
           # added in 0.3.0, all optional: per-door / per-window open sensors, tyre target pressures, maintenance and a short status text
-          'door_fl','door_fr','door_rl','door_rr','window_fl','window_fr','window_rl','window_rr','doors_secured','tyre_target_fl','tyre_target_fr','tyre_target_rl','tyre_target_rr','since_refuel','oil_change_in','service_in','status')
+          'door_fl','door_fr','door_rl','door_rr','window_fl','window_fr','window_rl','window_rr','doors_secured','tyre_target_fl','tyre_target_fr','tyre_target_rl','tyre_target_rr','since_refuel','oil_change_in','service_in','status',
+          # added in 0.4.0: lease mileage allowed to date (attributes odometer, lease_end_allowance, annual_allowance are passed on when present)
+          'allowed_mileage')
 ACTION_FIELDS = {'lock':'lock', 'preheat':'button', 'cool':'button'}
 TYPES = ('electric','petrol','diesel','hybrid','unknown')
 
@@ -70,6 +72,10 @@ def build(kind, config, states, now=None):
             value['rows'] = [{k:(v[:150] if isinstance(v,str) else v) for k,v in entry.items() if k in safe and isinstance(v,(str,int,float,bool))} for entry in attributes['rows'][:50] if isinstance(entry,dict)]
         if key == 'history' and isinstance(attributes.get('last'), dict):   # the old house card's attribute: the latest session {t,p,kwh,cost,off,dur}
             value['last'] = {k:(v[:150] if isinstance(v,str) else v) for k,v in attributes['last'].items() if k in ('t','date','p','label','kwh','litres','cost','cost_gbp','off','dur','odometer','full','ppl') and isinstance(v,(str,int,float,bool))}
+        if key=='allowed_mileage':
+            for name in ('odometer','lease_end_allowance','annual_allowance'):
+                number=attributes.get(name)
+                if isinstance(number,(int,float)) and not isinstance(number,bool): value[name]=number
         if key=='location':
             lat,lon=attributes.get('latitude'),attributes.get('longitude')
             if isinstance(lat,(int,float)) and isinstance(lon,(int,float)) and -90<=lat<=90 and -180<=lon<=180: value['latitude'],value['longitude']=lat,lon
@@ -89,6 +95,22 @@ def build(kind, config, states, now=None):
             actions.append({'id':key,'entity':entity,'domain':'button','service':'press'})
     return {'version':1,'id':kind,'name':config['name'],'plate':config.get('plate',''),'fuel_type':config['fuel_type'],'metrics':metrics,'actions':actions,'updated_at':(now or datetime.now(timezone.utc)).isoformat(),'valid_for_seconds':120,'fixture':fixture}
 
+
+def history_entity(config):
+    """The entity whose recent values make the 48 h graph: battery for an electric car, else fuel."""
+    return config['entities'].get('battery') or config['entities'].get('fuel') or ''
+
+def history_points(rows, start_ms, end_ms):
+    """[[ms, value], ...] from HA history rows (minimal response); anything not numeric or outside the window is dropped."""
+    out=[]
+    for row in rows or []:
+        if not isinstance(row,dict): continue
+        stamp=row.get('last_changed') or row.get('last_updated')
+        try:
+            t=int(datetime.fromisoformat(str(stamp).replace('Z','+00:00')).timestamp()*1000); v=float(row.get('state'))
+        except (TypeError,ValueError): continue
+        if v==v and abs(v)!=float('inf') and t<=end_ms: out.append([max(t,start_ms),round(v,1)])
+    return out
 
 def build_all(cars, states, now=None):
     return [build(c['id'], c, states, now) for c in cars if c.get('enabled', True)]

@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   let selected = '', root = null, lastCars = [], lastSignature = '', busy = false;
+  const histories = {};   // car id -> {at, points, limit, hours, busy}: the 48 h battery graph, loaded from api/cars/<id>/history (cached 10 minutes)
   const labels={door_fl:'Door',status:'Status',since_refuel:'Since refuel',oil_change_in:'Oil change in',service_in:'Service in',battery:'Battery',fuel:'Fuel',range:'Range',odometer:'Odometer',location:'Location',charging:'Charging',lock_state:'Lock status',doors:'Doors',windows:'Windows',boot:'Boot',bonnet:'Bonnet',cable:'Cable',charge_limit:'Charge limit',time_to_full:'Time to full',voltage_12v:'12V battery',service_due:'Service due',oil_level:'Oil level',tyre_fl:'Front left',tyre_fr:'Front right',tyre_rl:'Rear left',tyre_rr:'Rear right'};
   const actionNames={lock:'Lock',unlock:'Unlock',preheat:'Preheat',cool:'Cool'};
   function node(tag,value,cls){const n=document.createElement(tag);if(value!=null)n.textContent=String(value);if(cls)n.className=cls;return n;}
@@ -24,6 +25,9 @@
   // Distances are shown in miles (the old house card did the same): km readings are converted, anything else is left as it is.
   function distance(metric){const n=num(metric);if(!Number.isFinite(n))return null;return (metric.unit||'').toLowerCase()==='km'?Math.round(n*KM):Math.round(n);}
   function miles(metric){const d=distance(metric);return d==null?'—':d.toLocaleString('en-GB')+' mi';}
+  const mi1=(n)=>fmt(n)+' mi';   // odometer: one decimal, like the old card (8069.1 mi)
+  function odometer(metric){const n=num(metric);if(!Number.isFinite(n))return '—';return mi1((metric.unit||'').toLowerCase()==='km'?n*KM:n);}
+  function milesValue(metric){const n=num(metric);if(!Number.isFinite(n))return NaN;return (metric.unit||'').toLowerCase()==='km'?n*KM:n;}
   function psi(metric){const n=num(metric);if(!Number.isFinite(n))return NaN;const u=(metric.unit||'kPa').toLowerCase();return u==='psi'?n:u==='bar'?n*PSI_PER_BAR:n*PSI_PER_KPA;}
   const isOn=(metric)=>!!metric&&String(metric.state).toLowerCase()==='on';
   const known=(metric)=>!!metric&&metric.state!=null;
@@ -113,18 +117,82 @@
     if(item.t||item.date)box.append(node('div',item.t||item.date,'vp-l3'));
     return box;
   }
+  // The 48 h battery graph (the old card's hcSpark): faint area, line (green where it rises), dashed charge-limit line, 0 / 50 / 100 grid.
+  function spark(points,limit,hours){
+    const w=200,h=96,plotH=h-14,box=node('div',null,'vp-spark'),g=svg('svg',{viewBox:'0 0 '+w+' '+h,class:'vp-spark-svg',role:'img','aria-label':'Charge level over the last '+hours+' hours'});
+    const now=Date.now(),span=hours*3600000,tMin=now-span,Y=(v)=>+(plotH-(Math.max(0,Math.min(100,v))/100)*plotH).toFixed(2);
+    let pts=(points||[]).filter(p=>Array.isArray(p)&&p[0]>=tMin&&p[0]<=now&&Number.isFinite(p[1])).map(p=>({x:+(((p[0]-tMin)/span)*w).toFixed(2),v:p[1]}));
+    if(pts.length)pts.push({x:w,v:pts[pts.length-1].v});
+    if(pts.length<2){g.append(svg('text',{x:w/2,y:h/2,'text-anchor':'middle',class:'vp-spark-txt'},'no data'));box.append(g);return box;}
+    for(const [v,label,dy] of [[100,'100',7],[50,'50',-2],[0,'0',-2]]){g.append(svg('line',{x1:0,y1:Y(v),x2:w,y2:Y(v),class:'vp-spark-grid'}),svg('text',{x:2,y:Y(v)+dy,class:'vp-spark-txt'},label));}
+    if(Number.isFinite(limit))g.append(svg('line',{x1:0,y1:Y(limit),x2:w,y2:Y(limit),class:'vp-spark-limit'}));
+    g.append(svg('path',{d:'M'+pts[0].x+','+plotH+' L'+pts.map(p=>p.x+','+Y(p.v)).join(' L')+' L'+pts[pts.length-1].x+','+plotH+' Z',class:'vp-spark-area'}));
+    let kind=null,d='';const flush=()=>{if(d)g.append(svg('path',{d:d,class:'vp-spark-line'+(kind==='up'?' vp-up':'')}));};
+    for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],k=b.v>a.v?'up':'flat';if(k!==kind){flush();kind=k;d='M'+a.x+','+Y(a.v)+' L'+b.x+','+Y(b.v);}else d+=' L'+b.x+','+Y(b.v);}
+    flush();
+    g.append(svg('text',{x:0,y:h-2,class:'vp-spark-txt'},hours+'h ago'),svg('text',{x:w,y:h-2,'text-anchor':'end',class:'vp-spark-txt'},'now'));
+    box.append(g);return box;
+  }
+  function loadHistory(car){
+    const rec=histories[car.id]=histories[car.id]||{at:0,points:[],limit:null,hours:48,busy:false};
+    if(rec.busy||Date.now()-rec.at<600000)return;
+    rec.busy=true;rec.at=Date.now();
+    fetch('api/cars/'+encodeURIComponent(car.id)+'/history?hours=48').then(r=>r.json()).then(data=>{
+      rec.busy=false;if(!data||!Array.isArray(data.points)||!data.points.length)return;
+      rec.points=data.points;rec.limit=Number.isFinite(Number(data.limit))&&data.limit!=null?Number(data.limit):null;rec.hours=Number(data.hours)||48;
+      if(root&&selected===car.id)draw();
+    }).catch(()=>{rec.busy=false;});
+  }
+  // Lease mileage bar: driven against allowed to date. The odometer comes from the allowance sensor's attribute, else the car's odometer.
+  function allowance(car,m){
+    const a=m.allowed_mileage,allowed=num(a);if(!Number.isFinite(allowed))return null;
+    const driven=Number.isFinite(Number(a.odometer))&&a.odometer!=null?Number(a.odometer):milesValue(m.odometer);if(!Number.isFinite(driven))return null;
+    const margin=allowed-driven,over=margin<0,pct=Math.max(0,Math.min(100,driven/Math.max(allowed,1)*100)),L=(n)=>Math.round(n).toLocaleString('en-GB');
+    const box=node('div',null,'vp-allow'),head=node('div',null,'vp-ah');head.append(node('span',car.name+' lease mileage'),node('strong',L(Math.abs(margin))+' mi '+(over?'over':'under'),over?'vp-over':''));
+    const track=node('div',null,'vp-track'),bar=node('span',null,over?'vp-over':'');bar.setAttribute('style','width:'+pct.toFixed(1)+'%');track.setAttribute('role','img');track.setAttribute('aria-label',L(driven)+' miles driven against '+L(allowed)+' allowed by today');track.append(bar);
+    const an=node('div',null,'vp-an'),d1=node('span'),d2=node('span');d1.append(node('b',L(driven)),' mi driven');d2.append(node('b',L(allowed)),' allowed today');an.append(d1,d2);
+    box.append(head,track,an);
+    const annual=Number(a.annual_allowance),total=Number(a.lease_end_allowance),foot=[Number.isFinite(annual)&&annual>0?L(annual)+' miles a year':'',Number.isFinite(total)&&total>0?L(total)+' total lease allowance':''].filter(Boolean).join(' · ');
+    if(foot)box.append(node('div',foot,'vp-af'));
+    return box;
+  }
+  // Charging / fuel history as a table: filter box, sortable date column, tap a row for the rest.
+  function historyTable(rows,electric){
+    const section=node('section',null,'vehicle-section'),filter=node('input',null,'vp-filter');filter.type='search';filter.placeholder=electric?'Filter charges…':'Filter fill-ups…';filter.setAttribute('aria-label',filter.placeholder);
+    section.append(node('h4',electric?'Charging history':'Fuel history'),filter);
+    const table=node('table',null,'vp-table'),head=node('tr'),body=node('tbody');let desc=true;
+    const dateOf=(r)=>String(r.t||r.date||''),amount=(r)=>r.kwh!=null?fmt(Number(r.kwh)):r.litres!=null?fmt(Number(r.litres)):'',cost=(r)=>r.cost||(r.cost_gbp!=null?'£'+Number(r.cost_gbp).toFixed(2):'');
+    const dateHead=node('th','Date ▼');dateHead.setAttribute('role','button');dateHead.tabIndex=0;
+    head.append(dateHead,node('th',electric?'Charge':'Fuel'),node('th',electric?'kWh':'Litres','vp-num'),node('th','Cost','vp-num'));
+    const items=rows.map(r=>{
+      const tr=node('tr',null,'vp-row'),detail=node('tr',null,'vp-detail');detail.hidden=true;
+      const day=dateOf(r).slice(0,16).replace('T',' ');
+      tr.append(node('td',day),node('td',r.p||r.label||(r.ppl!=null?r.ppl+'p/L':'')),node('td',amount(r),'vp-num'),node('td',cost(r),'vp-num'));
+      const more=[r.off?r.off+' off-peak':'',r.dur?'took '+r.dur:'',r.odometer!=null?Number(r.odometer).toLocaleString('en-GB')+' mi':'',r.full===false?'part fill':''].filter(Boolean).join(' · ');
+      const cell=node('td',more||'No more detail.','muted');cell.colSpan=4;detail.append(cell);
+      tr.setAttribute('aria-expanded','false');tr.tabIndex=0;const toggle=()=>{detail.hidden=!detail.hidden;tr.setAttribute('aria-expanded',String(!detail.hidden));};tr.onclick=toggle;tr.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}};
+      return {tr,detail,key:dateOf(r),text:[day,tr.children[1].textContent,amount(r),cost(r),more].join(' ').toLowerCase()};
+    });
+    const paint=()=>{const q=(filter.value||'').trim().toLowerCase(),list=items.filter(i=>!q||i.text.includes(q)).sort((a,b)=>desc?(a.key<b.key?1:-1):(a.key<b.key?-1:1));body.replaceChildren();for(const i of list)body.append(i.tr,i.detail);if(!list.length){const tr=node('tr'),td=node('td','Nothing matches.','muted');td.colSpan=4;tr.append(td);body.append(tr);}};
+    const flip=()=>{desc=!desc;dateHead.textContent=desc?'Date ▼':'Date ▲';paint();};dateHead.onclick=flip;dateHead.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}};filter.oninput=paint;
+    const thead=node('thead');thead.append(head);table.append(thead,body);const wrap=node('div',null,'vp-tablewrap');wrap.append(table);section.append(wrap);paint();return section;
+  }
+  function plate(text){const p=node('div',null,'vp-plate');p.append(node('i','UK'),node('b',text));return p;}
   function render(car){
-    const card=node('article',null,'card vehicle-card'), header=node('div',null,'vehicle-header');
+    const card=node('article',null,'card vehicle-card');
     const stale=isStale(car);
-    header.append(node('h3',car.name)); if(car.plate)header.append(node('span',car.plate,'vehicle-plate')); const badges=node('div',null,'vehicle-badges'); if(car.fixture)badges.append(node('span','Sample data','badge')); if(stale)badges.append(node('span','Unavailable','badge')); header.append(badges); card.append(header);
     const m=car.metrics || {}, electric=car.fuel_type==='electric'||(car.fuel_type!=='petrol'&&car.fuel_type!=='diesel'&&!!m.battery);
-    if(m.image?.picture){const image=node('img');image.className='vehicle-image';image.src=m.image.picture;image.alt=car.name;card.append(image);}
+    const top=node('div',null,'vp-top'), title=node('div',null,'vp-title');title.append(node('span',car.name));
+    if(car.fixture)title.append(node('span','Sample data','badge'));if(stale)title.append(node('span','Unavailable','badge'));
+    top.append(title);if(car.plate)top.append(plate(car.plate));
+    if(m.image?.picture){const image=node('img',null,'vehicle-image vp-pic');image.src=m.image.picture;image.alt=car.name;top.append(image);}
+    card.append(top);
     const level=m.battery||m.fuel, showGauge=!!level&&level.unit==='%';
     const overview=node('div',null,'vehicle-overview vp-row3'), lines=node('div',null,'vp-lines');
     for(const l of statusLines(m,electric))lines.append(l);
     const mid=node('div',null,'vp-mid');
     if(m.range)mid.append(pair('range',miles(m.range)));
-    if(m.odometer)mid.append(pair('odometer',miles(m.odometer)));
+    if(m.odometer)mid.append(pair('odometer',odometer(m.odometer)));
     for(const key of [...(showGauge?[]:['battery','fuel']),'location',...(electric?[]:['charging'])])if(m[key]){
       const p=pair(labels[key],value(m[key]));if(key==='location'&&Number.isFinite(m[key].latitude)&&Number.isFinite(m[key].longitude))p.append(node('span',m[key].latitude.toFixed(5)+', '+m[key].longitude.toFixed(5),'muted'));mid.append(p);
     }
@@ -137,25 +205,16 @@
     if(electric){
       if(m.time_to_full||m.status||m.charging)info.append(pair('time to full',timeToFull(m)));
       if(m.charge_limit)info.append(pair('limit',value(m.charge_limit)));
-      const v=twelveVolt(m.voltage_12v);if(v)info.append(pair('12V battery',v));
-    }else if(m.voltage_12v){const v=twelveVolt(m.voltage_12v);if(v)info.append(pair('12V battery',v));}
+    }
+    const v=twelveVolt(m.voltage_12v);if(v)info.append(pair('12V battery',v));
+    if(electric&&showGauge&&level.unit==='%'){loadHistory(car);const rec=histories[car.id]||{};info.append(spark(rec.points,rec.limit==null?num(m.charge_limit):rec.limit,Math.max(1,Math.min(rec.hours||48,rec.points&&rec.points.length?Math.ceil((Date.now()-rec.points[0][0])/3600000):48))));}
     const hasTyres=['fl','fr','rl','rr'].some(k=>m['tyre_'+k])||m.top_image?.picture;
-    if(info.children.length||hasTyres){const section=node('section',null,'vehicle-section vp-infosec');section.append(node('h4','Information'));const row=node('div',null,'vp-inforow');if(info.children.length)row.append(info);if(hasTyres)row.append(tyres(m));section.append(row);card.append(section);}
-    const maint=maintenance(m);if(maint)card.append(maint);
+    if(info.children.length||hasTyres){const section=node('section',null,'vehicle-section vp-infosec');section.append(node('div','information','vp-div'));const row=node('div',null,'vp-inforow');if(info.children.length)row.append(info);if(hasTyres)row.append(tyres(m));section.append(row);card.append(section);}
     const rows=Array.isArray(m.history?.rows)?m.history.rows:[], latest=m.history?.last||rows[0];
     if(latest)card.append(sessionLine(latest,electric));
-    const earlier=(m.history?.last?rows:rows.slice(1)).slice(0,19);
-    if(earlier.length){
-      const section=node('section',null,'vehicle-section'); section.append(node('h4','Earlier charging or fuel history'));
-      const list=node('div',null,'vehicle-history');
-      for(const item of earlier){
-        const row=node('div',null,'vehicle-history-row');
-        const summary=[item.t||item.date,item.p||item.label,item.kwh!=null?item.kwh+' kWh':item.litres!=null?item.litres+' L':''].filter(Boolean).join(' · ');
-        const cost=item.cost || (item.cost_gbp!=null ? '£'+Number(item.cost_gbp).toFixed(2) : '');
-        row.append(node('span',summary||'Session'),node('strong',cost));list.append(row);
-      }
-      section.append(list);card.append(section);
-    }
+    const allow=allowance(car,m);if(allow)card.append(allow);
+    const maint=maintenance(m);if(maint)card.append(maint);
+    if(rows.length)card.append(historyTable(rows.slice(0,50),electric));
     if(car.actions?.length && !stale){const section=node('section',null,'vehicle-section'), controls=node('div',null,'vehicle-actions'), message=node('p','','muted');section.append(node('h4','Controls'));for(const command of car.actions){const button=node('button',actionNames[command.id]||command.id,'btn btn-outline');button.type='button';button.onclick=()=>action(button,command,message);controls.append(button);}section.append(controls,message);card.append(section);}
     if(car.updated_at){const date=new Date(car.updated_at);if(!Number.isNaN(date.valueOf()))card.append(node('p','Adapter updated '+date.toLocaleString(),'muted vehicle-updated'));}
     return card;
