@@ -280,6 +280,21 @@ class CarHistoryTests(unittest.TestCase):
         doc=cars.build('x',cars.validate({'source':'ha_entities','name':'M','fuel_type':'electric','entities':{'allowed_mileage':'sensor.a'},'actions':{}}),states)
         m=doc['metrics']['allowed_mileage']; self.assertEqual((m['odometer'],m['lease_end_allowance']),(8069.1,24000)); self.assertNotIn('junk',m)
 
+    def test_lease_allowance_settings(self):
+        base={'source':'ha_entities','name':'M','fuel_type':'electric','entities':{'allowed_mileage':'sensor.a'},'actions':{}}
+        self.assertNotIn('annual_allowance',cars.validate(base))
+        cfg=cars.validate(dict(base,annual_allowance=8000,lease_end_allowance='24,000'))
+        self.assertEqual((cfg['annual_allowance'],cfg['lease_end_allowance']),(8000,24000))
+        self.assertNotIn('annual_allowance',cars.validate(dict(base,annual_allowance='',lease_end_allowance=None)))
+        for bad in (0,-5,'abc',True,200001,float('nan'),[1]):
+            with self.assertRaises(cars.Invalid): cars.validate(dict(base,annual_allowance=bad))
+            with self.assertRaises(cars.Invalid): cars.validate(dict(base,lease_end_allowance=bad))
+        plain=[{'entity_id':'sensor.a','state':'11770','attributes':{'unit_of_measurement':'mi','odometer':8069.1}}]
+        m=cars.build('x',cfg,plain)['metrics']['allowed_mileage']; self.assertEqual((m['annual_allowance'],m['lease_end_allowance']),(8000,24000))
+        sensor=[{'entity_id':'sensor.a','state':'11770','attributes':{'annual_allowance':'6000','lease_end_allowance':18000}}]
+        m=cars.build('x',cfg,sensor)['metrics']['allowed_mileage']; self.assertEqual((m['annual_allowance'],m['lease_end_allowance']),(6000,18000))
+        m=cars.build('x',cars.validate(base),plain)['metrics']['allowed_mileage']; self.assertNotIn('annual_allowance',m)
+
 class ApiTokenTests(unittest.TestCase):
     def call(self, svc, method, path, token=None, body=None):
         import threading, http.client
