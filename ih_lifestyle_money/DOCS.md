@@ -33,3 +33,9 @@ Reminder delivery defaults off. To enable it, configure `assistant_url`, `assist
 Before switching, back up the original files and add-on data. Validate locally with `python3 tools/migrate_legacy.py --contracts <path> --sent <path>`; it prints counts only. Stop the legacy sender before taking the final snapshot, so no new sent entry can be missed. Import once with the same command plus `--apply --url <internal-api-url>` and `MONEY_API_TOKEN` in the environment. The tool validates both files, imports atomically, verifies the returned records and reports counts; if interrupted after import, inspect the database before retrying. Verify the new sensor and dashboard before changing the dashboard's entity references and enabling reminders. Preserve the old files and the means to restore the old configuration. Never operate both reminder senders at once.
 
 Projected balances assume scheduled payments were made; settlement quotes are dated snapshots. Requests and financial values are not logged. Back up the add-on data before modifying or uninstalling it.
+
+## Settlement, collection and mileage (0.7.0)
+- Settlement date: only available when an early settlement quote is filled in. From that date the balance is £0.
+- Collection date: the car is handed back. The mileage allowance stops growing on that date.
+- Car leases: miles per year and the excess charge (pence per mile, inc VAT). Leave the charge blank if unknown.
+- The published sensor rows add `allowed_miles`, `collected` and `settled` for each contract.

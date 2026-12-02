@@ -261,6 +261,38 @@ class MoneyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 store.validate(dict(self.c, interest_rate_percent=bad))
 
+    def test_settlement_date_zeroes_balance(self):
+        c = dict(self.c, settlement_date='2026-12-10')
+        self.assertEqual(store.project(c, dt.date(2026, 12, 9))['projected_balance'], 150)
+        after = store.project(c, dt.date(2026, 12, 10))
+        self.assertEqual((after['projected_balance'], after['remaining_payments'], after['settled']), (0, 0, True))
+        series = store.projection_series(c)
+        self.assertEqual(series[-1], {'date': '2026-12-10', 'balance': 0.0})
+        self.assertTrue(all(p['date'] <= '2026-12-10' for p in series))
+
+    def test_settlement_date_needs_a_settlement_figure(self):
+        c = dict(self.c, settlement_date='2026-12-10')
+        del c['settlement_quote']
+        with self.assertRaises(ValueError):
+            store.validate(c)
+
+    def test_collection_date_stops_allowance(self):
+        c = {'id': 'x', 'name': 'Car', 'kind': 'car lease', 'start': '2025-01-01', 'miles_per_year': 3650,
+             'collection_date': '2025-04-11'}
+        self.assertEqual(store.project(c, dt.date(2025, 3, 2))['allowed_miles'], 600)
+        late = store.project(c, dt.date(2026, 1, 1))
+        self.assertEqual((late['allowed_miles'], late['collected']), (1000, True))
+        self.assertFalse(store.project(c, dt.date(2025, 4, 10))['collected'])
+
+    def test_excess_rate_validation_and_optional(self):
+        c = {'id': 'x', 'name': 'Car', 'kind': 'car lease', 'start': '2025-01-01', 'miles_per_year': 6000}
+        store.validate(c)
+        store.validate(dict(c, excess_mile_pence=6.6))
+        for bad in (-1, 'abc', 5000):
+            with self.assertRaises(ValueError):
+                store.validate(dict(c, excess_mile_pence=bad))
+        self.assertNotIn('allowed_miles', store.project({'id': 'y', 'name': 'n', 'kind': 'loan'}, dt.date(2026, 1, 1)))
+
 
 if __name__ == '__main__':
     unittest.main()
