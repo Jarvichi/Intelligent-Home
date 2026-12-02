@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1
+- New option `api_admin_token` (empty = off). A client that sends it as a bearer token on port 8864 may use every `api/` route the admin page uses (add, change and remove cars and saved items, bus settings, entity list), so the add-on can be set up without the page. `api_token` stays read-only.
+
 ## 0.2.0
 - Cars are now set up inside Transport (Settings > Cars): add a car, choose a source, suggest and check its entities, turn it on or off. Several cars may share a source. Sources are small files in `app/car_sources/` (vag_connect, bmw_cardata, polestar_api, ha_entities); DOCS.md explains how to add a car or a source and what to change when an integration changes.
 - The separate vehicle add-ons (ih_car_*, ih_vehicle_common) and ih_polestar are removed. The Cars page no longer discovers add-ons; it reads the car list in Transport.

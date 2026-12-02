@@ -57,7 +57,7 @@ Custom feed, fleet and webhook URLs are not imported because they can contain cr
 
 ## Private API
 
-The unpublished port 8864 offers `GET /healthz` and a bearer-token-protected read-only API. Set a nonempty `api_token` before using it. The administrative panel is served through Home Assistant ingress on port 8865.
+The unpublished port 8864 offers `GET /healthz` and a bearer-token-protected read-only API. Set a nonempty `api_token` before using it. To also change settings by API (add or remove cars, saved items, bus settings), set `api_admin_token` and send it as the bearer token; routes are the page's, without the `/api` prefix (for example `POST /cars/config`). Keep this token private; leave it empty to turn writes off. The administrative panel is served through Home Assistant ingress on port 8865.
 
 ## Station data attribution
 
