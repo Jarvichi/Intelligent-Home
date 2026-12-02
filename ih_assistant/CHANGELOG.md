@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.34.1] - 2026-12-02
+### Added
+- `ownermsg` module: splits one long owner message into event parts. Not wired to anything yet; no behaviour change. Tests in `tests/test_ownermsg.py`.
+
 ## [0.34.0] - 2026-12-02
 ### Added
 - Adaptive check-ins, SHADOW MODE ONLY. New per-persona options `checkin_target` (check-ins per day, default `5-7`; a ceiling, never a quota; counts only `checkin_due` events) and `adaptive_mode` (`off` default, or `shadow`). With `shadow` and `checkin_plan` on, the daily plan also works out the times a learning planner WOULD pick (reply score per hour of the week from check-in and message timestamps only, never text; about 1 in 5 slots random exploration; same gates: wake window, quiet hours, calendar/meal/busy, away = none, `checkin_level` 0 = none; 2 h minimum gap) and stores them next to the current plan in the persona's own state (14 days). Nothing is queued or sent. Set `adaptive_mode` to `off` to roll back; the old planner is untouched.
