@@ -271,6 +271,9 @@ class WsConn:
 
 # ---------------------------------------------------------------- layer 2: the Gateway protocol as a state machine
 A_SEND, A_WAKE, A_RECONNECT, A_READY = 'send', 'wake', 'reconnect', 'ready'
+A_CLICK = 'click'
+INTERACTION_EVENTS = ('INTERACTION_CREATE',)   # 0.33.0: needs no intent
+INTERACTION_COMPONENT = 3                      # interaction type: a button / select click
 
 
 class Session:
@@ -350,11 +353,24 @@ class Session:
             return [(A_READY,)]
         if d.get('guild_id'):
             return []   # only private chats matter (the intents already say so)
+        if t in INTERACTION_EVENTS:
+            return self._click(d)
         if t in MESSAGE_EVENTS and str((d.get('author') or {}).get('id')) == self.user_id:
             return [(A_WAKE, WAKE_MESSAGE)]
         if t in REACTION_EVENTS and str(d.get('user_id')) == self.user_id:
             return [(A_WAKE, WAKE_REACTION)]
         return []
+
+    def _click(self, d):
+        """0.33.0: a button click in a private chat -> (A_CLICK, info). info holds only ids and the button's own custom_id
+        (never message text); 'mine' is False when someone other than the persona's person clicked."""
+        if d.get('type') != INTERACTION_COMPONENT or not d.get('id') or not d.get('token'):
+            return []
+        who = str((d.get('user') or {}).get('id'))
+        msg = d.get('message') if isinstance(d.get('message'), dict) else {}
+        return [(A_CLICK, {'id': str(d['id']), 'token': str(d['token']), 'mine': who == self.user_id,
+                           'custom_id': str((d.get('data') or {}).get('custom_id') or ''), 'msg_id': str(msg.get('id') or ''),
+                           'content': msg.get('content') if isinstance(msg.get('content'), str) else ''})]
 
     def on_tick(self, now):
         """Heartbeat when due. A beat that was never acknowledged means a dead ("zombie") connection: reconnect and resume."""
@@ -395,7 +411,8 @@ class Backoff:
 class GatewayClient:
     """Runs one Session over reconnecting websockets. connect(url) -> object with send_text / recv(timeout) / close(code).
     on_wake(kind) is called from this client's thread. Logs carry the label, states, close codes and error type names only."""
-    def __init__(self, label, token, user_id, on_wake, log=print, connect=WsConn, clock=time.monotonic, rng=random.random, wait=None):
+    def __init__(self, label, token, user_id, on_wake, log=print, connect=WsConn, clock=time.monotonic, rng=random.random, wait=None, on_click=None):
+        self.on_click = on_click
         self.label, self.on_wake, self.log, self.connect, self.clock = label, on_wake, log, connect, clock
         self.session = Session(token, user_id, rng=rng)
         self.backoff = Backoff(rng=rng)
@@ -464,6 +481,12 @@ class GatewayClient:
                         self.log('persona %s: gateway ready' % self.label)
                         self.on_wake(WAKE_MESSAGE)     # catch up on anything sent while the socket was down
                         self.on_wake(WAKE_REACTION)
+                    elif a[0] == A_CLICK:
+                        if self.on_click:
+                            try:
+                                self.on_click(a[1])
+                            except Exception as e:   # a bad click must never drop the connection
+                                self.log('persona %s: click handler failed (%s)' % (self.label, type(e).__name__))
                     elif a[0] == A_RECONNECT:
                         return True, a[1]
             close_code = CLOSE_NORMAL                   # stopped on purpose: end the session cleanly

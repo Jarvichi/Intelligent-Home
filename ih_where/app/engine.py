@@ -5,7 +5,7 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.13.3'
+VERSION = '0.14.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -397,13 +397,13 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
     if home is not True:
-        return {'rooms': [], 'moving': None}
+        return {'rooms': [], 'moving': None, 'p_away': 1.0 if home is False else None}
     if stay:
         # Stay-put odds do not fade with time; only a slow rise of 'unknown' (5 % per hour, at most 40 %).
         unknown = min(0.4, 0.1 + 0.05 * stay_age / 3600.0)
         rooms = [{'room': r, 'p': round(v * (1.0 - unknown), 3)} for r, v in sorted(stay.items(), key=lambda x: -x[1])]
         rooms.append({'room': 'unknown', 'p': round(unknown, 3)})
-        return {'rooms': rooms, 'moving': None}
+        return {'rooms': cap_odds(rooms), 'moving': None, 'p_away': 0.0}
     w = {}
     def add(room, weight):
         if room and weight > 0:
@@ -435,7 +435,49 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
     if track and len(track['path']) > 1 and now - track['at'] <= 90:
         moving = {'from': track['path'][-2], 'to': track['path'][-1], 'age_s': int(now - track['at']),
                   'text': 'Moving from the %s to the %s (%d s ago).' % (nice(track['path'][-2]), nice(track['room']), int(now - track['at']))}
-    return {'rooms': rooms, 'moving': moving}
+    return {'rooms': cap_odds(rooms), 'moving': moving, 'p_away': 0.0}
+
+
+MAX_P = 0.95          # the UI never shows certainty
+SHARED_FACTOR = 0.3   # a room already held by a confirmed other person explains motion there
+
+
+def cap_odds(rooms, cap=MAX_P):
+    """Cap every room at `cap`; the excess moves to 'unknown'. Sum stays 1."""
+    out, extra = [], 0.0
+    for o in rooms:
+        if o['room'] != 'unknown' and o['p'] > cap:
+            extra += o['p'] - cap
+            o = {'room': o['room'], 'p': cap}
+        out.append(dict(o))
+    if extra:
+        for o in out:
+            if o['room'] == 'unknown':
+                o['p'] = round(o['p'] + extra, 3); break
+        else:
+            out.append({'room': 'unknown', 'p': round(extra, 3)})
+    return out
+
+
+def exclude_between_people(people):
+    """Confirmed evidence for one person changes the others' odds. A person whose answer is 'likely'/'certain' in a room
+    explains the motion there, so every OTHER person's weight for that room is scaled by SHARED_FACTOR (unless that
+    other person is confirmed in the same room); the odds are renormalised to 1 and capped at 95 %. Mutates `people`."""
+    held = {w: a['room'] for w, a in people.items()
+            if a.get('home') is True and a.get('room') and a.get('confidence') in ('certain', 'likely')}
+    for who, a in people.items():
+        rooms = a.get('rooms')
+        if a.get('home') is not True or not rooms or who in held:
+            continue
+        taken = {r for q, r in held.items() if q != who}
+        if not taken:
+            continue
+        new = [{'room': o['room'], 'p': o['p'] * (SHARED_FACTOR if o['room'] in taken else 1.0)} for o in rooms]
+        tot = sum(o['p'] for o in new)
+        if tot <= 0:
+            continue
+        a['rooms'] = cap_odds([{'room': o['room'], 'p': round(o['p'] / tot, 3)} for o in new])
+        a['rooms'].sort(key=lambda o: (o['room'] == 'unknown', -o['p']))
 
 
 class Engine:
@@ -713,6 +755,7 @@ class Engine:
             a.update(room_probabilities(who, homes.get(who), sensor_motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
                                         stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who),
                                         {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}))
+        exclude_between_people(people)
         for who in list(people):
             people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))
             a = people[who]

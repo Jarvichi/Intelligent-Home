@@ -61,12 +61,14 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(value,dict): raise ValueError('Invalid request.')
         return value
     def run(self, method):
-        parsed=urlparse(self.path); path=parsed.path
+        parsed=urlparse(self.path); path=parsed.path; admin=self.ingress
         if not self.ingress:
             if method=='GET' and path=='/healthz': return self.reply(200,{'ok':True})
-            token=self.svc.opts.get('api_token') or ''
-            if not token or not hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token).encode()): return self.reply(401,{'error':'Unauthorised.'})
-            if method!='GET': return self.reply(405,{'error':'Read-only API.'})
+            sent=self.headers.get('Authorization','').encode()
+            token=self.svc.opts.get('api_token') or ''; admin_token=self.svc.opts.get('api_admin_token') or ''
+            if admin_token and hmac.compare_digest(sent,('Bearer '+admin_token).encode()): admin=True
+            elif not token or not hmac.compare_digest(sent,('Bearer '+token).encode()): return self.reply(401,{'error':'Unauthorised.'})
+            elif method!='GET': return self.reply(405,{'error':'Read-only API.'})
         else:
             if self.client_address[0]!=self.peer: return self.reply(403,{'error':'Forbidden.'})
             if method=='GET' and path in ASSETS:
@@ -76,26 +78,26 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
             if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [])})
-            if method=='GET' and path=='/cars/config' and self.ingress: return self.reply(200,{'cars':self.svc.cars.list(),'sources':cars.source_list()})
-            if method=='GET' and path=='/cars/suggest' and self.ingress:
+            if method=='GET' and path=='/cars/config' and admin: return self.reply(200,{'cars':self.svc.cars.list(),'sources':cars.source_list()})
+            if method=='GET' and path=='/cars/suggest' and admin:
                 query=parse_qs(parsed.query); return self.reply(200,cars.suggest((query.get('source') or [''])[0],self.svc.ha.get('states') or [],(query.get('contains') or [''])[0]))
-            if method=='POST' and path=='/cars/config' and self.ingress: return self.reply(201,self.svc.cars.save(self.body()))
+            if method=='POST' and path=='/cars/config' and admin: return self.reply(201,self.svc.cars.save(self.body()))
             match=re.fullmatch(r'/cars/config/([a-f0-9]{32})',path)
-            if match and self.ingress and method=='PUT': return self.reply(200,self.svc.cars.save(self.body(),match.group(1)))
-            if match and self.ingress and method=='DELETE': return self.reply(200,{'removed':self.svc.cars.delete(match.group(1))})
-            if method=='GET' and path=='/entities' and self.ingress: return self.reply(200,{'entities':entities.directory(self.svc.ha)})
+            if match and admin and method=='PUT': return self.reply(200,self.svc.cars.save(self.body(),match.group(1)))
+            if match and admin and method=='DELETE': return self.reply(200,{'removed':self.svc.cars.delete(match.group(1))})
+            if method=='GET' and path=='/entities' and admin: return self.reply(200,{'entities':entities.directory(self.svc.ha)})
             if method=='GET' and path=='/items': return self.reply(200,{'items':self.svc.store.list()})
-            if method=='POST' and path=='/items' and self.ingress: return self.reply(201,self.svc.store.save(self.body()))
+            if method=='POST' and path=='/items' and admin: return self.reply(201,self.svc.store.save(self.body()))
             match=re.fullmatch(r'/items/([a-f0-9]{32})',path)
-            if match and self.ingress and method=='PUT': return self.reply(200,self.svc.store.save(self.body(),match.group(1)))
-            if match and self.ingress and method=='DELETE': return self.reply(200,{'removed':self.svc.store.delete(match.group(1))})
+            if match and admin and method=='PUT': return self.reply(200,self.svc.store.save(self.body(),match.group(1)))
+            if match and admin and method=='DELETE': return self.reply(200,{'removed':self.svc.store.delete(match.group(1))})
             if method=='GET' and path=='/rail/stations': return self.reply(200,self.svc.rail.stations())
             if method=='GET' and path=='/rail/departures':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.rail.search((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
-            if method=='GET' and path=='/bus/settings' and self.ingress: return self.reply(200,self.svc.bus_settings())
-            if method=='PUT' and path=='/bus/settings' and self.ingress: return self.reply(200,self.svc.save_bus_settings(self.body()))
-            if method=='POST' and path=='/bus/import' and self.ingress: return self.reply(200,self.svc.bus.migrate(self.body().get('settings',{})))
-            if path=='/bus/types' and self.ingress:
+            if method=='GET' and path=='/bus/settings' and admin: return self.reply(200,self.svc.bus_settings())
+            if method=='PUT' and path=='/bus/settings' and admin: return self.reply(200,self.svc.save_bus_settings(self.body()))
+            if method=='POST' and path=='/bus/import' and admin: return self.reply(200,self.svc.bus.migrate(self.body().get('settings',{})))
+            if path=='/bus/types' and admin:
                 if self.svc.opts.get('bus_mode','disabled') in ('disabled','preview'):
                     if method=='GET':
                         data=json.loads(self.svc.bus._get('/plugin/bus_watch/overrides',True,max_bytes=1024*1024));return self.reply(200,data)

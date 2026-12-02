@@ -78,3 +78,15 @@ class Discord:
 
     def typing(self, channel):
         self.call('POST', '/channels/%s/typing' % channel)
+
+    def send_buttons(self, channel, text, buttons):
+        """0.33.0: post text with one row of buttons [(label, custom_id), ...] (at most 5; label 80, custom_id 100 chars). -> message id."""
+        row = [{'type': 2, 'style': 2, 'label': l[:80], 'custom_id': c[:100]} for l, c in buttons[:5]]
+        r = self.call('POST', '/channels/%s/messages' % channel, {'content': text[:1900], 'components': [{'type': 1, 'components': row}]})
+        return str(r['id'])
+
+    def answer_click(self, interaction_id, token, text=None, disable=None):
+        """0.33.0: answer a button click (must happen within 3 s). text given -> replace the message, buttons removed, with
+        text; None -> acknowledge silently (type 6). The callback needs no Authorization header."""
+        data = {'type': 7, 'data': {'content': text[:1900], 'components': []}} if text is not None else {'type': 6}
+        self.call('POST', '/interactions/%s/%s/callback' % (interaction_id, urllib.parse.quote(token, safe='')), data)

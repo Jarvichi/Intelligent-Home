@@ -1,8 +1,12 @@
 # Changelog
 
-## [0.33.0] - 2026-12-02
+## [0.34.0] - 2026-12-02
 ### Added
 - Adaptive check-ins, SHADOW MODE ONLY. New per-persona options `checkin_target` (check-ins per day, default `5-7`; a ceiling, never a quota; counts only `checkin_due` events) and `adaptive_mode` (`off` default, or `shadow`). With `shadow` and `checkin_plan` on, the daily plan also works out the times a learning planner WOULD pick (reply score per hour of the week from check-in and message timestamps only, never text; about 1 in 5 slots random exploration; same gates: wake window, quiet hours, calendar/meal/busy, away = none, `checkin_level` 0 = none; 2 h minimum gap) and stores them next to the current plan in the persona's own state (14 days). Nothing is queued or sent. Set `adaptive_mode` to `off` to roll back; the old planner is untouched.
+
+## [0.33.0] - 2026-12-02
+### Added
+- Buttons: `POST /persona/<key>/ask` accepts `"buttons": true`. The question then carries Yes / No / Not sure buttons (custom_id `ih:<option>`, no chat text) instead of emoji reactions. A tap arrives on the existing Gateway (INTERACTION_CREATE, no new intent, no new permission), is answered within 3 s (the message is updated and the buttons removed) and becomes an inbox event `{type: button, msg_id, value}`. A click by anyone but the persona's person is acknowledged and ignored. If sending buttons fails, the emoji ask is used. Private chats only. Without `buttons` nothing changes.
 
 ## [0.32.0] - 2026-12-02
 ### Added
