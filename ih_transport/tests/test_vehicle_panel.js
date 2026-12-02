@@ -12,7 +12,7 @@ const window={top:{document:{querySelector:()=>({hass})}}};
 let clock=Date.now(); class Clock extends Date {constructor(...args){super(...(args.length?args:[clock]));} static now(){return clock;}}
 const now=new Clock().toISOString();
 let data={cars:[{id:'a',name:'Electric car',fuel_type:'electric',updated_at:now,valid_for_seconds:120,fixture:true,metrics:{battery:{state:'65',unit:'%'},range:{state:'200',unit:'mi'}},actions:[{id:'lock',domain:'lock',service:'lock',entity:'lock.example'}]},{id:'b',name:'Petrol car',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,metrics:{fuel:{state:'30',unit:'L'}},actions:[]}]};
-let offline=false,historyBody={};const fetch=async(url)=>{if(offline)throw new Error('offline');return {ok:true,json:async()=>/history/.test(url)?historyBody:data};};
+let offline=false,historyBody={},fuelBody={n:0},fuelUrls=[];const fetch=async(url)=>{if(offline)throw new Error('offline');if(/\/fuel/.test(url))fuelUrls.push(url);return {ok:true,json:async()=>/history/.test(url)?historyBody:/\/fuel/.test(url)?fuelBody:data};};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','vehicle-panel.js'),'utf8'),{window,document,fetch,Date:Clock,Number,JSON,Math,String});
 function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const hit=walk(c,pred);if(hit)return hit;}return null;}
 (async()=>{
@@ -50,5 +50,28 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  const bodyRows=()=>walk(table,n=>n.tag==='tbody').children.filter(r=>r.className==='vp-row');assert.equal(bodyRows().length,2);assert(text(bodyRows()[0]).includes('2026-12-01'),'newest first');
  filter.value='28p';filter.oninput();assert.equal(bodyRows().length,1);assert(text(bodyRows()[0]).includes('8.40')||text(bodyRows()[0]).includes('£8.40'));
  const row=bodyRows()[0];row.onclick();assert.equal(row.attributes['aria-expanded'],'true');
+
+ const expire=async()=>{clock+=601000;for(const c of data.cars)c.updated_at=new Date(clock).toISOString();await window.IHVehiclePanel.refresh(root);};
+ // petrol car with a fuel log: last fill by date, information rows, cost graph, last fill-up box (fake data)
+ const day=(back)=>{const d=new Date(clock-back*86400000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+ fuelBody={n:3,month_cost:45.01,mpg:41.2,ppm:17.3,series:[{date:day(30),cost:40,ppl:140.5},{date:day(14),cost:52.3,ppl:146},{date:day(1),cost:45.01,ppl:150.9}],last:{date:day(1),litres:29.8,cost_gbp:45.01,ppl:150.9,odometer:18241,full:false}};
+ data={cars:[{id:'f',name:'Petrol',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{fuel:{state:'55',unit:'%'},since_refuel:{state:'160.9',unit:'km'},odometer:{state:'18265.8',unit:'mi'},range:{state:'300',unit:'mi'},tyre_fl:{state:'36',unit:'psi'}}}]};
+ await window.IHVehiclePanel.refresh(root);await new Promise(r=>setTimeout(r,5));all=text(root);
+ assert(fuelUrls.includes('api/cars/f/fuel'),'fetches the fuel log of a petrol car');
+ for(const want of ['last fill: yesterday','miles per gallon','41.2','mpg','cost per mile','17.3','p/mi','this month','£45.01','last fill-up','29.8 L · £45.01','150.9p/L · 18,241 mi · part fill','odometer|18265.8 mi'])assert(all.includes(want),'missing '+want+' in '+all);
+ assert(!all.includes('last fill: 100 mi ago'),'the date wins over the distance');
+ const graph=walk(root,n=>n.attributes&&/vp-fuelgraph/.test(n.attributes.class||''));assert(graph,'fuel graph');
+ const kinds=(n,tag)=>{let c=0;(function w(x){if(x.tag===tag)c++;(x.children||[]).forEach(w);})(n);return c;};assert.equal(kinds(graph,'rect'),3,'one bar per fill-up');assert.equal(kinds(graph,'polyline'),1,'price line');assert.equal(kinds(graph,'circle'),3);
+ for(const [back,word] of [[0,'today'],[1,'yesterday'],[5,'5 days ago']]){fuelBody={...fuelBody,last:{...fuelBody.last,date:day(back)}};await expire();await new Promise(r=>setTimeout(r,5));assert(text(root).includes('last fill: '+word),'last fill '+word);}
+ // no fuel log yet: no rows, no graph, no box, and the distance since refuel still shows
+ fuelBody={n:0};await expire();await new Promise(r=>setTimeout(r,5));all=text(root);
+ assert(!all.includes('miles per gallon')&&!all.includes('this month')&&!all.includes('last fill-up'));assert(!walk(root,n=>n.attributes&&/vp-fuelgraph/.test(n.attributes.class||'')));assert(all.includes('last fill: 100 mi ago'));
+ // electric cars never ask for a fuel log
+ fuelUrls.length=0;data={cars:[{id:'g',name:'Mini',fuel_type:'electric',updated_at:now,valid_for_seconds:120,actions:[],metrics:{battery:{state:'60',unit:'%'}}}]};await window.IHVehiclePanel.refresh(root);assert.equal(fuelUrls.length,0);
+ // lease footer: only the total when the sensor has no annual allowance (the lease sensor gives its attributes as text, cars.py turns them into numbers)
+ data={cars:[{id:'l',name:'Petrol',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{fuel:{state:'55',unit:'%'},odometer:{state:'18265.8',unit:'mi'},allowed_mileage:{state:'20055',unit:'mi',lease_end_allowance:24000}}}]};
+ await window.IHVehiclePanel.refresh(root);all=text(root);assert(all.includes('24,000 total lease allowance'));assert(!all.includes('miles a year'));
+ // phone layout: one three-column row, whatever the width (the stylesheet no longer stacks the gauge)
+ const css=fs.readFileSync(path.join(__dirname,'..','app','ui','ui.css'),'utf8');assert(!/\.vp-gwrap\{grid-column:1\/-1\}/.test(css),'gauge is not moved to its own row');assert(/@media\(max-width:600px\)\{\.vehicle-overview\.vp-row3\{grid-template-columns:minmax\(0,1fr\) minmax\(0,\.8fr\) minmax\(0,\.9fr\)/.test(css),'three columns on a phone');
  console.log('Shared vehicle panel handles selection, actions, fixture and stale data.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

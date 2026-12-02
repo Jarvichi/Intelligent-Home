@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 import bus
 import cars
 import entities
+import fuel
 import rail
 import store
 from ihlib import ha as ha_lib, state as state_lib
@@ -32,6 +33,7 @@ class Services:
         self.rail = rail.Rail(self.root / 'transport.sqlite', opts.get('rtt_api_token'), opts.get('rtt_token_type','access'), opts.get('rail_cache_seconds',300), opener=rail_opener)
         self.history_cache={}
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
+        self.fuel = fuel.FuelLog(self.root, legacy_dir=str(self.bus.folder))   # shares the add-on database /data/ih.db with the bus deck answers
     def overview(self):
         items=self.store.list()
         result=entities.read(items,self.ha)
@@ -66,6 +68,9 @@ class Services:
         result={'points':points[-400:],'limit':limit,'hours':hours}
         self.history_cache[key]=(time.time(),result)
         return result
+    def car_fuel(self, ident):
+        if not any(c['id']==ident for c in self.cars.list()): raise ValueError('Car not found.')
+        return self.fuel.stats(ident)
     def bus_settings(self):
         settings=self.bus.settings()
         return {k:settings.get(k,'') for k in BUS_FIELDS}
@@ -83,10 +88,10 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, code, obj, typ='application/json; charset=utf-8'):
         data=obj if isinstance(obj,bytes) else json.dumps(obj,ensure_ascii=False).encode()
         self.send_response(code); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers(); self.wfile.write(data)
-    def body(self):
+    def body(self, limit=65536):
         if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json': raise ValueError('Use JSON.')
         size=int(self.headers.get('Content-Length','0'))
-        if not 0<size<=65536: raise ValueError('Invalid request size.')
+        if not 0<size<=limit: raise ValueError('Invalid request size.')
         value=json.loads(self.rfile.read(size))
         if not isinstance(value,dict): raise ValueError('Invalid request.')
         return value
@@ -111,6 +116,16 @@ class Handler(BaseHTTPRequestHandler):
             match=re.fullmatch(r'/cars/([a-f0-9]{32})/history',path)
             if match and method=='GET':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.car_history(match.group(1),int((query.get('hours') or ['48'])[0])))
+            match=re.fullmatch(r'/cars/([a-f0-9]{32})/fuel',path)
+            if match and method=='GET': return self.reply(200,self.svc.car_fuel(match.group(1)))
+            if match and admin and method=='POST':
+                self.svc.car_fuel(match.group(1)); self.svc.fuel.add(match.group(1),self.body()); return self.reply(201,self.svc.car_fuel(match.group(1)))
+            match=re.fullmatch(r'/cars/([a-f0-9]{32})/fuel/(\d{1,12})',path)
+            if match and admin and method=='DELETE':
+                self.svc.car_fuel(match.group(1)); return self.reply(200,{'removed':self.svc.fuel.delete(match.group(1),match.group(2))})
+            match=re.fullmatch(r'/cars/([a-f0-9]{32})/fuel/import',path)
+            if match and admin and method=='POST':
+                self.svc.car_fuel(match.group(1)); return self.reply(200,self.svc.fuel.import_rows(match.group(1),self.body(512*1024).get('rows')))
             if method=='GET' and path=='/cars/config' and admin: return self.reply(200,{'cars':self.svc.cars.list(),'sources':cars.source_list()})
             if method=='GET' and path=='/cars/suggest' and admin:
                 query=parse_qs(parsed.query); return self.reply(200,cars.suggest((query.get('source') or [''])[0],self.svc.ha.get('states') or [],(query.get('contains') or [''])[0]))
@@ -140,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
                         code,value=bus.bus_watch.http_overrides(str(self.svc.bus.folder),method,self.body() if method=='POST' else None)
                     return self.reply(code,value)
             return self.reply(404,{'error':'Not found.'})
-        except (ValueError,store.Invalid,cars.Invalid,rail.RailError,bus.BusError) as e:
+        except (ValueError,store.Invalid,cars.Invalid,fuel.Invalid,rail.RailError,bus.BusError) as e:
             return self.reply(400,{'error':str(e)})
         except Exception:
             return self.reply(503,{'error':'Transport data is temporarily unavailable.'})

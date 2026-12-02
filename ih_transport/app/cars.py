@@ -75,7 +75,10 @@ def build(kind, config, states, now=None):
         if key=='allowed_mileage':
             for name in ('odometer','lease_end_allowance','annual_allowance'):
                 number=attributes.get(name)
-                if isinstance(number,(int,float)) and not isinstance(number,bool): value[name]=number
+                if isinstance(number,str):   # the lease sensor stores its attributes as text ("24000")
+                    try: number=float(number)
+                    except ValueError: continue
+                if isinstance(number,(int,float)) and not isinstance(number,bool) and number==number: value[name]=number
         if key=='location':
             lat,lon=attributes.get('latitude'),attributes.get('longitude')
             if isinstance(lat,(int,float)) and isinstance(lon,(int,float)) and -90<=lat<=90 and -180<=lon<=180: value['latitude'],value['longitude']=lat,lon

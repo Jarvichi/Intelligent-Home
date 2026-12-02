@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+- Cars tab: a petrol car now shows what the old petrol card showed. New fuel log in the add-on's own database (`/data/ih.db`, table `fuel_fillups`, schema step 2): the Information block gets `miles per gallon`, `cost per mile` and `this month` rows beside the tyres, a small bar graph (bars = cost of each fill-up, line = price per litre) where the charge graph goes, and the last fill-up box (litres, cost, price per litre, odometer, part fill, date). Each part stays hidden while the log is empty.
+- `last fill` now counts days from the date of the last fill-up (today / yesterday / N days ago); without a log it still shows the distance since refuelling.
+- New routes: `GET api/cars/<id>/fuel` (read token allowed; same numbers as the old `fuel_log.stats`), and for the admin token `POST api/cars/<id>/fuel` (add a fill-up), `DELETE api/cars/<id>/fuel/<number>`, and `POST api/cars/<id>/fuel/import` (body `{"rows":[...]}`: the rows of the old `fuel_log.json`; repeats are skipped, one bad row stores nothing).
+- Phone layout: status lines, range and odometer, and the gauge stay in one row of three columns on a narrow screen (smaller gauge, long text wraps); information and tyres stay side by side.
+- Lease mileage bar: the allowance sensor's attributes are often text (`"24000"`); they are now read, so `24,000 total lease allowance` shows under the bar. Lighter blue bar like the old card. The yearly figure is only shown when the sensor itself has `annual_allowance`.
+
 ## 0.4.0
 - Cars tab closer to the old car card: compact top block (grey car name left, yellow UK number plate right, photo, then status lines | range and odometer | gauge); odometer shows one decimal (8069.1 mi); the Information block has label-left / value-right rows (time to full, limit, 12V battery) beside the tyres, with the 48 h charge graph (0 / 50 / 100 grid, dashed charge-limit line, `48h ago` / `now`).
 - New read-only route `GET api/cars/<id>/history?hours=48` (battery, else fuel, history from Home Assistant; cached 10 minutes; the read token may use it).
