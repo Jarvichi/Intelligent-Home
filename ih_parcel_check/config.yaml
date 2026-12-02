@@ -1,5 +1,5 @@
 name: "Intelligent Home - Parcel check"
-version: "0.4.4"
+version: "0.5.0"
 slug: ih_parcel_check
 image: "ghcr.io/jarvichi/{arch}-ih_parcel_check"
 description: "Looks at saved doorstep pictures through the Intelligent Home AI layer (capability vision) and says whether a parcel was left. DRY by default: it only writes verdicts to its own log and posts nothing. The AI layer decides which provider sees the picture; if that is an outside one (Gemini), the picture leaves the house."
@@ -27,9 +27,11 @@ options:
   cameras: "front_door,side_door"
   ai_layer_url: "http://172.30.32.1:8801"
   api_token: ""
-  poll_seconds: 30
-  recheck_after_seconds: 120
-  timeout_seconds: 300
+  poll_seconds: 5
+  recheck_after_seconds: 0
+  timeout_seconds: 20
+  max_age_seconds: 30
+  max_calls_per_day: 30
   checks: []
 schema:
   dry: bool
@@ -37,9 +39,11 @@ schema:
   cameras: str
   ai_layer_url: str
   api_token: password
-  poll_seconds: int(10,600)
+  poll_seconds: int(2,600)
   recheck_after_seconds: int(0,900)
-  timeout_seconds: int(30,900)
+  timeout_seconds: int(5,900)
+  max_age_seconds: int(5,600)
+  max_calls_per_day: int(1,1000)
   checks:
     - name: str
       cameras: str

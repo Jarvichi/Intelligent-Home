@@ -21,7 +21,7 @@ class ParcelCheck(unittest.TestCase):
         for p in (old, fresh):
             open(p, "wb").write(b"x")
         os.utime(old, (time.time() - 600, time.time() - 600))
-        opts = {"snapshot_dir": d, "cameras": "front_door", "recheck_after_seconds": 120, "ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 5}
+        opts = {"snapshot_dir": d, "cameras": "front_door", "recheck_after_seconds": 120, "max_age_seconds": 9999, "ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 5}
         orig, om = main.ask, main.layer_ready; main.ask = lambda o, b, n="x", q="": "Yes there is a parcel";main.layer_ready = lambda o: True
         try:
             done = set(); main.scan(opts, done, log); main.scan(opts, done, log)
@@ -29,18 +29,6 @@ class ParcelCheck(unittest.TestCase):
             main.ask, main.layer_ready = orig, om
         rows = [json.loads(l) for l in open(log)]
         self.assertEqual([r["file"] for r in rows], ["front_door_1.jpg"]); self.assertEqual(rows[0]["verdict"], "yes")
-
-    def test_ai_layer_down_is_retried_not_logged(self):
-        d = tempfile.mkdtemp(); log = os.path.join(d, "v.jsonl"); p = os.path.join(d, "front_door_1.jpg")
-        open(p, "wb").write(b"x"); os.utime(p, (time.time() - 600, time.time() - 600))
-        opts = {"snapshot_dir": d, "cameras": "front_door", "recheck_after_seconds": 0, "ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 5}
-        def boom(o, b, n="x", q=""): raise OSError("down")
-        orig, om = main.ask, main.layer_ready; main.ask = boom; main.layer_ready = lambda o: True
-        try:
-            done = set(); main.scan(opts, done, log)
-        finally:
-            main.ask, main.layer_ready = orig, om
-        self.assertFalse(os.path.exists(log)); self.assertEqual(done, set()); self.assertFalse(main.STATE["ai_layer_ok"])
 
     def test_nothing_is_checked_until_the_layer_answers(self):
         d = tempfile.mkdtemp(); log = os.path.join(d, "v.jsonl"); p = os.path.join(d, "front_door_1.jpg")
@@ -85,7 +73,7 @@ class ParcelCheck(unittest.TestCase):
     def test_several_checks_per_picture_logged_separately(self):
         d = tempfile.mkdtemp(); log = os.path.join(d, "v.jsonl"); p = os.path.join(d, "drive_1.jpg")
         open(p, "wb").write(b"x"); os.utime(p, (time.time() - 600, time.time() - 600))
-        opts = {"snapshot_dir": d, "cameras": "front_door", "recheck_after_seconds": 120, "ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 5,
+        opts = {"snapshot_dir": d, "cameras": "front_door", "recheck_after_seconds": 120, "max_age_seconds": 9999, "ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 5,
                 "checks": [{"name": "car", "cameras": "drive", "question": "Car?"}, {"name": "bins", "cameras": "drive", "question": "Bins?"},
                            {"name": "person", "cameras": "front_door", "question": "Person?"}]}
         asked = []
@@ -99,6 +87,73 @@ class ParcelCheck(unittest.TestCase):
         self.assertEqual(asked, ["Car?", "Bins?"])
         self.assertEqual([(r["check"], r["verdict"]) for r in rows], [("car", "yes"), ("bins", "no")])
         self.assertEqual(main.STATE["checks"]["car"]["verdict"], "yes")
+
+    def _setup(self, age, **extra):
+        d = tempfile.mkdtemp(); log = os.path.join(d, "v.jsonl"); p = os.path.join(d, "front_door_1.jpg")
+        open(p, "wb").write(b"x"); os.utime(p, (time.time() - age, time.time() - age))
+        opts = {"snapshot_dir": d, "cameras": "front_door", "recheck_after_seconds": 0, "ai_layer_url": "http://x", "api_token": "t",
+                "timeout_seconds": 300, "max_age_seconds": 30, "max_calls_per_day": 30, **extra}
+        main.STATE.pop("cap_day", None); main.STATE["calls_mem"] = 0; main.DBH["db"] = None
+        return opts, log
+
+    def _run(self, opts, log, fn, done=None, times=1):
+        orig, om = main.ask, main.layer_ready; main.ask = fn; main.layer_ready = lambda o: True
+        done = set() if done is None else done
+        try:
+            for _ in range(times):
+                main.scan(opts, done, log)
+        finally:
+            main.ask, main.layer_ready = orig, om
+        return done
+
+    def test_old_picture_makes_no_call(self):
+        opts, log = self._setup(600); called = []
+        done = self._run(opts, log, lambda *a: called.append(1) or "yes")
+        self.assertEqual(called, []); self.assertEqual(len(done), 1)
+
+    def test_error_is_not_retried(self):
+        opts, log = self._setup(5); called = []
+        def boom(*a): called.append(1); raise OSError("down")
+        self._run(opts, log, boom, times=3)
+        self.assertEqual(len(called), 1)
+
+    def test_cap_error_stops_calls_until_tomorrow(self):
+        opts, log = self._setup(5); called = []
+        def cap(*a): called.append(1); raise RuntimeError("daily spend cap reached")
+        dn = self._run(opts, log, cap)
+        p2 = os.path.join(opts["snapshot_dir"], "front_door_2.jpg"); open(p2, "wb").write(b"x")
+        self._run(opts, log, cap, done=dn)
+        self.assertEqual(len(called), 1); self.assertEqual(main.STATE["cap_day"], main.day_start())
+        main.STATE["cap_day"] = main.day_start() - 86400   # yesterday's cap no longer blocks
+        p3 = os.path.join(opts["snapshot_dir"], "front_door_3.jpg"); open(p3, "wb").write(b"x")
+        self._run(opts, log, lambda *a: called.append(1) or "no", done=dn)
+        self.assertEqual(len(called), 2)
+
+    def test_daily_ceiling_stops_calls(self):
+        opts, log = self._setup(5, max_calls_per_day=2); called = []
+        for i in range(2, 6):
+            open(os.path.join(opts["snapshot_dir"], "front_door_%d.jpg" % i), "wb").write(b"x")
+        self._run(opts, log, lambda *a: called.append(1) or "no")
+        self.assertEqual(len(called), 2)
+
+    def test_fresh_picture_is_asked_once(self):
+        opts, log = self._setup(5); called = []
+        self._run(opts, log, lambda *a: called.append(1) or "Yes", times=3)
+        self.assertEqual(len(called), 1); self.assertEqual(len(open(log).readlines()), 1)
+
+    def test_ask_timeout_is_capped(self):
+        seen = {}
+        class R:
+            def __enter__(s): return s
+            def __exit__(s, *a): return False
+            def read(s, n=-1): return json.dumps({"ok": True, "answer": "No"}).encode()
+        orig = main.urllib.request.urlopen
+        main.urllib.request.urlopen = lambda req, timeout=None: seen.update(t=timeout) or R()
+        try:
+            main.ask({"ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 300}, b"x")
+        finally:
+            main.urllib.request.urlopen = orig
+        self.assertEqual(seen["t"], 20)
 
     def test_ask_uses_the_given_question(self):
         seen = {}

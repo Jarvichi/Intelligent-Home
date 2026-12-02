@@ -37,7 +37,8 @@
     const last = $('last');
     last.textContent = j.last_check ? 'Last check ' + when(j.last_check) : 'No check yet';
     last.dataset.state = j.last_check ? 'current' : 'unknown';
-    $('ai').textContent = j.ai_layer_ok === true ? 'AI layer: answering.' : j.ai_layer_ok === false ? 'AI layer: not answering. Checks are retried.' : 'AI layer: not asked yet.';
+    $('ai').textContent = j.ai_layer_ok === true ? 'AI layer: answering.' : j.ai_layer_ok === false ? 'AI layer: not answering. Failed pictures are not retried.' : 'AI layer: not asked yet.';
+    if (j.calls_today != null) $('ai').textContent += ' AI calls today: ' + num(j.calls_today) + '.';
     const cb = $('counts-body');
     cb.replaceChildren(countRow('Today', j.today), countRow('7 days', j.week));
     const vb = $('verdicts-body');

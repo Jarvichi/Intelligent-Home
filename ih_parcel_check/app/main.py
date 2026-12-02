@@ -9,7 +9,9 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.4.3"
+VERSION = "0.5.0"
+ASK_LIMIT = 20          # seconds: a slower AI answer is dropped (the picture is already on Discord)
+CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
 UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
 INGRESS_PEER = os.environ.get("PC_UI_PEER", "172.30.32.2")  # Supervisor ingress gateway ('' = allow all, tests only)
@@ -26,6 +28,7 @@ MIGRATIONS = [
         "verdict TEXT NOT NULL, ai TEXT NOT NULL, answer TEXT NOT NULL, seconds REAL NOT NULL)"),
     (2, "CREATE INDEX verdicts_ts ON verdicts(ts)"),
     (3, "CREATE TABLE errors(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL)"),
+    (4, "CREATE TABLE calls(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL)"),
 ]
 
 
@@ -113,6 +116,29 @@ def day_start(now=None):
     return int(time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1)))
 
 
+def calls_today(now=None):
+    d = DBH["db"]
+    if d is None:
+        return STATE.get("calls_mem", 0)
+    return d.query("SELECT COUNT(*) FROM calls WHERE ts >= ?", (day_start(now),))[0][0]
+
+
+def note_call():
+    STATE["calls_mem"] = STATE.get("calls_mem", 0) + 1
+    d = DBH["db"]
+    if d is not None:
+        try:
+            d.execute("INSERT INTO calls(ts) VALUES (?)", (int(time.time()),))
+            d.execute("DELETE FROM calls WHERE ts < ?", (int(time.time()) - 14 * 86400,))
+        except Exception:
+            pass
+
+
+def is_cap_error(text):
+    t = str(text).lower()
+    return any(w in t for w in CAP_WORDS)
+
+
 def _counts(since):
     d = DBH["db"]
     c = {"checked": 0, "parcel": 0, "no_parcel": 0, "unsure": 0, "errors": 0}
@@ -131,10 +157,11 @@ def data_snapshot(now=None):
     """Everything the page shows. No pictures, no file names, no tokens."""
     now = int(now or time.time())
     out = {"version": VERSION, "mode": "DRY" if STATE.get("dry", True) else "live", "ai_layer_ok": STATE.get("ai_layer_ok"),
-           "last_check": None, "today": None, "week": None, "verdicts": [], "errors": []}
+           "last_check": None, "calls_today": None, "today": None, "week": None, "verdicts": [], "errors": []}
     d = DBH["db"]
     if d is None:
         return out
+    out["calls_today"] = calls_today(now)
     out["today"], out["week"] = _counts(day_start(now)), _counts(now - 7 * 86400)
     row = d.query("SELECT MAX(ts) FROM verdicts")[0][0]
     out["last_check"] = row
@@ -170,7 +197,7 @@ def ask(opts, image_bytes, name="x", question=PROMPT):
                        "image": base64.b64encode(image_bytes).decode()}).encode()
     req = urllib.request.Request(opts["ai_layer_url"].rstrip("/") + "/request", body,
                                  {"Content-Type": "application/json", "Authorization": "Bearer " + opts["api_token"]})
-    with urllib.request.urlopen(req, timeout=opts["timeout_seconds"]) as r:
+    with urllib.request.urlopen(req, timeout=min(opts["timeout_seconds"], ASK_LIMIT)) as r:
         obj = json.load(r)
     if not obj.get("ok"):
         raise RuntimeError(str(obj.get("answer") or obj.get("error") or "AI layer said no")[:150])
@@ -217,36 +244,58 @@ def get_checks(opts):
 
 
 def scan(opts, done, log_path):
+    """One quick try per new picture, only while it is fresh (max_age_seconds). Older pictures, failed ones and
+    pictures after a cap error are marked done without a retry: an answer after ~30 s is useless (the picture is
+    already on Discord) and must never burn AI calls."""
     if not layer_ready(opts):
         return
     try:
         names = sorted(os.listdir(opts["snapshot_dir"]))
     except OSError:
         return
+    max_age = opts.get("max_age_seconds", 30)
+    ceiling = opts.get("max_calls_per_day", 30)
     for chk in get_checks(opts):
         for n in names:
             key = chk["name"] + "|" + n
             if key in done or not wanted(n, chk["cams"]):
                 continue
             p = os.path.join(opts["snapshot_dir"], n)
-            if time.time() - os.path.getmtime(p) < opts["recheck_after_seconds"]:
-                continue  # wait: the scene settles after the visitor leaves
+            try:
+                age = time.time() - os.path.getmtime(p)
+            except OSError:
+                continue
+            if age < opts["recheck_after_seconds"]:
+                continue  # optional settle wait (default 0)
+            if age > max_age:
+                done.add(key)  # too old to be useful: no AI call, ever
+                continue
+            if STATE.get("cap_day") == day_start():
+                done.add(key)
+                continue  # cap error today: no calls until tomorrow
+            if calls_today() >= ceiling:
+                set_error("daily AI call ceiling reached (%d)" % ceiling)
+                done.add(key)
+                continue
             t0 = time.time()
             AGENT["v"] = None
+            done.add(key)  # one try only, whatever happens
+            note_call()
             try:
                 with open(p, "rb") as f:
                     ans = ask(opts, f.read(), n, chk["question"])
                 STATE["ai_layer_ok"] = True
-            except Exception as e:  # AI layer down, no vision agent, or a spend cap: retry next round
+            except Exception as e:  # AI layer down, slow, or a spend cap: not retried
                 STATE["ai_layer_ok"] = False
                 set_error(str(e)[:200])
-                return
+                if is_cap_error(e):
+                    STATE["cap_day"] = day_start()
+                continue
             rec = {"check": chk["name"], "file": n, "time": int(time.time()), "verdict": parse_verdict(ans),
                    "raw": ans[:200], "seconds": round(time.time() - t0, 1)}
             with open(log_path, "a") as f:
                 f.write(json.dumps(rec) + "\n")
             db_add_verdict(rec, chk["cams"], AGENT["v"] or "")
-            done.add(key)
             STATE["seen"] = len(done)
             STATE["last"] = rec
             STATE["checks"][chk["name"]] = rec  # latest verdict per check, shown on /status
@@ -298,7 +347,8 @@ def main():
     opts = load_options()
     defaults = {"dry": True, "snapshot_dir": "/media/eufy_snapshots", "cameras": "front_door,side_door", "checks": [],
                 "ai_layer_url": "http://172.30.32.1:8801", "api_token": "",
-                "poll_seconds": 30, "recheck_after_seconds": 120, "timeout_seconds": 300}
+                "poll_seconds": 5, "recheck_after_seconds": 0, "timeout_seconds": 20,
+                "max_age_seconds": 30, "max_calls_per_day": 30}
     opts = {**defaults, **opts}
     STATE["dry"] = True  # 0.1.0 is dry whatever the option says
     log_path = "/data/verdicts.jsonl"
