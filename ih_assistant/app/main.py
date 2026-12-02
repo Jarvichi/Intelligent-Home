@@ -78,6 +78,8 @@ WATCH_KEEP_S = 21600   # 0.13.1: plain persona messages are watched for reaction
 WATCH_MAX = 8
 REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
+ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
+BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
 PLAN_DEFAULTS = {'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
@@ -133,6 +135,8 @@ WATCH_KEEP_S = 21600   # 0.13.1: plain persona messages are watched for reaction
 WATCH_MAX = 8
 REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
+ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
+BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
 PLAN_DEFAULTS = {'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
@@ -348,7 +352,7 @@ class Assistant:
         for k in self.discord:
             c = self.cfg[k]
             kw = {'connect': connect} if connect else {}
-            self.gateways[k] = gatewaymod.GatewayClient(k, c['bot_token'], c['user_id'], lambda kind, k=k: self.push_wake(k, kind), self.log, **kw)
+            self.gateways[k] = gatewaymod.GatewayClient(k, c['bot_token'], c['user_id'], lambda kind, k=k: self.push_wake(k, kind), self.log, on_click=lambda info, k=k: self.handle_click(k, info), **kw)
             self.gateways[k].start()
         return len(self.gateways)
 
@@ -2405,10 +2409,17 @@ class Assistant:
         d = self.discord[key]
         try:
             ch = self._channel(key)
-            r = d.call('POST', '/channels/%s/messages' % ch, {'content': text[:1900]})
-            mid = str(r['id'])
-            for o in opts:
-                d.react(ch, mid, ASK_EMOJI[o])
+            mid = None
+            if body.get('buttons') is True:
+                try:
+                    mid = d.send_buttons(ch, text, [(ASK_LABEL[o], BUTTON_PREFIX + o) for o in opts])
+                except (DiscordError, KeyError, TypeError) as e:
+                    self.log('persona %s: buttons failed (%s); using reactions' % (key, type(e).__name__))
+            if mid is None:   # plain ask, or the emoji fallback
+                r = d.call('POST', '/channels/%s/messages' % ch, {'content': text[:1900]})
+                mid = str(r['id'])
+                for o in opts:
+                    d.react(ch, mid, ASK_EMOJI[o])
         except (DiscordError, KeyError, TypeError) as e:
             self.log('persona %s: ask failed (%s)' % (key, type(e).__name__))
             return 502, {'ok': False, 'why': 'discord error'}
@@ -2422,6 +2433,30 @@ class Assistant:
         self._count_out(key, 'reply')
         self.log('persona %s: asked, %d chars' % (key, len(text)))
         return 200, {'ok': True, 'sent': True, 'dry': False, 'msg_id': mid}
+
+    def handle_click(self, key, info):
+        """0.33.0: a button click arrived on the Gateway (its own thread). Answer Discord within 3 s, then queue an event.
+        Only the persona's own person counts; anyone else's click is acknowledged and ignored. Nothing is logged but counts."""
+        d = self.discord.get(key)
+        cid = info.get('custom_id', '')
+        opt = cid[len(BUTTON_PREFIX):] if cid.startswith(BUTTON_PREFIX) else None
+        if d is None or not info.get('mine') or opt not in ASK_EMOJI:
+            if d is not None:
+                try:
+                    d.answer_click(info['id'], info['token'])
+                except DiscordError:
+                    pass
+            return False
+        text = (info.get('content') or '')
+        try:
+            d.answer_click(info['id'], info['token'], (text + '\n\n\u2714 ' + ASK_LABEL[opt])[:1900])
+        except DiscordError as e:
+            self.log('persona %s: click answer failed (%s)' % (key, type(e).__name__))
+            return False
+        self.stores[key].append_event({'type': 'button', 'msg_id': info.get('msg_id'), 'value': opt})
+        self.wake_events[key].set()
+        self.log('persona %s: button tapped' % key)
+        return True
 
     def watch_sent(self, key):
         """0.13.1: remember the message the persona's bot just sent so the person's emoji reactions on it become 'reaction' events."""
