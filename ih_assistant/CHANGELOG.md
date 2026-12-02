@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.33.0] - 2026-12-02
+### Added
+- Buttons: `POST /persona/<key>/ask` accepts `"buttons": true`. The question then carries Yes / No / Not sure buttons (custom_id `ih:<option>`, no chat text) instead of emoji reactions. A tap arrives on the existing Gateway (INTERACTION_CREATE, no new intent, no new permission), is answered within 3 s (the message is updated and the buttons removed) and becomes an inbox event `{type: button, msg_id, value}`. A click by anyone but the persona's person is acknowledged and ignored. If sending buttons fails, the emoji ask is used. Private chats only. Without `buttons` nothing changes.
+
 ## [0.32.0] - 2026-12-02
 ### Added
 - `GET /persona/<key>/news[?limit=N&unseen=1]` (read only): headlines from the ih_news add-on (`GET <news_url>/stories`, bearer `news_token`, 5 s timeout), so a persona can answer "what is in the news?". Returns `{ok, available, text, stories}`; `text` is a short spoken-style list of headlines with the source. It never calls `/seen`, so the Kindle unseen count does not change. New options `news_url` (default `http://172.30.32.1:8860`) and `news_token` (ih_news `api_token`; password, never logged). Without a token the feature is off and `text` says so in plain words. Hearth also gets `news_digest(n)`. Needs ih_news. No notifications, no writes.
