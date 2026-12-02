@@ -80,7 +80,7 @@ REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
 ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
 BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
-PLAN_DEFAULTS = {'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
+PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -137,7 +137,7 @@ REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
 ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
 BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
-PLAN_DEFAULTS = {'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
+PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -234,6 +234,7 @@ def load_options(path):
             'checkin_texts': texts, 'checkin_send': p.get('checkin_send') is True,
             'usage_text': utext(p.get('usage_text')), 'usage_text_notime': utext(p.get('usage_text_notime')),
             'usage_texts': utexts(p.get('usage_texts')), 'usage_texts_notime': utexts(p.get('usage_texts_notime')),
+            'checkin_target': planner.target_option(p.get('checkin_target')), 'adaptive_mode': 'shadow' if p.get('adaptive_mode') == 'shadow' else 'off',
             'checkin_plan': p.get('checkin_plan') is True, 'checkins_per_day': planner.perday_option(p.get('checkins_per_day')),
             'busy_windows': wins(p.get('busy_windows')), 'free_windows': wins(p.get('free_windows')),
             'wake_start': hhmm(p.get('wake_start'), '09:00'), 'wake_end': hhmm(p.get('wake_end'), '21:30'),
@@ -1609,8 +1610,60 @@ class Assistant:
             else:
                 ps.setdefault(dkey, plan)
         st.update_state(put)
+        if not rebuild and c.get('adaptive_mode') == 'shadow':
+            self.shadow_adaptive(key, day, busy, floor, wake, slots)
         self.log('persona %s: plan for the day %s: %d times%s' % (key, 'rebuilt' if rebuild else 'made', len(slots), ' (' + note + ')' if note else ''))
         return True
+
+    SHADOW_KEEP_DAYS = 14
+
+    def reply_scores(self, key):
+        """Reply score per (weekday, hour), from timestamps only: the persona's own check-in times and the person's message times."""
+        st = self.stores[key]
+        recv = []
+        for ev in st.read_inbox(0, 500):
+            if ev.get('type') == 'message':
+                try:
+                    recv.append(datetime.datetime.strptime(ev['ts'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc).timestamp())
+                except (KeyError, ValueError, TypeError):
+                    continue
+        def loc(t):
+            d = datetime.datetime.fromtimestamp(t, self.tz) if self.tz else datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+            return d.weekday(), d.hour
+        return planner.reply_scores(st.outbox_stamps(('checkin',)), recv, loc)
+
+    def shadow_adaptive(self, key, day, busy, floor, wake, current):
+        """adaptive_mode=shadow: work out the times the adaptive planner WOULD pick and store them next to the current plan.
+        Sends nothing, queues nothing. Stores times, scores and reasons only (no message text). Never raises."""
+        try:
+            c, st = self.cfg[key], self.stores[key]
+            dkey = day.isoformat()
+            away = False
+            own_ent = self._own_entity(key)
+            if own_ent and self.ha is not None and day == self.now().date():
+                try:
+                    away = self.ha.state(own_ent) in ('not_home', 'off', 'away')
+                except Exception:
+                    away = False
+            target = planner.pick_adaptive_target(c['checkin_target'], '%s-%s-a' % (key, dkey))
+            if self.checkin_cap(key) <= 0:
+                target = 0   # checkin_level 0 = no check-ins at all
+            slots = planner.make_adaptive_plan('%s-%s-a' % (key, dkey), wake, busy, target, int(planner.ADAPT_GAP_H * 60), max(floor, wake[0]),
+                                               self.reply_scores(key), day.weekday(), self._quiet_fn(key), away)
+            rec = {'target': target, 'away': away, 'adaptive': slots, 'current': [x['time'] for x in current]}
+            def put(s):
+                sh = s.setdefault('shadow', {})
+                sh[dkey] = rec
+                for k in sorted(sh)[:-self.SHADOW_KEEP_DAYS]:
+                    del sh[k]
+            st.update_state(put)
+            self.log('persona %s: [SHADOW] adaptive would pick %d times (current plan %d); nothing sent' % (key, len(slots), len(current)))
+        except Exception as e:
+            self.log('persona %s: shadow plan failed (%s)' % (key, type(e).__name__))
+
+    def shadow_report(self, key):
+        """Compare of the last days: current plan vs adaptive picks (times and reasons only)."""
+        return dict(self.stores[key].state().get('shadow', {}))
 
     def last_message_ts(self, key):
         """Unix time of the person's last message, from the persona's own inbox timestamps (None = none seen)."""

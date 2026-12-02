@@ -278,3 +278,8 @@ class PersonaStore:
         skip_auto: ignore entries marked auto (replies to automated reminder events)."""
         with self._lock:
             return self.adb.outbox_last_ts(self.key, kinds, skip_auto)
+
+    def outbox_stamps(self, kinds):
+        """Unix times of the outbox entries of these kinds (timestamps only, never text)."""
+        with self._lock:
+            return self.adb.outbox_stamps(self.key, kinds)

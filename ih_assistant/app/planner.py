@@ -137,3 +137,83 @@ def make_plan(seed, wake, busy, agreed, target, gap_min, floor, quiet_fn=None, k
             slots.append({'time': hm(t), 'kind': 'random', 'status': 'pending'})
     slots.sort(key=lambda x: x['time'])
     return slots
+
+
+# ---- adaptive check-ins (0.33.0, shadow only): learn from reply TIMES, never from message text ----
+REPLY_WINDOW_MIN = 90      # a reply within this many minutes of a check-in counts as an answer
+PRIOR_SCORE = 0.3          # starting guess for an hour with no history
+PRIOR_WEIGHT = 2.0         # how many "virtual" check-ins the starting guess is worth
+EXPLORE_EVERY = 5          # about 1 slot in 5 ignores the score, so new good times are found
+ADAPT_GAP_H = 2.0
+
+
+def parse_target(v):
+    """'5-7' / 6 / '6' -> (lo, hi) clamped to 0..12, or None. Default for bad input is (5, 7)."""
+    m = re.match(r'^\s*(\d{1,2})\s*(?:-\s*(\d{1,2}))?\s*$', str(v))
+    if not m:
+        return None
+    lo = int(m.group(1)); hi = int(m.group(2)) if m.group(2) else lo
+    return (min(12, min(lo, hi)), min(12, max(lo, hi)))
+
+
+def target_option(v):
+    r = parse_target(v if v is not None else '5-7')
+    return '5-7' if r is None else (str(r[0]) if r[0] == r[1] else '%d-%d' % r)
+
+
+def pick_adaptive_target(v, seed):
+    lo, hi = parse_target(v) or (5, 7)
+    return random.Random(seed).randint(lo, hi)
+
+
+def reply_scores(sent, received, tz_offset_fn=None):
+    """Score 0..1 per (weekday, hour) of the week from timestamps only.
+    sent: unix times of check-ins; received: unix times of the person's messages. A check-in is answered if a message follows within
+    REPLY_WINDOW_MIN; an answer scores 1 - delay/REPLY_WINDOW_MIN (fast = high), no answer scores 0. The hour's score is the average,
+    pulled toward PRIOR_SCORE while there is little history. tz_offset_fn(ts) -> (weekday, hour) in local time."""
+    import datetime as _dt
+    loc = tz_offset_fn or (lambda t: (lambda d: (d.weekday(), d.hour))(_dt.datetime.fromtimestamp(t, _dt.timezone.utc)))
+    recv = sorted(received)
+    acc = {}
+    for t in sorted(sent):
+        nxt = next((r for r in recv if r > t), None)
+        delay = (nxt - t) / 60.0 if nxt is not None else None
+        sc = 0.0 if delay is None or delay > REPLY_WINDOW_MIN else 1.0 - delay / REPLY_WINDOW_MIN
+        tot, n = acc.get(loc(t), (0.0, 0))
+        acc[loc(t)] = (tot + sc, n + 1)
+    return {k: (tot + PRIOR_SCORE * PRIOR_WEIGHT) / (n + PRIOR_WEIGHT) for k, (tot, n) in acc.items()}
+
+
+def hour_score(scores, weekday, minute):
+    return scores.get((weekday, minute // 60), PRIOR_SCORE)
+
+
+def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday, quiet_fn=None, away=False):
+    """Slots the adaptive planner WOULD pick for one day: [{'time','why','score'}]. Same gates as make_plan (wake window, busy and meal
+    spans in `busy`, quiet hours, minimum gap, not before `floor`); away = none. Slots are drawn weighted by the hour's reply score;
+    about 1 in EXPLORE_EVERY is drawn uniformly (exploration). The target is a ceiling, never a quota."""
+    if away or target <= 0:
+        return []
+    rng = random.Random(seed)
+    free = free_windows(wake, busy)
+    slots = []
+    tries = 0
+    while len(slots) < target and tries < 400:
+        tries += 1
+        cand = [(max(a, floor), b) for a, b in free if b - max(a, floor) >= 15]
+        if not cand:
+            break
+        explore = rng.randrange(EXPLORE_EVERY) == 0
+        a, b = rng.choice(cand)
+        t = rng.randrange(a, b - 5)
+        t -= t % 5
+        if quiet_fn and quiet_fn(t):
+            continue
+        if not (wake[0] <= t <= wake[1]) or any(abs(t - mins(o['time'])) < gap_min for o in slots):
+            continue
+        sc = hour_score(scores, weekday, t)
+        if not explore and rng.random() > max(0.05, sc):
+            continue
+        slots.append({'time': hm(t), 'why': 'explore' if explore else 'score %.2f' % sc, 'score': round(sc, 2)})
+    slots.sort(key=lambda x: x['time'])
+    return slots
