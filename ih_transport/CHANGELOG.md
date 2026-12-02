@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.0
+- New optional car settings `annual_allowance` (lease miles a year) and `lease_end_allowance` (total lease miles), shown in the car settings form beside the allowed mileage entity. They fill the lease footer ("8,000 miles a year · 24,000 total lease allowance") when the allowed mileage sensor has no such attribute; a sensor attribute always wins. Each must be a positive number up to 200,000 or empty. Saved cars keep working without them.
+
 ## 0.5.0
 - Cars tab: a petrol car now shows what the old petrol card showed. New fuel log in the add-on's own database (`/data/ih.db`, table `fuel_fillups`, schema step 2): the Information block gets `miles per gallon`, `cost per mile` and `this month` rows beside the tyres, a small bar graph (bars = cost of each fill-up, line = price per litre) where the charge graph goes, and the last fill-up box (litres, cost, price per litre, odometer, part fill, date). Each part stays hidden while the log is empty.
 - `last fill` now counts days from the date of the last fill-up (today / yesterday / N days ago); without a log it still shows the distance since refuelling.

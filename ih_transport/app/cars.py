@@ -21,8 +21,19 @@ SOURCES = car_sources.load()
 
 class Invalid(ValueError): pass
 
+MAX_ALLOWANCE=200000   # miles; far above any real lease
+
+def allowance_number(value, message):
+    """None when empty, else a positive number of miles up to MAX_ALLOWANCE (numeric text is accepted)."""
+    if value is None or (isinstance(value,str) and not value.strip()): return None
+    if isinstance(value,str):
+        try: value=float(value.strip().replace(',',''))
+        except ValueError: raise Invalid(message)
+    if isinstance(value,bool) or not isinstance(value,(int,float)) or value!=value or not 0<value<=MAX_ALLOWANCE: raise Invalid(message)
+    return int(value) if float(value).is_integer() else round(float(value),1)
+
 def validate(doc):
-    if not isinstance(doc, dict) or set(doc) - {'name','fuel_type','entities','actions','images','plate','source','enabled'} or not {'name','fuel_type','entities','actions'} <= set(doc): raise Invalid('Check the vehicle settings.')
+    if not isinstance(doc, dict) or set(doc) - {'name','fuel_type','entities','actions','images','plate','source','enabled','annual_allowance','lease_end_allowance'} or not {'name','fuel_type','entities','actions'} <= set(doc): raise Invalid('Check the vehicle settings.')
     name, fuel, fields, actions = doc['name'], doc['fuel_type'], doc['entities'], doc['actions']
     if not isinstance(name,str) or not name.strip() or len(name.strip())>80 or any(ord(c)<32 for c in name): raise Invalid('Enter a vehicle name.')
     plate=doc.get('plate','')
@@ -51,7 +62,11 @@ def validate(doc):
     if not isinstance(enabled,bool): raise Invalid('Check the vehicle settings.')
     source=doc.get('source','ha_entities')
     if source not in SOURCES: raise Invalid('Choose a source for this car.')
-    return {'enabled':enabled,'source':source,'name':name.strip(),'plate':plate.strip(),'fuel_type':fuel,'entities':clean,'actions':commands,'images':pictures}
+    out={'enabled':enabled,'source':source,'name':name.strip(),'plate':plate.strip(),'fuel_type':fuel,'entities':clean,'actions':commands,'images':pictures}
+    for key,label in (('annual_allowance','yearly'),('lease_end_allowance','total')):
+        number=allowance_number(doc.get(key),'Enter the %s lease mileage as a number of miles, or leave it empty.'%label)
+        if number is not None: out[key]=number
+    return out
 
 def build(kind, config, states, now=None):
     """One car in the common format. `kind` is the car's id."""
@@ -79,6 +94,8 @@ def build(kind, config, states, now=None):
                     try: number=float(number)
                     except ValueError: continue
                 if isinstance(number,(int,float)) and not isinstance(number,bool) and number==number: value[name]=number
+            for name in ('lease_end_allowance','annual_allowance'):   # the car's own setting fills in what the sensor does not give; the sensor wins
+                if name not in value and config.get(name): value[name]=config[name]
         if key=='location':
             lat,lon=attributes.get('latitude'),attributes.get('longitude')
             if isinstance(lat,(int,float)) and isinstance(lon,(int,float)) and -90<=lat<=90 and -180<=lon<=180: value['latitude'],value['longitude']=lat,lon
