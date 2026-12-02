@@ -226,4 +226,30 @@ class BusTests(unittest.TestCase):
             self.assertEqual(runner.settings()['line_ref'],'x')
             with self.assertRaises(bus.BusError): runner.migrate({})
 
+class ApiTokenTests(unittest.TestCase):
+    def call(self, svc, method, path, token=None, body=None):
+        import threading, http.client
+        from http.server import ThreadingHTTPServer
+        import main
+        server=ThreadingHTTPServer(('127.0.0.1',0),main.make_handler(svc))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            conn=http.client.HTTPConnection('127.0.0.1',server.server_port)
+            headers={'Authorization':'Bearer '+token} if token else {}
+            data=json.dumps(body).encode() if body is not None else None
+            if data: headers.update({'Content-Length':str(len(data)),'Content-Type':'application/json'})
+            conn.request(method,path,data,headers); r=conn.getresponse(); return r.status
+        finally: server.shutdown(); server.server_close()
+    def test_read_token_is_read_only_and_admin_token_can_write(self):
+        class Svc: pass
+        with tempfile.TemporaryDirectory() as d:
+            svc=Svc(); svc.opts={'api_token':'read','api_admin_token':'admin'}; svc.cars=cars.CarStore(Path(d)/'t.sqlite'); svc.ha=type('H',(),{'get':lambda self,p:[]})()
+            car={'source':'vag_connect','name':'T-Roc','fuel_type':'petrol','entities':{'fuel':'sensor.garage_t_roc_fuel_level'},'actions':{}}
+            self.assertEqual(self.call(svc,'POST','/cars/config','read',car),405)
+            self.assertEqual(self.call(svc,'POST','/cars/config',None,car),401)
+            self.assertEqual(self.call(svc,'POST','/cars/config','admin',car),201)
+            self.assertEqual(len(svc.cars.list()),1)
+            svc.opts['api_admin_token']=''
+            self.assertEqual(self.call(svc,'POST','/cars/config','',car),401)
+
 if __name__=='__main__': unittest.main()
