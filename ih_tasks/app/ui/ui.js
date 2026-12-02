@@ -614,11 +614,11 @@
 
   function openTask(id) {
     api('GET', '/tasks/' + id).then(function (t) {
-      state.open = t; $('board-view').hidden = true; $('detail-view').hidden = false; renderDetail(); renderMergeBar(); window.scrollTo(0, 0); $('back').focus();
+      state.open = t; $('board-view').hidden = true; $('tools-menu').hidden = true; $('tools-menu').open = false; $('detail-view').hidden = false; renderDetail(); renderMergeBar(); window.scrollTo(0, 0); $('back').focus();
       trail([{ label: 'Tasks', onClick: closeTask }], 'Task ' + t.id);
     }).catch(function (e) { $('f-count').textContent = e.message; });
   }
-  function closeTask() { state.open = null; $('detail-view').hidden = true; $('board-view').hidden = false; trail([], 'Tasks'); loadBoard(); }
+  function closeTask() { state.open = null; $('detail-view').hidden = true; $('board-view').hidden = false; $('tools-menu').hidden = false; trail([], 'Tasks'); loadBoard(); }
   function trail(list, title) { var nav = document.querySelector('ih-nav'); if (nav && typeof nav.setTrail === 'function') nav.setTrail(list, title); }
 
   /* ---- start ---- */

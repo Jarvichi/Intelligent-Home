@@ -167,3 +167,4 @@ body.t-merging main{padding-bottom:230px}
 .t-comment-meta{margin-bottom:7px;color:var(--ih-muted);font-size:12px}
 .t-comment-compose{margin-top:18px;padding-top:16px;border-top:1px solid var(--ih-line)}
 @media(max-width:600px){.t-overview,.t-detail-new ih-card{padding:16px}.t-overview h2{font-size:22px}}
+.ih-page-heading #service-status{margin-left:auto}

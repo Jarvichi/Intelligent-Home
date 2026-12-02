@@ -60,13 +60,16 @@ class Files(unittest.TestCase):
             self.assertNotIn('id="%s"' % removed, page)
         self.assertIn('id="columns-picker"', page)
 
-    def test_board_tools_are_grouped_beside_new_task(self):
+    def test_board_tools_are_a_burger_menu_top_right(self):
         page = (UI / 'index.html').read_text()
-        heading = page[page.index('class="t-board-heading"'):page.index('id="add-msg"')]
-        self.assertLess(heading.index('id="new-open"'), heading.index('id="tools-menu"'))
+        top = page[page.index('class="ih-page-heading"'):page.index('id="purpose"')]
+        self.assertLess(top.index('id="service-status"'), top.index('id="tools-menu"'))
+        self.assertIn('aria-label="Tools"', top)
+        self.assertIn('\u2630', top)
+        self.assertNotIn('>Tools', top)
         for control in ('columns-picker', 'merge-toggle', 'dup-toggle'):
-            self.assertIn('id="%s"' % control, heading)
-        self.assertNotIn('href="theme-preview.html"', heading)
+            self.assertIn('id="%s"' % control, top)
+        self.assertNotIn('href="theme-preview.html"', top)
 
     def test_merge_controls(self):
         page = (UI / 'index.html').read_text()

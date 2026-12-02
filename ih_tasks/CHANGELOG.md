@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.20] - 2026-12-02
+- The tools burger moves to the top right of the page heading (hidden on a task page).
+
 ## [0.10.19] - 2026-12-02
 - The Tools dropdown trigger is now the burger glyph (no "Tools" text).
 
