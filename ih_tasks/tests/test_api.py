@@ -90,7 +90,7 @@ class Api(unittest.TestCase):
         self.assertEqual(call(self.p, 'POST', '/tasks/1/move', {'to': 'approved'}, OWNER)[1]['stage'], 'approved')
         self.assertEqual(call(self.p, 'POST', '/tasks/1/move', {'to': 'implementing'}, WORKER)[0], 200)
         self.assertEqual(call(self.p, 'POST', '/tasks/1/link', {'kind': 'pr', 'url': 'https://example.invalid/pull/2'}, WORKER)[0], 200)
-        self.assertEqual(call(self.p, 'POST', '/tasks/1/move', {'to': 'verifying'}, WORKER)[0], 200)
+        self.assertEqual(call(self.p, 'POST', '/tasks/1/move', {'to': 'verifying', 'pr': 'https://github.com/example/repo/pull/2'}, WORKER)[0], 200)
         self.assertEqual(call(self.p, 'POST', '/tasks/1/move', {'to': 'done', 'result': 'ok'}, WORKER)[0], 403)            # a worker is not a check
         code, t = call(self.p, 'POST', '/tasks/1/move', {'to': 'done', 'result': 'Load test passed', 'actor': 'check'}, WORKER)
         self.assertEqual((code, t['stage']), (200, 'done'))

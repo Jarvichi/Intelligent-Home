@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.0] - 2026-12-02
+- **Pull request field and a Verifying gate** (schema 23, new `pr`). A task has an optional `pr`: a GitHub pull request link (`https://github.com/<owner>/<repo>/pull/<n>`; anything else is refused; empty clears it). Existing tasks get an empty one.
+- **No task can go to Verifying without a PR.** The move is refused (409) naming the rule, unless the task has a `pr` (stored, or sent with the move: `POST /tasks/<n>/move {to: "verifying", pr}`), or it is a parent whose child tasks that are not Closed all have a `pr` and are in Verifying or Done. A parent whose children are all Closed needs a PR of its own. Moves to Done and Closed are unchanged.
+- A parent may now go to Verifying while its children are in Verifying (before, every child had to be Done or Closed); a parent still waits while a child is earlier than Verifying. Moving a parent to Done still needs every child Done or Closed.
+- `POST /tasks/<n>/edit` accepts `pr` (owner or worker; also on finished tasks, which is how to add one to an existing task). Every task reply carries `pr`.
+- Page: the PR shows as a link in the task summary, there is a Pull request box in Edit details, and a refused move shows the rule's message.
 ## [0.10.21] - 2026-12-02
 - The "N need your input" pill now sits beside New task; tapping it opens the filters and shows the tasks waiting for me.
 

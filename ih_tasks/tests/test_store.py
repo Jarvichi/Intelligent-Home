@@ -4,6 +4,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import model as M
 from store import TaskStore, waiting_on
 
+PR = 'https://github.com/example/repo/pull/1'
+
 
 class Case(unittest.TestCase):
     def setUp(self):
@@ -36,7 +38,7 @@ class Life(Case):
         self.refused('forbidden', self.s.transition, tid, 'approved', 'worker')
         self.assertEqual(self.s.transition(tid, 'approved', 'owner')['waiting_on'], 'worker')
         self.s.transition(tid, 'implementing', 'worker')
-        t = self.s.transition(tid, 'verifying', 'worker', verify_by='check')
+        t = self.s.transition(tid, 'verifying', 'worker', verify_by='check', pr=PR)
         self.assertEqual(t['waiting_on'], 'check')
         t = self.s.transition(tid, 'done', 'check', result='Shelf holds 20 kg')
         self.assertEqual((t['stage'], t['result'], t['waiting_on']), ('done', 'Shelf holds 20 kg', ''))
@@ -55,7 +57,7 @@ class Life(Case):
 
     def test_owner_tick_when_it_needs_his_eyes(self):
         tid = self.new(); self.to_planning(tid); self.s.transition(tid, 'approved', 'owner'); self.s.transition(tid, 'implementing', 'worker')
-        t = self.s.transition(tid, 'verifying', 'worker', verify_by='owner')
+        t = self.s.transition(tid, 'verifying', 'worker', verify_by='owner', pr=PR)
         self.assertEqual(t['waiting_on'], 'owner')
         self.refused('forbidden', self.s.transition, tid, 'done', 'check', result='looks fine')
         self.assertEqual(self.s.transition(tid, 'done', 'owner')['stage'], 'done')

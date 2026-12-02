@@ -51,12 +51,14 @@ MIGRATIONS = [
     (20, 'ALTER TABLE tasks ADD COLUMN run_now INTEGER NOT NULL DEFAULT 0'),
     (21, '''CREATE TABLE reminder_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)'''),
     (22, "CREATE TABLE backup_status(id INTEGER PRIMARY KEY CHECK(id=1), last_success TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '')"),
+    # the pull request of a task (0.11.0): a GitHub PR link, '' = none. Existing rows get ''. A task cannot go to Verifying without one (see model.check_verify_gate)
+    (23, "ALTER TABLE tasks ADD COLUMN pr TEXT NOT NULL DEFAULT ''"),
 ]
 RELATION_KINDS = ('blocked_by', 'depends_on', 'relates_to')
 WAITS_ON = ('blocked_by', 'depends_on')      # both mean "src cannot finish before dst is done"
 INVERSE = {'blocked_by': 'blocks', 'depends_on': 'needed_by', 'relates_to': 'relates_to'}
 TASK_COLS = ('id', 'title', 'description', 'plan', 'stage', 'due', 'verify_by', 'revise', 'source', 'result', 'closed_reason', 'closed_detail',
-             'duplicate_of', 'created_by', 'created_at', 'updated_at', 'priority', 'labels', 'parent_id', 'remind_at', 'raised_by', 'run_now')
+             'duplicate_of', 'created_by', 'created_at', 'updated_at', 'priority', 'labels', 'parent_id', 'remind_at', 'raised_by', 'run_now', 'pr')
 LIST_LIMIT = 500
 IDENTITY_KINDS = ('todo_uid', 'queue_id')   # sending the same old item twice returns the task it already became; other old ids only label a task
 COMMENT_MAX = 4000
@@ -302,12 +304,13 @@ class TaskStore:
                 self._event(con, dup, 'system', 'duplicate_linked', text='Task %d was created with nearly the same title and closed as a duplicate of this one.' % tid, data={'task': tid})
         return {'task': self.get(tid), 'duplicate_of': dup, 'similar': [{'id': h[0], 'title': h[1], 'score': h[2]} for h in hits], 'existing': False}
 
-    def transition(self, task_id, to, actor, reason='', plan='', result='', verify_by=None):
+    def transition(self, task_id, to, actor, reason='', plan='', result='', verify_by=None, pr=''):
         with self.db.tx() as con:
             t = self._row(con, task_id)
-            c = M.check_transition(t, to, actor, reason, plan, result, self._open_question(con, task_id) is not None)
+            kids = [{'id': r[0], 'stage': r[1], 'pr': r[2]} for r in con.execute('SELECT id, stage, pr FROM tasks WHERE parent_id = ? ORDER BY id', (task_id,))]
+            c = M.check_transition(t, to, actor, reason, plan, result, self._open_question(con, task_id) is not None, pr, kids)
             if to in ('verifying', 'done'):
-                self._need_children_finished(con, t)
+                self._need_children_finished(con, t, to)
             if verify_by is not None:
                 if verify_by not in M.VERIFY_BY:
                     raise M.RuleError('bad', 'verify_by must be check or owner')
@@ -323,12 +326,14 @@ class TaskStore:
                 sets.append('revise = ?'); args.append(0 if (t['stage'] == 'todo' or c['plan']) else 1)
             if c['result']:
                 sets.append('result = ?'); args.append(c['result'])
+            if c['pr']:
+                sets.append('pr = ?'); args.append(c['pr'])
             if verify_by is not None:
                 sets.append('verify_by = ?'); args.append(verify_by)
             if to == 'todo':
                 sets += ["closed_reason = ''", "closed_detail = ''", 'duplicate_of = NULL', 'revise = 0', "remind_at = ''"]
             con.execute('UPDATE tasks SET %s WHERE id = ?' % ', '.join(sets), args + [task_id])
-            data = {k: v for k, v in (('result', c['result']), ('verify_by', verify_by), ('plan_sent', bool(c['plan']))) if v}
+            data = {k: v for k, v in (('result', c['result']), ('pr', c['pr']), ('verify_by', verify_by), ('plan_sent', bool(c['plan']))) if v}
             self._event(con, task_id, actor, 'moved', t['stage'], to, c['reason'], data or None)
             if to == 'done':
                 self._child_finished(con, t)
@@ -429,11 +434,14 @@ class TaskStore:
             "SELECT id, title, remind_at FROM tasks WHERE stage = 'closed' AND closed_reason = 'reminder' AND remind_at != '' ORDER BY remind_at, id")]
 
     # ---- child tasks (a parent's approval covers its children; the parent cannot go to Verifying while one is open)
-    def _need_children_finished(self, con, t):
-        open_kids = [r[0] for r in con.execute("SELECT id FROM tasks WHERE parent_id = ? AND stage NOT IN ('done','closed') ORDER BY id", (t['id'],))]
+    def _need_children_finished(self, con, t, to='done'):
+        """Moving a parent to Done needs every child Done or Closed; to Verifying, every child at least in Verifying (or Done or Closed)."""
+        ok = ('done', 'closed') + (('verifying',) if to == 'verifying' else ())
+        open_kids = [r[0] for r in con.execute("SELECT id FROM tasks WHERE parent_id = ? AND stage NOT IN (%s) ORDER BY id" % ','.join('?' * len(ok)), (t['id'],) + ok)]
         if open_kids:
-            raise M.RuleError('conflict', '%d child task(s) are still open (%s): the parent can go to Verifying when all of them are Done or Closed'
-                              % (len(open_kids), ', '.join('#%d' % i for i in open_kids[:6])))
+            raise M.RuleError('conflict', '%d child task(s) are still open (%s): the parent can go to %s when all of them are %s'
+                              % (len(open_kids), ', '.join('#%d' % i for i in open_kids[:6]), 'Verifying' if to == 'verifying' else 'Done',
+                                 'in Verifying, Done or Closed' if to == 'verifying' else 'Done or Closed'))
 
     def _child_finished(self, con, t):
         """A child reached Done or Closed: when it was the last open one, say so on the parent (the worker then picks the parent up again)."""
@@ -475,7 +483,7 @@ class TaskStore:
             self._event(con, task_id, actor, 'comment', text=text)
         return self.get(task_id)
 
-    def edit(self, task_id, actor, title=None, description=None, due=None, priority=None, labels=None):
+    def edit(self, task_id, actor, title=None, description=None, due=None, priority=None, labels=None, pr=None):
         M.check_actor(actor)
         if actor not in ('owner', 'worker'):
             raise M.RuleError('forbidden', 'only the owner or a worker edits a task')
@@ -490,6 +498,8 @@ class TaskStore:
             sets.append('priority = ?'); args.append(M.check_priority(priority)); changed.append('priority')
         if labels is not None:
             sets.append('labels = ?'); args.append(','.join(M.check_labels(labels))); changed.append('labels')
+        if pr is not None:
+            sets.append('pr = ?'); args.append(M.check_pr(pr)); changed.append('pr')
         if not sets:
             raise M.RuleError('bad', 'nothing to change')
         with self.db.tx() as con:

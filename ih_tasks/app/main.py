@@ -8,10 +8,12 @@ API on IHT_PORT (bearer token; an empty token refuses everything except /healthz
   GET  /labels (labels in use, with counts)   GET  /legacy?kind=todo_uid&value=...
   POST /tasks {title, description?, due?, priority? (high|normal|low), labels? (list of words), raised_by? (default: the caller; 'claude' for a worker or check),
                blocked_by? / depends_on? / relates_to? (lists of task numbers, set with the new task), source?, legacy?, allow_duplicate?}
+  A task cannot move to Verifying without a pull request (field pr: a GitHub PR link, set with edit or sent with the move), unless it is a parent whose
+  child tasks (not Closed) all have a pr and are in Verifying or Done. '' clears pr.
   The accepted fields come from model.TASK_FIELDS (the same list builds the New task panel and the task page).
-  POST /tasks/<n>/move {to, reason?, plan?, result?, verify_by?}     POST /tasks/<n>/plan {plan, verify_by?}
+  POST /tasks/<n>/move {to, reason?, plan?, result?, verify_by?, pr?}     POST /tasks/<n>/plan {plan, verify_by?}
   POST /tasks/<n>/reject {comment}                                   POST /tasks/<n>/close {reason, detail?, duplicate_of?}
-  POST /tasks/<n>/comment {text}                                     POST /tasks/<n>/edit {title?, description?, due?, priority?, labels?}
+  POST /tasks/<n>/comment {text}                                     POST /tasks/<n>/edit {title?, description?, due?, priority?, labels?, pr?}
   POST /tasks/<n>/ask {questions, after}   POST /tasks/<n>/answer {answers, note?}   POST /tasks/<n>/withdraw {reason}
   POST /tasks/<n>/link {kind, url?, text?}   POST /tasks/<n>/legacy {legacy}   POST /import {item} (owner token)
   POST /tasks/<n>/children {title, description?}   a child task under an Approved/Implementing parent (inherits the approval; the parent waits for all children)
@@ -40,7 +42,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.10.21'
+VERSION = '0.11.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -51,7 +53,7 @@ UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/markdown.js': 'markdown.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
           '/ih-patterns.css': 'ih-patterns.css', '/ui.json': 'ui.json'}
 TASK_POSTS = {   # action -> (allowed fields, required fields)
-    'move': ({'to', 'reason', 'plan', 'result', 'verify_by'}, {'to'}),
+    'move': ({'to', 'reason', 'plan', 'result', 'verify_by', 'pr'}, {'to'}),
     'plan': ({'plan', 'verify_by'}, {'plan'}),
     'reject': ({'comment'}, {'comment'}),
     'close': ({'reason', 'detail', 'duplicate_of'}, {'reason'}),
@@ -193,7 +195,7 @@ def dispatch(store, status, method, path, query, body, role, user=''):
     check_fields(body, *TASK_POSTS[action])
     b = body.get
     if action == 'move':
-        return store.transition(tid, b('to'), actor, b('reason', ''), b('plan', ''), b('result', ''), b('verify_by'))
+        return store.transition(tid, b('to'), actor, b('reason', ''), b('plan', ''), b('result', ''), b('verify_by'), b('pr', ''))
     if action == 'plan':
         return store.set_plan(tid, actor, b('plan'), b('verify_by'))
     if action == 'reject':
@@ -203,7 +205,7 @@ def dispatch(store, status, method, path, query, body, role, user=''):
     if action == 'comment':
         return store.comment(tid, actor, b('text'))
     if action == 'edit':
-        return store.edit(tid, actor, b('title'), b('description'), b('due'), b('priority'), b('labels'))
+        return store.edit(tid, actor, b('title'), b('description'), b('due'), b('priority'), b('labels'), b('pr'))
     if action == 'ask':
         return store.ask(tid, actor, b('questions'), b('after'))
     if action == 'answer':

@@ -38,7 +38,7 @@ class Transitions(unittest.TestCase):
 
     def test_worker_does_the_work(self):
         M.check_transition(task('approved'), 'implementing', 'worker')
-        M.check_transition(task('implementing'), 'verifying', 'worker')
+        M.check_transition(task('implementing', pr='https://github.com/example/repo/pull/1'), 'verifying', 'worker')
         self.refused('forbidden', task('approved'), 'implementing', 'owner')
 
     def test_verifying_to_done(self):
