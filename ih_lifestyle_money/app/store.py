@@ -47,6 +47,24 @@ def validate(c):
     if 'settlement_quote' in c:
         money(c['settlement_quote']['amount'])
         dt.date.fromisoformat(c['settlement_quote']['as_of'])
+    if c.get('settlement_date'):
+        if 'settlement_quote' not in c:
+            raise ValueError('settlement date needs a settlement figure')
+        dt.date.fromisoformat(c['settlement_date'])
+    if c.get('collection_date'):
+        collect = dt.date.fromisoformat(c['collection_date'])
+        if start and collect < start:
+            raise ValueError('invalid dates')
+    if c.get('miles_per_year') not in (None, ''):
+        if type(c['miles_per_year']) is not int or not 1 <= c['miles_per_year'] <= 100000:
+            raise ValueError('invalid miles per year')
+    if c.get('excess_mile_pence') not in (None, ''):
+        try:
+            pence = Decimal(str(c['excess_mile_pence'])) if type(c['excess_mile_pence']) in (int, float, str) else None
+        except InvalidOperation:
+            pence = None
+        if pence is None or not pence.is_finite() or not 0 <= pence <= 1000:
+            raise ValueError('invalid excess mileage charge')
     if 'observed_balance' in c:
         money(c['observed_balance']['amount'])
         date = c['observed_balance']['as_of']
@@ -117,9 +135,28 @@ def save_contract(db, contract):
                    (contract['id'], json.dumps(contract)))
 
 
+def settled(c, today):
+    return bool(c.get('settlement_date')) and dt.date.fromisoformat(c['settlement_date']) <= today
+
+
+def allowed_miles(c, today):
+    """Pro-rata mileage allowance from the start date; it stops growing at the collection date."""
+    if not (c.get('miles_per_year') and c.get('start')):
+        return None
+    start = dt.date.fromisoformat(c['start'])
+    stop = min(today, dt.date.fromisoformat(c['collection_date'])) if c.get('collection_date') else today
+    return int(Decimal(c['miles_per_year']) * max(0, (stop - start).days) / 365 + Decimal('0.5'))
+
+
 def project(c, today):
     validate(c)
     result = dict(c)
+    allowed = allowed_miles(c, today)
+    if allowed is not None:
+        result['allowed_miles'] = allowed
+    if c.get('collection_date'):
+        result['collected'] = dt.date.fromisoformat(c['collection_date']) <= today
+    result['settled'] = settled(c, today)
     if 'monthly_payment' not in c:
         return result
     if 'loan' in c['kind'].lower() or 'mortgage' in c['kind'].lower():
@@ -136,9 +173,11 @@ def project(c, today):
             elapsed += anchor < due <= today
             month = (month.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
         balance = max(Decimal(0), initial - payment * elapsed)
+        remaining = int((balance / payment).to_integral_value(rounding=ROUND_CEILING))
+        if result['settled']:
+            balance, remaining = Decimal(0), 0  # the settlement clears the debt
         result.update(balance_as_of=anchor.isoformat(), balance_snapshot=float(initial),
-                      projected_balance=float(balance),
-                      remaining_payments=int((balance / payment).to_integral_value(rounding=ROUND_CEILING)))
+                      projected_balance=float(balance), remaining_payments=remaining)
     elif c.get('end'):
         end = dt.date.fromisoformat(c['end'])
         months = max(0, (end.year - today.year) * 12 + end.month - today.month + 1)
@@ -212,9 +251,14 @@ def projection_series(c):
         return []
     points = [{'date': anchor.isoformat(), 'balance': float(balance)}]
     month = anchor.replace(day=1)
+    settle = dt.date.fromisoformat(c['settlement_date']) if c.get('settlement_date') else None
     try:
         while balance > 0:
             due = month.replace(day=min(c['payment_day'], calendar.monthrange(month.year, month.month)[1]))
+            if settle and due >= settle:
+                if settle > anchor:
+                    points.append({'date': settle.isoformat(), 'balance': 0.0})
+                break
             if due > anchor:
                 balance = max(Decimal(0), balance - payment)
                 points.append({'date': due.isoformat(), 'balance': float(balance)})

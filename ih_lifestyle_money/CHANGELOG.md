@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.0] - 2026-12-02
+- Contracts can have a settlement date (needs a settlement figure): from that date the balance is £0 and graphs drop to 0.
+- Contracts can have a collection date: the car shows as collected and the mileage allowance stops growing.
+- Car leases can hold miles per year and an excess mileage charge (pence per mile, inc VAT). The published rows include the allowed miles so far.
+
 ## [0.6.8] - 2026-11-28
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

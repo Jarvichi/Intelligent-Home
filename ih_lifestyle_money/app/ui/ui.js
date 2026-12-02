@@ -85,6 +85,11 @@
       else if(c.observed_balance)metric(grid,'Last recorded balance',money(c.observed_balance.amount),'Recorded '+c.observed_balance.as_of+' · not a current balance');
       else if(group(c)==='loans' && c.balance_snapshot)metric(grid,'Last recorded balance',money(c.balance_snapshot.amount),'Recorded '+c.balance_snapshot.as_of+' · not a current balance');
       if(c.settlement_quote)metric(grid,'Early settlement quote',money(c.settlement_quote.amount),'Quoted '+c.settlement_quote.as_of);
+      if(c.settled)metric(grid,'Settled',money(0),'Settlement date '+c.settlement_date);
+      else if(c.settlement_date)metric(grid,'Settlement date',c.settlement_date,'Balance becomes £0');
+      if(c.collection_date)metric(grid,c.collected?'Collected':'Collection date',c.collection_date,c.collected?'No longer available for use':'Car is handed back');
+      if(c.miles_per_year)metric(grid,'Mileage allowance',c.miles_per_year+' miles a year',c.allowed_miles!==undefined?c.allowed_miles+' allowed so far':'');
+      if(c.excess_mile_pence!==undefined&&c.excess_mile_pence!=='')metric(grid,'Excess mileage charge',c.excess_mile_pence+'p per mile','Inc VAT');
       if(group(c)==='loans' && c.provider)metric(grid,'Provider',String(c.provider));
       if(group(c)==='loans' && c.account_number)metric(grid,'Account number',String(c.account_number));
       card.append(grid);const chart=graph(series[c.id],c);if(chart)card.append(chart);else if(p.projected_balance!==undefined)card.append(text('p','The projected balance assumes scheduled payments have been made.','muted'));else if(group(c)==='loans')card.append(text('p','No illustration available. Check the recorded balance, monthly payment, interest rate and any rate or contract end dates.','muted'));list.append(card);
@@ -99,7 +104,8 @@
     form.querySelector('[type="submit"]').textContent='Save '+names[c?group(c):tab];
     const known=Array.from(field('kind').options).some(option=>option.value===v.kind && option.value!=='__custom__');field('kind').value=known?v.kind:v.kind?'__custom__':tab==='loans'?'loan':tab==='other'?'other contract':'';field('kind_custom').value=known?'':v.kind||'';syncType();
     field('balance').value=(v.observed_balance||v.balance_snapshot)?.amount??'';field('balance_date').value=(v.observed_balance||v.balance_snapshot)?.as_of??'';
-    field('settlement').value=v.settlement_quote?.amount??'';field('settlement_date').value=v.settlement_quote?.as_of??'';
+    field('settle_on').value=v.settlement_date??'';field('collect_on').value=v.collection_date??'';field('miles_year').value=v.miles_per_year??'';field('excess_pence').value=v.excess_mile_pence??'';field('settlement').value=v.settlement_quote?.amount??'';field('settlement_date').value=v.settlement_quote?.as_of??'';
+    syncExtras();
     field('remind_months').value=(v.remind_months||[]).join(', ');
     const box=$('#recipients');box.replaceChildren();for(const person of recipients) {const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=person;i.checked=(v.who||[]).includes(person);l.append(i,document.createTextNode(person));box.append(l);}
     const missing=(v.who||[]).filter(w=>!recipients.includes(w));$('#recipient-help').textContent=missing.length?'Some existing recipients are not configured. Configure them before editing this record.':recipients.length?'':'No reminder recipients are configured.';
@@ -121,6 +127,8 @@
   }
   $('#add-change').onclick=()=>addChange();
   function syncType(){const custom=field('kind').value==='__custom__';$('#custom-type-label').hidden=!custom;field('kind_custom').required=custom;const k=(custom?field('kind_custom').value:field('kind').value).toLowerCase();const isLoan=k.includes('loan')||k.includes('mortgage'), isInsurance=k.includes('insurance');$('#rate-label').hidden=!isLoan;$('#rate-until-label').hidden=!isLoan;$('#loan-changes').hidden=!isLoan;$('#mortgage-term').hidden=!k.includes('mortgage');$('#account-label').hidden=!isLoan;$('#provider-label').hidden=!(isLoan||isInsurance);$('#notes-label').hidden=!(isLoan||isInsurance);$('#policy-label').hidden=!isInsurance;}
+  function syncExtras(){field('settle_on').disabled=field('settlement').value==='';if(field('settle_on').disabled)field('settle_on').value='';const k=(field('kind').value==='__custom__'?field('kind_custom').value:field('kind').value).toLowerCase();document.querySelectorAll('.lease-only').forEach(l=>{l.hidden=!k.includes('lease');});}
+  field('settlement').addEventListener('input',syncExtras);field('kind').addEventListener('change',syncExtras);field('kind_custom').addEventListener('input',syncExtras);
   field('kind').addEventListener('change',syncType);
   field('kind_custom').addEventListener('input',syncType);
   $('#add').onclick=()=>open(null);$('#close').onclick=$('#cancel').onclick=()=>{editor.hidden=true;};
@@ -139,6 +147,11 @@
     if((balance==='')!==(!balanceDate)||(settlement==='')!==(!settlementDate)){ $('#form-status').textContent='Enter both the amount and date, or leave both blank.';return; }
     if(group(v)==='loans'){delete v.balance_snapshot;if(balance!=='')v.observed_balance={amount:Number(balance),as_of:balanceDate};else delete v.observed_balance;}
     else {if(balance!=='')v.balance_snapshot={amount:Number(balance),as_of:balanceDate};else delete v.balance_snapshot;}
+    if(field('settle_on').value&&settlement===''){$('#form-status').textContent='Fill in the early settlement quote before setting a settlement date.';return;}
+    if(field('settle_on').value)v.settlement_date=field('settle_on').value;else delete v.settlement_date;
+    if(field('collect_on').value)v.collection_date=field('collect_on').value;else delete v.collection_date;
+    if(field('miles_year').value!=='')v.miles_per_year=Number(field('miles_year').value);else delete v.miles_per_year;
+    if(field('excess_pence').value!=='')v.excess_mile_pence=Number(field('excess_pence').value);else delete v.excess_mile_pence;
     if(settlement!=='')v.settlement_quote={amount:Number(settlement),as_of:settlementDate};else delete v.settlement_quote;
     const reminders=field('remind_months').value.trim();if(reminders){const parts=reminders.split(',').map(x=>x.trim());if(parts.some(x=>!/^\d+$/.test(x)||Number(x)<1||Number(x)>120)){ $('#form-status').textContent='Enter reminder months as numbers from 1 to 120, separated by commas.';return; }v.remind_months=parts.map(Number);}else delete v.remind_months;
     const selected=Array.from($('#recipients').querySelectorAll('input:checked'),x=>x.value);
