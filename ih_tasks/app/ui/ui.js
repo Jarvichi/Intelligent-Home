@@ -256,6 +256,8 @@
       var s = $('service-status');
       s.setAttribute('status', b.needs_input ? 'warn' : 'ok');
       s.textContent = b.needs_input ? b.needs_input + ' need your input' : 'Up to date';
+      if (b.needs_input) { s.setAttribute('role', 'button'); s.tabIndex = 0; s.title = 'Show what is waiting for me'; s.style.cursor = 'pointer'; }
+      else { s.setAttribute('role', 'status'); s.removeAttribute('tabindex'); s.removeAttribute('title'); s.style.cursor = ''; }
       renderBoard(); renderMergeBar(); loadLabels();
     }).catch(function (e) {
       var s = $('service-status'); s.setAttribute('status', 'error'); s.textContent = 'Not reachable';
@@ -630,6 +632,16 @@
     var open = this.getAttribute('aria-expanded') !== 'true';
     this.setAttribute('aria-expanded', open ? 'true' : 'false'); $('filter-options').hidden = !open;
   });
+  /* Tapping the 'N need your input' pill filters the board to what is waiting for me. */
+  function showWaitingForMe() {
+    if (!$('service-status').hasAttribute('tabindex')) return;
+    if (state.open) closeTask();
+    $('f-search').value = ''; $('f-stage').value = ''; $('f-label').value = ''; $('f-waiting').value = 'owner';
+    $('filters-toggle').setAttribute('aria-expanded', 'true'); $('filter-options').hidden = false;
+    renderBoard();
+  }
+  $('service-status').addEventListener('click', showWaitingForMe);
+  $('service-status').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showWaitingForMe(); } });
   $('columns-reset').addEventListener('click', function () { hiddenColumns = []; saveColumns(); renderBoard(); });
   $('back').addEventListener('click', closeTask);
   $('merge-toggle').addEventListener('click', function () { closeTools(false); setMerging(!state.merging); });

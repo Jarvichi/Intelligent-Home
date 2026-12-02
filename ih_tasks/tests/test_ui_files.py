@@ -63,7 +63,9 @@ class Files(unittest.TestCase):
     def test_board_tools_are_a_burger_menu_top_right(self):
         page = (UI / 'index.html').read_text()
         top = page[page.index('class="ih-page-heading"'):page.index('id="purpose"')]
-        self.assertLess(top.index('id="service-status"'), top.index('id="tools-menu"'))
+        board = page[page.index('class="t-board-heading"'):page.index('id="add-msg"')]
+        self.assertLess(board.index('id="new-open"'), board.index('id="service-status"'))   # the status pill sits beside New task
+        self.assertNotIn('id="service-status"', top)
         self.assertIn('aria-label="Tools"', top)
         self.assertIn('\u2630', top)
         self.assertNotIn('>Tools', top)
