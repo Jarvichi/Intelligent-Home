@@ -20,6 +20,7 @@ h1{font-size:28px;margin:0;letter-spacing:-.02em;line-height:1.1}
 .tab{min-height:44px;border:0;background:transparent;color:var(--orch-muted);font:inherit;font-size:13px;font-weight:600;border-radius:10px;padding:0 2px;cursor:pointer;min-width:0}
 .tab[aria-selected=true]{background:var(--orch-primary);color:var(--ink)}
 .tab:focus-visible,.btn:focus-visible,.disc:focus-visible,select:focus-visible,input:focus-visible,.sel:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.tmenu{position:relative;margin-left:auto}.tmenu>summary{display:flex;align-items:center;justify-content:center;list-style:none;min-width:44px}.tmenu>summary::-webkit-details-marker{display:none}.tpanel{position:absolute;right:0;z-index:10;display:grid;gap:4px;width:min(220px,calc(100vw - 32px));margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.18)}.tpanel a{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:8px;color:var(--text);text-decoration:none}.tpanel a:hover,.tpanel a:focus-visible{background:var(--raised)}
 .btn{min-height:44px;border:1px solid var(--line);background:var(--raised);color:var(--text);border-radius:8px;padding:0 14px;font:inherit;font-size:14px;cursor:pointer}
 .btn:hover:not(:disabled){background:var(--accent);color:var(--accent-foreground)}
 .btn.primary{background:var(--orch-primary);color:var(--ink);border-color:transparent;font-weight:600}
@@ -90,7 +91,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 </style></head><body>
 <ih-nav data-title="Intelligent Home"></ih-nav>
 <div class="page">
- <div class="head"><h1>Intelligent Home</h1><a class="btn btn-outline" href="theme-preview.html">Appearance</a><span class="pill" id="pill" role="status"><span class="dot" aria-hidden="true"></span><span id="pilltext">Checking...</span></span></div>
+ <div class="head"><h1>Intelligent Home</h1><details id="tools-menu" class="tmenu"><summary class="btn btn-outline" aria-label="Tools" title="Tools"><span aria-hidden="true">☰</span></summary><div class="tpanel"><a href="theme-preview.html">Appearance</a></div></details><span class="pill" id="pill" role="status"><span class="dot" aria-hidden="true"></span><span id="pilltext">Checking...</span></span></div>
  <p class="lede" id="lede">Manager: your add-ons, jobs and health in one place.</p>
  <div class="tabs" role="tablist" aria-label="Manager sections" id="nav">
   <button type="button" class="tab" role="tab" id="tab-today" data-t="today">Today</button>
@@ -104,6 +105,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 </div>
 <script src="ih-ui.js?v=nav1"></script>
 <script src="manager-logic.js"></script>
+<script>if(window.IHUI&&IHUI.menu)IHUI.menu(document.getElementById("tools-menu"))</script>
 <script src="wizard-ui.js"></script>
 <script>
 var B=location.pathname.endsWith('/')?location.pathname:location.pathname+'/';
