@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.2] - 2026-12-02
+
+### Changed
+- The tools burger has no shadow.
+
 ## [0.17.1] - 2026-12-02
 
 ### Changed
