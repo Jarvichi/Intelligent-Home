@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.0] - 2026-12-02
+- Odds between people and on the floor plan (Andrew, 30 Nov 2026). A person confirmed (likely/certain) in a room now explains the motion there: every other person's odds for that room are scaled down (x0.3) and renormalised to 1. Every room is capped at 95 % (the rest goes to unknown). Away people get `p_away` 1.0 and no rooms. The Floor plan tab draws one avatar per room with odds above 5 %, opacity = odds, percent on hover, and lists the percentages below the plan. TVs, Apple TV and the snug TV already count as anyone-motion for every person. Not in this version: learning walking times from history, HomeKit/phone data.
+
 ## [0.13.3] - 2026-12-01
 - Most recent data wins (Andrew, 1 Dec 2026). When the person is the only one home, any motion newer than the phone's Wi-Fi reading beats it, in any room and even after the recent window has passed. With others home the old rules stay (motion cannot say who moved). Before, a phone that only reports when its app wakes kept the answer on the old room (or unknown) once the motion aged out.
 

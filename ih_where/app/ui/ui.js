@@ -156,7 +156,10 @@
     const away = [];
     for (const p of (Array.isArray(lastData.people) ? lastData.people : [])) {
       const name = str(p.person), room = bestRoom(p);
-      if (room && p.home !== false) (here[planId(room)] = here[planId(room)] || []).push(p);
+      const odds = (Array.isArray(p.rooms) ? p.rooms : []).filter(o => o.room !== 'unknown' && Number(o.p) > 0.05);
+      if (p.home !== false && odds.length) {
+        for (const o of odds) (here[planId(o.room)] = here[planId(o.room)] || []).push(Object.assign({}, p, { _p: Number(o.p), _room: str(o.room) }));
+      } else if (room && p.home !== false) (here[planId(room)] = here[planId(room)] || []).push(Object.assign({}, p, { _p: 1, _room: room }));
       else away.push(NICE(name) + (p.home === false ? ' (away)' : ' (room unknown)'));
     }
     const sensorPlanIds = new Set([...sensed].map(planId));
@@ -180,7 +183,7 @@
         people.forEach((p, i) => {
           placed.add(str(p.person));
           const px = cx + (i - (people.length - 1) / 2) * 62, py = cy - 14;
-          const g = sv('g', { class: 'wh-avatar' });
+          const g = sv('g', { class: 'wh-avatar', opacity: String(Math.max(0.15, Math.min(1, p._p))) });
           const conf = CONF.includes(p.confidence) ? p.confidence : 'none';
           g.appendChild(sv('circle', { cx: px, cy: py, r: 28, class: 'wh-avatar-ring ' + conf }));
           const file = avatars[str(p.person)];
@@ -191,7 +194,7 @@
           } else {
             const t = sv('text', { x: px, y: py, class: 'wh-avatar-text' }); t.textContent = str(p.person).charAt(0).toUpperCase(); g.appendChild(t);
           }
-          const tt = sv('title'); tt.textContent = NICE(p.person) + ': likely ' + NICE(room_of(p)) + ' (' + conf + ')'; g.appendChild(tt);
+          const tt = sv('title'); tt.textContent = NICE(p.person) + ': ' + NICE(p._room) + ' ' + Math.round(p._p * 100) + '% (' + conf + ')'; g.appendChild(tt);
           svg.appendChild(g);
         });
       }
@@ -199,8 +202,13 @@
       box.appendChild(wrap);
     }
     const missing = [];
-    for (const k in here) for (const p of here[k]) if (!placed.has(str(p.person))) missing.push(NICE(p.person) + ': ' + NICE(room_of(p)) + ' (not on the plan)');
-    $('plan-away').textContent = [...away, ...missing].join(' · ');
+    for (const k in here) for (const p of here[k]) if (!placed.has(str(p.person))) missing.push(NICE(p.person) + ': ' + NICE(p._room) + ' (not on the plan)');
+    const pct = [];
+    for (const q of (Array.isArray(lastData.people) ? lastData.people : [])) {
+      const o = (Array.isArray(q.rooms) ? q.rooms : []).filter(x => Number(x.p) >= 0.01);
+      if (q.home !== false && o.length) pct.push(NICE(q.person) + ': ' + o.map(x => NICE(x.room) + ' ' + Math.round(x.p * 100) + '%').join(', '));
+    }
+    $('plan-away').textContent = [...away, ...missing, ...pct].join(' · ');
   }
   function room_of(p) { return str(p.room); }
   async function loadPlan() {

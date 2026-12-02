@@ -700,7 +700,7 @@ class Api(unittest.TestCase):
         self.assertEqual(set(j['people']), set(E.PEOPLE))
         code, body = self.get('/where?person=Person_a')
         p = json.loads(body)
-        self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text', 'rooms', 'moving'})
+        self.assertEqual(set(p), {'person', 'home', 'room', 'confidence', 'evidence', 'age_s', 'text', 'rooms', 'moving', 'p_away'})
         self.assertEqual((p['person'], p['room'], p['confidence']), ('person_a', 'hall', 'weak'))   # person_a and person_c both home: anonymous motion is a weak best guess
         self.assertEqual(self.get('/where?person=nobody')[0], 404)
         self.assertNotIn(b'tok', body)
@@ -842,6 +842,49 @@ class BssidNode(unittest.TestCase):
                        extra={'input_boolean.snug_fire': st('on')})
         self.assertEqual(r['room'], 'snug')
 
+
+
+class OddsBetweenPeopleTests(unittest.TestCase):
+    def person(self, room, conf, rooms, home=True):
+        return {'home': home, 'room': room, 'confidence': conf, 'rooms': rooms}
+
+    def test_cap_95(self):
+        out = E.cap_odds([{'room': 'office', 'p': 0.99}, {'room': 'unknown', 'p': 0.01}])
+        self.assertEqual(out[0]['p'], 0.95)
+        self.assertAlmostEqual(sum(o['p'] for o in out), 1.0, places=3)
+
+    def test_probabilities_never_above_95(self):
+        o = E.room_probabilities('p', True, {'kitchen': 1}, {'p': 'kitchen'}, {'p': 1}, None, False, W, NOW)
+        self.assertLessEqual(max(x['p'] for x in o['rooms']), 0.95)
+        self.assertAlmostEqual(sum(x['p'] for x in o['rooms']), 1.0, places=2)
+
+    def test_away_is_all_away(self):
+        o = E.room_probabilities('p', False, {'kitchen': 5}, {}, {}, None, True, W, NOW)
+        self.assertEqual((o['rooms'], o['p_away']), ([], 1.0))
+
+    def test_top_floor_rob_while_andrew_in_office(self):
+        # Rob confirmed in the bedroom explains bedroom motion; Andrew (office) loses that room.
+        people = {'rob': self.person('bedroom', 'likely', [{'room': 'bedroom', 'p': 0.7}, {'room': 'unknown', 'p': 0.3}]),
+                  'andrew': self.person(None, 'none', [{'room': 'office', 'p': 0.4}, {'room': 'bedroom', 'p': 0.4}, {'room': 'unknown', 'p': 0.2}])}
+        E.exclude_between_people(people)
+        a = {o['room']: o['p'] for o in people['andrew']['rooms']}
+        self.assertGreater(a['office'], 3 * a['bedroom'] - 0.01)
+        self.assertAlmostEqual(sum(a.values()), 1.0, places=2)
+        self.assertEqual(people['rob']['rooms'][0]['p'], 0.7)
+
+    def test_office_to_bathroom_walk(self):
+        # Andrew confirmed in the bathroom: the office motion (just left) no longer counts for the other person.
+        people = {'andrew': self.person('bathroom', 'likely', [{'room': 'bathroom', 'p': 0.6}, {'room': 'office', 'p': 0.2}, {'room': 'unknown', 'p': 0.2}]),
+                  'rob': self.person(None, 'none', [{'room': 'bathroom', 'p': 0.5}, {'room': 'lounge', 'p': 0.3}, {'room': 'unknown', 'p': 0.2}])}
+        E.exclude_between_people(people)
+        r = {o['room']: o['p'] for o in people['rob']['rooms']}
+        self.assertEqual(max(r, key=r.get), 'lounge')
+
+    def test_confirmed_people_not_changed_and_weak_ignored(self):
+        people = {'a': self.person('x', 'weak', [{'room': 'x', 'p': 0.5}, {'room': 'unknown', 'p': 0.5}]),
+                  'b': self.person('y', 'likely', [{'room': 'x', 'p': 0.5}, {'room': 'unknown', 'p': 0.5}])}
+        E.exclude_between_people(people)
+        self.assertEqual(people['b']['rooms'][0]['p'], 0.5)
 
 if __name__ == '__main__':
     unittest.main()
