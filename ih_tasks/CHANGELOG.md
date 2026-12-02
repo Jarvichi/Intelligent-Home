@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.21] - 2026-12-02
+- The "N need your input" pill now sits beside New task; tapping it opens the filters and shows the tasks waiting for me.
+
 ## [0.10.20] - 2026-12-02
 - The tools burger moves to the top right of the page heading (hidden on a task page).
 
