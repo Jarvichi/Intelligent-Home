@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.33.0] - 2026-12-02
+### Added
+- Adaptive check-ins, SHADOW MODE ONLY. New per-persona options `checkin_target` (check-ins per day, default `5-7`; a ceiling, never a quota; counts only `checkin_due` events) and `adaptive_mode` (`off` default, or `shadow`). With `shadow` and `checkin_plan` on, the daily plan also works out the times a learning planner WOULD pick (reply score per hour of the week from check-in and message timestamps only, never text; about 1 in 5 slots random exploration; same gates: wake window, quiet hours, calendar/meal/busy, away = none, `checkin_level` 0 = none; 2 h minimum gap) and stores them next to the current plan in the persona's own state (14 days). Nothing is queued or sent. Set `adaptive_mode` to `off` to roll back; the old planner is untouched.
+
 ## [0.32.0] - 2026-12-02
 ### Added
 - `GET /persona/<key>/news[?limit=N&unseen=1]` (read only): headlines from the ih_news add-on (`GET <news_url>/stories`, bearer `news_token`, 5 s timeout), so a persona can answer "what is in the news?". Returns `{ok, available, text, stories}`; `text` is a short spoken-style list of headlines with the source. It never calls `/seen`, so the Kindle unseen count does not change. New options `news_url` (default `http://172.30.32.1:8860`) and `news_token` (ih_news `api_token`; password, never logged). Without a token the feature is off and `text` says so in plain words. Hearth also gets `news_digest(n)`. Needs ih_news. No notifications, no writes.

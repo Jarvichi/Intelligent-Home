@@ -266,6 +266,29 @@ class AssistantDB:
             best = t if best is None else max(best, t)
         return best
 
+    def outbox_stamps(self, key, kinds):
+        """Unix times of all outbox entries whose kind is in `kinds`, oldest first. Reads only times and kinds, never text."""
+        kinds = list(kinds)
+        if self.db is not None:
+            marks = ','.join('?' * len(kinds))
+            raw = [r[0] for r in self._call(lambda: self.db.query('SELECT ts FROM outbox_log WHERE persona=? AND kind IN (%s)' % marks, [key] + kinds))] if kinds else []
+        else:
+            raw = []
+            for ln in _lines(self._degraded_path(key, OUTBOX_FILE)):
+                try:
+                    e = json.loads(ln)
+                    if e.get('kind') in kinds:
+                        raw.append(e['ts'])
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+        out = []
+        for s in raw:
+            try:
+                out.append(_ts_to_epoch(s))
+            except (ValueError, TypeError, OverflowError):
+                continue
+        return sorted(out)
+
     # ---- legacy import (copy, verify, then trash)
     def import_persona(self, key, folder):
         """Import this persona's old files once per process. Never raises."""

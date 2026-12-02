@@ -60,6 +60,8 @@
       ],
       "can_tell": [],
       "checkin_plan": false,
+      "checkin_target": "5-7",
+      "adaptive_mode": "off",
       "checkins_per_day": "2-3",
       "busy_windows": [
         "mon-fri 09:45-17:45"
