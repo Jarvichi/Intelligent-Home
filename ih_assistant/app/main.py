@@ -109,7 +109,9 @@ PLAN_RETRY_S = 60   # a plan made while HA was down is rebuilt this often until 
 FACT_RE = re.compile(r'^[a-z0-9_.-]{1,64}/[a-z0-9_.-]{1,64}$')
 FACT_TIMEOUT_S = 5
 WEATHER_TIMEOUT_S = 5
+NEWS_TIMEOUT_S = 5
 WEATHER_DEFAULT_URL = 'http://172.30.32.1:8799'   # ih_jobs_metoffice host port
+NEWS_DEFAULT_URL = 'http://172.30.32.1:8860'   # ih_news host port
 WHERE_TIMEOUT_S = 5
 WHERE_DEFAULT_URL = 'http://172.30.32.1:8862'   # ih_where host port
 GIF_MAX_BYTES = 8 * 1024 * 1024
@@ -259,6 +261,7 @@ def load_options(path):
             'discord_push': o.get('discord_push') is not False,
             'presence_entities': parse_presence_entities(o.get('presence_entities')),
             'weather_url': str(o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'weather_token': str(o.get('weather_token') or '').strip(),
+            'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
@@ -281,6 +284,7 @@ class Assistant:
         self.caldav_factory = caldav_factory
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
+        self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
         self.where_opener = None     # urlopen-like for the who-is-where lookup (tests inject a fake)
         self.facts_opener = facts_opener   # urlopen-like, for the orchestrator facts (tests inject a fake)
         self.ha = ha   # Home Assistant client (calendar_events, state); None = no HA
@@ -317,8 +321,10 @@ class Assistant:
             return None
         if not (h['speaker'] and h['alarm_entity']):
             self.log('hearth: speaker or alarm_entity not set: bedtime message will not run')
-        return hearthmod.Hearth(self.ha, h, hearthmod.make_speaker_client(self.opts.get('speaker_url'), self.opts.get('speaker_token')), self.now, self.sleep, self.log,
+        hz = hearthmod.Hearth(self.ha, h, hearthmod.make_speaker_client(self.opts.get('speaker_url'), self.opts.get('speaker_token')), self.now, self.sleep, self.log,
                                 lambda: self.is_live(k), store=self.stores[k], rng=self.rng)
+        hz.news = hearthmod.make_news_client(self.opts.get('news_url'), self.opts.get('news_token'), self.news_opener, NEWS_TIMEOUT_S)
+        return hz
 
     def start_hearth(self):
         """Follow Home Assistant state changes for the alarm and the kitchen door. -> the thread, or None."""
@@ -2255,6 +2261,18 @@ class Assistant:
             return 200, {'ok': False, 'available': False, 'text': 'The weather service gave an answer I could not read.'}
         return 200, {'ok': True, 'available': True, 'summary': data}
 
+    def news_view(self, key, limit='5', unseen='0'):
+        """Headlines from the ih_news add-on (GET <news_url>/stories, bearer news_token, read only: never calls /seen, so the Kindle unseen count is unchanged).
+        Plain-sentence answers when off or failing; the token is never logged. -> (code, body)"""
+        try:
+            n = max(1, min(20, int(limit)))
+        except (TypeError, ValueError):
+            n = 5
+        res = hearthmod.make_news_client(self.opts.get('news_url'), self.opts.get('news_token'), self.news_opener, NEWS_TIMEOUT_S)(n, str(unseen) in ('1', 'true', 'yes'))
+        if not res['ok'] and res['available'] is False and 'not set up' not in res['text']:
+            self.log('persona %s: news lookup failed' % key)
+        return 200, res
+
     def whereis_view(self, key, person=None):
         """Who is where, from the ih_where add-on (GET <where_url>/where[?person=], bearer where_token, read only, short timeout).
         Everyone may ask about everyone (Andrew, 28 Nov). Passes ih_where's answer through unchanged (home, room, confidence, evidence, age_s, text);
@@ -2733,6 +2751,9 @@ def make_handler(app):
                 return self._send(*app.calendar_view(key, (q.get('days') or ['14'])[0], (q.get('start') or [None])[0]))
             if method == 'GET' and act == 'weather' and len(parts) == 3:
                 return self._send(*app.weather_view(key))
+            if method == 'GET' and act == 'news' and len(parts) == 3:
+                q = parse_qs(u.query)
+                return self._send(*app.news_view(key, (q.get('limit') or ['5'])[0], (q.get('unseen') or ['0'])[0]))
             if method == 'GET' and act == 'whereis' and len(parts) == 3:
                 return self._send(*app.whereis_view(key, (parse_qs(u.query).get('person') or [''])[0]))
             if method == 'GET' and act == 'where' and len(parts) == 3:
@@ -2835,7 +2856,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['where_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['news_token'], opts['where_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])

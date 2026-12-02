@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.32.0] - 2026-12-02
+### Added
+- `GET /persona/<key>/news[?limit=N&unseen=1]` (read only): headlines from the ih_news add-on (`GET <news_url>/stories`, bearer `news_token`, 5 s timeout), so a persona can answer "what is in the news?". Returns `{ok, available, text, stories}`; `text` is a short spoken-style list of headlines with the source. It never calls `/seen`, so the Kindle unseen count does not change. New options `news_url` (default `http://172.30.32.1:8860`) and `news_token` (ih_news `api_token`; password, never logged). Without a token the feature is off and `text` says so in plain words. Hearth also gets `news_digest(n)`. Needs ih_news. No notifications, no writes.
+
 ## [0.31.1] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 
