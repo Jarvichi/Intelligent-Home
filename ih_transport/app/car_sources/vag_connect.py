@@ -15,5 +15,11 @@ HINTS = {
     'bonnet': [r'^binary_sensor\..*_hood_open$'],
     'service_due': [r'^sensor\..*_service_in$'],
     'oil_level': [r'^sensor\..*_oil_level_percent$'],
+    'doors_secured': [r'^binary_sensor\..*_all_closures_secured$'],
+    'door_fl': [r'^binary_sensor\..*_door_front_left$'], 'door_fr': [r'^binary_sensor\..*_door_front_right$'],
+    'door_rl': [r'^binary_sensor\..*_door_rear_left$'], 'door_rr': [r'^binary_sensor\..*_door_rear_right$'],
+    'since_refuel': [r'^sensor\..*_distance_since_refuelling$'],
+    'oil_change_in': [r'^sensor\..*_oil_change_in$'],
+    'service_in': [r'^sensor\..*_service_in$'],
 }
 ACTIONS = {'lock': [r'^lock\..*_central_locking$']}

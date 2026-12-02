@@ -3,7 +3,12 @@
 (() => {
   'use strict';
   const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
-  const FIELDS = [['battery','Battery'],['fuel','Fuel'],['range','Range'],['odometer','Odometer'],['location','Location'],['charging','Charging'],['lock_state','Lock status'],['doors','Doors'],['windows','Windows'],['boot','Boot'],['bonnet','Bonnet'],['cable','Charging cable'],['charge_limit','Charge limit'],['time_to_full','Time to full'],['voltage_12v','12 V battery'],['service_due','Service due'],['oil_level','Oil level'],['history','Charging or fuel history']];
+  const FIELDS = [['battery','Battery'],['fuel','Fuel'],['range','Range'],['odometer','Odometer'],['location','Location'],['charging','Charging'],['lock_state','Lock status'],['doors','Doors'],['windows','Windows'],['boot','Boot'],['bonnet','Bonnet'],['cable','Charging cable'],['charge_limit','Charge limit'],['time_to_full','Time to full'],['voltage_12v','12 V battery'],['service_due','Service due'],['oil_level','Oil level'],['history','Charging or fuel history'],
+    ['status','Status text (for example charging status)'],['doors_secured','All doors locked and closed'],['door_fl','Door: front left (open sensor)'],['door_fr','Door: front right'],['door_rl','Door: rear left'],['door_rr','Door: rear right'],
+    ['window_fl','Window: front left (open sensor)'],['window_fr','Window: front right'],['window_rl','Window: rear left'],['window_rr','Window: rear right'],
+    ['tyre_fl','Tyre pressure: front left'],['tyre_fr','Tyre pressure: front right'],['tyre_rl','Tyre pressure: rear left'],['tyre_rr','Tyre pressure: rear right'],
+    ['tyre_target_fl','Tyre target: front left'],['tyre_target_fr','Tyre target: front right'],['tyre_target_rl','Tyre target: rear left'],['tyre_target_rr','Tyre target: rear right'],
+    ['since_refuel','Distance since last refuel'],['oil_change_in','Oil change in (days)'],['service_in','Service in (days)']];
   const ACTIONS = [['lock','Lock control (lock entity)'],['preheat','Preheat (button entity)'],['cool','Cool (button entity)']];
   const FUEL = ['electric','petrol','diesel','hybrid','unknown'];
   let root = null, dialog = null, sources = [], cars = [], editing = null, entityDirectory = null, onChange = () => {};

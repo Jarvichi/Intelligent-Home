@@ -31,7 +31,18 @@ The Cars tab shows every car you have set up in **Settings > Cars**, one panel p
 | `CONFIRMED` | `False` while the patterns are guesses not yet checked against real entities |
 | `adapt(metrics)` | optional: convert odd values into the car format |
 
-The fields are `battery, fuel, range, odometer, location, charging, lock_state, doors, windows, boot, bonnet, cable, charge_limit, time_to_full, voltage_12v, service_due, oil_level, history`. The file is found automatically; add a test line in `tests/test_transport.py` (the source test already checks the required names and fields) and bump the version. Copy `car_sources/vag_connect.py` as the model.
+The fields (contract version 1; every field is optional, and a car saved before a field existed keeps working) are:
+
+| Group | Fields |
+|---|---|
+| Level and trip | `battery`, `fuel` (percent shows as a round gauge), `charge_limit` (the tick on the gauge), `range`, `odometer`, `since_refuel` (km is shown as miles, rounded) |
+| Charging | `charging`, `status` (short text such as "Charging", "Finished", "Paused"), `time_to_full` (minutes, shown as `2h 15m`), `cable` (`CONNECTED`, `CHARGING_CABLE_LOCKED` or `on` shows "in") |
+| Closures | `doors` (overall: `on` = open, or text such as `LOCKED`/`SECURED`), `door_fl`, `door_fr`, `door_rl`, `door_rr` (open sensors, `on` = open), `windows`, `window_fl`, `window_fr`, `window_rl`, `window_rr` (`on` = open), `boot`, `bonnet` (`on` = open), `lock_state` (`locked`/`unlocked`; a binary `on` means locked), `doors_secured` (binary, `on` = everything locked and closed) |
+| Tyres | `tyre_fl`, `tyre_fr`, `tyre_rl`, `tyre_rr` (kPa, bar or psi; shown in PSI), `tyre_target_fl`, `tyre_target_fr`, `tyre_target_rl`, `tyre_target_rr` (same units; a tyre under 90% of target turns amber, under 80% red; "target N PSI" is shown), `top_image` (transparent top-down photo, front at the top) |
+| Maintenance | `service_in`, `oil_change_in` (days), `service_due` (older name for `service_in`; text is shown as it is), `oil_level` (percent) |
+| Other | `voltage_12v` (12.4 V and above "good", 12.0 V and above "low", else "very low"), `location`, `history` (rows from its `rows` attribute; its `last` attribute, an object such as `{t, kwh, cost, p, off}`, fills the "last charge session" box), `image` (the car photo) |
+
+The Cars page lays a car out like the old Home Assistant car card: photo, then status lines (doors, windows, boot, bonnet and cable or last fill) beside range and odometer and the gauge, then time to full, limit and 12V beside the tyre pressures over the top-down picture, a maintenance box and the last session. Lines with no matching field are left out. The file is found automatically; add a test line in `tests/test_transport.py` (the source test already checks the required names and fields) and bump the version. Copy `car_sources/vag_connect.py` as the model.
 
 **When the integration for a car changes.** If a HACS integration renames its entities or adds new ones, only that source file needs updating: change the patterns in `HINTS` or `ACTIONS` (and `WHERE`). Cars already saved keep their chosen entities, so open the car, press **Suggest entities** (it only fills empty boxes, so clear a box first to re-suggest it), check and save. Use `adapt` if a value's format changed rather than its name. Set `CONFIRMED` to `True` once you have checked the patterns against the real car.
 

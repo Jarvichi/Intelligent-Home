@@ -8,7 +8,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
-FIELDS = ('battery','fuel','range','odometer','location','charging','lock_state','doors','windows','boot','bonnet','cable','charge_limit','time_to_full','voltage_12v','service_due','oil_level','history','tyre_fl','tyre_fr','tyre_rl','tyre_rr','image','top_image')
+FIELDS = ('battery','fuel','range','odometer','location','charging','lock_state','doors','windows','boot','bonnet','cable','charge_limit','time_to_full','voltage_12v','service_due','oil_level','history','tyre_fl','tyre_fr','tyre_rl','tyre_rr','image','top_image',
+          # added in 0.3.0, all optional: per-door / per-window open sensors, tyre target pressures, maintenance and a short status text
+          'door_fl','door_fr','door_rl','door_rr','window_fl','window_fr','window_rl','window_rr','doors_secured','tyre_target_fl','tyre_target_fr','tyre_target_rl','tyre_target_rr','since_refuel','oil_change_in','service_in','status')
 ACTION_FIELDS = {'lock':'lock', 'preheat':'button', 'cool':'button'}
 TYPES = ('electric','petrol','diesel','hybrid','unknown')
 
@@ -66,6 +68,8 @@ def build(kind, config, states, now=None):
         if key == 'history' and isinstance(attributes.get('rows'),list):
             safe = ('t','date','p','label','kwh','litres','cost','cost_gbp','off','dur','odometer','full')
             value['rows'] = [{k:(v[:150] if isinstance(v,str) else v) for k,v in entry.items() if k in safe and isinstance(v,(str,int,float,bool))} for entry in attributes['rows'][:50] if isinstance(entry,dict)]
+        if key == 'history' and isinstance(attributes.get('last'), dict):   # the old house card's attribute: the latest session {t,p,kwh,cost,off,dur}
+            value['last'] = {k:(v[:150] if isinstance(v,str) else v) for k,v in attributes['last'].items() if k in ('t','date','p','label','kwh','litres','cost','cost_gbp','off','dur','odometer','full','ppl') and isinstance(v,(str,int,float,bool))}
         if key=='location':
             lat,lon=attributes.get('latitude'),attributes.get('longitude')
             if isinstance(lat,(int,float)) and isinstance(lon,(int,float)) and -90<=lat<=90 and -180<=lon<=180: value['latitude'],value['longitude']=lat,lon
