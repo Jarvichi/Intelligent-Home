@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0] - 2026-12-02
+
+### Added
+- Broker for add-ons (task #445), off by default (`enable_broker_api`). An add-on that has a `module_keys` entry can ask `GET /broker/secret/<name>`, `/broker/setting/<name>` and `/broker/addon/<name>` (name, slug, URL, port, up/down). A secret needs the add-on's own `declares_secrets` AND the owner's `broker_secrets` entry (`from` an option of an IH add-on, read from the Supervisor on demand; `allow` list). Uniform 403 for every refusal, rate limit per module, lockout for bad keys per address, names-only audit log (`GET /broker/audit`, ingest token). Values are never logged, audited or shown on the status page.
+- New options: `enable_broker_api`, `broker_secrets`, `broker_settings`. The module key is never sent: callers send HMAC-SHA256(key, "ih-broker|module").
+- Client `ihlib/broker.py` (master only, not yet copied into add-ons): `get_secret`, `get_setting`, `find_addon`; never raises.
+- DOCS and README: "How an add-on gets secrets, settings and other add-ons (the IH pattern)". The older register/approve broker (`enable_broker`) stays parked.
+
 ## [0.16.4] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

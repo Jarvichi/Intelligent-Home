@@ -6,6 +6,10 @@ Standard library only (Python 3.12 or newer). Each add-on carries its own copy i
 
 **State:** the master holds all modules (`ha`, `discord`, `state`, `log`, `http`, `series`, `trace`, `db`). `db` is copied into the add-ons but no add-on uses it yet.
 
+## broker.py: secrets, settings and add-on lookup from the orchestrator
+
+`Broker(base_url, module, key).get_secret(name) / get_setting(name) / find_addon(name)` ask the Intelligent Home orchestrator (option `enable_broker_api`). Each returns the value or `None`: it never raises, caches for 60 s, keeps the last good value if the orchestrator is down, and waits 30 s after a failure. `key` is the add-on's `module_keys` entry; only an HMAC of it is sent. Not copied into any add-on yet: when one needs it, copy `broker.py` into its `app/ihlib/` with a version bump and a CHANGELOG line. Details: ih_orchestrator DOCS. Tests: `python3 ih_orchestrator/tests/test_brokerapi.py`.
+
 ## db.py: one SQLite file per add-on
 
 Each add-on owns one file, `/data/ih.db`. There is no shared database server. **No secrets go into the database, ever**: tokens, passwords, keys and PINs stay in the add-on options. Human-readable `.log` files and rebuildable caches stay files.

@@ -5,7 +5,7 @@ Reads manifests (IH_MANIFESTS), runs the checks a container can run (http, file_
 import html, json, os, sys, time, glob, hmac, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog
+import healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi
 from urllib.parse import urlparse, parse_qs
 
 MANIFESTS = os.environ.get("IH_MANIFESTS", "")  # only for --once on the host; the add-on maps no folders
@@ -15,6 +15,7 @@ DATA = os.environ.get("IH_DATA", "/data")
 OPTIONS = os.environ.get("IH_OPTIONS", "/data/options.json")
 BROKER = None
 ENABLE_BROKER = False
+BROKERAPI = None   # brokerapi.Service: secrets / settings / add-on lookup for add-ons (off unless enable_broker_api)
 SCHED = None
 SCHED_REASON = "not started"
 TOKEN = ""
@@ -136,6 +137,7 @@ def snapshot(manifests=None, status=None, now=None):
     snap["schedule"] = SCHED.status(now) if SCHED else scheduler.off_status(m, SCHED_REASON, now)
     snap["settings"] = PROV.get_status() if PROV else None   # names only, never values
     snap["facts"] = FACTS.status() if FACTS else None        # fact names and times only, never values
+    snap["broker_api"] = BROKERAPI.status() if BROKERAPI and BROKERAPI.on else None   # names only, never values
     snap["consumer_progress"] = consumer_progress_rows(now)
     snap["ui_contributions"] = contribution_rows(extra, now)
     return snap
@@ -308,6 +310,18 @@ def init_broker():
     import broker
     BROKER = broker.Broker(SECRETS, DATA, log=lambda m: print(m, flush=True))
     return BROKER
+
+
+def init_brokerapi(o):
+    """Build the secrets/settings/lookup broker from the options. Never raises; with the option off it answers 404."""
+    global BROKERAPI
+    try:
+        BROKERAPI = brokerapi.Service(o, lambda m, p: provisioner.supervisor(m, p), all_manifests,
+                                      health=lambda n: next((r["state"] for r in snapshot()["services"] if r["name"] == n), None),
+                                      audit_path=os.path.join(DATA, "broker_audit.log"), log=LOG)
+    except Exception as e:
+        BROKERAPI = None
+        print("broker api failed to start:", type(e).__name__, flush=True)
 
 
 def init_scheduler(o):
@@ -519,6 +533,23 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if p == "/facts" or p.startswith("/facts/"):
             return self._facts("GET")
+        if p.startswith("/broker/") and p != "/broker/audit":
+            if not BROKERAPI or not BROKERAPI.on:
+                return self.send_error(404)
+            t0 = time.time()
+            code, out = BROKERAPI.handle(self.client_address[0], self.headers.get("X-IH-Module"),
+                                         (self.headers.get("Authorization") or "")[7:].strip() or None, p)
+            inv(self.headers.get("X-IH-Module") or "?", "broker:" + p[len("/broker/"):], len(p), len(json.dumps(out)), t0, code == 200,
+                "-" if code == 200 else out.get("error", "error"))   # path holds a NAME only; the value is never in the line
+            return self._json(code, out)
+        if p == "/broker/audit":
+            if not TOKEN or not token_ok(self.headers.get("Authorization")):
+                return self._json(401, {"error": "unauthorized"})
+            if not BROKERAPI or not BROKERAPI.on:
+                return self.send_error(404)
+            body = "\n".join(BROKERAPI.audit_tail(200)).encode()
+            self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body); return
         if p == "/healthz":
             body, ct = b"ok", "text/plain"
         elif p == "/status":
@@ -669,6 +700,7 @@ if __name__ == "__main__":
     load_state()
     if ENABLE_BROKER:
         init_broker()
+    init_brokerapi(load_options.last)
     init_scheduler(load_options.last)
     init_provisioner(load_options.last)
     init_manager()
