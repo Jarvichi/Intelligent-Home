@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.6] - 2026-12-01
+- Open the sidebar page to the whole household (`panel_admin: false`) so the old Lifestyle Shopping tab can be retired. The ingress listener still accepts only the Supervisor gateway.
+
 ## [0.1.5] - 2026-11-28
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.
 

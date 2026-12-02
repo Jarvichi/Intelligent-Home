@@ -6,7 +6,7 @@ This add-on provides a Home Assistant ingress page for the existing shopping lis
 
 Set `cooking_url` and `cooking_api_token` to the existing Cooking service to read staples and review the meal-plan shopping list. Applying a review requires Cooking to advertise a verified meal-ledger capability. Set `groceries_url` to the existing Groceries service for spend, due-again and price summaries. Missing data is shown as unavailable; weeks without receipts are not treated as zero spend.
 
-The API uses a unique `api_token` and is not published on the LAN. The ingress page is admin-only and the ingress listener accepts only the Supervisor gateway. The existing family-access Lifestyle dashboard and all legacy shopping, receipt and meal-plan paths must remain active until access, parity and cutover are independently verified.
+The API uses a unique `api_token` and is not published on the LAN. The ingress page is open to every signed-in household user (`panel_admin: false`) and the ingress listener accepts only the Supervisor gateway. The existing family-access Lifestyle dashboard and all legacy shopping, receipt and meal-plan paths must remain active until access, parity and cutover are independently verified.
 
 To validate the private existing store and aisle files without changes, run `python3 tools/import_layouts.py --stores <stores.json> --aisles <aisles.json>`. After backing up the add-on and verifying the target is empty, add `--apply --url <internal-api-url>` and supply `SHOPPING_API_TOKEN` in the environment. The import is atomic and refuses a nonempty target. If interrupted, inspect the target before retrying. Do not migrate while a shop is in progress or within the household's shopping-freeze window.
 
