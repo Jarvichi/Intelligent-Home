@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.27.0] - 2026-12-03
+- New plugin `birthdays_feed`: publishes the upcoming and Kindle birthday sensors from the brain people notes (port of birthdays.py; first names, day and month only). Twin entity ids by default.
+- New plugin `contracts`: contracts, leases and loans sensor with the daily reminders sent through the IH assistant (port of contracts.py; data in the add-on data folder). New options `assistant_url` and `assistant_token`. Reminders are off until `remind` is set.
+- Both start in dry mode and publish nothing until set live.
+
 ## [0.26.0] - 2026-12-03
 - New plugin `battery_watch` (task #468, part of #421): the house battery forecast and the spare-battery swap detector as one plugin. Dry by default: it logs what it would publish and writes nothing (no sensor, no helper, no saved state).
 - Forecast (start-up and every 6 h): days left per battery from HA long-term statistics (websocket) plus the entity, device and area registries and history for the solo drop-out check. Same maths as the old `battery_forecast.py` (Theil-Sen slope, reset jump, per-model empty level, stuck-at-100 flag, keys d r e c p n a k b s f); checked equal on the live data. Publishes `sensor.battery_forecast`.
@@ -14,7 +19,6 @@
 - The old child's history is copied, never moved: host helper `ih/trust_copy.py` reads the child's new `GET /export` and posts the files to `POST /plugin/trust/import`; the plugin then copies them into `trust.db` (verified) and trashes only the flat files.
 - Page: new "AI trust test" card (latest month and score per AI; names and scores only).
 - `backupstore` and `metoffice` already run here, so nothing changes for them. The child add-ons stay installed and keep registering; nothing is switched off by this release.
-
 ## [0.23.3] - 2026-12-02
 - Bus types now live only in IH Transport. The "Bus types" card is gone from the Jobs admin page (a one-line note points to IH Transport), and so are its ingress endpoints `/api/bus-types` (GET and POST). The Transport page card (`transport_page`) no longer shows the "Open the admin Bus types card" link, and the `type_admin_url` setting is ignored.
 - Unchanged: `GET` and `POST /plugin/bus_watch/overrides` (used by IH Transport and the Home Assistant save script), the answers in `/data/ih.db`, and the `unknown_codes` attributes.

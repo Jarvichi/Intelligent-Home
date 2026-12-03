@@ -94,7 +94,8 @@ def load_options(path=None):
             'log_payloads': o.get('log_payloads') is True,
             'discord_token': str(o.get('discord_token') or '').strip(), 'files_token': str(o.get('files_token') or '').strip(),
             'bods_api_key': str(o.get('bods_api_key') or '').strip(), 'mail_password': str(o.get('mail_password') or ''), 'anthropic_key': str(o.get('anthropic_key') or '').strip(),
-            'ai_layer_url': str(o.get('ai_layer_url') or 'http://172.30.32.1:8801').strip().rstrip('/'), 'ai_layer_token': str(o.get('ai_layer_token') or '').strip(), 'plugins': pluginhost.parse_plugins_option(o.get('plugins'))}
+            'ai_layer_url': str(o.get('ai_layer_url') or 'http://172.30.32.1:8801').strip().rstrip('/'), 'ai_layer_token': str(o.get('ai_layer_token') or '').strip(),
+            'assistant_url': str(o.get('assistant_url') or 'http://172.30.32.1:8830').strip().rstrip('/'), 'assistant_token': str(o.get('assistant_token') or '').strip(), 'plugins': pluginhost.parse_plugins_option(o.get('plugins'))}
 
 
 class Module:

@@ -53,6 +53,8 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `ai_layer_url` | No | AI Layer address for the spare_ai plugin. Default: `http://172.30.32.1:8801`. |
 | `ai_layer_token` | No | The AI Layer `api_token` (admin). spare_ai skips with a log line when empty; never logged. |
 | `anthropic_key` | No | Optional Anthropic API key for the receipt_photos plugin (reads receipt photos; live only, paid per call; never logged). |
+| `assistant_url` | No | IH assistant address for the contracts plugin reminders. Default: `http://172.30.32.1:8830`. |
+| `assistant_token` | No | The ih_assistant `api_token`. contracts sends nothing when empty; never logged. |
 | `plugins` | No | Extra job plugins to enable. |
 
 ## Troubleshooting
@@ -384,6 +386,12 @@ Every 6 hours (setting `minutes`, 360): four parallel downloads of a 100 MB file
 
 ##### Plugin `brain_stats` (0.14.0)
 Every hour (`minutes`, 60): counts the notes in `folder` (`/share/brain`, read-only) and times five fixed searches on its search index (`index_db`, `bench`). Live, it writes the note count to `publish_entity` (`sensor.brain_notes`) with attributes words, links, orphans, areas, density and search_ms. Same counting rules as the host script. Dry: logs the numbers, publishes nothing. Keeps no state. Swap: remove the old command_line sensor with the same entity id, then set live.
+
+##### Plugin `birthdays_feed` (0.26.0)
+Every 30 minutes (`minutes`): reads the brain people notes (`folder`, `/share/brain`, read-only) and publishes two sensors. `publish_upcoming` (sensor.upcoming_birthdays; state `Name|days;Name|days`, 14 days, no special line for a friend's birthday today, cut at 250 characters; extra attribute `week7` = the 7-day list for the 06:00 status, one `Name|days` per line) and `publish_kindle` (sensor.kindle_birthdays; state = count, attribute `items`: next 8 with weekday and date, days to go, age only when the birth year is known). First names only, day and month only. People with a filled `date of death:` are left out. Default entity ids are the temporary twins `sensor.upcoming_birthdays_ih` and `sensor.kindle_birthdays_ih` for a parallel run; set the real ids at the swap. Dry: logs counts only (no names) and publishes nothing.
+
+##### Plugin `contracts` (0.26.0)
+Every hour: contracts, leases and loans from `/data/contracts/contracts.json` (private; copy the old file in before use, plus `sent.json` so nothing is sent twice). Publishes `publish_entity` (twin `sensor.contracts_ih`; state = count, attributes `rows`, `md`) with the host script's rules unchanged: car lease reminds 6 and 3 months before the end, other kinds 1 month, lease balance maths from `balance_snapshot` and `payment_day`. Reminders (setting `remind`, default false) go from `remind_from_hour` (8) once each through the IH assistant: `POST <assistant_url>/persona/<key>/reply` with the new options `assistant_url` (default `http://172.30.32.1:8830`) and `assistant_token` (the ih_assistant `api_token`). Setting `persona_map` (for example `{"person": "persona"}`) sends one person's reminders through another persona; the default sends each name as the persona of the same name. No token = nothing is sent and the reminder stays pending. Dry: counts only, nothing sent or saved.
 
 ##### Plugin `free_power_value` (0.15.0)
 Every hour (`minutes`, 60). For each supplier free electricity session or Happy Hour that ended more than `settle_h` (2) hours ago and is not recorded yet: the kWh used in the session window (sum of the 5-minute `change` statistics of `consumption_entity`; a half-hour counts only with all six buckets), the value (kWh x the normal unit rate of each half hour, from the day-rate entities in `rates_entities`, VAT included), and the extra over the usual use (history of `baseline_entity`, whose state is the baseline of the current half hour). The slow official sensor `meter_entity` is used as a cross-check only (both figures are logged). Sessions that touch are one block with one message. Incomplete data: nothing is recorded, retried each hour, skipped with a log line after `give_up_days` (3). One line per session id (never counted twice, survives restarts) plus a total for the season (`season_start` 2026-11-01 to `season_end` 2027-02-14).
