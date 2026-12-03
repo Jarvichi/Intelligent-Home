@@ -5,7 +5,7 @@ Reads manifests (IH_MANIFESTS), runs the checks a container can run (http, file_
 import html, json, os, sys, time, glob, hmac, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi
+import statussensor, healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi
 from urllib.parse import urlparse, parse_qs
 
 MANIFESTS = os.environ.get("IH_MANIFESTS", "")  # only for --once on the host; the add-on maps no folders
@@ -422,6 +422,18 @@ def init_watchdog(mgr):
         print("watchdog failed to start:", type(e).__name__, flush=True)
 
 
+def init_status_sensor(o):
+    """sensor.ih_status from our own snapshot (off unless status_sensor is dry or live). Never raises."""
+    try:
+        mode = str(o.get("status_sensor") or "off")
+        entity = str(o.get("status_entity") or "").strip()
+        if mode not in ("dry", "live") or not entity:
+            return
+        threading.Thread(target=statussensor.loop, args=(snapshot, mode, entity, o.get("status_sensor_seconds") or 60, LOG), daemon=True).start()
+    except Exception as e:
+        print("status sensor failed to start:", type(e).__name__, flush=True)
+
+
 def load_options(path=None):
     global TOKEN, ENABLE_BROKER, LOG_PAYLOADS, FACTS, PROGRESS, TRACES
     try:
@@ -704,5 +716,6 @@ if __name__ == "__main__":
     init_scheduler(load_options.last)
     init_provisioner(load_options.last)
     init_manager()
+    init_status_sensor(load_options.last)
     print("Intelligent Home status on port", PORT, "| ingest", "on" if TOKEN else "OFF (no ingest_token)", "| broker", "on" if BROKER else "off", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

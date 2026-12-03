@@ -1,5 +1,5 @@
 name: "Intelligent Home"
-version: "0.17.3"
+version: "0.18.0"
 slug: ih_orchestrator
 image: "ghcr.io/jarvichi/{arch}-ih_orchestrator"
 description: "Status page (modules may push with a source name). The host pushes status to it (POST /ingest, bearer token). Maps no folders, holds no secrets. Old register/approve broker parked (off). Secrets, settings and add-on lookup broker for add-ons (enable_broker_api, off). Scheduler (MQTT, messages signed per module with module_keys) off unless enable_scheduler and the mqtt_* options are set."
@@ -11,6 +11,7 @@ boot: manual
 init: false
 host_network: true
 hassio_api: true
+homeassistant_api: true
 hassio_role: manager
 ingress: true
 ingress_port: 8789
@@ -41,6 +42,9 @@ options:
   watchdog_cooldown_minutes: 10
   watchdog_max_restarts_per_hour: 3
   watchdog_never_restart: ""
+  status_sensor: "off"
+  status_entity: ""
+  status_sensor_seconds: 60
 schema:
   log_payloads: bool?
   ingest_token: password
@@ -78,6 +82,9 @@ schema:
   watchdog_failed_probes: int(1,20)?
   watchdog_cooldown_minutes: int(1,240)?
   watchdog_max_restarts_per_hour: int(1,20)?
+  status_sensor: list(off|dry|live)?
+  status_entity: str?
+  status_sensor_seconds: int(10,3600)?
   watchdog_never_restart: str?
   tasks_url: str?
   tasks_token: password?

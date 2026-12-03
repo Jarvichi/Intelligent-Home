@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.0] - 2026-12-03
+- New IH status sensor (`status_sensor`: off | dry | live, default off): publishes `status_entity` (twin `sensor.ih_status_ih`) every `status_sensor_seconds` (60) from the orchestrator's own status data, same state and attributes as the old host script (summary, rows, stale, age_s, total). Needs the new `homeassistant_api` permission (Home Assistant REST). Nothing is published until set to live.
+
 ## [0.17.3] - 2026-12-03
 
 ### Changed
