@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.0
+- Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
+
 ## [0.3.2] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

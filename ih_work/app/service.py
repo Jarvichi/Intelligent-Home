@@ -11,7 +11,7 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.15.2'
+VERSION = '0.16.0'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30

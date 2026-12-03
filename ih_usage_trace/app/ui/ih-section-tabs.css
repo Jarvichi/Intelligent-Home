@@ -1,0 +1,5 @@
+/* ih-section-tabs: link tab bar shared by the IH Tasks pages. Uses canonical tokens only. */
+ih-section-tabs { display: flex; gap: 4px; min-width: 0; padding: 4px max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); border-bottom: 1px solid var(--ih-line); overflow-x: auto; }
+.ih-section-tab { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--ih-muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.ih-section-tab:hover { background: var(--ih-surface-raised); }
+.ih-section-tab[aria-current="page"] { color: var(--ih-link); border-bottom-color: var(--ih-link); font-weight: 600; }

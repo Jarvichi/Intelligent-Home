@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import store as S
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 DATA = os.environ.get('IHU_DATA', '/data')
 PORT = int(os.environ.get('IHU_PORT', '8848'))
 UI_PORT = int(os.environ.get('IHU_UI_PORT', '8849'))
@@ -33,7 +33,7 @@ SAMPLE_SECONDS = 300
 DEFAULTS = {'session_entity': 'sensor.claude_usage_session_usage', 'week_entity': 'sensor.claude_usage_week_usage',
             'pace_entity': 'sensor.claude_usage_week_usage_pace'}
 UI_ROOT = Path(HERE) / 'ui'
-ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
+ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css',
           '/ih-patterns.css': 'ih-patterns.css', '/dashboard.js': 'dashboard.js', '/ui.json': 'ui.json'}
 EVENT_FIELDS = {'source', 'label', 'start', 'end', 'ref'}
 log = logging.getLogger('ihusage')
