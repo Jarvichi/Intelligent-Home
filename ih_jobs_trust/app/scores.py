@@ -2,7 +2,7 @@
 
 Only fixed fields are copied out (agent label, weighted test score, counts, invented flag, date). Question text, answers and notes are never read out.
 Served by main.py as GET /scores, bearer register_key (the same shared secret as the parent link). Empty key = refused."""
-import hmac
+import hmac, json
 from datetime import datetime
 
 import trustdb
@@ -39,3 +39,17 @@ def payload(data_dir):
         return build(trustdb.read_latest(data_dir))
     except Exception:
         return {'ok': False, 'rows': [], 'error': 'results could not be read'}
+
+
+def export(data_dir):
+    """Everything the copy into ih_jobs needs: {'ok', 'files': {name: json text}} as POST /plugin/trust/import takes it. Read-only; answers are included only if keep_answers stored them."""
+    store = trustdb.get(data_dir)
+    files = {}
+    for month in store.months():
+        run = store.get_run(month)
+        if run:
+            files['trust_run_%s.json' % month] = json.dumps(run)
+    st = store.state()
+    if st:
+        files['trust_state.json'] = json.dumps(st)
+    return {'ok': True, 'files': files}

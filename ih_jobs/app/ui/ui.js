@@ -202,6 +202,20 @@
     if (focused) { const again = document.querySelector('[data-job="' + CSS.escape(focused) + '"]'); if (again) again.focus(); }
   }
 
+  async function trustCard() {
+    const card = $('trust-card');
+    let j = null;
+    try { j = await getJson('api/trust'); } catch (e) { j = null; }
+    if (!j || !j.available) { card.hidden = true; return; }
+    card.hidden = false;
+    $('trust-sub').textContent = 'Latest test: ' + j.month + (j.dry ? ' (test run, no to-do added)' : '') + '.';
+    $('trust-rows').replaceChildren(...(Array.isArray(j.rows) ? j.rows : []).map((r) => {
+      const row = el('div', 'ih-toolbar jb-bus');
+      row.append(el('span', '', r.name + ': ' + (r.test === null ? 'not scored' : r.test + ' / 100') + ' (' + r.scored + ' scored' + (r.unscored ? ', ' + r.unscored + ' not' : '') + (r.invented ? ', made something up' : '') + ')'));
+      return row;
+    }));
+  }
+
   function render() { health(); renderSummary(); renderFamily(); renderList(); }
 
   document.addEventListener('click', (e) => {
@@ -217,5 +231,6 @@
   $('check').addEventListener('click', refresh);
   render();
   refresh();
-  setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+  trustCard();
+  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); } }, 30000);
 })();
