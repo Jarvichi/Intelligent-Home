@@ -22,6 +22,7 @@ import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
 import inbox_events as inboxmod
+import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
@@ -2652,6 +2653,38 @@ class Assistant:
         self.log('persona %s: event %s from %s, %d facts, %d chars' % (key, typ, src[:EVENT_SOURCE_LEN], len(facts), len(sug or '')))
         return 200, {'ok': True, 'id': stored['id']}
 
+    def owner_message(self, key, body):
+        """0.35.0 (task #410/#448): the owner's own message to a persona. Long text is split into parts; each part is handed over through event() (source owner_message), as the host assistant_tell.py did.
+        Dry-run: a persona that is not live hands nothing over; the attempt is only logged (lengths, never text)."""
+        if key not in self.stores:
+            return 404, {'ok': False, 'why': 'unknown persona'}
+        evs = ownermsgmod.events(body.get('text'))
+        if not evs:
+            return 400, {'ok': False, 'why': 'text: 1..%d characters' % ownermsgmod.TEXT_MAX}
+        chars = sum(len(s) for s, _ in evs)
+        if not self.is_live(key):
+            self.stores[key].log_outbox({'kind': 'owner_message', 'chars': chars, 'parts': len(evs), 'mode': 'dry'})
+            self.log('persona %s: owner message (dry, not handed over), %d chars' % (key, chars))
+            return 200, {'ok': True, 'sent': False, 'dry': True, 'parts': len(evs), 'chars': chars}
+        ids = []
+        for sug, facts in evs:
+            code, r = self.event(key, {'type': 'reminder_due', 'source': 'owner_message', 'facts': facts, 'suggested_text': sug})
+            if code != 200:
+                if ids:
+                    self.stores[key].log_outbox({'kind': 'owner_message', 'chars': chars, 'parts': len(ids), 'mode': 'live', 'ok': False})
+                return code, {'ok': False, 'why': r.get('why'), 'sent_parts': len(ids), 'parts': len(evs)}
+            ids.append(r['id'])
+        self.stores[key].log_outbox({'kind': 'owner_message', 'chars': chars, 'parts': len(evs), 'mode': 'live', 'ok': True})
+        return 200, {'ok': True, 'sent': True, 'dry': False, 'parts': len(evs), 'chars': chars, 'ids': ids}
+
+    def owner_messages(self, key, limit=10):
+        """The last owner messages sent to this persona: time, characters, parts, mode. Never the text."""
+        if key not in self.stores:
+            return 404, {'ok': False, 'why': 'unknown persona'}
+        rows = self.stores[key].outbox_recent(('owner_message',), max(1, min(int(limit), 30)))
+        return 200, {'ok': True, 'live': self.is_live(key), 'messages': [
+            {k: e.get(k) for k in ('ts', 'chars', 'parts', 'mode', 'ok')} for e in rows]}
+
     def identity(self, key, body):
         """Change the persona's own username / avatar / server nickname. A username change is limited to 2 an hour (Discord's rule), counted per persona."""
         un, av, nick, af = body.get('username'), body.get('avatar'), body.get('nickname'), body.get('avatar_file')
@@ -2825,6 +2858,8 @@ def make_handler(app):
                 return self._send(200, {'ok': True, 'events': app.stores[key].read_inbox(after, limit)})
             if method == 'GET' and act == 'plan' and len(parts) == 3:
                 return self._send(200, app.plan_view(key))
+            if method == 'GET' and act == 'owner_messages' and len(parts) == 3:
+                return self._send(*app.owner_messages(key))
             if method == 'GET' and act == 'reminders' and len(parts) == 3:
                 return self._send(*app.remind_list(key))
             if method == 'GET' and act == 'attachment' and len(parts) == 5:
@@ -2902,6 +2937,8 @@ def make_handler(app):
                 return self._send(*app.identity(key, body))
             if act == 'event' and len(parts) == 3:
                 return self._send(*app.event(key, body))
+            if act == 'owner_message' and len(parts) == 3:
+                return self._send(*app.owner_message(key, body))
             if act == 'remind' and len(parts) == 3:
                 return self._send(*app.remind_add(key, body))
             if act == 'remind' and len(parts) == 4 and parts[3] == 'cancel':

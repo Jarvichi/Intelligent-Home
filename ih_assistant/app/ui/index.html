@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-patterns.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="owner.css">
 </head>
 <body>
   <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
@@ -27,6 +28,23 @@
           <button id="check" class="ih-button" type="button">Check</button>
         </div>
         <p id="detail" class="ih-metadata"></p>
+      </ih-card>
+      <ih-card id="owner-card" class="status-card">
+        <h2>Message a person</h2>
+        <p class="status-sub">Your own message goes to their assistant, which reads it and answers in their chat. Long text is sent in parts.</p>
+        <label class="owner-label" for="owner-persona">To</label>
+        <select id="owner-persona" class="owner-field"></select>
+        <p id="owner-mode" class="ih-metadata"></p>
+        <label class="owner-label" for="owner-text">Message</label>
+        <textarea id="owner-text" class="owner-field" rows="6" maxlength="4000"></textarea>
+        <div class="status-line">
+          <span id="owner-count" class="ih-metadata">0 / 4000</span>
+          <button id="owner-send" class="ih-button" type="button">Send</button>
+        </div>
+        <p id="owner-result" class="ih-metadata" role="status" aria-live="polite" hidden></p>
+        <h3 class="owner-sub">Last messages</h3>
+        <div id="owner-list"></div>
+        <p id="owner-empty" class="ih-empty-inline" hidden>Nothing sent yet.</p>
       </ih-card>
       <ih-card id="today-card" class="status-card" hidden>
         <h2 id="today-title">Today</h2>
@@ -55,5 +73,6 @@
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ui.js"></script>
+  <script src="owner.js"></script>
 </body>
 </html>

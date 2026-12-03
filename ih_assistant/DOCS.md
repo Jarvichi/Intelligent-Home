@@ -108,6 +108,9 @@ Hard gates in the add-on: `checkin_level` 0 sends no check-ins at all; otherwise
 
 Check-in offer (0.20.0): `GET /behaviour` also returns `checkin_offer` and `offer_prompt` (already added to `prompt`). When true, the persona asks once "Would you like me to check in more often?" and reports with `POST /persona/<key>/checkin_offer` `{"answer": "asked"|"no"|"yes"}`. At most one ask per 7 days; `no` stops it for good; `yes` pauses it and the persona posts a request for the owner to raise `checkin_level` or add a planned slot (the add-on cannot change its own options). Not offered at level 10.
 
+### Message a person (0.35.0)
+The ingress (admin) page has a "Message a person" box: pick a persona, write up to 4000 characters, Send. It uses `POST /persona/<key>/owner_message` `{"text": ...}`: text over 900 characters is split into parts of about 850 ("part 1/2: ..."), each handed over as a `reminder_due` event with source `owner_message` (daily event limit applies). When the persona is not live (dry-run) nothing is handed over; the attempt is logged by length only and the page says "Test mode". `GET /persona/<key>/owner_messages` lists the last ones (time, characters, parts, mode; never the text). The page reaches the API through its own server, which adds the `api_token` itself; the browser never sees it.
+
 ### Tell
 A persona may tell only the keys in its own `can_tell` list (default none; 403 otherwise). Unknown persona 404. Limit 20 a day per pair (429). The add-on writes one event to the target's inbox and reads nothing of the target; the sender's log keeps only the length.
 
