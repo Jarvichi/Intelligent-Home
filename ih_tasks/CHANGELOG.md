@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.0] - 2026-12-03
+- Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
+
 ## [0.11.0] - 2026-12-02
 - **Pull request field and a Verifying gate** (schema 23, new `pr`). A task has an optional `pr`: a GitHub pull request link (`https://github.com/<owner>/<repo>/pull/<n>`; anything else is refused; empty clears it). Existing tasks get an empty one.
 - **No task can go to Verifying without a PR.** The move is refused (409) naming the rule, unless the task has a `pr` (stored, or sent with the move: `POST /tasks/<n>/move {to: "verifying", pr}`), or it is a parent whose child tasks that are not Closed all have a `pr` and are in Verifying or Done. A parent whose children are all Closed needs a PR of its own. Moves to Done and Closed are unchanged.

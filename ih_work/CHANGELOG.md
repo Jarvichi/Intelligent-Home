@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.0] - 2026-12-03
+- Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged. The sidebar title is now "IH · Work" (it was "IH · Tasks", the same as the Tasks add-on).
+
 ## [0.15.2] - 2026-12-01
 - Each run switch is the on/off for its own band (Andrew, 1 Dec 2026): day run off = no pace-gated pickup, backlog feed or end-of-week sprint in the day band; night run off = none at night. Before, both had to be off. The next-pickup line says which run is off and, if the other one is on, when its band opens. Handoffs, Work this now and Now runs are unchanged.
 

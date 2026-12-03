@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.25.0] - 2026-12-03
+- Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
+
 ## [0.24.0] - 2026-12-01
 - New plugin `trust`: the monthly AI trust test, ported from the add-on ih_jobs_trust (task #359, first step of the Jobs family merge). Day 1 of the month at or after `run_hour`, 8 fixed non-private questions to each eligible AI through the AI layer, scored, one row per month in its OWN database `/data/trust/trust.db` (not ih.db). Dry by default (records, adds no to-do); live = `plugins[].live` true and no `STOP_LIVE` / `STOP_trust` file. Uses the options `ai_layer_url` and `ai_layer_token`; settings JSON: `run_hour`, `pause_s`, `providers`, `exclude`, `keep_answers`, `todo_entity`, `timezone`.
 - The old child's history is copied, never moved: host helper `ih/trust_copy.py` reads the child's new `GET /export` and posts the files to `POST /plugin/trust/import`; the plugin then copies them into `trust.db` (verified) and trashes only the flat files.
