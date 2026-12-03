@@ -43,6 +43,9 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `fact_clients` | No | Setting `fact_clients`. |
 | `watchdog_enabled` | No | Turn the add-on watchdog on or off (see Add-on watchdog). Default: `true`. |
 | `watchdog_mode` | No | `dry` only reports and files a task; `live` also restarts. The Health page switch wins over this option. Default: `dry`. |
+| `status_sensor` | No | IH status sensor (0.18.0): `off` (default), `dry` (log only) or `live` (publish `status_entity`). Needs the `homeassistant_api` permission. |
+| `status_entity` | No | Sensor to write, for example `sensor.ih_status_ih` while it runs next to the old one. |
+| `status_sensor_seconds` | No | Seconds between posts (10 to 3600). Default: `60`. |
 | `watchdog_interval_seconds` | No | Seconds between checks. Default: `60`. |
 | `watchdog_failed_probes` | No | Failed checks in a row before it acts. Default: `3`. |
 | `watchdog_cooldown_minutes` | No | Minutes to wait after an action on the same add-on. Default: `10`. |
