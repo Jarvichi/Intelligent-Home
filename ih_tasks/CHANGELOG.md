@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.1] - 2026-12-03
+- A task can now move back to any earlier stage (for example Implementing to Planning or To do, Verifying to Approved), always with a reason. The worker and the owner may do it; moving back out of Done is the owner's call only. Forward moves are unchanged.
+
 ## [0.13.0] - 2026-12-03
 - New day plan sensor (`dayplan`: off | dry | live, default off): publishes `dayplan_entity` (twin `sensor.claude_day_plan_ih`) every `dayplan_minutes` (15) with today's timed automations (read through the HA REST API, no file access), the daily backup (HA websocket `backup/info`) and the tasks due today. Port of the host script day_plan.py. The 01:00 overnight-worker row is not carried over (no source an add-on can see).
 

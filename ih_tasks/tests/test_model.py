@@ -72,7 +72,13 @@ class Transitions(unittest.TestCase):
             self.assertIn(frm, M.STAGES); self.assertIn(to, M.STAGES)
             self.assertTrue(set(actors) <= set(M.ACTORS))
             self.assertTrue(set(needs) <= {'plan', 'reason', 'no_question'})
-        self.assertEqual([k for k, v in M.TRANSITIONS.items() if k[1] == 'approved'], [('planning', 'approved')])
+        for k, v in M.TRANSITIONS.items():   # the approval gate stays the owner's: nobody else can move a task into Approved
+            if k[1] == 'approved':
+                self.assertEqual(v[0], ('owner',), k)
+        order = ('todo', 'planning', 'approved', 'implementing', 'verifying', 'done')   # 3 Dec 2026: every stage may go back to every earlier stage
+        for i, frm in enumerate(order):
+            for to in order[:i]:
+                self.assertIn((frm, to), M.TRANSITIONS, (frm, to))
         self.assertEqual(M.TRANSITIONS[('planning', 'approved')][0], ('owner',))
 
 
