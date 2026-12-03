@@ -6,7 +6,7 @@ import json, os, re, time, urllib.request
 
 LABELS = {'groq': 'Groq', 'mistral': 'Mistral', 'gemini': 'Gemini', 'pollinations': 'Pollinations', 'openrouter': 'OpenRouter', 'openai': 'OpenAI',
           'serper': 'Serper (web search)', 'serpapi': 'SerpApi (showtimes and images)', 'publicapis': 'PublicAPIs (API directory)', 'email': 'Email (house mailbox)', 'steamstore': 'Steam Store (game art)', 'igdb': 'IGDB (game art)',
-          'grok': 'Grok', 'claude': 'Claude', 'mcp': 'MCP'}
+          'grok': 'Grok', 'claude': 'Claude', 'mcp': 'MCP', 'ollama': 'Ollama (home machine)'}
 SEARCH = ('serper', 'serpapi')
 TITLE = 'Today'
 SUBTITLE = "Free allowance used, and how good each AI's answers have been (general questions)"
