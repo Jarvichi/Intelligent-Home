@@ -44,3 +44,27 @@ window.IHTheme.apply({palette: 'coastal', mode: 'dark'});
 window.IHTheme.apply({palette: 'invalid', mode: 'light'});
 assert.equal(properties['--background'], '#101b26');
 console.log('Shared menu, tabs and theme interactions passed.');
+
+// Page-standard helpers (task #457): burger menu, tab bar class, collapsible filter.
+{
+  const mkEl = (tag) => { const attrs = {}, handlers = {}, kids = [];
+    const e = {tag, className: '', textContent: '', hidden: false, value: '', attrs, handlers, kids, open: false,
+      classList: {add(c) { e.className += ' ' + c; }}, setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k] || null; },
+      addEventListener(t, f) { handlers[t] = f; }, appendChild(c) { kids.push(c); return c; }, contains() { return false; }, querySelector() { return null; }};
+    return e; };
+  document.createElement = mkEl;
+  const host = mkEl('div');
+  let hit = 0;
+  window.IHUI.ihMenu(host, [{label: 'Merge', onClick() { hit++; }, pressed: false}, {label: 'Go', href: '/x'}], 'Tools');
+  const det = host.kids[0];
+  assert.equal(det.tag, 'details'); assert.equal(det.kids[0].textContent, '☰'); assert.equal(det.kids[0].attrs['aria-label'], 'Tools');
+  const items = det.kids[1].kids;
+  assert.equal(items.length, 2); assert.equal(items[1].tag, 'a'); assert.equal(items[0].attrs['aria-pressed'], 'false');
+  det.open = true; items[0].handlers.click(items[0]); assert(hit === 1 && !det.open);
+  const bar = mkEl('nav'); bar.querySelectorAll = () => []; window.IHUI.ihTabs(bar, []); assert(bar.className.includes('ih-tabs-bar'));
+  const fh = mkEl('div'); let seen = null;
+  const f = window.IHUI.ihFilter(fh, {fields: [{key: 'stage', label: 'Stage', options: ['a', {label: 'B', value: 'b'}]}], onChange(v) { seen = v; }});
+  assert.equal(f.panel.hidden, true); f.toggle.handlers.click(); assert.equal(f.panel.hidden, false); assert.equal(f.toggle.attrs['aria-expanded'], 'true');
+  f.setCount('3 of 9'); assert.deepEqual(f.values(), {search: '', stage: ''});
+}
+console.log('page-standard helpers ok');
