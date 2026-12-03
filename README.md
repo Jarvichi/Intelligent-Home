@@ -70,7 +70,7 @@ Nothing is copied by hand between add-ons.
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home Games** (`ih_games`) | Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) into friendly chat: decides what is worth saying and queues messages for the chat bots. | `ih_discord`, `mqtt` | [DOCS](ih_games/DOCS.md) |
+| **Intelligent Home - Games** (`ih_games`) | Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) into friendly chat: decides what is worth saying and queues messages for the chat bots. | `ih_discord`, `mqtt` | [DOCS](ih_games/DOCS.md) |
 
 ### Tasks
 

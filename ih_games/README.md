@@ -1,4 +1,4 @@
-# Intelligent Home Games
+# Intelligent Home - Games
 
 Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) into friendly chat: decides what is worth saying and queues messages for the chat bots.
 
