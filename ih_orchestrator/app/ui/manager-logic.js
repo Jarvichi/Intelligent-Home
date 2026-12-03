@@ -33,7 +33,12 @@
   }
   function missing(a) { return a.installed && a.missing_settings > 0 ? a.missing_settings : 0; }
   function title(a) { return (a.ui && a.ui.title) || a.name || a.slug; }
-  function addonName(a) { return a.name || (a.ui && a.ui.title) || a.slug; }
+  /* Short display name: drop the repeated "Intelligent Home - " prefix (also when the hyphen is missing). The main "Intelligent Home" card keeps its name. */
+  function shortName(n) {
+    n = String(n || '');
+    return n.replace(/^\s*Intelligent Home(?:\s*[-:\u2013\u2014]\s*|\s+)/i, '').trim() || n;
+  }
+  function addonName(a) { return shortName(a.name || (a.ui && a.ui.title) || a.slug); }
 
   function usageFor(usage, slug) {
     var r = usage && usage.addons ? usage.addons.filter(function (x) { return x.slug === slug; })[0] : null;

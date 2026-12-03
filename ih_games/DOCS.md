@@ -1,4 +1,4 @@
-# Intelligent Home Games
+# Intelligent Home - Games
 
 ## What it does
 
@@ -12,7 +12,7 @@ Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) in
 
 ## Set-up
 
-1. Add the Intelligent Home repository in the add-on store and install **Intelligent Home Games**.
+1. Add the Intelligent Home repository in the add-on store and install **Intelligent Home - Games**.
 2. Install the Intelligent Home orchestrator first if you can. When its settings hub is on, it fills shared keys (such as `register_key`, `signing_key` and `ingest_token`) of this add-on automatically.
 3. Open the Configuration tab and set `ingest_token`, `outbox_token`, `bungie_api_key` (skip any the settings hub fills).
 4. Start the add-on and read the log. It starts in dry-run mode, so it changes nothing yet.

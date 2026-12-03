@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.3] - 2026-12-03
+
+### Changed
+- Add-on names in the manager no longer repeat "Intelligent Home - ". The main "Intelligent Home" card keeps its name.
+
 ## [0.17.2] - 2026-12-02
 
 ### Changed

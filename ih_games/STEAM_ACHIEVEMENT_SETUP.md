@@ -4,7 +4,7 @@ IH Games can look up achievement names for the game currently shown by Home Assi
 
 ## Configure Steam
 
-1. In Home Assistant, open **Settings → Apps → Intelligent Home Games → Configuration**.
+1. In Home Assistant, open **Settings → Apps → Intelligent Home - Games → Configuration**.
 2. In the matching player entry, set `steam_profile_url` to your Steam profile URL. You do not need to look up the 64-bit Steam ID; the provider resolves a vanity URL through Steam's Web API. Alternatively, set `steam_id` to your 17-digit SteamID64.
 3. Add `steam_achievements` to `providers_enabled`, keeping the other providers.
 4. Set `steam_api_key` in the add-on options and save. For achievement lookup, the player entry also needs `steam_prefix` (or an explicit `steam_now_playing_entity`) so IH Games can read the current game and App ID from the Steam Online sensor. Owned-games sync only needs the profile and key.

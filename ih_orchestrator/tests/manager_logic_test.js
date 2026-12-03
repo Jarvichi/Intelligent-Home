@@ -126,6 +126,13 @@ console.log('ok');
   assert.strictEqual(M.plainName({ slug: 's', name: '' }), 's');
 }
 
+// short display names: prefix dropped, missing hyphen handled, main card kept
+{
+  assert.strictEqual(M.addonName({ slug: 'ih_games', name: 'Intelligent Home Games' }), 'Games');
+  assert.strictEqual(M.addonName({ slug: 'ih_games', name: 'Intelligent Home - Games' }), 'Games');
+  assert.strictEqual(M.addonName({ slug: 'ih_orchestrator', name: 'Intelligent Home' }), 'Intelligent Home');
+}
+
 // real failures vs harmless: manual+stopped is "off", one failing provider is quiet, a failing router is real
 {
   const off = A({ slug: 'ih_games', state: 'stopped', boot: 'manual' }), stp = A({ slug: 'ih_jobs', state: 'stopped', boot: 'auto' });
