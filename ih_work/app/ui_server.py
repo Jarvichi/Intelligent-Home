@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 DATA=os.environ.get('IHW_DATA','/data')
 ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text()); PEER='172.30.32.2'
-ASSETS={'/pickup.js':'pickup.js','/workers.js':'workers.js','/workers.css':'workers.css','/runs.js':'runs.js','/runs.css':'runs.css','/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css','/ih-patterns.css':'ih-patterns.css'}
+ASSETS={'/pickup.js':'pickup.js','/workers.js':'workers.js','/workers.css':'workers.css','/runs.js':'runs.js','/runs.css':'runs.css','/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css','/ih-patterns.css':'ih-patterns.css','/dayplan.html':'dayplan.html','/dayplan.js':'dayplan.js','/dayplan.css':'dayplan.css'}
 RUN_POSTS={'/api/runs/settings':'/runs/settings','/api/runs/start':'/runs/start','/api/runs/stop':'/runs/stop'}
 def api(method,path,body=None):
  """Call the add-on's own token API on this machine. The token is read from the options file and never sent to the page."""
@@ -54,6 +54,17 @@ class Handler(BaseHTTPRequestHandler):
     data=today.today()
    except Exception: data=None
    if data is None: return self.send_error(404)
+   return self.reply(200,json.dumps(data).encode(),'application/json; charset=utf-8')
+  if path=='/api/dayplan':
+   try:
+    import day_plan, today, tasks_client
+    from ihlib.ha import HA
+    with open(os.path.join(DATA,'options.json')) as f: o=json.load(f)
+    items,_=today.fetch(DATA)
+    tc=tasks_client.TasksClient(o.get('tasks_api_url'),o.get('tasks_api_token'))
+    data=day_plan.fetch_all(HA(),lambda:(tc._call('GET','/tasks') or {}).get('tasks') or [],items,today._tz(o.get('timezone') or 'Europe/London'))
+   except Exception: data=None
+   if data is None: return self.send_error(503)
    return self.reply(200,json.dumps(data).encode(),'application/json; charset=utf-8')
   if path=='/ui.json':
    body=json.dumps({k:INFO.get(k) for k in ('title','purpose','description','navigation','access')}).encode(); return self.reply(200,body,'application/json; charset=utf-8')

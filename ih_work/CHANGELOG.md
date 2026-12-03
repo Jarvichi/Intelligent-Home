@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.0] - 2026-12-03
+- Today day plan page (task #406): `dayplan.html` with `GET api/dayplan` (admin ingress only, read only). Rows: automations with a time trigger (config and last run read through the Home Assistant API, no config-folder access), IH tasks due today or overdue, last night's worker result, and the daily backup (HA backup sensors). Same filters as the HA Agents view (status, for, type), sort, tick marks, and rows that expand on a phone. The HA view is unchanged. A link on the main page opens it.
+
 ## [0.16.0] - 2026-12-03
 - Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged. The sidebar title is now "IH · Work" (it was "IH · Tasks", the same as the Tasks add-on).
 

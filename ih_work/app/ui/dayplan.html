@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Today day plan</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-section-tabs.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="dayplan.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
+  <ih-section-tabs data-current="work"></ih-section-tabs>
+  <ih-app class="status-app">
+    <main class="status-main">
+      <div class="ih-page-heading"><h1>Today day plan</h1></div>
+      <p class="status-purpose">What the house and Claude do today: timed automations, tasks due today, the overnight worker and the backup. A tick means it has happened today.</p>
+      <ih-card class="status-card">
+        <div class="dp-filters">
+          <label>Status <select id="f-status"><option value="">All</option><option value="open">Not yet</option><option value="done">Done</option></select></label>
+          <label>For <select id="f-who"><option value="">All</option></select></label>
+          <label>Type <select id="f-kind"><option value="">All</option></select></label>
+          <label>Sort <select id="f-sort"><option value="time">Time</option><option value="what">Name</option><option value="who">For</option><option value="kind">Type</option></select></label>
+        </div>
+        <p id="dp-count" class="ih-metadata" role="status"></p>
+        <div id="dp-rows"></div>
+        <p id="dp-empty" class="ih-empty-inline" hidden>Nothing matches.</p>
+        <p id="dp-foot" class="ih-metadata"></p>
+      </ih-card>
+      <footer class="status-footer"><a href="./">Back to Work</a></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-section-tabs.js"></script>
+  <script src="dayplan.js"></script>
+</body>
+</html>
