@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.0] - 2026-12-03
+- New built-in provider `ollama`: uses plain Ollama on another machine in the house. No key. Setting `base_url` (home-network IP or `.local` name only), `model`, `timeout_s`. Empty `base_url` = skipped at once. Checks `/api/tags` first, so a host that is off is reported quickly and the layer's cool-down skips it. Text only for now (pictures are a later step).
+
 ## [0.9.6] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 
