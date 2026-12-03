@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.26.0] - 2026-12-03
+- New plugin `battery_watch` (task #468, part of #421): the house battery forecast and the spare-battery swap detector as one plugin. Dry by default: it logs what it would publish and writes nothing (no sensor, no helper, no saved state).
+- Forecast (start-up and every 6 h): days left per battery from HA long-term statistics (websocket) plus the entity, device and area registries and history for the solo drop-out check. Same maths as the old `battery_forecast.py` (Theil-Sen slope, reset jump, per-model empty level, stuck-at-100 flag, keys d r e c p n a k b s f); checked equal on the live data. Publishes `sensor.battery_forecast`.
+- Swap detector (every 5 min): reads battery states over REST, sets `input_number.battery_stock_<type>` itself, keeps the 30-point jump and 540 s hold rules; its state and last 10 events live in the plugin's own state; publishes `sensor.battery_swap_log`.
+- Not installed or switched live here: the old shell commands and the `battery_swap_watch` automation stay until Andrew approves the swap.
+
 ## [0.25.0] - 2026-12-03
 - Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
 
