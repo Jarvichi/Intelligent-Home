@@ -124,6 +124,11 @@ TRANSITIONS = {
     ('closed', 'todo'): (('owner',), ('reason',)),
     ('done', 'todo'): (('owner',), ('reason',)),
 }
+# Any stage may go back to any earlier stage (Andrew, 3 Dec 2026), always with a reason. Moving back out of Done, or back into Approved, is the owner's call (the single approval gate stays the owner's).
+_ORDER = ('todo', 'planning', 'approved', 'implementing', 'verifying', 'done')
+for _i, _frm in enumerate(_ORDER):
+    for _to in _ORDER[:_i]:
+        TRANSITIONS.setdefault((_frm, _to), ((('owner',) if _frm == 'done' or _to == 'approved' else ('worker', 'owner')), ('reason',)))
 
 
 class RuleError(Exception):
