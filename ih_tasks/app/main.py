@@ -42,7 +42,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.12.0'
+VERSION = '0.13.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -81,6 +81,13 @@ def _hour(v):
         return 8
 
 
+def _minutes(v, default):
+    try:
+        return max(1, min(240, int(v)))
+    except (TypeError, ValueError):
+        return default
+
+
 def load_options(path=None):
     try:
         with open(path or os.path.join(DATA, 'options.json')) as f:
@@ -99,7 +106,9 @@ def load_options(path=None):
         owner = ''     # one token for both would let a worker approve its own plan
     return {'api_token': api, 'owner_token': owner, 'mirror': text('mirror', 'off') if text('mirror', 'off') in ('off', 'dry', 'live') else 'off',
             'mirror_entity': text('mirror_entity'), 'mirror_minutes': minutes,
-            'inbox_url': text('inbox_url'), 'inbox_token': text('inbox_token'), 'reminder_hour': _hour(o.get('reminder_hour'))}
+            'dayplan': text('dayplan', 'off') if text('dayplan', 'off') in ('off', 'dry', 'live') else 'off', 'dayplan_entity': text('dayplan_entity'),
+            'dayplan_minutes': _minutes(o.get('dayplan_minutes'), 15),
+            'dayplan_people': {str(x['id']).strip(): str(x['name']).strip() for x in (o.get('dayplan_people') or []) if isinstance(x, dict) and x.get('id') and x.get('name')}, 'inbox_url': text('inbox_url'), 'inbox_token': text('inbox_token'), 'reminder_hour': _hour(o.get('reminder_hour'))}
 
 
 def check_fields(d, allowed, required):
@@ -363,7 +372,12 @@ def serve(make_server, make_store, name, log):
     return t
 
 
-def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, log, backup_status=None):
+def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, log, backup_status=None, dayplan=None):
+    if dayplan is not None and opts.get('dayplan', 'off') != 'off':
+        try:
+            dayplan(opts['dayplan_entity'], opts['dayplan'])
+        except Exception as e:
+            log('day plan failed (%s)', type(e).__name__)
     try:
         if opts['mirror'] != 'off' and opts['mirror_entity']:
             last_mirror['result'] = MIRROR.run(ha, first, opts['mirror_entity'], opts['mirror'], log)
@@ -417,8 +431,16 @@ def main():
     from ihlib.ha import HA
     ha = HA()
     day = None
+    import dayplan as DP
+    plan = DP.DayPlan(ha, first, people=opts['dayplan_people'])
+    last_plan = [0.0]
+
+    def run_dayplan(entity, mode):   # own cadence (dayplan_minutes), the pass itself runs every mirror_minutes
+        if time.time() - last_plan[0] >= opts['dayplan_minutes'] * 60:
+            last_plan[0] = time.time()
+            plan.run(entity, mode, lg.info)
     while True:
-        day = background_pass(first, opts, ha, last_mirror, day, time.strftime('%Y-%m-%d'), time.localtime().tm_hour, ihdb.snapshot, lg.info, backup_status)
+        day = background_pass(first, opts, ha, last_mirror, day, time.strftime('%Y-%m-%d'), time.localtime().tm_hour, ihdb.snapshot, lg.info, backup_status, run_dayplan)
         time.sleep(opts['mirror_minutes'] * 60)
 
 

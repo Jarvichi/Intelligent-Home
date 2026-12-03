@@ -61,6 +61,10 @@ The `api_token` can never act as the owner. If both tokens are set to the same t
 | `mirror` | `off` | `off`, `dry` (log what would change) or `live`. See "Mirror". |
 | `mirror_entity` | empty | The to-do list to mirror to, for example `todo.my_list`. |
 | `mirror_minutes` | 5 | Minutes between mirror passes (1 to 120). |
+| `dayplan` | off | Day plan sensor (0.13.0): `off`, `dry` (log the row count only) or `live` (publish). |
+| `dayplan_entity` | empty | Sensor to write, for example `sensor.claude_day_plan_ih` while it runs next to the old one. |
+| `dayplan_minutes` | 15 | Minutes between day plan builds (1 to 240). |
+| `dayplan_people` | empty | List of `id` (Discord id) and `name` (first name). A row says who it concerns when the id appears in the automation or the name is a word of its id or alias. Empty = every row says House. |
 
 ## The page
 
@@ -177,3 +181,7 @@ python3 tools/migrate.py --live --api http://HOST:8818 --token-file FILE ...   #
 - The mirror after a merge, when both tasks came from the old list (each task is pinned to its own list item before the old ids move; unit-tested in the store only).
 - The New task panel, the single Save button and Work this now were written without being viewed in a browser (the unit tests cover the API, the field list and the page files only): look at them on a desktop and a phone, light and dark, before relying on them.
 - The mirror against a real to-do list (the plan step is unit-tested; the Home Assistant calls are tested with a fake).
+
+## Day plan sensor (0.13.0)
+
+Replaces the host script `day_plan.py`. State = number of rows; attributes `rows` (`time`, `time_entity`, `what`, `who`, `kind`, `auto`, `done`) and `built`. Sources an add-on can reach: timed automations through the HA REST API (`GET states`, then `GET config/automation/config/<id>`, cached for an hour); the daily backup through the websocket `backup/info`; tasks due today from this add-on's own database (open and due today or overdue, plus done today). Gap: the 01:00 overnight-worker row has no source an add-on can see and is left out. Needs `homeassistant_api` (already on). Nothing is published until `dayplan` is `live` and `dayplan_entity` is set.

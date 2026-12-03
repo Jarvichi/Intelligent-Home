@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-12-03
+- New day plan sensor (`dayplan`: off | dry | live, default off): publishes `dayplan_entity` (twin `sensor.claude_day_plan_ih`) every `dayplan_minutes` (15) with today's timed automations (read through the HA REST API, no file access), the daily backup (HA websocket `backup/info`) and the tasks due today. Port of the host script day_plan.py. The 01:00 overnight-worker row is not carried over (no source an add-on can see).
+
 ## [0.12.0] - 2026-12-03
 - Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
 
