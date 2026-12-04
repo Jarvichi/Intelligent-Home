@@ -175,6 +175,7 @@ class Engine:
         self.OVEN = 'sensor.%scooking_oven_status_currentcavitytemperature' % p
         self.OVEN_POWER = 'sensor.%sbsh_common_setting_powerstate' % p
         self.OVEN_SET = 'sensor.%scooking_oven_option_setpointtemperature' % p
+        self.OVEN_LEFT = 'sensor.%sbsh_common_option_remainingprogramtime' % p
         self.OVEN_OP = 'sensor.%sbsh_common_status_operationstate' % p
         self.OVEN_REMOTE = 'binary_sensor.%sbsh_common_status_remotecontrolstartallowed' % p
         self.PLAYER = cfg.get('player_entity', '')
@@ -399,20 +400,46 @@ class Engine:
         def cavity():
             try: return float(self.state(self.OVEN).get('state'))
             except (TypeError, ValueError): return None
-        t0 = self.ts(); end = t0 + 60 * float(max_min); c0 = cavity(); shouted = False
-        while self.ts() < end:
+        t0 = self.ts(); c0 = cavity(); old = self._num(self.OVEN_SET); watch = 120
+        while self.ts() - t0 < watch:
             if cancel is not None and cancel.is_set():return False
             ok, msg = self._cook_svc(cancel,'set_program_option',{'device_id': self.cfg.get('oven_device'), 'key': 'Cooking.Oven.Option.SetpointTemperature', 'value': want})
             self.log('oven set sent: ' + ('ok' if ok else msg))
             if cancel is not None and cancel.wait(30):return False
             if cancel is None:self.sleep(30)
-            c = cavity()
-            rising = c is not None and c0 is not None and ((want > c0 and c >= c0 + 4) or (want < c0 and c <= c0 - 4) or abs(c - want) <= 3)
-            if rising: self.log('oven WORKING: heading for %s' % want); return True
-            if not shouted and self.ts() - t0 > 60:
-                self._shout('The oven has not changed to %s degrees yet. I am still trying.' % want); shouted = True
-        self._shout('I could not change the oven to %s degrees. Please set it by hand.' % want)
-        self.log('oven set FAILED'); return False
+            v = self.set_verdict(c0, cavity(), want, old, self._num(self.OVEN_SET))
+            if v == 'ok': self.log('oven WORKING: heading for %s' % want); return True
+        # the cavity never headed for the new temperature (8 Nov: 'sent ok' x3, oven kept obeying the old setpoint): stop + restart
+        left = self._num(self.OVEN_LEFT); mins = max(5, int(left / 60) + 1) if left else 60
+        self._shout("The oven did not take %s degrees. Restarting it at %s in a moment. Please don't touch the dial." % (want, want))
+        self.log('oven set fallback: stop + restart at %s for %s min' % (want, mins))
+        if cancel is not None and cancel.wait(10):return False
+        if cancel is None:self.sleep(10)
+        if self.oven_stop(5) is False: return False
+        if cancel is not None and cancel.is_set():return False
+        if self.oven_start(want, 'HotAir', mins, cancel=cancel) is not True: return False
+        if cancel is not None and cancel.wait(90):return False
+        if cancel is None:self.sleep(90)
+        if self.set_verdict(c0, cavity(), want, None, None) == 'ok': self.log('oven WORKING after restart'); return True
+        self._shout('I could not get the oven to %s degrees. Please check it and set it by hand.' % want)
+        self.log('oven set FAILED after restart'); return False
+
+    def _num(self, ent):
+        try: return float(self.state(ent).get('state'))
+        except (TypeError, ValueError, AttributeError): return None
+
+    @staticmethod
+    def set_verdict(c0, c, want, old=None, sp=None):
+        """'ok' only if the cavity clearly heads for want (not merely for the OLD setpoint); 'wrong' / 'unproven' otherwise."""
+        if c0 is None or c is None: return 'unproven'
+        if abs(c - want) <= 3: return 'ok'
+        if want < c0:
+            if c <= c0 - 4: return 'ok'
+            return 'wrong' if c > c0 + 1 else 'unproven'
+        if c >= c0 + 4:
+            if old is None or old <= c0 + 3 or old == want: return 'ok'
+            if c >= old + 3 or sp == want: return 'ok'
+        return 'unproven'
 
     def oven_stop(self, max_min=30):
         if not self.live:
