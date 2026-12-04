@@ -4,7 +4,7 @@
 API on IHT_PORT (bearer token; an empty token refuses everything except /healthz):
   api_token    -> the caller is a worker (or, with "actor": "check", an automated check). It can never act as the owner.
   owner_token  -> the caller is the owner (approve, reject, answer, reopen, import).
-  GET  /healthz (open)   GET /status   GET /board   GET /tasks?stage=a,b&needs_input=1&waiting=owner&q=text   GET /tasks/<n>   GET /tasks/<n>/history
+  GET  /healthz (open)   GET /status   GET /board   GET /tasks?stage=a,b&needs_input=1&waiting=owner&q=text   GET /tasks/<n>   GET /tasks/<n>/history   GET /tasks/<n>/detail (dashboard drill-down text)
   GET  /labels (labels in use, with counts)   GET  /legacy?kind=todo_uid&value=...
   POST /tasks {title, description?, due?, priority? (high|normal|low), labels? (list of words), raised_by? (default: the caller; 'claude' for a worker or check),
                blocked_by? / depends_on? / relates_to? (lists of task numbers, set with the new task), source?, legacy?, allow_duplicate?}
@@ -37,12 +37,13 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import dash as DASH
 import mirror as MIRROR
 import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.13.1'
+VERSION = '0.14.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -108,6 +109,7 @@ def load_options(path=None):
             'mirror_entity': text('mirror_entity'), 'mirror_minutes': minutes,
             'dayplan': text('dayplan', 'off') if text('dayplan', 'off') in ('off', 'dry', 'live') else 'off', 'dayplan_entity': text('dayplan_entity'),
             'dayplan_minutes': _minutes(o.get('dayplan_minutes'), 15),
+            'dash': text('dash', 'off') if text('dash', 'off') in ('off', 'dry', 'live') else 'off', 'dash_entity': text('dash_entity'), 'dash_minutes': _minutes(o.get('dash_minutes'), 5),
             'dayplan_people': {str(x['id']).strip(): str(x['name']).strip() for x in (o.get('dayplan_people') or []) if isinstance(x, dict) and x.get('id') and x.get('name')}, 'inbox_url': text('inbox_url'), 'inbox_token': text('inbox_token'), 'reminder_hour': _hour(o.get('reminder_hour'))}
 
 
@@ -172,6 +174,9 @@ def dispatch(store, status, method, path, query, body, role, user=''):
             return store.get(int(m.group(1)))
         if m and m.group(2) == 'history':
             return {'history': store.history(int(m.group(1)))}
+        if m and m.group(2) == 'detail':   # the Agents dashboard drill-down (port of todo_detail.py)
+            n = int(m.group(1))
+            return DASH.detail(store.get(n), store.history(n), M.STAGE_LABELS)
         raise M.RuleError('missing', 'not found')
     if method != 'POST':
         raise M.RuleError('missing', 'not found')
@@ -372,12 +377,17 @@ def serve(make_server, make_store, name, log):
     return t
 
 
-def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, log, backup_status=None, dayplan=None):
+def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, log, backup_status=None, dayplan=None, dash=None):
     if dayplan is not None and opts.get('dayplan', 'off') != 'off':
         try:
             dayplan(opts['dayplan_entity'], opts['dayplan'])
         except Exception as e:
             log('day plan failed (%s)', type(e).__name__)
+    if dash is not None and opts.get('dash', 'off') != 'off':
+        try:
+            dash(opts['dash_entity'], opts['dash'])
+        except Exception as e:
+            log('agents dash failed (%s)', type(e).__name__)
     try:
         if opts['mirror'] != 'off' and opts['mirror_entity']:
             last_mirror['result'] = MIRROR.run(ha, first, opts['mirror_entity'], opts['mirror'], log)
@@ -439,8 +449,15 @@ def main():
         if time.time() - last_plan[0] >= opts['dayplan_minutes'] * 60:
             last_plan[0] = time.time()
             plan.run(entity, mode, lg.info)
+    agents_dash = DASH.Dash(ha, first, M)
+    last_dash = [0.0]
+
+    def run_dash(entity, mode):   # own cadence (dash_minutes)
+        if time.time() - last_dash[0] >= opts['dash_minutes'] * 60:
+            last_dash[0] = time.time()
+            agents_dash.run(entity, mode, lg.info)
     while True:
-        day = background_pass(first, opts, ha, last_mirror, day, time.strftime('%Y-%m-%d'), time.localtime().tm_hour, ihdb.snapshot, lg.info, backup_status, run_dayplan)
+        day = background_pass(first, opts, ha, last_mirror, day, time.strftime('%Y-%m-%d'), time.localtime().tm_hour, ihdb.snapshot, lg.info, backup_status, run_dayplan, run_dash)
         time.sleep(opts['mirror_minutes'] * 60)
 
 

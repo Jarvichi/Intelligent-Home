@@ -4,6 +4,7 @@ API (bearer api_token; an empty token refuses everything except /healthz):
   POST /enqueue {kind, ref, title, instruction, approved?, by?, priority? (high|normal|low)}   GET /list?status=a,b   GET /item/<id>
   POST /claim {consumer, lease_s?}   POST /heartbeat {id, consumer, lease_s?}   POST /complete {id, consumer, summary?}   POST /fail {id, consumer, error?}   POST /wait {id, consumer, kind, summary?}   POST /requeue {id}
   POST /cancel {id}   POST /retry {id}   GET /status
+  POST /jobnotes {id, note?, flagged?, closed?}   GET /jobnotes/<job id>   (Agents dashboard: Andrew's note on an outside-AI job)
   POST /workers/status {worker, stage, title?, ref?, started_at?, detail?, progress?, updated_at?}   GET /workers
   GET /runs   POST /runs/settings {night?, day?}   POST /runs/start {pace_target, max_items|null, block_size?}   POST /runs/stop   GET /healthz (open)
 Unknown fields are refused. Nothing secret is logged or returned. stdlib only."""
@@ -14,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import agents as AG
 import gate as G
 from service import Service, VERSION
 from store import STATUSES, StoreError
@@ -35,6 +37,7 @@ FIELDS = {   # POST path -> (allowed fields, required fields)
     '/runs/settings': ({'night', 'day'}, set()),
     '/runs/start': ({'pace_target', 'max_items', 'block_size', 'review_batch_size'}, {'pace_target', 'max_items'}),
     '/runs/stop': (set(), set()),
+    '/jobnotes': ({'id', 'note', 'flagged', 'closed'}, {'id'}),
     '/workers/status': ({'worker', 'title', 'ref', 'started_at', 'stage', 'detail', 'progress', 'updated_at'}, {'worker', 'stage'}),
 }
 DEFAULT_PREFIXES = ['IH:', 'Check:', 'Review:']
@@ -69,7 +72,8 @@ def load_options(path=None, log=print):
     return dict(runs_options=runs_options, mode='live' if o.get('mode') == 'live' else 'dry', api_token=text('api_token'), lease_s=int(_num(o, 'lease_minutes', 20, 1, 120) * 60),
                 stop=bool(o.get('stop')), bands=bands, tz=tz, feed_backlog=bool(o.get('feed_backlog')), feed_prefixes=prefixes,
                 tasks_api_url=text('tasks_api_url'), tasks_api_token=text('tasks_api_token'), week_entity=text('week_usage_entity'),
-                session_entity=text('session_usage_entity'), reset_entity=text('weekly_reset_entity'))
+                session_entity=text('session_usage_entity'), reset_entity=text('weekly_reset_entity'),
+                workers_sensor=text('workers_sensor', 'off') if text('workers_sensor', 'off') in ('off', 'dry', 'live') else 'off', workers_entity=text('workers_entity'))
 
 
 def make_handler(svc, token_of):
@@ -136,6 +140,8 @@ def make_handler(svc, token_of):
             return s.retry(str(d['id']))
         if path == '/workers/status':
             return svc.workers.update(d)
+        if path == '/jobnotes':
+            return svc.jobnotes.set(d['id'], d.get('note'), d.get('flagged'), d.get('closed'))
         if path == '/runs/settings':
             svc.set_run_settings(d)
             return svc.runs_view()
@@ -176,6 +182,8 @@ def make_handler(svc, token_of):
                 return self._run(svc.runs_view)
             if p == '/workers':
                 return self._run(svc.workers.view)
+            if p.startswith('/jobnotes/'):
+                return self._run(lambda: svc.jobnotes.get(p[10:][:40]))
             if p == '/list':
                 def f():
                     raw = (parse_qs(u.query).get('status') or [''])[0]
@@ -234,6 +242,11 @@ def main():
                 svc.tick()
             except Exception as e:
                 lg.info('tick failed (%s)', type(e).__name__)
+            if opts['workers_sensor'] != 'off':
+                try:
+                    AG.publish(ha, opts['workers_entity'], opts['workers_sensor'], svc.workers.view(), lg.info)
+                except Exception as e:
+                    lg.info('workers sensor failed (%s)', type(e).__name__)
             time.sleep(30)
     threading.Thread(target=ticker, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(svc, lambda: opts['api_token'])).serve_forever()

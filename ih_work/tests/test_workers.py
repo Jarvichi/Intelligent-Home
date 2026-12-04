@@ -128,6 +128,16 @@ class Api(Base):
         self.assertEqual(self.call('POST', '/workers/status', dict(MSG, stage='planning', progress='planned 3 of 12'))[0], 200)
         x = self.call('GET', '/workers')[1]['workers'][0]; self.assertEqual((x['progress'], x['stall_s']), ('planned 3 of 12', 900))
 
+    def test_jobnotes_over_http(self):
+        jid = '20261104-101500'
+        self.assertEqual(self.call('GET', '/jobnotes/' + jid, token=None)[0], 401)
+        self.assertEqual(self.call('GET', '/jobnotes/' + jid)[1]['note'], '')
+        self.assertEqual(self.call('POST', '/jobnotes', {'id': jid, 'note': 'hi', 'flagged': True})[1]['flagged'], True)
+        s, r = self.call('GET', '/jobnotes/' + jid)
+        self.assertEqual((s, r['note'], r['flagged']), (200, 'hi', True))
+        self.assertEqual(self.call('POST', '/jobnotes', {'id': 'bad'})[0], 400)
+        self.assertEqual(self.call('POST', '/jobnotes', {'id': jid, 'extra': 1})[0], 400)
+
     def test_validation_errors(self):
         self.assertEqual(self.call('POST', '/workers/status', dict(MSG, stage='x'))[0], 400)
         self.assertEqual(self.call('POST', '/workers/status', dict(MSG, extra=1))[0], 400)
