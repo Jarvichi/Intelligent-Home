@@ -6,20 +6,20 @@ from zoneinfo import ZoneInfo
 
 NAME = "destiny"
 BASE = "https://www.bungie.net/Platform"
-RESET_UTC_HOUR = 17   # Bungie weekly reset, Tuesday 17:00 UTC. UNCONFIRMED: not verifiable from repo/fixtures.
+RESET_UTC_HOUR = 17   # Bungie weekly reset: Tuesday 17:00 UTC all year (checked 31 Oct 2026). UK local time is 17:00 in GMT and 18:00 in BST.
 
 
-def last_weekly_reset(now):
-    """Most recent Tuesday RESET_UTC_HOUR:00 UTC at or before now (aware datetime)."""
+def last_weekly_reset(now, hour=RESET_UTC_HOUR):
+    """Most recent Tuesday hour:00 UTC at or before now (aware datetime)."""
     u = now.astimezone(datetime.timezone.utc)
-    t = u.replace(hour=RESET_UTC_HOUR, minute=0, second=0, microsecond=0)
+    t = u.replace(hour=hour, minute=0, second=0, microsecond=0)
     while t.weekday() != 1 or t > u:
         t -= datetime.timedelta(days=1)
     return t
 
 
-def reset_local_hhmm(now, tz):
-    return last_weekly_reset(now).astimezone(tz).strftime("%H:%M")
+def reset_local_hhmm(now, tz, hour=RESET_UTC_HOUR):
+    return last_weekly_reset(now, hour).astimezone(tz).strftime("%H:%M")
 
 
 CLASSES = {0: "Titan", 1: "Hunter", 2: "Warlock"}
@@ -86,6 +86,26 @@ def render_note(player, chars, sessions, now, tz):
             f"Account {player.get('display_name') or player['key']}. Main character is the {main} (most recently played).\n{rows}\n\nRecent sessions:\n{sess}\n")
 
 
+def update_block(path, note):
+    """Replace the text between the destiny:start and destiny:end markers in a markdown file (the block Clara reads).
+    Nothing outside the markers is touched. Returns False when the file or the markers are missing (never creates them)."""
+    try:
+        text = open(path).read()
+    except OSError:
+        return False
+    a = text.find("<!-- destiny:start")
+    b = text.find("<!-- destiny:end -->")
+    if a < 0 or b < a:
+        return False
+    head_end = text.index("-->", a) + 3
+    new = text[:head_end] + "\n" + note.rstrip("\n") + "\n" + text[b:]
+    if new != text:
+        tmp = path + ".tmp"
+        open(tmp, "w").write(new)
+        os.replace(tmp, path)
+    return True
+
+
 def run(ctx, player, now=None):
     pkey, key = player["key"], (ctx.opts.get("bungie_api_key") or "").strip()
     mtype, mid = player.get("destiny_type"), player.get("destiny_id")
@@ -128,17 +148,18 @@ def run(ctx, player, now=None):
                            "text": summarise(pend)})
             st["pending"] = []
             st.setdefault("sessions", []).append({"when": pend_when, "text": events[-1]["text"]})
-    # weekly reset: Tuesday 17:00 UTC (Bungie; UNCONFIRMED from repo, documented constant), shown in UK time, once per reset
+    # weekly reset: Tuesday 17:00 UTC (Bungie), shown in UK time, once per reset
     try:
         tz = ZoneInfo(ctx.opts.get("timezone") or "Europe/London")
     except Exception:
         tz = datetime.timezone.utc
-    last = last_weekly_reset(now)
+    hour = int(ctx.opts.get("destiny_reset_utc_hour", RESET_UTC_HOUR))   # same option the tool uses
+    last = last_weekly_reset(now, hour)
     tag = last.strftime("%Y-%m-%d")
     if player.get("destiny_reset") and now - last < datetime.timedelta(hours=24) and st.get("reset_sent") != tag:
         events.append({"time": now.astimezone().isoformat(timespec="seconds"), "kind": "reset", "tier": None, "count": 0,
                        "game": "Destiny 2", "level_up": False, "level": None, "big": False,
-                       "text": "Destiny weekly reset has just happened (Tuesday %s UK time): new weeklies and rotators are up." % reset_local_hhmm(now, tz)})
+                       "text": "Destiny weekly reset has just happened (Tuesday %s UK time): new weeklies and rotators are up." % reset_local_hhmm(now, tz, hour)})
         st["reset_sent"] = tag
     playing = bool(st.get("pending"))   # activity in the last 30 min: the session is still open
     st["polled"] = now.isoformat()
@@ -154,5 +175,8 @@ def run(ctx, player, now=None):
     feed["current"]["note_md"] = note
     os.makedirs(os.path.join(ctx.data_dir, "notes"), exist_ok=True)
     open(os.path.join(ctx.data_dir, "notes", f"{NAME}_{pkey}.md"), "w").write(note)
+    block = (ctx.opts.get("destiny_block_files") or {}).get(pkey)   # optional: a markdown file with a destiny:start/end block
+    if block:
+        update_block(block, note)
     _write(feed_file, feed)
     _write(state_file, st)

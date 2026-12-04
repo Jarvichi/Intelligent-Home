@@ -11,7 +11,7 @@ import discord_presence as discord_presence_listener, schedule_client, orchestra
 from jobs import common
 from providers import psn_trophies, psn_trophy_names, psn_trophy_titles, psn_sessions, xbox_gamerscore, destiny, steam_presence, steam_achievements, steam_library, discord_presence
 
-VERSION = "0.17.8"
+VERSION = "0.18.0"
 DEFAULT_INGEST_URL = "http://172.30.32.1:8790"
 SOURCE = "ih_games"
 JOBS = ("providers", "orchestrate")
@@ -73,6 +73,7 @@ def load_options(path=None):
         "log_payloads": o.get("log_payloads") is True,
         "admin_token": str(o.get("admin_token") or "").strip(),
         "arc_data_dir": str(o.get("arc_data_dir") or "").strip(),
+        "destiny_block_files": {str(x.get("player")): str(x.get("path")) for x in (o.get("destiny_block_files") or []) if isinstance(x, dict) and x.get("player") and x.get("path")},
         "destiny_reset_utc_hour": int(o.get("destiny_reset_utc_hour") if o.get("destiny_reset_utc_hour") is not None else 17),
         "todo_entity": str(o.get("todo_entity") or "todo.claude_to_do").strip(),
         "todo_sync": o.get("todo_sync") is not False,
