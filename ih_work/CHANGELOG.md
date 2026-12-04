@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.17.1] - 2026-12-04
+- New Claude workers sensor (`workers_sensor`: off | dry | live, default off): publishes `workers_entity` (twin `sensor.claude_workers_ih`; the real id is `sensor.claude_workers`) every 30 s with the number of active workers as state and the 'Working now' lines (`md`) and `rows` as attributes. Port of the host script workers_sensor.py (task #476).
+- New job notes for the Agents dashboard: `POST /jobnotes {id, note?, flagged?, closed?}` and `GET /jobnotes/<job id>` keep Andrew's note, flag and closed state per outside-AI job in /data/jobnotes.json. Port of the host script job_note.py. Not ported: the job detail text (prompt, response), which needs the mailbox log that an add-on cannot read.
+
 ## [0.17.0] - 2026-12-03
 - Today day plan page (task #406): `dayplan.html` with `GET api/dayplan` (admin ingress only, read only). Rows: automations with a time trigger (config and last run read through the Home Assistant API, no config-folder access), IH tasks due today or overdue, last night's worker result, and the daily backup (HA backup sensors). Same filters as the HA Agents view (status, for, type), sort, tick marks, and rows that expand on a phone. The HA view is unchanged. A link on the main page opens it.
 

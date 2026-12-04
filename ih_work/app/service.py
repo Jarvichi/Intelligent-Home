@@ -7,11 +7,12 @@ import feed
 import gate as G
 import runs as R
 from tasks_client import TasksError
+from agents import JobNotes
 from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.16.0'
+VERSION = '0.17.1'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -29,6 +30,7 @@ class Service:
         self.reader, self.tasks, self.clock, self.log = reader, tasks, clock, log   # tasks: a TasksClient (IH Tasks API) or None
         self.store = WorkStore(data_dir, clock, log=log).open()   # database (or degraded files): see workdb.py
         self.workers = Workers(data_dir, clock)
+        self.jobnotes = JobNotes(data_dir)
         self.lock = threading.RLock()
         self._reading = (0.0, None, '')
         self.tasks_problem = '' if tasks else 'IH Tasks is not configured (address or token missing)'

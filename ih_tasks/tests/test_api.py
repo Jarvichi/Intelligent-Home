@@ -71,6 +71,14 @@ class Api(unittest.TestCase):
         self.assertEqual(call(self.p, 'GET', '/board', token='')[0], 401)
         self.assertEqual(call(self.p, 'GET', '/status', token=WORKER)[0], 401)
 
+    def test_detail_route_for_the_agents_dashboard(self):
+        call(self.p, 'POST', '/tasks', {'title': 'Fit a shelf'}, WORKER)
+        code, r = call(self.p, 'GET', '/tasks/1/detail', token=WORKER)
+        self.assertEqual(code, 200)
+        self.assertEqual(r['summary'], 'Task #1: Fit a shelf')
+        self.assertTrue(r['stage'].startswith('To do.'))
+        self.assertEqual(call(self.p, 'GET', '/tasks/99/detail', token=WORKER)[0], 404)
+
     def test_whole_flow_over_http(self):
         code, r = call(self.p, 'POST', '/tasks', {'title': 'Fit a shelf', 'due': '2026-12-01', 'legacy': [{'kind': 'ok_number', 'value': '7'}]}, WORKER)
         self.assertEqual((code, r['task']['id'], r['task']['stage'], r['task']['created_by']), (200, 1, 'todo', 'worker'))
