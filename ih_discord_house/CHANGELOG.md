@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.20] - 2026-12-04
+- New command `system status` (also `health`): asks the IH Orchestrator /health/summary and posts its plain-words lines. Replaces the host helper system_status.py. Off by default: new options `health_url` and `health_token`; empty means the command is not offered. Any failure posts one UNKNOWN line.
+
 ## [0.2.19] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 
