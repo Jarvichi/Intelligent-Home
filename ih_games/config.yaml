@@ -1,6 +1,6 @@
 
 name: "Intelligent Home - Games"
-version: "0.17.8"
+version: "0.18.0"
 slug: ih_games
 image: "ghcr.io/jarvichi/{arch}-ih_games"
 description: "Game activity facts feeds and chat message orchestrator. DRY-RUN by default."
@@ -66,6 +66,7 @@ options:
   admin_token: ""
   arc_data_dir: ""
   destiny_reset_utc_hour: 17
+  destiny_block_files: []
   todo_entity: "todo.claude_to_do"
   todo_sync: true
   tasks_api_url: ""
@@ -122,6 +123,9 @@ schema:
   admin_token: password?
   arc_data_dir: str?
   destiny_reset_utc_hour: int(0,23)?
+  destiny_block_files:
+    - player: str
+      path: str
   todo_entity: str?
   todo_sync: bool?
   tasks_api_url: str?

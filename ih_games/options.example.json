@@ -52,6 +52,7 @@
   "admin_token": "",
   "arc_data_dir": "",
   "destiny_reset_utc_hour": 17,
+  "destiny_block_files": [],
   "todo_entity": "todo.claude_to_do",
   "todo_sync": true,
   "tasks_api_url": "",

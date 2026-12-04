@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.18.0] - 2026-12-04
+- Destiny weekly-reset check now uses the `destiny_reset_utc_hour` option like the tool does (Tuesday 17:00 UTC, so 18:00 in UK summer time); tests cover the summer-time case.
+- New option `destiny_block_files` (list of player + path): after each poll the Destiny block between the `destiny:start` and `destiny:end` markers in that markdown file is refreshed (what Clara reads). Off by default; the file must already have the markers and be writable by the add-on.
+
 ## [0.17.8] - 2026-12-04
 
 ### Changed
