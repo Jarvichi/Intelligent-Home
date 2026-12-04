@@ -1,5 +1,5 @@
 name: "Intelligent Home - Wall Display"
-version: "0.14.5"
+version: "0.15.0"
 slug: ih_display_wall
 image: "ghcr.io/jarvichi/{arch}-ih_display_wall"
 description: "Preview and manage a wall display."
@@ -10,6 +10,8 @@ startup: application
 boot: manual
 init: false
 homeassistant_api: true
+map:
+  - config:rw
 ingress: true
 ingress_port: 8828
 panel_title: "IH · Wall Display"
@@ -23,6 +25,8 @@ ports_description:
   8839/tcp: "Optional legacy screensaver compatibility proxy"
 watchdog: "http://[HOST]:[PORT:8806]/healthz"
 options:
+  wallpaper_feed_enabled: false
+  wallpaper_feed_dir: "/config/www"
   legacy_proxy_enabled: false
   legacy_proxy_wall: false
   legacy_proxy_upstream: ""
@@ -73,6 +77,8 @@ options:
   weather_forecast_fallback_entity: ""
   weather_current_entity: ""
 schema:
+  wallpaper_feed_enabled: bool
+  wallpaper_feed_dir: str?
   legacy_proxy_enabled: bool
   legacy_proxy_wall: bool
   legacy_proxy_upstream: str?
