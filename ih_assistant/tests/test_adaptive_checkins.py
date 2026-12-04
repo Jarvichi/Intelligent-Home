@@ -206,6 +206,12 @@ class LiveTests(unittest.TestCase):
         self.assertIn(('12:30', 'agreed'), [(x['time'], x['kind']) for x in sl])
         self.assertLessEqual(len(sl), 5)
 
+    def test_cap_below_target_is_flagged(self):
+        a = self.make(); a.cfg['aa']['max_per_day'] = 5
+        self.assertIn('max_per_day 5 is below checkin_target 5-7', a.cap_warning('aa'))
+        a.cfg['aa']['max_per_day'] = 7; self.assertEqual(a.cap_warning('aa'), '')
+        a.cfg['aa']['max_per_day'] = 3; a.cfg['aa']['adaptive_mode'] = 'off'; self.assertEqual(a.cap_warning('aa'), '')
+
     def test_cap_zero_means_none(self):
         self.assertEqual(self.slots(self.make(cap=0)), [])
 

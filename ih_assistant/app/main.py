@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.38.0'
+VERSION = '0.38.1'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -1578,6 +1578,16 @@ class Assistant:
             d = d.astimezone(self.tz)
         return d.hour * 60 + d.minute if d.date() == day else None
 
+    def cap_warning(self, key):
+        """Text when the daily check-in cap (option max_per_day) is below the top of checkin_target, so the target can never be reached."""
+        c = self.cfg[key]
+        if c.get('adaptive_mode') not in ('shadow', 'live'):
+            return ''
+        hi = (planner.parse_target(c.get('checkin_target')) or (5, 7))[1]
+        if c.get('max_per_day', hi) < hi:
+            return 'persona %s: max_per_day %d is below checkin_target %s: at most %d check-ins a day (raise max_per_day on the Configuration page)' % (key, c['max_per_day'], c.get('checkin_target'), c['max_per_day'])
+        return ''
+
     def adaptive_live(self, key):
         c = self.cfg[key]
         return c.get('adaptive_mode') == 'live' and c['checkin_plan']
@@ -1928,7 +1938,7 @@ class Assistant:
         s, dkey = self.stores[key].state(), self._day()
         pl = s.get('plans', {}).get(dkey)
         return {'ok': True, 'enabled': self.cfg[key]['checkin_plan'], 'date': dkey,
-                'mode': self.cfg[key].get('adaptive_mode'),
+                'mode': self.cfg[key].get('adaptive_mode'), 'cap': self.checkin_cap(key) if 'max_per_day' in self.cfg[key] else None, 'max_per_day': self.cfg[key].get('max_per_day'), 'target': self.cfg[key].get('checkin_target'), 'cap_warning': self.cap_warning(key) or None,
                 'slots': [{'time': x['time'], 'kind': x['kind'], 'status': x['status']} | ({'why': x['why']} if x.get('why') else {}) for x in (pl or {}).get('slots', [])] if pl else None,
                 'live_log': s.get('live_log', {}), 'shadow': s.get('shadow', {}),
                 'agreed': [{'date': a['date'], 'time': a['time']} for a in sorted(s.get('agreed', []), key=lambda a: (a['date'], a['time']))]}
@@ -3091,6 +3101,9 @@ def main():
         VERSION, opts['mode'], len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg),
         'set' if opts['api_token'] else 'NOT set (all requests refused)'))
     for k in app.cfg:
+        w = app.cap_warning(k)
+        if w:
+            log('option problem: ' + w)
         threading.Thread(target=worker, args=(app, k), daemon=True).start()
     app.adb.start_maintenance(opts['timezone'])   # nightly snapshot + restore check + trash purge
     app.start_gateways()

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.38.1] - 2026-12-04
+### Changed
+- The daily check-in cap is the existing per-persona option `max_per_day` (Configuration page). When it is below the top of `checkin_target` the add-on now says so in the log at start-up and in `GET /persona/<key>/plan` (`cap_warning`, with `cap`, `max_per_day` and `target`), so the two are never silently out of step.
+
 ## [0.38.0] - 2026-12-04
 ### Added
 - One path out per chat (Andrew, 4 Dec 2026, after two conflicting replies to one message): `POST /persona/<key>/reply` now takes the persona's replies one at a time (a lock per chat), and an optional `based_on` (the last inbox event id the persona was handed). If a newer message from the person has arrived since, the reply is held as STALE: nothing is sent and the answer is `409 {stale: true, newer: [{id, ts}]}`. The persona then reads the new message and redrafts, or resends with `stale_ok: true` as an explicit correction. Replies to automated events and callers that send no `based_on` behave as before.
