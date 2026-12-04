@@ -188,7 +188,31 @@ def hour_score(scores, weekday, minute):
     return scores.get((weekday, minute // 60), PRIOR_SCORE)
 
 
-def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday, quiet_fn=None, away=False):
+def parse_reason_window(v):
+    """'17:30-19:30' -> (start_min, end_min) or None (off / bad). Used for the health and Friday-pulse reasons."""
+    m = re.match(r'^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$', str(v or ''))
+    if not m: return None
+    a, b = int(m[1]) * 60 + int(m[2]), int(m[3]) * 60 + int(m[4])
+    return (a, b) if 0 <= a < b <= 24 * 60 else None
+
+
+def reason_slots(rng, free, window, why, gap_min, taken, quiet_fn=None, wake=None):
+    """One slot with a named reason inside `window` (a 'health' check-in, the 'friday_pulse'), placed in a free stretch of the day.
+    None when no free time is left in the window."""
+    spans = [(max(a, window[0]), min(b, window[1])) for a, b in free]
+    spans = [(a, b) for a, b in spans if b - a >= 10]
+    for _ in range(60):
+        if not spans: return None
+        a, b = rng.choice(spans)
+        t = rng.randrange(a, b - 4); t -= t % 5
+        if quiet_fn and quiet_fn(t): continue
+        if wake and not (wake[0] <= t <= wake[1]): continue
+        if any(abs(t - mins(o['time'])) < gap_min for o in taken): continue
+        return {'time': hm(t), 'why': why, 'score': None}
+    return None
+
+
+def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday, quiet_fn=None, away=False, reasons=None):
     """Slots the adaptive planner WOULD pick for one day: [{'time','why','score'}]. Same gates as make_plan (wake window, busy and meal
     spans in `busy`, quiet hours, minimum gap, not before `floor`); away = none. Slots are drawn weighted by the hour's reply score;
     about 1 in EXPLORE_EVERY is drawn uniformly (exploration). The target is a ceiling, never a quota."""
@@ -197,6 +221,12 @@ def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday
     rng = random.Random(seed)
     free = free_windows(wake, busy)
     slots = []
+    # named reasons first (they count toward the target): reasons = [(why, (start_min, end_min), weekdays or None)]
+    for why, window, days in (reasons or []):
+        if days is not None and weekday not in days: continue
+        if len(slots) >= target: break
+        r = reason_slots(rng, [(max(a, floor), b) for a, b in free], window, why, gap_min, slots, quiet_fn, wake)
+        if r: slots.append(r)
     tries = 0
     while len(slots) < target and tries < 400:
         tries += 1

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.36.0] - 2026-12-04
+### Added
+- Adaptive check-in planner (still shadow only) can reserve named reasons, task #454: per-persona `health_checkin` (a window such as `17:30-19:30`: one early-evening health check-in a day) and `friday_pulse` (such as `14:30-17:00`: one Friday-afternoon pulse). Both off while empty. They use the same gates as every other slot (wake window, busy spans, quiet hours, gap), count toward `checkin_target`, and show as `health` / `friday_pulse` in the shadow compare. Nothing new is sent.
+- Version strings are in step again (main.py said 0.31.0, the manifest 0.34.1).
+
 ## [0.35.0] - 2026-12-03
 ### Added
 - "Message a person" box on the admin (ingress) page (task #410, replaces the Home Assistant "Message Clara" card): pick a persona, write up to 4000 characters, Send. The page shows "sent in N parts" and a "Last messages" list (time, characters, parts, mode; never the text).
