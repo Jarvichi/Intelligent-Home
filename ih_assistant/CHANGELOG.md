@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.35.0] - 2026-12-03
+### Added
+- "Message a person" box on the admin (ingress) page (task #410, replaces the Home Assistant "Message Clara" card): pick a persona, write up to 4000 characters, Send. The page shows "sent in N parts" and a "Last messages" list (time, characters, parts, mode; never the text).
+- `POST /persona/<key>/owner_message` `{text}`: long text is split into parts (about 850 characters, "part 1/2: ...") and each part goes in as a `reminder_due` event, source `owner_message`, facts `kind=message_from_owner`. The same daily event limit applies. No Discord send.
+- **Dry-run is respected**: a persona that is not live hands nothing over; the attempt is only logged in the outbox log (length and parts, never text) and the page says "Test mode".
+- `GET /persona/<key>/owner_messages` (read only): the last owner messages (time, characters, parts, mode).
+- The ingress server (`ui_server.py`) has `GET /api/personas`, `GET /api/owner_messages`, `POST /api/owner_message`. It calls the add-on API on 127.0.0.1 with the add-on's own `api_token`, so the token never reaches the browser. Ingress peer only, JSON only, body up to 20000 bytes.
+- `ui.json` page is now `assistant` (not the shared status page), so `sync_ih_ui.sh` no longer overwrites `index.html`, `ui.js` and `ui.css`.
+
 ## [0.34.1] - 2026-12-02
 ### Added
 - `ownermsg` module: splits one long owner message into event parts. Not wired to anything yet; no behaviour change. Tests in `tests/test_ownermsg.py`.

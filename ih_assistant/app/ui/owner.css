@@ -1,0 +1,5 @@
+.owner-label { display: block; margin: 12px 0 4px; font-weight: 600; }
+.owner-field { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--ih-border, #8885); background: transparent; color: inherit; }
+#owner-text { resize: vertical; }
+.owner-sub { margin: 16px 0 6px; font-size: 1rem; }
+.owner-row { display: flex; gap: 12px; justify-content: space-between; padding: 4px 0; border-top: 1px solid var(--ih-border, #8883); }

@@ -279,6 +279,11 @@ class PersonaStore:
         with self._lock:
             return self.adb.outbox_last_ts(self.key, kinds, skip_auto)
 
+    def outbox_recent(self, kinds, limit=10):
+        """Newest outbox entries of these kinds, newest first (lengths and times only, never text)."""
+        with self._lock:
+            return self.adb.outbox_recent(self.key, kinds, limit)
+
     def outbox_stamps(self, kinds):
         """Unix times of the outbox entries of these kinds (timestamps only, never text)."""
         with self._lock:

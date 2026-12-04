@@ -266,6 +266,29 @@ class AssistantDB:
             best = t if best is None else max(best, t)
         return best
 
+    def outbox_recent(self, key, kinds, limit=10):
+        """The newest `limit` outbox entries (dicts, newest first) whose kind is in `kinds`. Entries hold lengths only, never text."""
+        kinds = list(kinds)
+        if not kinds:
+            return []
+        if self.db is not None:
+            marks = ','.join('?' * len(kinds))
+            raw = [r[0] for r in self._call(lambda: self.db.query(
+                'SELECT entry FROM outbox_log WHERE persona=? AND kind IN (%s) ORDER BY id DESC LIMIT ?' % marks, [key] + kinds + [int(limit)]))]
+        else:
+            raw = list(reversed(_lines(self._degraded_path(key, OUTBOX_FILE))))
+        out = []
+        for ln in raw:
+            try:
+                e = json.loads(ln)
+            except (ValueError, TypeError):
+                continue
+            if isinstance(e, dict) and e.get('kind') in kinds:
+                out.append(e)
+            if len(out) >= limit:
+                break
+        return out
+
     def outbox_stamps(self, key, kinds):
         """Unix times of all outbox entries whose kind is in `kinds`, oldest first. Reads only times and kinds, never text."""
         kinds = list(kinds)

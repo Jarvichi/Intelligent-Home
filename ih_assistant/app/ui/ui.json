@@ -11,5 +11,5 @@
     "Keeps each person's data separate"
   ],
   "access": "Home Assistant authenticated ingress only",
-  "page": "status"
+  "page": "assistant"
 }
