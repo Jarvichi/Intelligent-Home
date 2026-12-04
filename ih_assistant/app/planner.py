@@ -212,7 +212,7 @@ def reason_slots(rng, free, window, why, gap_min, taken, quiet_fn=None, wake=Non
     return None
 
 
-def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday, quiet_fn=None, away=False, reasons=None):
+def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday, quiet_fn=None, away=False, reasons=None, taken=None):
     """Slots the adaptive planner WOULD pick for one day: [{'time','why','score'}]. Same gates as make_plan (wake window, busy and meal
     spans in `busy`, quiet hours, minimum gap, not before `floor`); away = none. Slots are drawn weighted by the hour's reply score;
     about 1 in EXPLORE_EVERY is drawn uniformly (exploration). The target is a ceiling, never a quota."""
@@ -221,11 +221,12 @@ def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday
     rng = random.Random(seed)
     free = free_windows(wake, busy)
     slots = []
+    fixed = [{'time': x} if isinstance(x, str) else x for x in (taken or [])]   # slots already in the plan (kept / agreed): only used for the gap
     # named reasons first (they count toward the target): reasons = [(why, (start_min, end_min), weekdays or None)]
     for why, window, days in (reasons or []):
         if days is not None and weekday not in days: continue
         if len(slots) >= target: break
-        r = reason_slots(rng, [(max(a, floor), b) for a, b in free], window, why, gap_min, slots, quiet_fn, wake)
+        r = reason_slots(rng, [(max(a, floor), b) for a, b in free], window, why, gap_min, slots + fixed, quiet_fn, wake)
         if r: slots.append(r)
     tries = 0
     while len(slots) < target and tries < 400:
@@ -239,7 +240,7 @@ def make_adaptive_plan(seed, wake, busy, target, gap_min, floor, scores, weekday
         t -= t % 5
         if quiet_fn and quiet_fn(t):
             continue
-        if not (wake[0] <= t <= wake[1]) or any(abs(t - mins(o['time'])) < gap_min for o in slots):
+        if not (wake[0] <= t <= wake[1]) or any(abs(t - mins(o['time'])) < gap_min for o in slots + fixed):
             continue
         sc = hour_score(scores, weekday, t)
         if not explore and rng.random() > max(0.05, sc):

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.37.0] - 2026-12-04
+### Added
+- Adaptive check-ins can go LIVE (task #454, Andrew 4 Dec 2026): `adaptive_mode: live` (with `checkin_plan` on) makes the adaptive planner build the day's real plan. Slots are kind `adaptive` with a reason (`score 0.xx`, `explore`, `health`, `friday_pulse`); agreed times are kept; the fixed `checkins` times no longer fire (no fixed times). Never more than the day's cap (`max_per_day` scaled by `checkin_level`, counting what was already sent). Every send-time check is unchanged: quiet hours, cap, `quiet_if_messaged_h` (holds and retries, never drops), spoke recently, unanswered, gap, presence, busy.
+- `checkin_due` events from a health or Friday-pulse slot carry `topic: "health"` / `"friday_pulse"`.
+- `GET /persona/<key>/plan` also returns `mode`, each slot's reason (`why`), `live_log` (14 days of adaptive slot outcomes: sent / skipped / held-by, times and reasons only) and `shadow`, for the weekly review.
+### Changed
+- The adaptive planner's gap is the persona's own `min_gap_h` (scaled by check-in level), the same gap the send-time check applies. It was a fixed 2.0 h.
+
 ## [0.36.0] - 2026-12-04
 ### Added
 - Adaptive check-in planner (still shadow only) can reserve named reasons, task #454: per-persona `health_checkin` (a window such as `17:30-19:30`: one early-evening health check-in a day) and `friday_pulse` (such as `14:30-17:00`: one Friday-afternoon pulse). Both off while empty. They use the same gates as every other slot (wake window, busy spans, quiet hours, gap), count toward `checkin_target`, and show as `health` / `friday_pulse` in the shadow compare. Nothing new is sent.
