@@ -342,6 +342,56 @@ class TierListTest(TmpCase):
         self.assertIsNone(mod.trophy_fetcher("player_b"))
 
 
+class HealTitlesFeedTest(TmpCase):
+    NOW = datetime.datetime(2026, 11, 11, 12, tzinfo=datetime.timezone.utc)
+
+    def feed(self):
+        with open(os.path.join(self.d, "feeds", "psn_trophy_titles_%s.json" % PLAYER)) as fh:
+            return json.load(fh)["titles"][0]
+
+    def rows(self, bronze=2, gold=0):
+        out = [{"id": str(i), "tier": "bronze", "earned": True} for i in range(bronze)]
+        return out + [{"id": "g%d" % i, "tier": "gold", "earned": True} for i in range(gold)] + [{"id": "x", "tier": "gold", "earned": False}]
+
+    def test_raises_counts_and_progress(self):
+        titles_feed(self.d, [title_row(earned=(1, 0, 0, 0), defined=(3, 1, 1, 0))])
+        self.assertTrue(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(3, 1)))
+        e = self.feed()
+        self.assertEqual((e["earned"]["bronze"], e["earned"]["gold"], e["progress"], e["last_updated"]), (3, 1, 80, at(0)))
+        self.assertIn("healed_at", e)
+
+    def test_no_write_when_equal(self):
+        titles_feed(self.d, [title_row(earned=(2, 0, 0, 0))])
+        path = os.path.join(self.d, "feeds", "psn_trophy_titles_%s.json" % PLAYER)
+        before = os.path.getmtime(path)
+        self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(2)))
+        self.assertEqual(os.path.getmtime(path), before)
+        self.assertNotIn("healed_at", self.feed())
+
+    def test_skips_multi_match_fewer_earned_and_no_rows(self):
+        titles_feed(self.d, [title_row(earned=(2, 0, 0, 0))])
+        self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(5), {"NPWR1", "NPWR2"}))
+        self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(1)))
+        self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, []))
+        self.assertEqual(self.feed()["earned"]["bronze"], 2)
+
+    def test_missing_feed_or_entry_is_fine(self):
+        self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(3)))
+        titles_feed(self.d, [title_row(title="Other Game")])
+        self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(3)))
+
+    def test_tier_list_heals_and_survives_a_heal_error(self):
+        titles_feed(self.d, [title_row(earned=(1, 0, 0, 0))])
+        out = trophies.tier_list(self.d, PLAYER, GAME, fetch=lambda t: psn_rows(), now=self.NOW)
+        self.assertEqual(self.feed()["earned"]["bronze"], 2)
+        self.assertEqual(len(out["trophies"]), 4)
+        orig = trophies.heal_titles_feed
+        trophies.heal_titles_feed = lambda *a, **k: 1 / 0
+        self.addCleanup(setattr, trophies, "heal_titles_feed", orig)
+        out = trophies.tier_list(self.d, PLAYER, GAME + " 2", fetch=lambda t: psn_rows(), now=self.NOW)
+        self.assertEqual(len(out["trophies"]), 4)
+
+
 class PlatformType(enum.Enum):
     PS4 = "PS4"
     PS5 = "PS5"

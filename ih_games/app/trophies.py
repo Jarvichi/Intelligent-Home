@@ -144,6 +144,34 @@ def earned_from_history(data_dir, player, title):
     return rows
 
 
+def heal_titles_feed(data_dir, player, title, rows, np_ids=()):
+    """Write the earned counts of a fresh live lookup into the stored titles feed so the tile heals before the next
+    provider run. Only raises counts (a partial lookup never lowers totals); skips when the lookup merged several trophy
+    lists (np_ids has more than one id), has no rows, or the feed / game entry is missing. Returns True when it wrote."""
+    if not rows or len(set(np_ids)) > 1:
+        return False
+    path = os.path.join(data_dir, "feeds", f"{TITLES_FEED}_{player}.json")
+    feed = _feed(data_dir, TITLES_FEED, player)
+    n = L.norm(L.clean_title(title))
+    entry = next((t for t in feed.get("titles", []) if isinstance(t, dict) and L.norm(L.clean_title(t.get("title"))) == n), None)
+    if not entry:
+        return False
+    new = {k: sum(1 for r in rows if r.get("earned") and r.get("tier") == k) for k in TIERS}
+    try:
+        old = {k: int((entry.get("earned") or {}).get(k) or 0) for k in TIERS}
+        defined = sum(int((entry.get("defined") or {}).get(k) or 0) for k in TIERS)
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if new == old or any(new[k] < old[k] for k in TIERS):
+        return False
+    entry["earned"] = new
+    if defined > 0:
+        entry["progress"] = sum(new.values()) * 100 // defined
+    entry["healed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    L._atomic(path, feed)
+    return True
+
+
 def tier_list(data_dir, player, title, fetch=None, now=None):
     """All trophies of one game with earned / not earned.
     fetch(title) -> rows from PSN (None when PSN lookups are not configured). A fresh saved list is served first; a
@@ -171,7 +199,8 @@ def tier_list(data_dir, player, title, fetch=None, now=None):
     missing = MISSING_NOT_CONFIGURED
     if fetch:
         try:
-            rows = _clean_rows(fetch(title))
+            raw = fetch(title)
+            rows = _clean_rows(raw)
         except Exception:
             rows, missing = [], MISSING_LOOKUP_FAILED
         else:
@@ -179,6 +208,10 @@ def tier_list(data_dir, player, title, fetch=None, now=None):
         if rows:
             stamp = now.isoformat(timespec="seconds")
             L._atomic(path, {"game": L.clean_title(title), "fetched": stamp, "trophies": rows})
+            try:
+                heal_titles_feed(data_dir, player, title, rows, {str(r.get("np_id")) for r in raw if r.get("np_id")})
+            except Exception:
+                pass    # healing is a bonus: it must never break the list
             return {"complete": True, "source": SOURCE_PSN, "fetched": stamp, "stale": False, "missing": None, "note": None,
                     "trophies": _sorted_rows(rows)}
     if saved:
