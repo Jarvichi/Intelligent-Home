@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.38.2'
+VERSION = '0.39.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -81,7 +81,7 @@ REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
 ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
 BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
-PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'health_checkin': '', 'friday_pulse': '', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
+PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'off_work_words': [], 'health_checkin': '', 'friday_pulse': '', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -138,7 +138,7 @@ REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
 ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
 BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
-PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'health_checkin': '', 'friday_pulse': '', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
+PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'off_work_words': [], 'health_checkin': '', 'friday_pulse': '', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -241,7 +241,7 @@ def load_options(path):
             'checkin_plan': p.get('checkin_plan') is True, 'checkins_per_day': planner.perday_option(p.get('checkins_per_day')),
             'busy_windows': wins(p.get('busy_windows')), 'free_windows': wins(p.get('free_windows')),
             'wake_start': hhmm(p.get('wake_start'), '09:00'), 'wake_end': hhmm(p.get('wake_end'), '21:30'),
-            'min_gap_h': num(p.get('min_gap_h'), 0, 12, 3.0), 'calendars': ents(p.get('calendars')), 'calendar_read': ents(p.get('calendar_read')), 'dates': [str(x)[:120] for x in (p.get('dates') or []) if isinstance(x, str)][:300] if isinstance(p.get('dates'), list) else [], 'dates_leads': str(p.get('dates_leads') or '7,3')[:20], 'dates_at': hhmm(p.get('dates_at'), '18:00'), 'dates_latest': hhmm(p.get('dates_latest'), '21:30'), 'location_entities': ents(p.get('location_entities')), 'calendar_write': ents(p.get('calendar_write')),
+            'min_gap_h': num(p.get('min_gap_h'), 0, 12, 3.0), 'off_work_words': [w.strip().lower()[:40] for w in (p.get('off_work_words') or []) if isinstance(w, str) and w.strip()][:10] if isinstance(p.get('off_work_words'), list) else [], 'calendars': ents(p.get('calendars')), 'calendar_read': ents(p.get('calendar_read')), 'dates': [str(x)[:120] for x in (p.get('dates') or []) if isinstance(x, str)][:300] if isinstance(p.get('dates'), list) else [], 'dates_leads': str(p.get('dates_leads') or '7,3')[:20], 'dates_at': hhmm(p.get('dates_at'), '18:00'), 'dates_latest': hhmm(p.get('dates_latest'), '21:30'), 'location_entities': ents(p.get('location_entities')), 'calendar_write': ents(p.get('calendar_write')),
             'meal_plan_entity': ent1(p.get('meal_plan_entity')), 'meal_fact': fact1(p.get('meal_fact')), 'presence_entity': ent1(p.get('presence_entity')),
             'presence_person': p.get('presence_person').strip().lower() if isinstance(p.get('presence_person'), str) and PERSON_RE.match(p['presence_person'].strip().lower()) else '',
             'bedtime_nudge': p.get('bedtime_nudge') is True, 'bedtime_start': hhmm(p.get('bedtime_start'), '22:00'), 'bedtime_end': hhmm(p.get('bedtime_end'), '00:30'),
@@ -1500,11 +1500,30 @@ class Assistant:
         b = 24 * 60 if e.date() > day else e.hour * 60 + e.minute
         return planner.event_window(a, b) if b > a else None
 
+    @staticmethod
+    def _off_work_event(ev, day, words):
+        """True for an ALL-DAY calendar event covering `day` whose title contains one of `words` ('holiday', 'off work', ...)."""
+        if not words:
+            return False
+        try:
+            st, en = ev.get('start'), ev.get('end')
+            sd = st.get('date') if isinstance(st, dict) else st
+            ed = en.get('date') if isinstance(en, dict) else en
+            if not (isinstance(sd, str) and isinstance(ed, str) and 'T' not in sd and 'T' not in ed):
+                return False
+            if not (datetime.date.fromisoformat(sd) <= day < datetime.date.fromisoformat(ed)):
+                return False
+        except (ValueError, AttributeError, TypeError):
+            return False
+        t = str(ev.get('summary') or '').lower()
+        return any(w and w in t for w in words)
+
     def busy_for(self, key, day):
         """-> (busy spans [(a, b)], note). Calendar events + meal windows. HA errors: meals only, note names the error type."""
         c, out, note = self.cfg[key], [], ''
         tz = self.tz or datetime.timezone.utc
         eat = None
+        off_work = False   # an all-day Holiday / off-work event on this day: the weekday work windows do not apply
         try:
             if c['calendars'] or c['meal_plan_entity']:
                 if self.ha is None:
@@ -1513,6 +1532,7 @@ class Assistant:
             end = start + datetime.timedelta(days=1)
             for ent in c['calendars']:
                 for ev in self.ha.calendar_events(ent, start, end) or []:
+                    off_work = off_work or self._off_work_event(ev, day, c.get('off_work_words'))
                     sp = self._event_span(ev, day, tz)
                     if sp:
                         out.append(sp)
@@ -1539,8 +1559,9 @@ class Assistant:
         # static layers: busy_windows + default meals, minus free_windows (free wins). The eat-time window and calendar events always block.
         wd = day.weekday()
         eatwin = (max(0, eat - 60), min(24 * 60, eat + 45)) if eat is not None else None
-        static = planner.windows_for(c['busy_windows'], wd) + [m for m in planner.meal_windows(eat) if m != eatwin]
+        static = ([] if off_work else planner.windows_for(c['busy_windows'], wd)) + [m for m in planner.meal_windows(eat) if m != eatwin]
         static = planner.subtract(static, planner.windows_for(c['free_windows'], wd))
+        self._off_work_days = getattr(self, '_off_work_days', {}); self._off_work_days[(key, day)] = off_work
         return sorted(out + static + ([eatwin] if eatwin else [])), note
 
     def _read_fact(self, ref):
@@ -1952,7 +1973,7 @@ class Assistant:
         s, dkey = self.stores[key].state(), self._day()
         pl = s.get('plans', {}).get(dkey)
         return {'ok': True, 'enabled': self.cfg[key]['checkin_plan'], 'date': dkey,
-                'mode': self.cfg[key].get('adaptive_mode'), 'cap': self.checkin_cap(key) if 'max_per_day' in self.cfg[key] else None, 'max_per_day': self.cfg[key].get('max_per_day'), 'target': self.cfg[key].get('checkin_target'), 'cap_warning': self.cap_warning(key) or None,
+                'mode': self.cfg[key].get('adaptive_mode'), 'off_work': bool(getattr(self, '_off_work_days', {}).get((key, self.now().date()))), 'cap': self.checkin_cap(key) if 'max_per_day' in self.cfg[key] else None, 'max_per_day': self.cfg[key].get('max_per_day'), 'target': self.cfg[key].get('checkin_target'), 'cap_warning': self.cap_warning(key) or None,
                 'slots': [{'time': x['time'], 'kind': x['kind'], 'status': x['status']} | ({'why': x['why']} if x.get('why') else {}) for x in (pl or {}).get('slots', [])] if pl else None,
                 'live_log': s.get('live_log', {}), 'shadow': s.get('shadow', {}),
                 'agreed': [{'date': a['date'], 'time': a['time']} for a in sorted(s.get('agreed', []), key=lambda a: (a['date'], a['time']))]}

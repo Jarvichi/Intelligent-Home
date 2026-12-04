@@ -284,5 +284,43 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(a.plan_view('aa')['mode'], 'live')
 
 
+class OffWorkTests(unittest.TestCase):
+    W = ['holiday', 'off work']
+
+    def ev(self, summary, s, e):
+        return {'summary': summary, 'start': {'date': s}, 'end': {'date': e}}
+
+    def test_all_day_holiday_covers_each_day_until_the_end_date(self):
+        e = self.ev('Holiday', '2026-12-19', '2027-01-04')
+        f = Assistant._off_work_event
+        self.assertTrue(f(e, datetime.date(2026, 12, 19), self.W))
+        self.assertTrue(f(e, datetime.date(2027, 1, 3), self.W))
+        self.assertFalse(f(e, datetime.date(2027, 1, 4), self.W))        # end date is exclusive
+        self.assertFalse(f(e, datetime.date(2026, 12, 18), self.W))
+
+    def test_words_title_and_timed_events(self):
+        f = Assistant._off_work_event; d = datetime.date(2026, 10, 23)
+        self.assertTrue(f(self.ev('Andrew off work', '2026-10-23', '2026-10-24'), d, self.W))
+        self.assertFalse(f(self.ev('Dentist', '2026-10-23', '2026-10-24'), d, self.W))
+        self.assertFalse(f({'summary': 'Holiday', 'start': {'dateTime': '2026-10-23T09:00:00Z'}, 'end': {'dateTime': '2026-10-23T10:00:00Z'}}, d, self.W))
+        self.assertFalse(f(self.ev('Holiday', '2026-10-23', '2026-10-24'), d, []))          # off by default
+        self.assertFalse(f({'summary': 'Holiday'}, d, self.W))                                # malformed
+
+    def test_busy_for_drops_work_windows_on_a_holiday_only(self):
+        a = Assistant.__new__(Assistant)
+        a.tz = datetime.timezone.utc; a.opts = {}
+        a.log = lambda *x: None
+        class HA:
+            def __init__(s, evs): s.evs = evs
+            def calendar_events(s, ent, st, en): return s.evs
+        a.cfg = {'aa': {'calendars': ['calendar.x'], 'meal_plan_entity': '', 'meal_fact': '', 'busy_windows': ['mon-fri 08:00-12:00'], 'free_windows': [], 'off_work_words': self.W}}
+        fri = datetime.date(2026, 12, 4)
+        a.ha = HA([])
+        self.assertIn((480, 720), a.busy_for('aa', fri)[0])
+        a.ha = HA([self.ev('Holiday', '2026-12-04', '2026-12-05')])
+        self.assertNotIn((480, 720), a.busy_for('aa', fri)[0])
+        self.assertTrue(a._off_work_days[('aa', fri)])
+
+
 if __name__ == '__main__':
     unittest.main()
