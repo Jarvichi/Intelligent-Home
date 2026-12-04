@@ -212,6 +212,29 @@ class LiveTests(unittest.TestCase):
         a.cfg['aa']['max_per_day'] = 7; self.assertEqual(a.cap_warning('aa'), '')
         a.cfg['aa']['max_per_day'] = 3; a.cfg['aa']['adaptive_mode'] = 'off'; self.assertEqual(a.cap_warning('aa'), '')
 
+    def test_rebuild_today_only_in_live(self):
+        a = self.make(); a.cfg['aa']['adaptive_mode'] = 'shadow'
+        self.assertEqual(a.plan_rebuild('aa')[0], 409)
+
+    def test_rebuild_replaces_pending_and_keeps_done(self):
+        a = self.make()
+        cur = [datetime.datetime(2026, 12, 4, 9, 0, tzinfo=datetime.timezone.utc)]
+        a.now = lambda: cur[0]; a.clock = lambda: cur[0].timestamp(); a.stores['aa'].clock = a.clock
+        a.busy_for = lambda k, d: (self.BUSY, ''); a._day = lambda: '2026-12-04'
+        a.cfg['aa'].update(checkins_per_day='3-5', calendars=[], meal_fact='', busy_windows=[], free_windows=[])
+        old = {'target': 3, 'note': '', 'tried': 0, 'slots': [{'time': '07:00', 'kind': 'random', 'status': 'sent'}, {'time': '13:00', 'kind': 'random', 'status': 'pending'}, {'time': '12:30', 'kind': 'agreed', 'status': 'pending'}]}
+        a.stores['aa'].update_state(lambda s: s.setdefault('plans', {}).__setitem__('2026-12-04', old))
+        a.checkins_today = lambda k: 1
+        code, v = a.plan_rebuild('aa')
+        self.assertEqual(code, 200)
+        sl = v['slots']
+        self.assertIn(('07:00', 'sent'), [(x['time'], x['status']) for x in sl])          # done stays
+        self.assertIn(('12:30', 'agreed'), [(x['time'], x['kind']) for x in sl])          # agreed stays
+        self.assertNotIn('13:00', [x['time'] for x in sl if x['kind'] == 'random'])       # old random pending replaced
+        ad = [x for x in sl if x['kind'] == 'adaptive']
+        self.assertTrue(ad and all(planner.mins(x['time']) >= 9 * 60 + 10 for x in ad))   # only from now on
+        self.assertLessEqual(len(ad) + 1 + 1, 5)                                          # cap 5: 1 sent + agreed + adaptive
+
     def test_cap_zero_means_none(self):
         self.assertEqual(self.slots(self.make(cap=0)), [])
 
