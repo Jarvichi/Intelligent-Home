@@ -153,5 +153,107 @@ class ReasonTests(unittest.TestCase):
         self.assertEqual([x[0] for x in Assistant.reason_list({'friday_pulse': '14:30-17:00', 'health_checkin': '17:30-19:30'})], ['friday_pulse', 'health'])
 
 
+class LiveTests(unittest.TestCase):
+    """adaptive_mode=live: real slots from the adaptive planner; the gates, cap and fixed times behave."""
+    FRI = datetime.date(2026, 12, 4)       # a Friday
+    WAKE = (390, 1320)
+    BUSY = [(480, 720), (780, 960)]
+
+    def make(self, sent_today=0, cap=5, age=None, checkins=('12:30',)):
+        a = Assistant.__new__(Assistant)
+        self.tmp = tempfile.TemporaryDirectory()
+        a.clock = lambda: 1793955600.0; a.tz = datetime.timezone.utc
+        a.cfg = {'aa': {'checkin_target': '5-7', 'adaptive_mode': 'live', 'checkin_plan': True, 'quiet_start': '22:00', 'quiet_end': '06:30',
+                        'min_gap_h': 2.5, 'levels': {'checkin_level': 10}, 'health_checkin': '17:30-19:30', 'friday_pulse': '14:30-17:00',
+                        'quiet_if_messaged_h': 2.0, 'wake_start': '06:30', 'wake_end': '22:00', 'checkins': list(checkins)}}
+        a.stores = {'aa': PersonaStore(self.tmp.name, 'aa', a.clock)}
+        a.ha = None; a.log = lambda *x: None
+        a.checkin_cap = lambda k: cap
+        a.checkins_today = lambda k: sent_today
+        a._own_entity = lambda k: ''
+        a.reply_scores = lambda k: {}
+        a.now = lambda: datetime.datetime(2026, 12, 4, 5, 0, tzinfo=datetime.timezone.utc)
+        a.minutes_since_message = lambda k: age
+        a.minutes_since_sent = lambda k: None
+        return a
+
+    def slots(self, a, agreed=(), keep=()):
+        return a.live_adaptive_slots('aa', self.FRI, self.BUSY, 0, self.WAKE, list(agreed), list(keep), False)
+
+    def test_gap_is_the_personas_2_5_hours(self):
+        a = self.make(); self.assertEqual(a.adaptive_gap_min('aa'), 150)
+        for i in range(30):
+            a.cfg['aa']['x'] = i
+            sl = a.live_adaptive_slots('aa', datetime.date(2026, 12, 4 + i % 3), self.BUSY, 0, self.WAKE, [], [], False)
+            ts = [planner.mins(x['time']) for x in sl]
+            self.assertTrue(all(b - a_ >= 150 for a_, b in zip(ts, ts[1:])), ts)
+
+    def test_live_slots_are_adaptive_kind_with_reasons_and_capped(self):
+        a = self.make(cap=5)
+        sl = self.slots(a)
+        self.assertTrue(sl and all(x['kind'] == 'adaptive' and x['status'] == 'pending' for x in sl))
+        self.assertLessEqual(len(sl), 5)
+        self.assertEqual({x['why'] for x in sl} & {'health', 'friday_pulse'}, {'health', 'friday_pulse'})
+
+    def test_cap_counts_what_was_already_sent(self):
+        a = self.make(cap=5, sent_today=4)
+        self.assertLessEqual(len(self.slots(a)), 1)
+        self.assertEqual(self.slots(self.make(cap=5, sent_today=5)), [])
+
+    def test_agreed_time_kept_and_counted(self):
+        a = self.make(cap=5)
+        sl = self.slots(a, agreed=['12:30'])
+        self.assertIn(('12:30', 'agreed'), [(x['time'], x['kind']) for x in sl])
+        self.assertLessEqual(len(sl), 5)
+
+    def test_cap_zero_means_none(self):
+        self.assertEqual(self.slots(self.make(cap=0)), [])
+
+    def test_fixed_times_off_only_when_live(self):
+        a = self.make(); self.assertTrue(a.adaptive_live('aa'))
+        a.cfg['aa']['adaptive_mode'] = 'shadow'; self.assertFalse(a.adaptive_live('aa'))
+        a.cfg['aa']['adaptive_mode'] = 'live'; a.cfg['aa']['checkin_plan'] = False; self.assertFalse(a.adaptive_live('aa'))
+
+    def test_messaged_recently_holds_an_adaptive_slot_at_send_time(self):
+        a = self.make(age=30)
+        a._fired_times = lambda k: []
+        why = a._skip_reason('aa', {'time': '18:00', 'kind': 'adaptive', 'why': 'health', 'status': 'pending'}, 18 * 60)
+        self.assertEqual(why, 'messaged recently')
+        from main import SOFT_SKIP
+        self.assertIn(why, SOFT_SKIP)        # held and retried, not dropped
+        a2 = self.make(age=300); a2._fired_times = lambda k: []
+        a2.busy_for = lambda k, d: ([], '')
+        a2.last_message_ts = lambda k: None
+        self.assertIsNone(a2._skip_reason('aa', {'time': '18:00', 'kind': 'adaptive', 'status': 'pending'}, 18 * 60))
+
+    def test_cap_stops_send_time(self):
+        a = self.make(sent_today=5, cap=5)
+        self.assertEqual(a._skip_reason('aa', {'time': '18:00', 'kind': 'adaptive', 'status': 'pending'}, 18 * 60), 'max per day')
+
+    def test_a_whole_day_end_to_end(self):
+        a = self.make(checkins=('12:30',))
+        cur = [datetime.datetime(2026, 12, 4, 0, 5, tzinfo=datetime.timezone.utc)]
+        a.now = lambda: cur[0]; a.clock = lambda: cur[0].timestamp(); a.stores['aa'].clock = a.clock
+        a.busy_for = lambda k, d: (self.BUSY, ''); a._day = lambda: '2026-12-04'
+        sent = []
+        a.queue_checkin = lambda key, planned, reason, slot=None, why=None: sent.append((planned, reason, why))
+        a.maybe_intro = lambda k: None; a._count_out = lambda k, x: None; a._note_fired = lambda k, t: None
+        a.last_message_ts = lambda k: None; a._fired_times = lambda k: [x[0] for x in sent]
+        a.cfg['aa'].update(checkins_per_day='3-5', calendars=[], meal_fact='', busy_windows=[], free_windows=[])
+        a.day_allowed = lambda k, n=None: True; a.checkins_today = lambda k: len(sent)
+        for mnt in range(0, 24 * 60, 5):
+            cur[0] = datetime.datetime(2026, 12, 4, mnt // 60, mnt % 60, tzinfo=datetime.timezone.utc)
+            a.tick_checkins('aa')
+        self.assertTrue(1 <= len(sent) <= 5)
+        self.assertNotIn('fixed', [x[1] for x in sent])          # the fixed 12:30 never fires in live mode
+        self.assertTrue(all(x[1] == 'adaptive' for x in sent))
+        ts = [planner.mins(x[0]) for x in sent]
+        self.assertTrue(all(b - a_ >= 150 for a_, b in zip(ts, ts[1:])))
+        self.assertTrue(all(390 <= t < 1320 and not (480 <= t < 720 or 780 <= t < 960) for t in ts))
+        log = a.stores['aa'].state()['live_log']['2026-12-04']
+        self.assertEqual(sum(1 for v in log.values() if v['status'] == 'sent'), len(sent))
+        self.assertEqual(a.plan_view('aa')['mode'], 'live')
+
+
 if __name__ == '__main__':
     unittest.main()

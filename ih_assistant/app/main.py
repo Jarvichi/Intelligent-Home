@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.36.0'
+VERSION = '0.37.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -235,7 +235,7 @@ def load_options(path):
             'checkin_texts': texts, 'checkin_send': p.get('checkin_send') is True,
             'usage_text': utext(p.get('usage_text')), 'usage_text_notime': utext(p.get('usage_text_notime')),
             'usage_texts': utexts(p.get('usage_texts')), 'usage_texts_notime': utexts(p.get('usage_texts_notime')),
-            'checkin_target': planner.target_option(p.get('checkin_target')), 'adaptive_mode': 'shadow' if p.get('adaptive_mode') == 'shadow' else 'off',
+            'checkin_target': planner.target_option(p.get('checkin_target')), 'adaptive_mode': p.get('adaptive_mode') if p.get('adaptive_mode') in ('shadow', 'live') else 'off',
             'health_checkin': ('%02d:%02d-%02d:%02d' % tuple(divmod(planner.parse_reason_window(p.get('health_checkin'))[0], 60) + divmod(planner.parse_reason_window(p.get('health_checkin'))[1], 60))) if planner.parse_reason_window(p.get('health_checkin')) else '',
             'friday_pulse': ('%02d:%02d-%02d:%02d' % tuple(divmod(planner.parse_reason_window(p.get('friday_pulse'))[0], 60) + divmod(planner.parse_reason_window(p.get('friday_pulse'))[1], 60))) if planner.parse_reason_window(p.get('friday_pulse')) else '',
             'checkin_plan': p.get('checkin_plan') is True, 'checkins_per_day': planner.perday_option(p.get('checkins_per_day')),
@@ -1211,12 +1211,14 @@ class Assistant:
             return ''
         return pool[int(self.clock()) // 60 % len(pool)]   # rotates by minute: stable inside a tick, no random needed
 
-    def queue_checkin(self, key, planned, reason, slot=None):
+    def queue_checkin(self, key, planned, reason, slot=None, why=None):
         """Queue the checkin_due event. With checkin_texts the event carries a suggested text; with checkin_send AND live the add-on sends it itself (sent: true)."""
         st = self.stores[key]
         ev = {'type': 'checkin_due', 'planned': planned, 'reason': reason}
         if slot:
             ev['slot'] = slot
+        if why in ('health', 'friday_pulse'):
+            ev['topic'] = why   # the named reason the planner picked this slot for
         text = self.pick_text(key)
         if text:
             ev['text'] = text
@@ -1447,7 +1449,7 @@ class Assistant:
             if cd.get('day') != day:
                 cd.clear(); cd['day'] = day; cd['times'] = []
             return cd['times']
-        for t in c['checkins']:
+        for t in ([] if self.adaptive_live(key) else c['checkins']):   # live adaptive = no fixed times (Andrew, 2 Dec 2026)
             if t in done_for(st.state()):
                 continue
             delta = nm - to_min(t)
@@ -1576,6 +1578,10 @@ class Assistant:
             d = d.astimezone(self.tz)
         return d.hour * 60 + d.minute if d.date() == day else None
 
+    def adaptive_live(self, key):
+        c = self.cfg[key]
+        return c.get('adaptive_mode') == 'live' and c['checkin_plan']
+
     def _quiet_fn(self, key):
         c = self.cfg[key]
         return lambda t: in_quiet(t, c['quiet_start'], c['quiet_end'])
@@ -1602,7 +1608,11 @@ class Assistant:
         agreed = [a['time'] for a in s0.get('agreed', []) if a['date'] == dkey]
         floor = nm + 10 if day == n.date() else 0
         wake = (to_min(c['wake_start']), to_min(c['wake_end']))
-        slots = planner.make_plan('%s-%s%s' % (key, dkey, '-r' if rebuild else ''), wake, busy, agreed, target, int(c['min_gap_h'] * 60), max(floor, wake[0]), self._quiet_fn(key), keep)
+        if self.adaptive_live(key):
+            slots = self.live_adaptive_slots(key, day, busy, max(floor, wake[0]), wake, agreed, keep, rebuild)
+            target = len(slots)
+        else:
+            slots = planner.make_plan('%s-%s%s' % (key, dkey, '-r' if rebuild else ''), wake, busy, agreed, target, int(c['min_gap_h'] * 60), max(floor, wake[0]), self._quiet_fn(key), keep)
         plan = {'target': target, 'slots': slots, 'note': note, 'tried': self.clock()}
         def put(s):
             ps = s.setdefault('plans', {})
@@ -1613,7 +1623,7 @@ class Assistant:
             else:
                 ps.setdefault(dkey, plan)
         st.update_state(put)
-        if not rebuild and c.get('adaptive_mode') == 'shadow':
+        if not rebuild and c.get('adaptive_mode') == 'shadow':   # live mode makes the real plan above
             self.shadow_adaptive(key, day, busy, floor, wake, slots)
         self.log('persona %s: plan for the day %s: %d times%s' % (key, 'rebuilt' if rebuild else 'made', len(slots), ' (' + note + ')' if note else ''))
         return True
@@ -1635,6 +1645,40 @@ class Assistant:
             return d.weekday(), d.hour
         return planner.reply_scores(st.outbox_stamps(('checkin',)), recv, loc)
 
+    def adaptive_gap_min(self, key):
+        """Minimum minutes between adaptive slots: the persona's own min_gap_h (scaled by check-in level), the same gap the send-time
+        check applies. Before 0.37.0 this was a fixed 2.0 h."""
+        c = self.cfg[key]
+        return max(30, int(c.get('min_gap_h', 2.0) * 60 * levels.checkin_gap_factor((c.get('levels') or {}).get('checkin_level', 10))))
+
+    def live_adaptive_slots(self, key, day, busy, floor, wake, agreed, keep, rebuild):
+        """adaptive_mode=live: the day's REAL slots. Agreed times and slots already done stay; the rest are drawn by the adaptive planner.
+        Never more than the day's check-in cap (max_per_day scaled by checkin_level) counting what was already sent today.
+        Send-time gates are unchanged (_skip_reason: quiet hours, cap, messaged recently, gap, presence, busy)."""
+        c = self.cfg[key]
+        away = False
+        own_ent = self._own_entity(key)
+        if own_ent and self.ha is not None and day == self.now().date():
+            try:
+                away = self.ha.state(own_ent) in ('not_home', 'off', 'away')
+            except Exception:
+                away = False
+        cap = self.checkin_cap(key)
+        target = min(planner.pick_adaptive_target(c['checkin_target'], '%s-%s-a' % (key, day.isoformat())), cap)
+        slots = [dict(x) for x in keep]
+        have = {x['time'] for x in slots}
+        for t in agreed:
+            if t not in have:
+                slots.append({'time': t, 'kind': 'agreed', 'status': 'pending'}); have.add(t)
+        done_adaptive = len([x for x in slots if x['kind'] == 'adaptive'])   # kept from an earlier plan today (sent, skipped or due now)
+        pending_agreed = len([x for x in slots if x['kind'] == 'agreed' and x['status'] == 'pending'])
+        left = max(0, min(target - done_adaptive, cap - self.checkins_today(key) - pending_agreed))
+        new = planner.make_adaptive_plan('%s-%s-a%s' % (key, day.isoformat(), '-r' if rebuild else ''), wake, busy, left, self.adaptive_gap_min(key), floor,
+                                         self.reply_scores(key), day.weekday(), self._quiet_fn(key), away, self.reason_list(c), taken=slots)
+        slots += [{'time': x['time'], 'kind': 'adaptive', 'why': x['why'], 'status': 'pending'} for x in new]
+        slots.sort(key=lambda x: x['time'])
+        return slots
+
     def shadow_adaptive(self, key, day, busy, floor, wake, current):
         """adaptive_mode=shadow: work out the times the adaptive planner WOULD pick and store them next to the current plan.
         Sends nothing, queues nothing. Stores times, scores and reasons only (no message text). Never raises."""
@@ -1651,7 +1695,7 @@ class Assistant:
             target = planner.pick_adaptive_target(c['checkin_target'], '%s-%s-a' % (key, dkey))
             if self.checkin_cap(key) <= 0:
                 target = 0   # checkin_level 0 = no check-ins at all
-            slots = planner.make_adaptive_plan('%s-%s-a' % (key, dkey), wake, busy, target, int(planner.ADAPT_GAP_H * 60), max(floor, wake[0]),
+            slots = planner.make_adaptive_plan('%s-%s-a' % (key, dkey), wake, busy, target, self.adaptive_gap_min(key), max(floor, wake[0]),
                                                self.reply_scores(key), day.weekday(), self._quiet_fn(key), away, self.reason_list(c))
             rec = {'target': target, 'away': away, 'adaptive': slots, 'current': [x['time'] for x in current]}
             def put(s):
@@ -1741,7 +1785,7 @@ class Assistant:
                     return 'not home'
             except Exception as e:
                 self.log('persona %s: presence unreadable (%s)' % (key, type(e).__name__))
-        if slot['kind'] == 'random':
+        if slot['kind'] in ('random', 'adaptive'):
             busy, _ = self.busy_for(key, self.now().date())
             if any(x <= nm < y for x, y in busy):
                 return 'busy now'
@@ -1794,10 +1838,18 @@ class Assistant:
                 sl2 = s['plans'][dkey]['slots'][i]
                 sl2['status'] = status
                 sl2.update(extra)
+                if sl2.get('kind') == 'adaptive':   # outcome history for the weekly review (times and reasons only)
+                    lg = s.setdefault('live_log', {}).setdefault(dkey, {})
+                    lg[sl2['time']] = {'why': sl2.get('why'), 'status': status, 'held': extra.get('why') or (why if status == 'skipped' else None)}
+                    for k in sorted(s['live_log'])[:-14]:
+                        del s['live_log'][k]
             st.update_state(mark)
             if status == 'sent':
                 self.maybe_intro(key)
-                self.queue_checkin(key, sl['time'], sl['kind'])
+                if sl['kind'] == 'adaptive':
+                    self.queue_checkin(key, sl['time'], sl['kind'], why=sl.get('why'))
+                else:
+                    self.queue_checkin(key, sl['time'], sl['kind'])
                 self._count_out(key, 'checkin')
                 self._note_fired(key, sl['time'])
                 fired.append(sl['time'])
@@ -1876,7 +1928,9 @@ class Assistant:
         s, dkey = self.stores[key].state(), self._day()
         pl = s.get('plans', {}).get(dkey)
         return {'ok': True, 'enabled': self.cfg[key]['checkin_plan'], 'date': dkey,
-                'slots': [{'time': x['time'], 'kind': x['kind'], 'status': x['status']} for x in (pl or {}).get('slots', [])] if pl else None,
+                'mode': self.cfg[key].get('adaptive_mode'),
+                'slots': [{'time': x['time'], 'kind': x['kind'], 'status': x['status']} | ({'why': x['why']} if x.get('why') else {}) for x in (pl or {}).get('slots', [])] if pl else None,
+                'live_log': s.get('live_log', {}), 'shadow': s.get('shadow', {}),
                 'agreed': [{'date': a['date'], 'time': a['time']} for a in sorted(s.get('agreed', []), key=lambda a: (a['date'], a['time']))]}
 
     def tick(self, key):
