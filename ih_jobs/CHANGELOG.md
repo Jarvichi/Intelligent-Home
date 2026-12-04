@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.28.0] - 2026-12-04
+- New plugin `brain_snapshot` (task #416): the daily 04:00 local git snapshot of the House Brain ("Daily snapshot <date>"). Dry by default: logs "would commit N files" and commits nothing. Refuses to run if the repo has any remote, so private notes can never leave the house.
+- Dockerfile now installs git (needs an add-on rebuild). Not installed or switched live: the host snapshot job stays until Andrew approves the cutover.
+
 ## [0.27.0] - 2026-12-03
 - New plugin `birthdays_feed`: publishes the upcoming and Kindle birthday sensors from the brain people notes (port of birthdays.py; first names, day and month only). Twin entity ids by default.
 - New plugin `contracts`: contracts, leases and loans sensor with the daily reminders sent through the IH assistant (port of contracts.py; data in the add-on data folder). New options `assistant_url` and `assistant_token`. Reminders are off until `remind` is set.
