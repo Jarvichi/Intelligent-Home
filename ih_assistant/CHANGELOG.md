@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.38.0] - 2026-12-04
+### Added
+- One path out per chat (Andrew, 4 Dec 2026, after two conflicting replies to one message): `POST /persona/<key>/reply` now takes the persona's replies one at a time (a lock per chat), and an optional `based_on` (the last inbox event id the persona was handed). If a newer message from the person has arrived since, the reply is held as STALE: nothing is sent and the answer is `409 {stale: true, newer: [{id, ts}]}`. The persona then reads the new message and redrafts, or resends with `stale_ok: true` as an explicit correction. Replies to automated events and callers that send no `based_on` behave as before.
+
 ## [0.37.0] - 2026-12-04
 ### Added
 - Adaptive check-ins can go LIVE (task #454, Andrew 4 Dec 2026): `adaptive_mode: live` (with `checkin_plan` on) makes the adaptive planner build the day's real plan. Slots are kind `adaptive` with a reason (`score 0.xx`, `explore`, `health`, `friday_pulse`); agreed times are kept; the fixed `checkins` times no longer fire (no fixed times). Never more than the day's cap (`max_per_day` scaled by `checkin_level`, counting what was already sent). Every send-time check is unchanged: quiet hours, cap, `quiet_if_messaged_h` (holds and retries, never drops), spoke recently, unanswered, gap, presence, busy.
