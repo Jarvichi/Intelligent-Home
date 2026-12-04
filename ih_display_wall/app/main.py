@@ -14,6 +14,7 @@ import cooking_client
 import profile_client
 import render
 import wall_tv
+import wallpaper_feed
 import source_settings
 
 ROOT=Path(__file__).parent/'ui'
@@ -113,6 +114,7 @@ def main():
         p=profile.read()
         warnings=(profile.alerts() or {'configured':True,'complete':False,'alerts':[]}) if opts.get('render_shared_alerts') is True else None
         return png(wall_tv.svg(p,snapshot(),warnings))
+    if opts.get('wallpaper_feed_enabled') is True:wallpaper_feed.start(opts.get('wallpaper_feed_dir') or '/config/www')
     if opts.get('legacy_proxy_enabled') is True:
         proxy=ThreadingHTTPServer(('0.0.0.0',8839),legacy_proxy.make_handler(opts.get('legacy_proxy_upstream',''),proxy_render,opts.get('legacy_proxy_wall') is True))
         threading.Thread(target=proxy.serve_forever,daemon=True).start()
