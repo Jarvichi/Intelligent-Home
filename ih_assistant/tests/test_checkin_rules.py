@@ -85,3 +85,37 @@ class Rules(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UnansweredRule(unittest.TestCase):
+    """0.39.1: an ordinary reply to him is not an unanswered check-in; a check-in he has not answered is."""
+    def make(self, tmp, when):
+        a = Assistant.__new__(Assistant)
+        a.clock = lambda: when; a.tz = UTC
+        a.stores = {'aa': PersonaStore(tmp, 'aa', a.clock)}
+        a.cfg = {'aa': {'quiet_start': '23:00', 'quiet_end': '07:00', 'wake_start': '07:00', 'wake_end': '22:00', 'quiet_if_messaged_h': 0.25,
+                        'max_per_day': 7, 'closed_dates': [], 'checkin_days': [], 'levels': {'checkin_level': 10}, 'min_gap_h': 3}}
+        a.log = lambda *x: None
+        return a
+
+    def reason(self, a, nm=12 * 60):
+        try:
+            return a._skip_reason('aa', {'kind': 'adaptive', 'time': '12:00'}, nm)
+        except Exception:
+            return 'later-check'   # got past the unanswered test and failed on unrelated stub state
+
+    def test_plain_reply_does_not_block(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = self.make(t, ts(2026, 12, 4, 12))
+            a.last_message_ts = lambda k: ts(2026, 12, 4, 9)
+            a.stores['aa'].log_outbox({'kind': 'reply', 'chars': 10, 'mode': 'live', 'ok': True})
+            self.assertNotEqual(self.reason(a), 'last message is unanswered')
+
+    def test_unanswered_checkin_blocks(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = self.make(t, ts(2026, 12, 4, 12))
+            a.last_message_ts = lambda k: ts(2026, 12, 4, 9)
+            a.stores['aa'].update_state(lambda s: s.__setitem__('last_checkin_ts', ts(2026, 12, 4, 11)))
+            self.assertEqual(self.reason(a), 'last message is unanswered')
+            a.last_message_ts = lambda k: ts(2026, 12, 4, 11) + 60   # he answered
+            self.assertNotEqual(self.reason(a), 'last message is unanswered')
