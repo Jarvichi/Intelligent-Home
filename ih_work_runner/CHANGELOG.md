@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-04
+- Workers can call other IH add-on APIs (and send email when the task says so) from inside the add-on: new `app/addon_call.py` asks the orchestrator broker for the target add-on's token and address, then makes the call. Same usage as the old local script. It prints the reply only, never a token (task #495).
+- New options `module_key` (the broker key for `ih_work_runner`), `ingest_token` and `orchestrator_url`. `module_key` is read only by the wrapper, not passed to the worker's environment.
+- Pushes `app/manifest.json` (declares `ih_email_token`, `ih_assistant_token`) to the orchestrator each cycle when `ingest_token` is set.
+- No `hassio_api` needed: the broker hands out only the tokens the owner lists.
+
 ## [0.3.0] - 2026-12-03
 - Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
 

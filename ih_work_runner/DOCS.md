@@ -12,9 +12,22 @@ Supervises the worker (`queue_worker.py`) in a loop: one pass (claim a job from 
 | `mcp_config_file` | Path of a prepared Claude settings file with the House Brain and Home Assistant tools; copied into the add-on's private volume. |
 | `work_url` | Only if the Work add-on is not reachable at its usual addresses. |
 | `idle_max_s`, `idle_check_s` | Wait limits between passes. |
+| `module_key` | Broker key for the module `ih_work_runner` (same value as in the orchestrator's `module_keys`). Read only by `app/addon_call.py`. |
+| `ingest_token` | Orchestrator ingest token, used to push `app/manifest.json` so the broker knows which secret names this add-on declares. |
+| `orchestrator_url` | Orchestrator address. Default `http://172.30.32.1:8790`. |
 
 ## Status page
 Sidebar entry "IH · Work Runner" (read-only). It reads the Work add-on (`/workers`, `/runs`) with `work_token` and the worker log in the mapped `work_queue` folder. It shows task titles only, never tokens or task text. Runs are taken from `worker.log` (the worker writes one line per task start and end). Start/stop is not here: the STOP switch is on the Work page.
+
+## Calling other IH add-on APIs (task #495)
+Workers run `python3 /app/addon_call.py <ih_addon> <GET|POST|PUT|DELETE> </path> [json] [--port N] [--no-auth]`. It asks the orchestrator broker (not the Supervisor) for the secret `<ih_addon>_token` and the add-on's address, calls the API and prints `status reply`. It never prints the token or the key. Exit 3 means the broker refused or could not be reached.
+Why the broker: `hassio_api` would let the runner control every add-on. The broker hands out only the tokens the owner lists, logs names only and rate-limits.
+**Owner set-up (once):**
+1. Orchestrator options: add `{module: ih_work_runner, key: <new key>}` to `module_keys`; turn on `enable_broker_api`.
+2. Add one `broker_secrets` entry per add-on, `{name: ih_email_token, from: ih_email.api_token, allow: ih_work_runner}` (same for `ih_assistant_token`). Check the real option name of each add-on.
+3. Work Runner options: set `module_key` (same key) and `ingest_token` (orchestrator's). Restart the runner. The manifest declares `ih_email_token` and `ih_assistant_token`; to allow another add-on, add `<addon>_token` to `declares_secrets` in `app/manifest.json`.
+4. Check: `python3 /app/addon_call.py ih_email GET /health`.
+The worker's Bash allow-list must point at `/app/addon_call.py` (queue_worker.py, host side).
 
 ## Mapped folders
 `/homeassistant` and `/share`, read-write. The worker scripts are read from `/homeassistant/claude_scripts/work_queue`; they are not copied into the image.

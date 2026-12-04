@@ -1,0 +1,24 @@
+{
+ "name": "ih_work_runner",
+ "version": "0.4.0",
+ "kind": "addon",
+ "description": "Runs the Claude work for the Work add-on. Asks the orchestrator broker for the API tokens of other IH add-ons so workers can call them without seeing the tokens.",
+ "owner": "local add-on ih_work_runner",
+ "start": "Supervisor add-on 32c8114c_ih_work_runner (boot manual)",
+ "health": [
+  {
+   "type": "http",
+   "url": "http://172.30.32.1:8847/healthz",
+   "timeout": 3,
+   "ok_status": [
+    200
+   ]
+  }
+ ],
+ "port": 8847,
+ "declares_secrets": [
+  "ih_email_token",
+  "ih_assistant_token"
+ ],
+ "restore": "Stop the add-on. Uninstall to remove."
+}
