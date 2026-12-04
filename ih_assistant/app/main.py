@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.38.1'
+VERSION = '0.38.2'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -1933,6 +1933,20 @@ class Assistant:
         n = self.stores[key].update_state(rm)
         return 200, {'ok': True, 'removed': n}
 
+    def plan_rebuild(self, key):
+        """Rebuild TODAY's plan now (Andrew, 4 Dec 2026: live mode was switched on after today's plan was made). Only for personas in
+        adaptive_mode live with checkin_plan on. Slots already sent or done, agreed times and anything due this minute stay; every
+        other pending slot is replaced by adaptive slots from now on, within the day's cap."""
+        if not self.adaptive_live(key):
+            return 409, {'ok': False, 'why': 'only in adaptive_mode live with checkin_plan on'}
+        day = self.now().date()
+        if day.isoformat() not in self.stores[key].state().get('plans', {}):
+            if not self.make_day_plan(key, day):
+                return 503, {'ok': False, 'why': 'plan could not be made now'}
+        elif not self.make_day_plan(key, day, rebuild=True):
+            return 503, {'ok': False, 'why': 'calendars unreadable now, nothing changed'}
+        return 200, self.plan_view(key)
+
     def plan_view(self, key):
         """Times only: today's plan and the agreed times."""
         s, dkey = self.stores[key].state(), self._day()
@@ -3048,6 +3062,8 @@ def make_handler(app):
                 return self._send(*app.remind_cancel(key, body))
             if act == 'checkin_offer' and len(parts) == 3:
                 return self._send(*app.checkin_offer(key, body))
+            if act == 'plan' and len(parts) == 4 and parts[3] == 'rebuild':
+                return self._send(*app.plan_rebuild(key))
             if act == 'agree' and len(parts) == 3:
                 return self._send(*app.agree(key, body))
             if act == 'agree' and len(parts) == 4 and parts[3] == 'remove':

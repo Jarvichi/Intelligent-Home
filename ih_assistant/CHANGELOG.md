@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.38.2] - 2026-12-04
+### Added
+- `POST /persona/<key>/plan/rebuild` (token): rebuild TODAY's plan now, for a persona in `adaptive_mode: live` (otherwise 409). Slots already sent or done, agreed times and anything due now stay; the other pending slots are replaced by adaptive slots from now on, within the day's cap. Used when live mode is switched on part-way through a day.
+
 ## [0.38.1] - 2026-12-04
 ### Changed
 - The daily check-in cap is the existing per-persona option `max_per_day` (Configuration page). When it is below the top of `checkin_target` the add-on now says so in the log at start-up and in `GET /persona/<key>/plan` (`cap_warning`, with `cap`, `max_per_day` and `target`), so the two are never silently out of step.
