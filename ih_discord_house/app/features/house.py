@@ -47,6 +47,8 @@ def help_text(cfg):
     if h.get('free_power_events'):
         cmds.append("**free** (free electricity)")
     cmds.append("**temps** (room temperatures)")
+    if cfg.get('health_url'):
+        cmds.append("**system status** (is the house software healthy)")
     if cfg.get('where_url'):
         cmds.append("**where is andrew** (or claire, rob) / **who is where**")
     cmds += ["**shop** (the shopping list, grouped by aisle)", "**got milk, bread** (tick things off)"]
@@ -58,6 +60,28 @@ def help_text(cfg):
     if names:
         out += " You can also ask things like \"when did %s go out\" or \"is %s home\"." % (names[0], names[-1])
     return out + " Doors and the alarm cannot be changed from here."
+
+
+HEALTH_RE = re.compile(r"(?:system|health)(?: status| summary| check)?")
+
+
+def health_fetch(base, token, timeout=10):
+    """GET <base>/health/summary with the bearer token -> parsed JSON. Raises on any failure."""
+    req = urllib.request.Request(base.rstrip('/') + '/health/summary', headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read(1 << 20))
+
+
+def health_reply(cfg, fetch=health_fetch):
+    """Plain-words health line(s) from the orchestrator. Any failure gives one UNKNOWN line (never a traceback, never the token)."""
+    if not cfg.get('health_url'):
+        return "System status is not set up here yet."
+    try:
+        d = fetch(cfg['health_url'], cfg.get('health_token', ''))
+        out = str(d.get('line') or '').strip()[:1800]
+        return out or "UNKNOWN: the health summary was empty."
+    except Exception:
+        return "UNKNOWN: the health summary could not be reached right now."
 
 
 WHERE_NAMES = ("andrew", "claire", "rob")
@@ -280,6 +304,7 @@ class Feature:
         return subprocess.run(args, capture_output=True, text=True, timeout=30).stdout
 
     where_fetch = staticmethod(where_fetch)
+    health_fetch = staticmethod(health_fetch)
 
     def history(self, ent, now):
         return self.c.ha.history(ent, now - timedelta(days=7))
@@ -310,6 +335,8 @@ class Feature:
             for i in done:
                 self.c.ha.call('todo', 'update_item', {'entity_id': self.shop.list, 'item': i, 'status': 'completed'})
             return S.got_reply(items, done, unsure, missing), None
+        if self.cfg.get('health_url') and HEALTH_RE.fullmatch(tl):
+            return health_reply(self.cfg, self.health_fetch), None
         wn = where_names(text)
         if wn:
             return where_reply(self.cfg, wn, self.where_fetch), None

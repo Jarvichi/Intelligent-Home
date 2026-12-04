@@ -52,6 +52,8 @@ DEFAULTS = {
     'aliases': {},                       # extra words per command, e.g. {"status": "tablet|boiler", "free": "tariff"}
     'where_url': '',                     # ih_where base URL, e.g. http://<host>:8862 ; '' = 'where is <name>' is not offered
     'where_token': '',                   # bearer api_token of ih_where (never logged or posted)
+    'health_url': '',                    # IH Orchestrator base URL; '' = 'system status' is not offered (default OFF)
+    'health_token': '',                  # bearer key of the orchestrator /health/summary (never logged or posted)
     'catchup_cmd': [],                   # command line for "catchup on/off/status" ({sub}, {root} are filled in); [] = not offered
     'catchup_on_args': [],               # appended for "catchup on" ({who} is filled in)
     'catchup_label': 'catch-up',
