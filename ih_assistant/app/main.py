@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.37.0'
+VERSION = '0.38.1'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -1578,6 +1578,16 @@ class Assistant:
             d = d.astimezone(self.tz)
         return d.hour * 60 + d.minute if d.date() == day else None
 
+    def cap_warning(self, key):
+        """Text when the daily check-in cap (option max_per_day) is below the top of checkin_target, so the target can never be reached."""
+        c = self.cfg[key]
+        if c.get('adaptive_mode') not in ('shadow', 'live'):
+            return ''
+        hi = (planner.parse_target(c.get('checkin_target')) or (5, 7))[1]
+        if c.get('max_per_day', hi) < hi:
+            return 'persona %s: max_per_day %d is below checkin_target %s: at most %d check-ins a day (raise max_per_day on the Configuration page)' % (key, c['max_per_day'], c.get('checkin_target'), c['max_per_day'])
+        return ''
+
     def adaptive_live(self, key):
         c = self.cfg[key]
         return c.get('adaptive_mode') == 'live' and c['checkin_plan']
@@ -1928,7 +1938,7 @@ class Assistant:
         s, dkey = self.stores[key].state(), self._day()
         pl = s.get('plans', {}).get(dkey)
         return {'ok': True, 'enabled': self.cfg[key]['checkin_plan'], 'date': dkey,
-                'mode': self.cfg[key].get('adaptive_mode'),
+                'mode': self.cfg[key].get('adaptive_mode'), 'cap': self.checkin_cap(key) if 'max_per_day' in self.cfg[key] else None, 'max_per_day': self.cfg[key].get('max_per_day'), 'target': self.cfg[key].get('checkin_target'), 'cap_warning': self.cap_warning(key) or None,
                 'slots': [{'time': x['time'], 'kind': x['kind'], 'status': x['status']} | ({'why': x['why']} if x.get('why') else {}) for x in (pl or {}).get('slots', [])] if pl else None,
                 'live_log': s.get('live_log', {}), 'shadow': s.get('shadow', {}),
                 'agreed': [{'date': a['date'], 'time': a['time']} for a in sorted(s.get('agreed', []), key=lambda a: (a['date'], a['time']))]}
@@ -2024,7 +2034,33 @@ class Assistant:
         return 200, {'ok': True, 'completed': True}
 
     # ---- API actions (return (http code, body)) ----
+    def _send_lock(self, key):
+        """One lock per chat: a persona's replies go out one at a time, so the stale check and the send cannot interleave."""
+        with self.__dict__.setdefault('_send_locks_guard', threading.Lock()):
+            return self.__dict__.setdefault('_send_locks', {}).setdefault(key, threading.Lock())
+
+    def newer_messages(self, key, based_on):
+        """Messages from the person that arrived after event `based_on` (the last event the persona was handed). Ids and times only."""
+        return [{'id': e['id'], 'ts': e.get('ts')} for e in self.stores[key].read_inbox(based_on, 200) if e.get('type') == 'message']
+
     def reply(self, key, body):
+        """One path out per chat (Andrew, 4 Dec 2026, after two conflicting replies): replies are serialised per persona, and when the
+        caller says which event it drafted against (`based_on`), a newer message from the person makes the draft STALE: nothing is sent
+        and the caller gets 409 {stale: true, newer: [...]} so it can redraft with the new message, or resend with `stale_ok: true`
+        (an explicit correction). Replies to automated events (auto) and callers without `based_on` are never held."""
+        bo = body.get('based_on')
+        if bo is not None and (isinstance(bo, bool) or not isinstance(bo, int) or bo < 0):
+            return 400, {'ok': False, 'why': 'based_on must be a number >= 0'}
+        with self._send_lock(key):
+            if bo is not None and body.get('stale_ok') is not True and not self._auto_reply(key, body):
+                newer = self.newer_messages(key, bo)
+                if newer:
+                    self.log('persona %s: reply held as stale (%d newer message(s))' % (key, len(newer)))
+                    return 409, {'ok': False, 'stale': True, 'newer': newer[:10],
+                                 'why': 'a newer message arrived while you were drafting; nothing was sent. Read it, redraft, or resend with stale_ok for an explicit correction'}
+            return self._reply_locked(key, body)
+
+    def _reply_locked(self, key, body):
         text = body.get('text')
         if not isinstance(text, str) or not text.strip() or len(text) > TEXT_MAX:
             return 400, {'ok': False, 'why': 'text required (1..%d characters)' % TEXT_MAX}
@@ -3065,6 +3101,9 @@ def main():
         VERSION, opts['mode'], len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg),
         'set' if opts['api_token'] else 'NOT set (all requests refused)'))
     for k in app.cfg:
+        w = app.cap_warning(k)
+        if w:
+            log('option problem: ' + w)
         threading.Thread(target=worker, args=(app, k), daemon=True).start()
     app.adb.start_maintenance(opts['timezone'])   # nightly snapshot + restore check + trash purge
     app.start_gateways()
