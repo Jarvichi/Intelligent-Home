@@ -113,5 +113,45 @@ class ShadowTests(unittest.TestCase):
         self.assertEqual(a.shadow_report('aa')[day.isoformat()]['adaptive'], [])
 
 
+class ReasonTests(unittest.TestCase):
+    WAKE = (390, 1320)
+    BUSY = [(480, 720), (780, 960)]          # weekday work
+
+    def plan(self, weekday, reasons, seed='x'):
+        return planner.make_adaptive_plan(seed, self.WAKE, self.BUSY, 6, 120, 0, {}, weekday, lambda t: t >= 1320 or t < 390, False, reasons)
+
+    def test_window_parse(self):
+        self.assertEqual(planner.parse_reason_window('17:30-19:30'), (1050, 1170))
+        for bad in ('', None, 'x', '19:30-17:30', '17:30-25:00'):
+            self.assertIsNone(planner.parse_reason_window(bad))
+
+    def test_health_every_day_inside_window(self):
+        r = [('health', (1050, 1170), None)]
+        for i in range(40):
+            sl = self.plan(i % 7, r, 's%d' % i)
+            h = [x for x in sl if x['why'] == 'health']
+            self.assertEqual(len(h), 1)
+            self.assertTrue(1050 <= planner.mins(h[0]['time']) <= 1170)
+
+    def test_friday_pulse_only_on_friday(self):
+        r = [('friday_pulse', (870, 1020), (4,))]
+        self.assertTrue(any(x['why'] == 'friday_pulse' for x in self.plan(4, r)))
+        self.assertFalse(any(x['why'] == 'friday_pulse' for x in self.plan(2, r)))
+
+    def test_reasons_respect_gap_busy_and_target(self):
+        r = [('friday_pulse', (870, 1020), (4,)), ('health', (1050, 1170), None)]
+        for i in range(40):
+            sl = self.plan(4, r, 's%d' % i)
+            ts = [planner.mins(x['time']) for x in sl]
+            self.assertLessEqual(len(sl), 6)
+            self.assertTrue(all(b - a >= 120 for a, b in zip(ts, ts[1:])))
+            self.assertFalse(any(480 <= t < 720 or 780 <= t < 960 for t in ts))
+
+    def test_off_by_default(self):
+        self.assertFalse(any(x['why'] in ('health', 'friday_pulse') for x in self.plan(4, None)))
+        self.assertEqual(Assistant.reason_list({}), [])
+        self.assertEqual([x[0] for x in Assistant.reason_list({'friday_pulse': '14:30-17:00', 'health_checkin': '17:30-19:30'})], ['friday_pulse', 'health'])
+
+
 if __name__ == '__main__':
     unittest.main()

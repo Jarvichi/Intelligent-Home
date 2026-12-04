@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.31.0'
+VERSION = '0.36.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -81,7 +81,7 @@ REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
 ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
 BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
-PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
+PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'health_checkin': '', 'friday_pulse': '', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -138,7 +138,7 @@ REACT_EVERY_S = 20
 ASK_EMOJI = {'yes': '\u2705', 'no': '\u274c', 'unsure': '\u2753'}
 ASK_LABEL = {'yes': 'Yes', 'no': 'No', 'unsure': 'Not sure'}   # 0.33.0: button labels
 BUTTON_PREFIX = 'ih:'                                           # 0.33.0: custom_id = 'ih:<option>' (never chat text)
-PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
+PLAN_DEFAULTS = {'checkin_target': '5-7', 'adaptive_mode': 'off', 'health_checkin': '', 'friday_pulse': '', 'checkin_plan': False, 'checkins_per_day': 2, 'wake_start': '09:00', 'wake_end': '21:30', 'min_gap_h': 3.0, 'calendars': [], 'calendar_read': [], 'dates': [], 'dates_leads': '7,3', 'dates_at': '18:00', 'dates_latest': '21:30', 'location_entities': [], 'calendar_write': [], 'busy_windows': [], 'free_windows': [],
                  'meal_plan_entity': '', 'meal_fact': '', 'presence_entity': '', 'presence_person': '', 'quiet_if_messaged_h': 2.0,
                  'checkin_days': [], 'closed_dates': [], 'checkin_texts': [], 'checkin_send': False, 'usage_text': '', 'usage_text_notime': '', 'usage_texts': [], 'usage_texts_notime': []}
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -236,6 +236,8 @@ def load_options(path):
             'usage_text': utext(p.get('usage_text')), 'usage_text_notime': utext(p.get('usage_text_notime')),
             'usage_texts': utexts(p.get('usage_texts')), 'usage_texts_notime': utexts(p.get('usage_texts_notime')),
             'checkin_target': planner.target_option(p.get('checkin_target')), 'adaptive_mode': 'shadow' if p.get('adaptive_mode') == 'shadow' else 'off',
+            'health_checkin': ('%02d:%02d-%02d:%02d' % tuple(divmod(planner.parse_reason_window(p.get('health_checkin'))[0], 60) + divmod(planner.parse_reason_window(p.get('health_checkin'))[1], 60))) if planner.parse_reason_window(p.get('health_checkin')) else '',
+            'friday_pulse': ('%02d:%02d-%02d:%02d' % tuple(divmod(planner.parse_reason_window(p.get('friday_pulse'))[0], 60) + divmod(planner.parse_reason_window(p.get('friday_pulse'))[1], 60))) if planner.parse_reason_window(p.get('friday_pulse')) else '',
             'checkin_plan': p.get('checkin_plan') is True, 'checkins_per_day': planner.perday_option(p.get('checkins_per_day')),
             'busy_windows': wins(p.get('busy_windows')), 'free_windows': wins(p.get('free_windows')),
             'wake_start': hhmm(p.get('wake_start'), '09:00'), 'wake_end': hhmm(p.get('wake_end'), '21:30'),
@@ -1650,7 +1652,7 @@ class Assistant:
             if self.checkin_cap(key) <= 0:
                 target = 0   # checkin_level 0 = no check-ins at all
             slots = planner.make_adaptive_plan('%s-%s-a' % (key, dkey), wake, busy, target, int(planner.ADAPT_GAP_H * 60), max(floor, wake[0]),
-                                               self.reply_scores(key), day.weekday(), self._quiet_fn(key), away)
+                                               self.reply_scores(key), day.weekday(), self._quiet_fn(key), away, self.reason_list(c))
             rec = {'target': target, 'away': away, 'adaptive': slots, 'current': [x['time'] for x in current]}
             def put(s):
                 sh = s.setdefault('shadow', {})
@@ -1661,6 +1663,17 @@ class Assistant:
             self.log('persona %s: [SHADOW] adaptive would pick %d times (current plan %d); nothing sent' % (key, len(slots), len(current)))
         except Exception as e:
             self.log('persona %s: shadow plan failed (%s)' % (key, type(e).__name__))
+
+    @staticmethod
+    def reason_list(c):
+        """Named planner reasons from the persona options: a daily early-evening 'health' check-in and a Friday-afternoon 'friday_pulse'
+        (both off until a window like '17:30-19:30' is set). Same time-only logic as the rest of the adaptive plan."""
+        out = []
+        w = planner.parse_reason_window(c.get('friday_pulse'))
+        if w: out.append(('friday_pulse', w, (4,)))
+        w = planner.parse_reason_window(c.get('health_checkin'))
+        if w: out.append(('health', w, None))
+        return out
 
     def shadow_report(self, key):
         """Compare of the last days: current plan vs adaptive picks (times and reasons only)."""
