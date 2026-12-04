@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.39.1] - 2026-12-04
+### Fixed
+- Check-ins no longer stall after a chat (Andrew 4 Dec 2026, IH task #499): the rule 'last message is unanswered' counted every ordinary reply to him as an unanswered question, so after any chat all random check-ins were held for up to 6 h (09:45 and 12:15 were lost). Only the persona's own check-ins and questions now count, and only while newer than his last message.
+### Added
+- Catch-up: a deferred check-in that reaches its time limit still sends once, unless a hard rule applies (quiet hours, daily cap, waking hours) or he messaged within `quiet_if_messaged_h`.
+
 ## [0.39.0] - 2026-12-04
 ### Added
 - Non-work days from the calendar (Andrew, 4 Dec 2026): per-persona option `off_work_words` (for example `holiday`, `off work`, `annual leave`). An ALL-DAY event in the persona's `calendars` that covers a day and whose title contains one of those words makes it a non-work day: the weekday `busy_windows` do not apply that day (calendar events and meal times still do). Empty by default = no change. `GET /persona/<key>/plan` shows `off_work` for today.

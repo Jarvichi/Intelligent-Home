@@ -69,14 +69,24 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(slot(a)['status'], 'sent')
         self.assertEqual(a.sent, ['10:00'])
 
-    def test_deferred_expires_to_missed(self):
-        a = make(['busy now'] * 50)
+    def test_deferred_expires_to_missed_while_chatting(self):
+        a = make(['messaged recently'] * 50)   # he is chatting: no catch-up
         a.tick_plan('aa')
         for _ in range(14):
             advance(a, 16)
             a.tick_plan('aa')
         self.assertEqual(slot(a)['status'], 'missed')
         self.assertEqual(a.sent, [])
+
+    def test_deferred_expiry_sends_one_catchup(self):
+        a = make(['busy now'] * 50)   # 0.39.1: soft reason still holding at expiry -> one late check-in
+        a.tick_plan('aa')
+        for _ in range(14):
+            advance(a, 16)
+            a.tick_plan('aa')
+        self.assertEqual(slot(a)['status'], 'sent')
+        self.assertTrue(slot(a).get('catchup'))
+        self.assertEqual(len(a.sent), 1)
 
     def test_hard_skip_stays_skipped(self):
         for why in ('quiet hours', 'max per day', 'outside waking hours'):

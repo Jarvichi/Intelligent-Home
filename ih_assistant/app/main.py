@@ -1478,6 +1478,7 @@ class Assistant:
             if fd.get('day') != day:
                 fd.clear(); fd['day'] = day; fd['times'] = []
             fd['times'].append(t)
+            s['last_checkin_ts'] = self.clock()   # 0.39.1: lets 'unanswered' tell a check-in from an ordinary reply
         self.stores[key].update_state(f)
 
     def _fired_times(self, key):
@@ -1803,8 +1804,12 @@ class Assistant:
         if sent is not None and sent < c['quiet_if_messaged_h'] * 60:
             return 'persona spoke recently'
         got = self.last_message_ts(key)
-        out_ts = self.stores[key].last_outbox_ts(('reply', 'ask'), skip_auto=True)
-        if sent is not None and sent < 360 and (got is None or out_ts > got):
+        # 0.39.1: only the persona's OWN proactive messages (check-ins, questions) can be 'unanswered'. A normal reply to
+        # his message is the end of a chat, not a question waiting for an answer (it used to block every check-in for 6 h).
+        stamps = [t for t in (self.stores[key].last_outbox_ts(('checkin', 'ask'), skip_auto=True),
+                              self.stores[key].state().get('last_checkin_ts')) if t]
+        out_ts = max(stamps) if stamps else None
+        if out_ts is not None and (self.clock() - out_ts) / 60 < 360 and (got is None or out_ts > got):
             return 'last message is unanswered'
         gap = c['min_gap_h'] * 60 * levels.checkin_gap_factor(c['levels']['checkin_level'])
         if any(abs(nm - to_min(t)) < gap for t in self._fired_times(key)):
@@ -1842,7 +1847,14 @@ class Assistant:
             deferred = sl['status'] == 'deferred'
             extra, why = {}, None
             if deferred and self.clock() > sl.get('until', 0):
-                status = 'missed'
+                # 0.39.1 catch-up: an expired slot sends ONE late check-in unless a hard rule applies (quiet hours, daily cap,
+                # waking hours) or he is chatting right now.
+                why = self._skip_reason(key, sl, nm)
+                if why is None or (why in SOFT_SKIP and why != 'messaged recently'):
+                    status, extra = 'sent', {'sent_at': now.strftime('%H:%M'), 'catchup': True}
+                    why = None
+                else:
+                    status = 'missed'
             elif deferred and self.clock() < sl.get('next', 0):
                 continue
             elif not deferred and nm > t + CHECKIN_WINDOW_MIN:
