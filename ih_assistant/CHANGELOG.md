@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.39.0] - 2026-12-04
+### Added
+- Non-work days from the calendar (Andrew, 4 Dec 2026): per-persona option `off_work_words` (for example `holiday`, `off work`, `annual leave`). An ALL-DAY event in the persona's `calendars` that covers a day and whose title contains one of those words makes it a non-work day: the weekday `busy_windows` do not apply that day (calendar events and meal times still do). Empty by default = no change. `GET /persona/<key>/plan` shows `off_work` for today.
+
 ## [0.38.2] - 2026-12-04
 ### Added
 - `POST /persona/<key>/plan/rebuild` (token): rebuild TODAY's plan now, for a persona in `adaptive_mode: live` (otherwise 409). Slots already sent or done, agreed times and anything due now stay; the other pending slots are replaced by adaptive slots from now on, within the day's cap. Used when live mode is switched on part-way through a day.

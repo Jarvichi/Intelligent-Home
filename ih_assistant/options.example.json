@@ -63,6 +63,7 @@
       "checkin_target": "5-7",
       "adaptive_mode": "off",
       "health_checkin": "",
+      "off_work_words": [],
       "friday_pulse": "",
       "checkins_per_day": "2-3",
       "busy_windows": [
