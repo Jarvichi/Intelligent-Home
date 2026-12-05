@@ -1,0 +1,7 @@
+{
+  "owners": ["person_a|device_tracker.phone_a|sensor.phone_a_,sensor.phone_a_health_", "person_b|device_tracker.phone_b|sensor.phone_b_"],
+  "tokens": ["person_a|CHANGE_ME_LONG_RANDOM", "person_b|CHANGE_ME_OTHER_RANDOM"],
+  "enabled_people": ["person_a"],
+  "interval_s": 900,
+  "keep_days": 90
+}
