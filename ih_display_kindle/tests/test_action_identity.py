@@ -87,6 +87,9 @@ class Tests(unittest.TestCase):
         feed=self.client.message_tasks();feed['complete']=False   # one source (say a robot) is unavailable
         zones=self.picture(feed)
         self.assertEqual({z['action']['kind'] for z in zones if z['action'].get('kind') in ('message','dishwasher','wheel')},{'message','dishwasher','wheel'})
+    def test_batch_kinds_cover_every_non_navigation_tap(self):
+        self.assertEqual(set(device_surface.BATCH_KINDS),{'message','dishwasher','wheel','lights','refresh','alert','halloween'})
+        self.assertNotIn('navigate',device_surface.BATCH_KINDS);self.assertNotIn('page',device_surface.BATCH_KINDS)
     def test_row_taps_are_held_and_sent_together(self):
         feed=self.client.message_tasks();zones=self.picture(feed)
         rows=[z for z in zones if z['action'].get('kind') in ('message','dishwasher','wheel')]
