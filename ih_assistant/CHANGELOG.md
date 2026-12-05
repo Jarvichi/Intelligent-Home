@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.2] - 2026-12-05
+### Fixed
+- Non-work days (GitHub issue #439): `GET /persona/<key>/plan` now works out `off_work` from today's calendar, not from memory, so it is right straight after a restart. If the calendar cannot be read it falls back to the last value seen.
+- An off-work event added (or removed) after today's plan was made now rebuilds the rest of today's plan (checked every 5 minutes, any `adaptive_mode`; slots already sent, done or agreed stay).
+- `off_work_words` match whole words only, and `-` / `_` count as a space: `Holiday Inn` no longer matches `holiday`, `Off-Work` matches `off work`.
+- The in-memory non-work-day record keeps only the last 3 days.
+
 ## [0.39.1] - 2026-12-04
 ### Fixed
 - Check-ins no longer stall after a chat (Andrew 4 Dec 2026, IH task #499): the rule 'last message is unanswered' counted every ordinary reply to him as an unanswered question, so after any chat all random check-ins were held for up to 6 h (09:45 and 12:15 were lost). Only the persona's own check-ins and questions now count, and only while newer than his last message.
