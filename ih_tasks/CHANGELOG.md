@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.0] - 2026-12-05
+- `POST /tasks/<n>/answer` now accepts `instruction: {via: "discord"|"terminal", message_id}` from a worker token (task #543). Without it a worker is still refused. With it the open questions are answered, and the history shows "Answered by Claude on Andrew's instruction (discord message N)" with the answer. A Discord instruction must carry the message id. The owner token and the page work as before; no other action opens up for workers.
+
 ## [0.14.0] - 2026-12-04
 - New Agents dashboard sensor (`dash`: off | dry | live, default off): publishes `dash_entity` (twin `sensor.claude_todo_ih`; the real id is `sensor.claude_todo`) every `dash_minutes` (5) with the open tasks as table rows (`todo_rows`, same keys the dashboard reads, trimmed to stay under the 16 KB attribute limit). Port of the `todo` part of the host script claude_dash_data.py (task #476).
 - New `GET /tasks/<n>/detail`: the drill-down text (summary, stage, plan, description, last 15 history lines) that the host script todo_detail.py gave the dashboard.

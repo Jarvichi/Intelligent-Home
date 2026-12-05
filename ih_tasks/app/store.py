@@ -540,11 +540,18 @@ class TaskStore:
             self._event(con, task_id, actor, 'question_withdrawn', text=reason)
         return self.get(task_id)
 
-    def answer(self, task_id, actor, answers, note=''):
-        """The owner answers the open question set. The SAME task carries on (same stage); in Planning it is flagged for the worker to update the plan."""
+    def answer(self, task_id, actor, answers, note='', instruction=None):
+        """The owner answers the open question set. The SAME task carries on (same stage); in Planning it is flagged for the worker to update the plan.
+        A worker may answer ONLY with `instruction` (the owner told it to, in Discord or the terminal): the answer is then recorded as given by the worker on the owner's instruction."""
         M.check_actor(actor)
         if actor != 'owner':
-            raise M.RuleError('forbidden', 'only the owner answers')
+            if actor != 'worker' or not instruction:
+                raise M.RuleError('forbidden', 'only the owner answers (a worker needs the owner\'s instruction)')
+            instruction = M.clean_instruction(instruction)
+            note = M.clean_text(note, COMMENT_MAX, 'note')
+            note = ('Answered by Claude on Andrew\'s instruction (%s%s). %s' % (instruction['via'], ' message ' + instruction['message_id'] if instruction['message_id'] else '', note)).strip()
+        else:
+            instruction = None
         note = M.clean_text(note, COMMENT_MAX, 'note')
         with self.db.tx() as con:
             t = self._row(con, task_id)
@@ -556,7 +563,7 @@ class TaskStore:
                         (json.dumps(clean, ensure_ascii=False), note, self.now(), q['id']))
             if t['stage'] == 'planning':
                 con.execute('UPDATE tasks SET revise = 1 WHERE id = ?', (task_id,))
-            self._event(con, task_id, actor, 'answered', text=note, data={'answers': clean})
+            self._event(con, task_id, actor, 'answered', text=note, data={'answers': clean, **({'on_instruction': instruction} if instruction else {})})
         return self.get(task_id)
 
     def add_link(self, task_id, actor, kind, url='', text=''):

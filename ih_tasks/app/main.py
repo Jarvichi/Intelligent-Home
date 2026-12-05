@@ -43,7 +43,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.14.0'
+VERSION = '0.15.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -61,7 +61,7 @@ TASK_POSTS = {   # action -> (allowed fields, required fields)
     'comment': ({'text'}, {'text'}),
     'edit': (set(M.field_ids('edit')), set()),
     'ask': ({'questions', 'after'}, {'questions', 'after'}),
-    'answer': ({'answers', 'note'}, {'answers'}),
+    'answer': ({'answers', 'note', 'instruction'}, {'answers'}),
     'withdraw': ({'reason'}, {'reason'}),
     'link': ({'kind', 'url', 'text'}, {'kind'}),
     'legacy': ({'legacy'}, {'legacy'}),
@@ -223,7 +223,7 @@ def dispatch(store, status, method, path, query, body, role, user=''):
     if action == 'ask':
         return store.ask(tid, actor, b('questions'), b('after'))
     if action == 'answer':
-        return store.answer(tid, actor, b('answers'), b('note', ''))
+        return store.answer(tid, actor, b('answers'), b('note', ''), b('instruction'))
     if action == 'withdraw':
         return store.withdraw_question(tid, actor, b('reason'))
     if action == 'run_now':

@@ -289,6 +289,21 @@ def clean_questions(questions):
     return out
 
 
+def clean_instruction(ins):
+    """The owner's instruction a worker answers on: {via: discord|terminal, message_id?: digits}. Recorded in the history."""
+    if not isinstance(ins, dict) or set(ins) - {'via', 'message_id'}:
+        raise RuleError('bad', 'instruction must be {via, message_id}')
+    via = ins.get('via')
+    if via not in ('discord', 'terminal'):
+        raise RuleError('bad', 'instruction via must be discord or terminal')
+    mid = str(ins.get('message_id') or '')
+    if via == 'discord' and not re.fullmatch(r'\d{5,25}', mid):
+        raise RuleError('bad', 'a Discord instruction needs its message_id (digits)')
+    if via == 'terminal':
+        mid = ''
+    return {'via': via, 'message_id': mid}
+
+
 def clean_answers(questions, answers):
     """Validate the answers to a stored question set -> {id: value}. Every question must be answered.
     choice -> one of the options; multi -> list of options (may be empty); yesno -> True/False; text -> text (not empty)."""
