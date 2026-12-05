@@ -4,7 +4,7 @@ One cycle = one worker pass (queue_worker.py claims a job from the Work add-on, 
 then a wait that ends early when a job is queued and nothing runs. The worker scripts are NOT copied here: they are read from the mapped
 folder (one copy only). This file only supervises: options -> environment, STOP/LIVE switches, one-at-a-time, health page.
 Safe by default: mode dry = the worker only looks (no claim). Live needs mode=live AND work_queue/LIVE AND no stop switch."""
-import json, os, shutil, subprocess, sys, threading, time
+import json, os, shutil, subprocess, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 DATA = os.environ.get("IHWR_DATA", "/data")
@@ -12,6 +12,7 @@ PORT = int(os.environ.get("IHWR_PORT", "8847"))
 UI_PORT = int(os.environ.get("IHWR_UI_PORT", "8099"))
 WQ = os.environ.get("IHWR_WQ", "/homeassistant/claude_scripts/work_queue")
 HOME = os.path.join(DATA, "claude-home")
+DEFAULT_ORCH = "http://172.30.32.1:8790"   # the Supervisor gateway seen from an add-on; the orchestrator listens there
 STATE = {"started": time.time(), "last_pass": None, "last_result": "none yet", "mode": "dry", "paused": "", "problems": []}
 
 
@@ -23,7 +24,24 @@ def read_options(path=None):
         o = {}
     return {"mode": "live" if o.get("mode") == "live" else "dry", "stop": bool(o.get("stop")), "work_token": str(o.get("work_token") or ""),
             "claude_oauth_token": str(o.get("claude_oauth_token") or ""), "mcp_config_file": str(o.get("mcp_config_file") or ""),
-            "work_url": str(o.get("work_url") or ""), "idle_max_s": int(o.get("idle_max_s") or 300), "idle_check_s": int(o.get("idle_check_s") or 15)}
+            "work_url": str(o.get("work_url") or ""), "idle_max_s": int(o.get("idle_max_s") or 300), "idle_check_s": int(o.get("idle_check_s") or 15),
+            "ingest_token": str(o.get("ingest_token") or "").strip(), "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/")}
+    # module_key is deliberately NOT read here: only app/addon_call.py reads it from the options file, so it never reaches the worker's environment.
+
+
+def push_manifest(opts, now=None, opener=None, log=print):
+    """Tell the orchestrator this add-on exists and which secret names it declares (the broker needs that). Never raises; the token is never printed."""
+    if not opts.get("ingest_token"): return False
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json")) as f: manifest = json.load(f)
+        now = time.time() if now is None else now
+        body = json.dumps({"source": "ih_work_runner", "manifests": [manifest], "status": [{"name": "ih_work_runner", "probed_at": now,
+                           "checks": [{"type": "http", "ok": True, "detail": "mode " + str(opts.get("mode"))}]}]}).encode()
+        r = urllib.request.Request(opts["orchestrator_url"] + "/ingest", data=body, method="POST",
+                                   headers={"Authorization": "Bearer " + opts["ingest_token"], "Content-Type": "application/json"})
+        with (opener or urllib.request.urlopen)(r, timeout=5) as x: return x.status == 200
+    except Exception as e:
+        log("ih push: failed (%s)" % type(e).__name__); return False
 
 
 def build_env(opts, base=None):
@@ -124,6 +142,7 @@ def main():
     while True:
         opts = read_options()
         mcp = install_mcp_config(opts)
+        push_manifest(opts)
         STATE["problems"] = preflight(opts) + ([mcp] if mcp else []); STATE["mode"] = opts["mode"]; STATE["paused"] = pause_reason(opts)
         try:
             if STATE["paused"]: STATE["last_result"] = "paused: " + STATE["paused"]

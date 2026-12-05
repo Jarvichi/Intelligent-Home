@@ -6,5 +6,8 @@
   "mcp_config_file": "",
   "work_url": "",
   "idle_max_s": 300,
-  "idle_check_s": 15
+  "idle_check_s": 15,
+  "module_key": "",
+  "ingest_token": "",
+  "orchestrator_url": "http://172.30.32.1:8790"
 }
