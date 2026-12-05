@@ -10,14 +10,18 @@ class HA:
     def __init__(self,values):self.values=values
     def optional_state(self,key):return self.values.get(key)
 class Tests(unittest.TestCase):
-    def test_messages_and_collections_stay_on_every_five_minute_page(self):
-        rows=[{'title':'Message','display_group':'message'}]+[{'title':f'Task {n}','display_group':'task'} for n in range(5)]+[{'title':'Collection','display_group':'collection'}]
-        for now,expected in [(0,['Message','Task 0','Task 1','Collection']),(299,['Message','Task 0','Task 1','Collection']),(300,['Message','Task 2','Task 3','Collection']),(600,['Message','Task 4','Collection'])]:
-            page,_,pages,grouped=kindle_render.task_page(rows,0,now);self.assertEqual([x['title'] for x in page],expected);self.assertEqual(pages,3);self.assertTrue(grouped)
-        page,_,_,_=kindle_render.task_page(rows,-1,0);self.assertEqual(page[1]['title'],'Task 4')
+    def test_rows_split_evenly_without_repeats(self):
+        rows=[{'title':'Message','display_group':'message'}]+[{'title':f'Task {n}','display_group':'task'} for n in range(4)]+[{'title':'Collection','display_group':'collection'}]
+        seen=[]
+        for now in (0,300):
+            page,_,pages,grouped=kindle_render.task_page(rows,0,now);seen+=[x['title'] for x in page];self.assertEqual(pages,2);self.assertTrue(grouped);self.assertEqual(len(page),3)
+        self.assertEqual(seen,['Message','Task 0','Task 1','Task 2','Task 3','Collection'])
+        self.assertEqual([len(x) for x in kindle_render.even_pages(list(range(11)))],[4,4,3])
+        self.assertEqual([len(x) for x in kindle_render.even_pages(list(range(5)))],[5])
+        page,_,_,_=kindle_render.task_page(rows,-1,0);self.assertEqual(page[0]['title'],'Task 2')
     def test_old_feed_degrades_without_falsely_claiming_grouping(self):
         rows=[{'title':str(i)} for i in range(6)];page,index,count,grouped=kindle_render.task_page(rows,0,300)
-        self.assertEqual((len(page),index,count,grouped),(1,1,2,False))
+        self.assertEqual((len(page),index,count,grouped),(3,1,2,False))
     def test_power_status_requires_recent_heartbeat(self):
         now=datetime.datetime(2030,1,1,12,tzinfo=datetime.timezone.utc).timestamp();battery={'state':'63','attributes':{'charging':True}}
         def check(age):
