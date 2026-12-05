@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0] - 2026-12-05
+### Changed
+- One send path per chat, continued from 0.38.0: check-ins, usage notices, questions (`ask`) and GIFs now take the same per-chat lock as `/reply`, so a persona's messages to one person go out one at a time. The lock is re-entrant, so `/reply` can still send its GIF.
+- A check-in is dropped (logged as skipped, event `sent: false`) if the person wrote within `quiet_if_messaged_h` while it was queued; the check is made inside the lock.
+- The usage notice's 'answered in the meantime' test is repeated inside the lock.
+- Reminders and dates only raise events; they never send directly, so they need no lock.
+
 ## [0.39.2] - 2026-12-05
 ### Fixed
 - Non-work days (GitHub issue #439): `GET /persona/<key>/plan` now works out `off_work` from today's calendar, not from memory, so it is right straight after a restart. If the calendar cannot be read it falls back to the last value seen.

@@ -1230,14 +1230,21 @@ class Assistant:
                     st.log_outbox({'kind': 'checkin', 'chars': len(text), 'mode': 'dry'})
                     self.log('persona %s: [DRY] would send check-in (%d chars)' % (key, len(text)))
                 elif key in self.discord:
-                    try:
-                        ok = self.discord[key].send(self._channel(key), text, None)
-                    except DiscordError as e:
-                        ok = False
-                        self.log('persona %s: check-in send failed (%s)' % (key, e))
-                    if ok:
-                        self.watch_sent(key)
-                    st.log_outbox({'kind': 'checkin', 'chars': len(text), 'mode': 'live', 'ok': ok})
+                    with self._send_lock(key):
+                        age = self.minutes_since_message(key)   # 0.40.0: stale check inside the lock: he wrote while this was queued
+                        if age is not None and age < self.cfg[key]['quiet_if_messaged_h'] * 60:
+                            self.log('persona %s: check-in dropped (he messaged %.0f min ago)' % (key, age))
+                            st.log_outbox({'kind': 'checkin', 'chars': len(text), 'mode': 'skipped', 'why': 'messaged recently'})
+                            ok = False
+                        else:
+                            try:
+                                ok = self.discord[key].send(self._channel(key), text, None)
+                            except DiscordError as e:
+                                ok = False
+                                self.log('persona %s: check-in send failed (%s)' % (key, e))
+                            if ok:
+                                self.watch_sent(key)
+                            st.log_outbox({'kind': 'checkin', 'chars': len(text), 'mode': 'live', 'ok': ok})
                     ev['sent'] = bool(ok)
         st.append_event(self._stamp_home(key, ev))
 
@@ -1423,13 +1430,17 @@ class Assistant:
             st.log_outbox({'kind': 'usage_reply', 'chars': len(text), 'mode': 'dry'})
             self.log('persona %s: [DRY] would send usage auto-reply (%d chars)' % (key, len(text)))
             clear(); return True   # dry never touches the gap clock
-        try:
-            ok = self.discord[key].send(self._channel(key), text, None)
-        except DiscordError as e:
-            self.log('persona %s: usage reply failed (%s)' % (key, e)); return False
-        if ok:
-            self.watch_sent(key)
-        st.log_outbox({'kind': 'usage_reply', 'chars': len(text), 'mode': 'live', 'ok': ok})
+        with self._send_lock(key):
+            ans = st.last_outbox_ts(USAGE_ANSWER_KINDS)
+            if ans is not None and ans >= int(ts):
+                clear(); return False   # answered in the meantime (checked inside the lock, 0.40.0)
+            try:
+                ok = self.discord[key].send(self._channel(key), text, None)
+            except DiscordError as e:
+                self.log('persona %s: usage reply failed (%s)' % (key, e)); return False
+            if ok:
+                self.watch_sent(key)
+            st.log_outbox({'kind': 'usage_reply', 'chars': len(text), 'mode': 'live', 'ok': ok})
         if ok:
             def done(s):
                 s['usage_reply_ts'] = now; s.pop('usage_pending', None)
@@ -2118,9 +2129,9 @@ class Assistant:
 
     # ---- API actions (return (http code, body)) ----
     def _send_lock(self, key):
-        """One lock per chat: a persona's replies go out one at a time, so the stale check and the send cannot interleave."""
+        """One re-entrant lock per chat: everything a persona sends (reply, ask, check-in, usage notice, GIF) goes out one at a time, so a stale check and its send cannot interleave. Re-entrant because /reply holds it while it sends the GIF."""
         with self.__dict__.setdefault('_send_locks_guard', threading.Lock()):
-            return self.__dict__.setdefault('_send_locks', {}).setdefault(key, threading.Lock())
+            return self.__dict__.setdefault('_send_locks', {}).setdefault(key, threading.RLock())
 
     def newer_messages(self, key, based_on):
         """Messages from the person that arrived after event `based_on` (the last event the persona was handed). Ids and times only."""
@@ -2216,6 +2227,10 @@ class Assistant:
         return bool(a and b) and len(a & b) / float(len(a | b)) >= 0.5
 
     def send_gif(self, key, words, asked=False):
+        with self._send_lock(key):   # 0.40.0: re-entrant, so /reply (which already holds it) can call this
+            return self._send_gif_locked(key, words, asked)
+
+    def _send_gif_locked(self, key, words, asked=False):
         """Send ONE GIF picture after a reply if the persona's gif level allows it (random draw) and none went out in the last
         gif_gap_minutes (default 10). 50% of the time a fitting GIF from the cache is reused (saves a GIPHY call, keeps it varied);
         otherwise GIPHY is searched (PG only), the picture downloaded (under 8 MB) and cached. Never raises. -> short status word."""
@@ -2647,22 +2662,23 @@ class Assistant:
         if key not in self.discord:
             return 409, {'ok': False, 'why': 'no bot configured'}
         d = self.discord[key]
-        try:
-            ch = self._channel(key)
-            mid = None
-            if body.get('buttons') is True:
-                try:
-                    mid = d.send_buttons(ch, text, [(ASK_LABEL[o], BUTTON_PREFIX + o) for o in opts])
-                except (DiscordError, KeyError, TypeError) as e:
-                    self.log('persona %s: buttons failed (%s); using reactions' % (key, type(e).__name__))
-            if mid is None:   # plain ask, or the emoji fallback
-                r = d.call('POST', '/channels/%s/messages' % ch, {'content': text[:1900]})
-                mid = str(r['id'])
-                for o in opts:
-                    d.react(ch, mid, ASK_EMOJI[o])
-        except (DiscordError, KeyError, TypeError) as e:
-            self.log('persona %s: ask failed (%s)' % (key, type(e).__name__))
-            return 502, {'ok': False, 'why': 'discord error'}
+        with self._send_lock(key):   # 0.40.0: one path per chat; no stale check, an ask is a question the persona chose to make
+            try:
+                ch = self._channel(key)
+                mid = None
+                if body.get('buttons') is True:
+                    try:
+                        mid = d.send_buttons(ch, text, [(ASK_LABEL[o], BUTTON_PREFIX + o) for o in opts])
+                    except (DiscordError, KeyError, TypeError) as e:
+                        self.log('persona %s: buttons failed (%s); using reactions' % (key, type(e).__name__))
+                if mid is None:   # plain ask, or the emoji fallback
+                    r = d.call('POST', '/channels/%s/messages' % ch, {'content': text[:1900]})
+                    mid = str(r['id'])
+                    for o in opts:
+                        d.react(ch, mid, ASK_EMOJI[o])
+            except (DiscordError, KeyError, TypeError) as e:
+                self.log('persona %s: ask failed (%s)' % (key, type(e).__name__))
+                return 502, {'ok': False, 'why': 'discord error'}
         now = self.clock()
         def add(s):
             a = [x for x in s.get('asks', []) if now - x['ts'] < ASK_KEEP_S][-(ASK_MAX - 1):]
