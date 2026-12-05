@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.5] - 2026-12-05
+- To-do rows are split evenly across the Kindle pages and shown once each (6 rows with a maximum of 5 per page now shows 3 and 3, in the order messages, tasks, collections). Before, messages and collections were repeated on every page.
+
 ## [0.17.4] - 2026-12-05
 - Taps that do not change the screen (to-do rows: messages, dishwasher, wheel; ALL OFF; refresh; dismiss a warning; Halloween) are now held on the Kindle and sent together, like the cooking rows, so tapping several things quickly no longer gives "Tap not sent" (the second tap used to be refused while the first was still being sent). Each is still done on its own after its exact entity state is rechecked. Navigation, menu and TO DO paging stay instant (task #545).
 

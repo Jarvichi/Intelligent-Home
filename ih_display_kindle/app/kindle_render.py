@@ -40,18 +40,21 @@ def fitted_size(value,size,width):
     """
     return min(size,max(10,int(width/max(text_units(value),1))))
 
+def even_pages(rows,size=5):
+    """Split rows into the fewest pages of at most size, as even as possible (6 rows -> 3+3, never 5+1)."""
+    pages=max(1,math.ceil(len(rows)/size));base,extra=divmod(len(rows),pages);out=[];start=0
+    for n in range(pages):
+        take=base+(1 if n<extra else 0);out.append(rows[start:start+take]);start+=take
+    return out
+
 def task_page(tasks,offset,now):
-    # Existing Kindle pins messages and two collections on every five-minute page.
+    # Rows are shown once each, in order (messages, tasks, collections), split evenly across the five-minute pages.
     if not isinstance(tasks,list):return [],0,1,False
     grouped=all(isinstance(x,dict) and x.get('display_group') in ('message','task','collection') for x in tasks)
-    if not grouped:
-        pages=max(1,math.ceil(len(tasks)/5));page=(int(now//300)+offset)%pages
-        return tasks[page*5:page*5+5],page,pages,False
-    messages=[x for x in tasks if x['display_group']=='message'][:3]
-    collections=[x for x in tasks if x['display_group']=='collection'][:2]
-    general=[x for x in tasks if x['display_group']=='task']
-    per_page=max(1,3-len(messages));pages=max(1,math.ceil(len(general)/per_page));page=(int(now//300)+offset)%pages
-    return (messages+general[page*per_page:page*per_page+per_page]+collections)[:5],page,pages,True
+    if grouped:
+        order={'message':0,'task':1,'collection':2};tasks=sorted(tasks,key=lambda x:order[x['display_group']])
+    split=even_pages(tasks);pages=len(split);page=(int(now//300)+offset)%pages
+    return split[page],page,pages,grouped
 
 def dismissible_alert(data,alerts,now):
     """The one displayed energy warning, if present in the current cycle."""
