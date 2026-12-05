@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.3] - 2026-12-05
+- Tap zones on the to-do rows (messages, dishwasher, wheel) stay when a task or alert source is unavailable (an offline robot used to remove every row tap). The "sources unavailable" notice stays. Each tap still rechecks the exact entity state before it acts. TO DO paging buttons still wait for a complete list (task #544).
+
 ## [0.17.2] - 2026-12-01
 - Show the Kindle renderer preview without the old comparison.
 

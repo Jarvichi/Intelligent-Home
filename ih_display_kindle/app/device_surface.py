@@ -100,7 +100,7 @@ class DeviceSurface:
                     add([929,16,1057,116],self.actions.describe('refresh'))   # 120x100 around the icon (was 39x40, easy to miss)
                 tasks=data.get('tasks');offset=data.get('device',{}).get('page_offset',0)
                 rows,_,pages,grouped=kindle_render.task_page(tasks,offset if type(offset) is int else 0,now)
-                if grouped and data.get('tasks_partial') is not True:
+                if grouped:   # rows keep their taps when a source is down: dispatch rechecks the exact entity state, so a shifted row cannot clear the wrong thing
                     for i,row in enumerate(rows[:5]):
                         if not isinstance(row,dict):continue
                         kind=row.get('action_kind');source=row.get('action_source');source_identity=row.get('action_identity')
