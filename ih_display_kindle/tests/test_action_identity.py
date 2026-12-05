@@ -83,5 +83,9 @@ class Tests(unittest.TestCase):
         for item in feed['items']:item.pop('action_identity',None)
         self.assertEqual(len(feed['items']),3)
         self.assertFalse([z for z in self.picture(feed) if z['action'].get('kind') in ('message','dishwasher','wheel')])
+    def test_incomplete_feed_keeps_row_taps(self):
+        feed=self.client.message_tasks();feed['complete']=False   # one source (say a robot) is unavailable
+        zones=self.picture(feed)
+        self.assertEqual({z['action']['kind'] for z in zones if z['action'].get('kind') in ('message','dishwasher','wheel')},{'message','dishwasher','wheel'})
 
 if __name__=='__main__':unittest.main()
