@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.39.0'
+VERSION = '0.39.2'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -57,6 +57,7 @@ DEFER_WAKE_END_MARGIN_MIN = 15 # ... and never later than this long before wake 
 SOFT_SKIP = ('messaged recently', 'persona spoke recently', 'last message is unanswered',
              'too soon after the last check-in', 'not home', 'busy now')   # worth retrying; the rest are final
 AGREED_MAX = 20
+OFF_WORK_RECHECK_S = 300   # how often today's calendar is re-read for a new off-work event
 PLAN_RETRY_S = 60   # a plan made while HA was down is rebuilt this often until HA answers
 FACT_RE = re.compile(r'^[a-z0-9_.-]{1,64}/[a-z0-9_.-]{1,64}$')
 FACT_TIMEOUT_S = 5
@@ -108,6 +109,7 @@ USAGE_TIME_FIELD = 'time'   # the only placeholder a variant may use
 USAGE_PLACEHOLDER_RE = re.compile(r'\{([^{}]*)\}')
 CHECKIN_TEXT_MAX = 600
 AGREED_MAX = 20
+OFF_WORK_RECHECK_S = 300   # how often today's calendar is re-read for a new off-work event
 PLAN_RETRY_S = 60   # a plan made while HA was down is rebuilt this often until HA answers
 FACT_RE = re.compile(r'^[a-z0-9_.-]{1,64}/[a-z0-9_.-]{1,64}$')
 FACT_TIMEOUT_S = 5
@@ -1516,8 +1518,26 @@ class Assistant:
                 return False
         except (ValueError, AttributeError, TypeError):
             return False
-        t = str(ev.get('summary') or '').lower()
-        return any(w and w in t for w in words)
+        norm = lambda x: ' '.join(re.sub(r'[-_]+', ' ', str(x or '').lower()).split())
+        t = ' ' + norm(ev.get('summary')) + ' '
+        return any(w2 and re.search(r'(?<!\w)' + re.escape(w2) + r'(?!\w)', t) for w2 in (norm(w) for w in words))
+
+    def off_work_on(self, key, day):
+        """True/False from the persona's calendars for `day` (read now, not from memory); None when off_work_words is empty or no calendar could be read."""
+        c = self.cfg[key]
+        if not c.get('off_work_words') or not c.get('calendars') or self.ha is None:
+            return None
+        tz = self.tz or datetime.timezone.utc
+        start = datetime.datetime.combine(day, datetime.time(0, 0), tz)
+        hit, read = False, False
+        for ent in c['calendars']:
+            try:
+                evs = self.ha.calendar_events(ent, start, start + datetime.timedelta(days=1)) or []
+            except Exception:
+                continue
+            read = True
+            hit = hit or any(self._off_work_event(ev, day, c['off_work_words']) for ev in evs)
+        return hit if (read or not c['calendars']) else None
 
     def busy_for(self, key, day):
         """-> (busy spans [(a, b)], note). Calendar events + meal windows. HA errors: meals only, note names the error type."""
@@ -1562,7 +1582,8 @@ class Assistant:
         eatwin = (max(0, eat - 60), min(24 * 60, eat + 45)) if eat is not None else None
         static = ([] if off_work else planner.windows_for(c['busy_windows'], wd)) + [m for m in planner.meal_windows(eat) if m != eatwin]
         static = planner.subtract(static, planner.windows_for(c['free_windows'], wd))
-        self._off_work_days = getattr(self, '_off_work_days', {}); self._off_work_days[(key, day)] = off_work
+        self._off_work_days = {k: v for k, v in getattr(self, '_off_work_days', {}).items() if k[1] >= day - datetime.timedelta(days=3)}
+        self._off_work_days[(key, day)] = off_work
         return sorted(out + static + ([eatwin] if eatwin else [])), note
 
     def _read_fact(self, ref):
@@ -1645,7 +1666,7 @@ class Assistant:
             target = len(slots)
         else:
             slots = planner.make_plan('%s-%s%s' % (key, dkey, '-r' if rebuild else ''), wake, busy, agreed, target, int(c['min_gap_h'] * 60), max(floor, wake[0]), self._quiet_fn(key), keep)
-        plan = {'target': target, 'slots': slots, 'note': note, 'tried': self.clock()}
+        plan = {'target': target, 'slots': slots, 'note': note, 'tried': self.clock(), 'off_work': bool(getattr(self, '_off_work_days', {}).get((key, day)))}
         def put(s):
             ps = s.setdefault('plans', {})
             for k in [k for k in ps if k < (day - datetime.timedelta(days=3)).isoformat()]:
@@ -1837,6 +1858,13 @@ class Assistant:
             self.make_day_plan(key, day)
         elif pl0.get('note') and self.clock() - pl0.get('tried', 0) >= PLAN_RETRY_S and self.ha is not None:
             self.make_day_plan(key, day, rebuild=True)
+        elif c.get('off_work_words') and c.get('calendars') and self.ha is not None and self.clock() - getattr(self, '_off_chk', {}).get(key, 0) >= OFF_WORK_RECHECK_S:
+            # 0.39.2: an off-work event added (or removed) after today's plan was made: rebuild the future slots (works in any adaptive_mode)
+            self._off_chk = getattr(self, '_off_chk', {}); self._off_chk[key] = self.clock()
+            now_off = self.off_work_on(key, day)
+            if now_off is not None and now_off != bool(pl0.get('off_work')):
+                self.log('persona %s: non-work day changed to %s, rebuilding today' % (key, now_off))
+                self.make_day_plan(key, day, rebuild=True)
         fired = []
         for i, sl in enumerate(st.state().get('plans', {}).get(dkey, {}).get('slots', [])):
             if sl['status'] not in ('pending', 'deferred'):
@@ -1980,12 +2008,20 @@ class Assistant:
             return 503, {'ok': False, 'why': 'calendars unreadable now, nothing changed'}
         return 200, self.plan_view(key)
 
+    def _off_work_view(self, key):
+        """Is today a non-work day? From today's calendar events; falls back to the last value seen when the calendar cannot be read."""
+        day = self.now().date()
+        got = self.off_work_on(key, day)
+        if got is None:
+            got = getattr(self, '_off_work_days', {}).get((key, day))
+        return bool(got)
+
     def plan_view(self, key):
         """Times only: today's plan and the agreed times."""
         s, dkey = self.stores[key].state(), self._day()
         pl = s.get('plans', {}).get(dkey)
         return {'ok': True, 'enabled': self.cfg[key]['checkin_plan'], 'date': dkey,
-                'mode': self.cfg[key].get('adaptive_mode'), 'off_work': bool(getattr(self, '_off_work_days', {}).get((key, self.now().date()))), 'cap': self.checkin_cap(key) if 'max_per_day' in self.cfg[key] else None, 'max_per_day': self.cfg[key].get('max_per_day'), 'target': self.cfg[key].get('checkin_target'), 'cap_warning': self.cap_warning(key) or None,
+                'mode': self.cfg[key].get('adaptive_mode'), 'off_work': self._off_work_view(key), 'cap': self.checkin_cap(key) if 'max_per_day' in self.cfg[key] else None, 'max_per_day': self.cfg[key].get('max_per_day'), 'target': self.cfg[key].get('checkin_target'), 'cap_warning': self.cap_warning(key) or None,
                 'slots': [{'time': x['time'], 'kind': x['kind'], 'status': x['status']} | ({'why': x['why']} if x.get('why') else {}) for x in (pl or {}).get('slots', [])] if pl else None,
                 'live_log': s.get('live_log', {}), 'shadow': s.get('shadow', {}),
                 'agreed': [{'date': a['date'], 'time': a['time']} for a in sorted(s.get('agreed', []), key=lambda a: (a['date'], a['time']))]}
