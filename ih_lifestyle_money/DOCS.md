@@ -39,3 +39,7 @@ Projected balances assume scheduled payments were made; settlement quotes are da
 - Collection date: the car is handed back. The mileage allowance stops growing on that date.
 - Car leases: miles per year and the excess charge (pence per mile, inc VAT). Leave the charge blank if unknown.
 - The published sensor rows add `allowed_miles`, `collected` and `settled` for each contract.
+
+## Propose then confirm (0.8.0)
+
+`POST /contracts/propose` takes contract fields (name and kind needed; id is chosen by Money), checks them with the same rules as `PUT /contracts`, matches an existing contract with the same name and kind (then it is an update that keeps the fields not sent) and returns `action` (create or update), a plain `preview` and a `confirm_code`. Nothing is saved. `POST /contracts/confirm` with `{"confirm_code": ...}` saves it. A code works once, for 15 minutes, and is kept in memory only (lost on restart). At most 20 open proposals.

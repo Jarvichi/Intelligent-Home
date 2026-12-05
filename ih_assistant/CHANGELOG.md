@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.40.0] - 2026-12-05
+### Added
+- The persona prompt from `GET /behaviour` now has a "contract documents" line: on a lease, insurance or mortgage document the persona proposes the details to IH Money, asks one question and saves only after a yes (Money `/contracts/propose`, `/contracts/confirm`). Task #498.
+
 ## [0.39.2] - 2026-12-05
 ### Fixed
 - Non-work days (GitHub issue #439): `GET /persona/<key>/plan` now works out `off_work` from today's calendar, not from memory, so it is right straight after a restart. If the calendar cannot be read it falls back to the last value seen.

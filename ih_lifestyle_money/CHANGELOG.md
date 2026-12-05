@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.0] - 2026-12-05
+- New `POST /contracts/propose` (dry run: checks the fields, finds an existing contract with the same name and kind, returns a preview and a 15-minute single-use confirm code; saves nothing) and `POST /contracts/confirm` (saves only with that code). Task #498.
+
 ## [0.7.0] - 2026-12-02
 - Contracts can have a settlement date (needs a settlement figure): from that date the balance is £0 and graphs drop to 0.
 - Contracts can have a collection date: the car shows as collected and the mileage allowance stops growing.

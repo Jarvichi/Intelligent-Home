@@ -26,7 +26,7 @@ import ownermsg as ownermsgmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.39.2'
+VERSION = '0.40.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -1153,6 +1153,7 @@ class Assistant:
         if sp:
             out['special_day'] = True
             out['prompt'] = out['prompt'] + '\n- ' + sp
+        out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
         return self._with_offer(key, dict(out, **self._offer_part(key, lv)))
 
     def _offer_part(self, key, lv):

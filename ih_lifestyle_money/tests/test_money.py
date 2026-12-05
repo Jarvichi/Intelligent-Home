@@ -117,6 +117,54 @@ class MoneyTests(unittest.TestCase):
         self.assertEqual(app.route('POST', '/import', 'Bearer secret', {'contracts': [self.c], 'sent': {}})[0], 200)
         self.assertEqual(app.route('GET', '/contracts', 'Bearer secret')[1]['contracts'][0]['settlement_quote']['amount'], 240)
 
+    def _app(self, now=None):
+        return main.App(self.db, 'secret', today=lambda: dt.date(2026, 11, 16))
+
+    def test_propose_does_not_save_and_confirm_creates(self):
+        app, auth = self._app(), 'Bearer secret'
+        fields = {'name': 'Home Insurance', 'kind': 'insurance', 'start': '2026-01-01', 'end': '2027-01-01',
+                  'monthly_payment': 20, 'ignored': None}
+        status, out = app.route('POST', '/contracts/propose', auth, fields)
+        self.assertEqual((status, out['action'], out['saved']), (200, 'create', False))
+        self.assertEqual(store.raw_records(self.db), [])
+        self.assertIn({'field': 'Monthly payment', 'value': '20', 'changed': True}, out['preview'])
+        status, done = app.route('POST', '/contracts/confirm', auth, {'confirm_code': out['confirm_code']})
+        self.assertEqual((status, done['id']), (200, 'home-insurance'))
+        self.assertEqual(len(store.raw_records(self.db)), 1)
+
+    def test_propose_matches_existing_and_merges(self):
+        store.save_contract(self.db, self.c)
+        app, auth = self._app(), 'Bearer secret'
+        status, out = app.route('POST', '/contracts/propose', auth,
+                                {'name': 'vehicle LEASE', 'kind': 'car lease', 'miles_per_year': 8000})
+        self.assertEqual((status, out['action']), (200, 'update'))
+        app.route('POST', '/contracts/confirm', auth, {'confirm_code': out['confirm_code']})
+        rows = store.raw_records(self.db)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['id'], rows[0]['miles_per_year'], rows[0]['monthly_payment']), ('vehicle', 8000, 100))
+
+    def test_confirm_code_single_use_expiry_and_invalid(self):
+        app, auth = self._app(), 'Bearer secret'
+        fields = {'name': 'Mortgage', 'kind': 'mortgage'}
+        code = app.route('POST', '/contracts/propose', auth, fields)[1]['confirm_code']
+        self.assertEqual(app.route('POST', '/contracts/confirm', auth, {'confirm_code': code})[0], 200)
+        self.assertEqual(app.route('POST', '/contracts/confirm', auth, {'confirm_code': code})[0], 410)
+        self.assertEqual(app.route('POST', '/contracts/confirm', auth, {'confirm_code': 'nope'})[0], 410)
+        self.assertEqual(app.route('POST', '/contracts/confirm', auth, {})[0], 410)
+        code = app.route('POST', '/contracts/propose', auth, {'name': 'Other', 'kind': 'insurance'})[1]['confirm_code']
+        app.pending[code] = (app.pending[code][0], 0)
+        self.assertEqual(app.route('POST', '/contracts/confirm', auth, {'confirm_code': code})[0], 410)
+        self.assertEqual(len(store.raw_records(self.db)), 1)
+
+    def test_propose_rejects_bad_data_and_needs_auth(self):
+        app = self._app()
+        self.assertEqual(app.route('POST', '/contracts/propose', '', {'name': 'x', 'kind': 'y'})[0], 401)
+        self.assertEqual(app.route('POST', '/contracts/confirm', 'Bearer bad', {})[0], 401)
+        for bad in ({'name': 'x'}, {'name': 'x', 'kind': 'y', 'monthly_payment': -5},
+                    {'name': 'x', 'kind': 'y', 'start': '2027-01-01', 'end': '2026-01-01'}, []):
+            self.assertEqual(app.route('POST', '/contracts/propose', 'Bearer secret', bad)[0], 400)
+        self.assertEqual(app.pending, {})
+
     def test_invalid_amounts_and_dates(self):
         for amount in ('NaN', -1, '0.001'):
             with self.assertRaises(ValueError):

@@ -135,6 +135,57 @@ def save_contract(db, contract):
                    (contract['id'], json.dumps(contract)))
 
 
+PREVIEW_FIELDS = (
+    ('name', 'Name'), ('kind', 'Kind'), ('start', 'Start'), ('end', 'End'),
+    ('monthly_payment', 'Monthly payment'), ('payment_day', 'Payment day'),
+    ('balance_snapshot', 'Balance'), ('interest_rate_percent', 'Interest rate %'),
+    ('miles_per_year', 'Miles per year'), ('excess_mile_pence', 'Excess mile pence'),
+    ('collection_date', 'Collection date'), ('settlement_quote', 'Settlement figure'),
+)
+
+
+def slug(text):
+    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:60] or 'contract'
+
+
+def find_match(db, name, kind):
+    """Existing contract with the same name and kind (case-insensitive), or None."""
+    for c in raw_records(db):
+        if c.get('name', '').strip().lower() == name.strip().lower() and c.get('kind') == kind:
+            return c
+    return None
+
+
+def build_proposal(db, fields):
+    """Validate extracted fields and return (contract, action, preview). Never writes."""
+    if not isinstance(fields, dict):
+        raise ValueError('invalid contract')
+    fields = {k: v for k, v in fields.items() if v not in (None, '') and k != 'id'}
+    for k in ('name', 'kind'):
+        if not isinstance(fields.get(k), str) or not fields[k].strip():
+            raise ValueError('invalid contract')
+    existing = find_match(db, fields['name'], fields['kind'])
+    if existing:
+        contract, action = {**existing, **fields, 'id': existing['id']}, 'update'
+    else:
+        ids = {c['id'] for c in raw_records(db)}
+        base = slug(fields['name'])
+        cid, n = base, 2
+        while cid in ids:
+            cid, n = f'{base}-{n}', n + 1
+        contract, action = {**fields, 'id': cid}, 'create'
+    validate(contract)
+    preview = []
+    for key, label in PREVIEW_FIELDS:
+        if key in contract:
+            value = contract[key]
+            if isinstance(value, dict):
+                value = f"{value.get('amount')} as of {value.get('as_of')}"
+            was = existing.get(key) if existing else None
+            preview.append({'field': label, 'value': str(value), 'changed': action == 'create' or was != contract[key]})
+    return contract, action, preview
+
+
 def settled(c, today):
     return bool(c.get('settlement_date')) and dt.date.fromisoformat(c['settlement_date']) <= today
 
