@@ -87,5 +87,13 @@ class Tests(unittest.TestCase):
         feed=self.client.message_tasks();feed['complete']=False   # one source (say a robot) is unavailable
         zones=self.picture(feed)
         self.assertEqual({z['action']['kind'] for z in zones if z['action'].get('kind') in ('message','dishwasher','wheel')},{'message','dishwasher','wheel'})
+    def test_row_taps_are_held_and_sent_together(self):
+        feed=self.client.message_tasks();zones=self.picture(feed)
+        rows=[z for z in zones if z['action'].get('kind') in ('message','dishwasher','wheel')]
+        self.assertEqual({z['preview'] for z in rows},{'batch'})
+        data=self.ha.snapshot([], '',shared=lambda:feed);data['device']={'charging':True};data['cooking']={'running':False}
+        surface=device_surface.DeviceSurface(lambda:data,lambda:{'configured':True,'complete':True,'alerts':[]},None,None,self.actions,lambda value:b'png',self.ha,lambda:self.cfg,clock=lambda:NOW)
+        self.assertTrue(surface.dispatch_many([z['action'] for z in rows])['ok'])
+        self.assertEqual(len(self.ha.calls),3)   # every row was cleared, one by one, each rechecked
 
 if __name__=='__main__':unittest.main()

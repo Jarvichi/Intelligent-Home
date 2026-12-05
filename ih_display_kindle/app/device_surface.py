@@ -50,7 +50,7 @@ class DeviceSurface:
                 power='battery' if descriptor.get('kind') in ('cook','dishwasher','alert') else 'mains'
                 target=descriptor.get('screen') if descriptor.get('kind')=='navigate' else None
                 preview=target if target in ('dinner','home','birthdays') and target!=screen else 'none'
-                if descriptor.get('kind')=='cook' and descriptor.get('action') in BATCH_ACTIONS:preview='batch'   # the Kindle holds these taps for a few seconds and sends them together
+                if (descriptor.get('kind')=='cook' and descriptor.get('action') in BATCH_ACTIONS) or descriptor.get('kind') in ('message','dishwasher','wheel'):preview='batch'   # the Kindle holds these taps for a few seconds and sends them together
                 zones.append({'box':box,'action':descriptor,'power':power,'preview':preview})
         def nav(box,target,page=0,eat='asap'):
             if powered:add(box,{'kind':'navigate','screen':target,'page':page,'eat':eat})
@@ -203,6 +203,7 @@ class DeviceSurface:
     def dispatch_many(self,descriptors):
         """Taps held on the Kindle and sent together. Row taps on one cooking picture go to the cooking add-on as one request;
         anything else is done one by one in order."""
+        # Cooking rows go to the cooking add-on as one request; to-do rows (messages, dishwasher, wheel) are cleared one by one, each rechecked against its exact entity state.
         cooks=[d for d in descriptors if d.get('kind')=='cook' and d.get('action') in BATCH_ACTIONS]
         if len(cooks)==len(descriptors) and len({d.get('revision') for d in cooks})==1:
             return self.cooking.post('/cook/display-actions',{'revision':cooks[0]['revision'],'actions':[{'action':d['action'],'item_id':d['item_id']} for d in cooks]})

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.4] - 2026-12-05
+- Taps on the to-do rows (messages, dishwasher, wheel) are now held on the Kindle and sent together, like the cooking rows, so tapping several rows quickly no longer gives "Tap not sent" (the second tap used to be refused while the first was still being sent). Each row is still cleared on its own after its exact entity state is rechecked (task #545).
+
 ## [0.17.3] - 2026-12-05
 - Tap zones on the to-do rows (messages, dishwasher, wheel) stay when a task or alert source is unavailable (an offline robot used to remove every row tap). The "sources unavailable" notice stays. Each tap still rechecks the exact entity state before it acts. TO DO paging buttons still wait for a complete list (task #544).
 
