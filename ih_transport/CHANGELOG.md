@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.0
+- A car can link to a Money car lease. New optional car setting `lease_id` and a "Lease" dropdown in the car settings (lists Money contracts of kind car lease, read from `sensor.lifestyle_money_contracts`; new admin route `GET api/cars/leases`). When linked, the lease's miles a year, start date, collection date and excess mile rate fill the lease mileage bar, and the panel shows "N mi over = £X" when the car is over (miles over only when the lease has no rate). Allowed miles follow Money's rule: miles a year x days since start / 365, stopping at the collection date. The linked lease wins over the allowance sensor and the manual fields; a missing or deleted lease, or one without miles a year or a start date, shows the old display with no error. Money itself is unchanged.
+
 ## 0.6.0
 - New optional car settings `annual_allowance` (lease miles a year) and `lease_end_allowance` (total lease miles), shown in the car settings form beside the allowed mileage entity. They fill the lease footer ("8,000 miles a year · 24,000 total lease allowance") when the allowed mileage sensor has no such attribute; a sensor attribute always wins. Each must be a positive number up to 200,000 or empty. Saved cars keep working without them.
 

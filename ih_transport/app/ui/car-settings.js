@@ -49,6 +49,11 @@
     for (const [key, text] of [['annual_allowance', 'Lease miles a year (optional, used when the allowed mileage sensor has none)'], ['lease_end_allowance', 'Total lease miles (optional, used when the allowed mileage sensor has none)']]) {
       const input = field(grid, key, text, car?.[key], false); input.type = 'number'; input.min = '1'; input.max = '200000'; input.step = 'any'; input.inputMode = 'decimal';
     }
+    const leaseLabel = el('label', 'Lease (optional, a car lease from Money: its miles a year, dates and excess mileage rate replace the fields above)'), leaseSelect = el('select'); leaseSelect.name = 'lease_id';
+    const none = el('option', 'No lease'); none.value = ''; leaseSelect.append(none);
+    if (car?.lease_id) { const keep = el('option', car.lease_id); keep.value = car.lease_id; leaseSelect.append(keep); }
+    leaseLabel.append(leaseSelect); grid.append(leaseLabel);
+    api('cars/leases').then(d => { leaseSelect.replaceChildren(none); for (const l of d.leases) { const o = el('option', l.name); o.value = l.id; leaseSelect.append(o); } if (car?.lease_id && !d.leases.some(l => l.id === car.lease_id)) { const o = el('option', 'Lease not found (' + car.lease_id + ')'); o.value = car.lease_id; leaseSelect.append(o); } leaseSelect.value = car?.lease_id || ''; }).catch(() => {});
     for (const [key, text] of ACTIONS) field(grid, 'a_' + key, text, car?.actions?.[key], true);
     const enabled = el('label', 'Show this car on the Cars page'), box = el('input'); box.type = 'checkbox'; box.name = 'enabled'; box.checked = car ? car.enabled !== false : true; box.style.minHeight = 'auto'; box.style.width = 'auto'; enabled.append(box); grid.append(enabled);
     const describe = () => { const s = sourceOf(select.value); note.textContent = (s.where || '') + (s.confirmed === false ? ' The entity patterns for this source are guesses until checked against the real car.' : ''); };
@@ -72,6 +77,7 @@
     for (const [k] of ACTIONS) { const v = form.elements['a_' + k].value.trim(); if (v) actions[k] = v; }
     const miles = {};
     for (const k of ['annual_allowance', 'lease_end_allowance']) { const v = form.elements[k].value.trim(); if (v) miles[k] = Number(v); }
+    const lease = form.elements.lease_id.value; if (lease) miles.lease_id = lease;
     const body = {...miles, source: form.elements.source.value, name: form.elements.name.value, plate: form.elements.plate.value, fuel_type: form.elements.fuel_type.value, entities, actions, enabled: form.elements.enabled.checked, images: editing?.images || {}};
     try { await api('cars/config' + (editing ? '/' + editing.id : ''), send(editing ? 'PUT' : 'POST', body)); dialog.close(); await load(); onChange(); }
     catch (e) { msg.textContent = e.message; }

@@ -80,3 +80,6 @@ The unpublished port 8864 offers `GET /healthz` and a bearer-token-protected rea
 ## Station data attribution
 
 Station names and CRS codes are downloaded from [UK railway stations](https://github.com/davwheat/uk-railway-stations), by davwheat, based on [Trainline EU station data](https://github.com/trainline-eu/stations) and its listed sources. The data is licensed under the [Open Database License](STATION-DATA-LICENCE.txt). The locally cached copy contains only names and CRS codes.
+
+### Linking a car to a Money lease
+In the car settings, choose a **Lease** (optional). Transport then reads miles a year, start date, collection date and the excess mile rate from that Money contract and shows miles over or under the allowance, plus the over-mileage cost. Clear the dropdown to go back to the allowance sensor and manual fields.

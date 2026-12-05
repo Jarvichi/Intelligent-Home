@@ -188,6 +188,8 @@
     const track=node('div',null,'vp-track'),bar=node('span',null,over?'vp-over':'');bar.setAttribute('style','width:'+pct.toFixed(1)+'%');track.setAttribute('role','img');track.setAttribute('aria-label',L(driven)+' miles driven against '+L(allowed)+' allowed by today');track.append(bar);
     const an=node('div',null,'vp-an'),d1=node('span'),d2=node('span');d1.append(node('b',L(driven)),' mi driven');d2.append(node('b',L(allowed)),' allowed today');an.append(d1,d2);
     box.append(head,track,an);
+    const pence=Number(a.excess_pence);
+    if(over&&Number.isFinite(pence)&&pence>0)box.append(node('div',L(-margin)+' mi over = £'+(Math.round(-margin*pence)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}),'vp-af vp-over'));
     const annual=Number(a.annual_allowance),total=Number(a.lease_end_allowance),foot=[Number.isFinite(annual)&&annual>0?L(annual)+' miles a year':'',Number.isFinite(total)&&total>0?L(total)+' total lease allowance':''].filter(Boolean).join(' · ');
     if(foot)box.append(node('div',foot,'vp-af'));
     return box;
