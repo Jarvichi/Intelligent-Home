@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-12-05
+- Supervisor access for the workers (Andrew 5 Dec 2026): `hassio_api: true`, `hassio_role: manager`. Add-on info, options and logs calls from a worker no longer return 403, so a task can check for itself whether a fix worked instead of asking again.
+
 ## [0.4.0] - 2026-12-04
 - Workers can call other IH add-on APIs (and send email when the task says so) from inside the add-on: new `app/addon_call.py` asks the orchestrator broker for the target add-on's token and address, then makes the call. Same usage as the old local script. It prints the reply only, never a token (task #495).
 - New options `module_key` (the broker key for `ih_work_runner`), `ingest_token` and `orchestrator_url`. `module_key` is read only by the wrapper, not passed to the worker's environment.

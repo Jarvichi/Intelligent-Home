@@ -29,6 +29,9 @@ Why the broker: `hassio_api` would let the runner control every add-on. The brok
 4. Check: `python3 /app/addon_call.py ih_email GET /health`.
 The worker's Bash allow-list must point at `/app/addon_call.py` (queue_worker.py, host side).
 
+## Supervisor access
+Since 0.5.0 the add-on has `hassio_api` with the `manager` role, so workers can read add-on info, options and logs (and set options when a task approved by the owner needs it). Secrets are never printed.
+
 ## Mapped folders
 `/homeassistant` and `/share`, read-write. The worker scripts are read from `/homeassistant/claude_scripts/work_queue`; they are not copied into the image.
 
