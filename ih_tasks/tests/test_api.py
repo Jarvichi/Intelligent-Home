@@ -79,6 +79,22 @@ class Api(unittest.TestCase):
         self.assertTrue(r['stage'].startswith('To do.'))
         self.assertEqual(call(self.p, 'GET', '/tasks/99/detail', token=WORKER)[0], 404)
 
+    def test_worker_answers_only_on_owner_instruction(self):
+        call(self.p, 'POST', '/tasks', {'title': 'Ask me', 'due': '2026-12-01'}, WORKER)
+        call(self.p, 'POST', '/tasks/1/ask', {'questions': [{'text': 'Done?', 'type': 'yesno'}], 'after': 'carry on'}, WORKER)
+        a = {'answers': {'q1': True}}
+        bad = [{'via': 'discord'}, {'via': 'discord', 'message_id': 'abc'}, {'via': 'email', 'message_id': '123456'}, {'via': 'discord', 'message_id': '1578728635723161675', 'x': 1}, 'yes']
+        for ins in bad:
+            self.assertEqual(call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction=ins), WORKER)[0], 400)
+        self.assertEqual(call(self.p, 'POST', '/tasks/1/answer', a, WORKER)[0], 403)
+        code, r = call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction={'via': 'discord', 'message_id': '1578728635723161675'}), WORKER)
+        self.assertEqual(code, 200)
+        h = [e for e in r['history'] if e['kind'] == 'answered'][0]
+        self.assertEqual(h['actor'], 'worker')
+        self.assertIn("on Andrew's instruction (discord message 1578728635723161675)", h['text'])
+        self.assertEqual(h['data']['on_instruction']['message_id'], '1578728635723161675')
+        self.assertEqual(call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction={'via': 'terminal'}), WORKER)[0], 409)   # nothing open now
+
     def test_whole_flow_over_http(self):
         code, r = call(self.p, 'POST', '/tasks', {'title': 'Fit a shelf', 'due': '2026-12-01', 'legacy': [{'kind': 'ok_number', 'value': '7'}]}, WORKER)
         self.assertEqual((code, r['task']['id'], r['task']['stage'], r['task']['created_by']), (200, 1, 'todo', 'worker'))
