@@ -231,5 +231,33 @@ class ListNotCappedAt500(Case):
         self.assertEqual(max(ids), 520)
 
 
+class ListNotCapped(Case):
+    def test_all_tasks_listed(self):
+        for i in range(1200):
+            self.s.create('Made-up task %d' % i, 'worker', allow_duplicate=True)
+        ids = [t['id'] for t in self.s.list()]
+        self.assertEqual((len(ids), max(ids)), (1200, 1200))
+        self.assertEqual(len(self.s.list(limit=10)), 10)
+
+
+class BoardOld(Case):
+    def test_done_and_closed_are_trimmed_open_are_not(self):
+        for i in range(130):
+            t = self.s.create('Old %d' % i, 'worker', allow_duplicate=True)['task']['id']
+            self.s.close_task(t, 'worker', 'wont_do', 'not needed')
+        for i in range(5):
+            self.s.create('Open %d' % i, 'worker', allow_duplicate=True)
+        b = self.s.board()
+        by = {c['stage']: c for c in b['columns']}
+        self.assertEqual(len(by['todo']['tasks']), 5)
+        self.assertEqual(len(by['closed']['tasks']), 100)
+        self.assertEqual(by['closed']['count'], 130)
+        self.assertEqual(by['closed']['count'] - by['closed']['hidden'], len(by['closed']['tasks']))
+        self.assertEqual(b['total'], 135)
+        full = {c['stage']: c for c in self.s.board(all_old=True)['columns']}
+        self.assertEqual(full['closed']['hidden'], 0)
+        self.assertEqual(len(full['closed']['tasks']), full['closed']['count'])
+
+
 if __name__ == '__main__':
     unittest.main()

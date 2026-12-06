@@ -59,7 +59,9 @@ WAITS_ON = ('blocked_by', 'depends_on')      # both mean "src cannot finish befo
 INVERSE = {'blocked_by': 'blocks', 'depends_on': 'needed_by', 'relates_to': 'relates_to'}
 TASK_COLS = ('id', 'title', 'description', 'plan', 'stage', 'due', 'verify_by', 'revise', 'source', 'result', 'closed_reason', 'closed_detail',
              'duplicate_of', 'created_by', 'created_at', 'updated_at', 'priority', 'labels', 'parent_id', 'remind_at', 'raised_by', 'run_now', 'pr')
-LIST_LIMIT = 5000   # was 500: the list is oldest-first, so a cap of 500 hid every task above #500 (6 Dec 2026)
+BOARD_OLD_LIMIT = 100          # newest Done and Closed tasks the board page draws by default
+OLD_STAGES = ('done', 'closed')
+# No hard cap on the list: it was 500 (oldest first), which hid every task above #500 (6 Dec 2026, task #565). A caller may still pass limit=N.
 IDENTITY_KINDS = ('todo_uid', 'queue_id')   # sending the same old item twice returns the task it already became; other old ids only label a task
 COMMENT_MAX = 4000
 
@@ -182,7 +184,7 @@ class TaskStore:
         return [{'id': r[0], 'at': r[1], 'actor': r[2], 'kind': r[3], 'from': r[4], 'to': r[5], 'text': r[6], 'data': json.loads(r[7]) if r[7] else {}}
                 for r in con.execute('SELECT id, at, actor, kind, from_stage, to_stage, text, data FROM events WHERE task_id = ? ORDER BY id', (task_id,))]
 
-    def list(self, stages=None, needs_input=None, waiting=None, q='', limit=LIST_LIMIT):
+    def list(self, stages=None, needs_input=None, waiting=None, q='', limit=None):
         """Task summaries (no plan or description text), oldest number first. Filters: stages (list), needs_input (bool), waiting (owner|worker|check), q (text in the title or the number)."""
         con = self.db.con
         for s in stages or ():
@@ -209,13 +211,21 @@ class TaskStore:
             t['has_plan'] = bool(t.pop('plan'))
             t.pop('description')
             out.append(t)
-        return out[:max(1, min(int(limit), LIST_LIMIT))]
+        return out if limit is None else out[:max(1, int(limit))]
 
-    def board(self):
-        """{columns: [{stage, label, count, tasks}], needs_input, total} for the Kanban page."""
+    def board(self, all_old=False, old_limit=BOARD_OLD_LIMIT):
+        """{columns: [{stage, label, count, tasks, hidden}], needs_input, total} for the Kanban page. The open columns always hold every task. Done and Closed
+        hold only the newest `old_limit` (the page would otherwise draw thousands of cards as they grow); `count` is the real number and `hidden` how many are left
+        out. all_old=True returns them all (the page asks for that when the person searches or opens the old ones)."""
         items = self.list()
-        return {'columns': [{'stage': s, 'label': M.STAGE_LABELS[s], 'tasks': [t for t in items if t['stage'] == s]} for s in M.STAGES],
-                'needs_input': sum(1 for t in items if t['needs_input']), 'total': len(items)}
+        cols = []
+        for st in M.STAGES:
+            ts = [t for t in items if t['stage'] == st]
+            n = len(ts)
+            if st in OLD_STAGES and not all_old and n > old_limit:
+                ts = ts[-old_limit:]          # list() is oldest-number first, so the tail is the newest
+            cols.append({'stage': st, 'label': M.STAGE_LABELS[st], 'count': n, 'hidden': n - len(ts), 'tasks': ts})
+        return {'columns': cols, 'needs_input': sum(1 for t in items if t['needs_input']), 'total': len(items)}
 
     def labels(self):
         """Labels in use on any task -> {labels: [{label, count}]}, most used first. For the page's suggestions and filter."""

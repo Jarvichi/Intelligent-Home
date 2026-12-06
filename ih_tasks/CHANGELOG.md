@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.2] - 2026-12-06
+- The board page no longer draws every Done and Closed task: they show the newest 100 each (with the real count and a "Show all" button). The open columns still show everything. `GET /board` returns `count` and `hidden` per column; `GET /board?all=1` returns them all. Searching, or picking Done or Closed in the stage filter, loads the rest by itself (task #565). The task list itself (`GET /tasks`) now has no cap at all; a caller can still pass a limit.
+
 ## [0.15.1] - 2026-12-06
 - Fix: the task list was cut off at 500 (oldest first), so tasks #501 and up never showed on the page or in the API list. The cap is now 5000 (task #565).
 
