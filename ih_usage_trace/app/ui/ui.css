@@ -39,8 +39,8 @@ section h2{font-size:18px;margin:24px 0 8px}
 .u-table th{color:var(--ih-muted);font-weight:600}
 .u-table td:nth-child(3){white-space:normal;overflow-wrap:anywhere}
 
-.u-clock{margin:16px 0;padding:16px;border:1px solid var(--ih-line);border-radius:var(--ih-radius-panel);background:var(--ih-surface)}
-.u-clock h2{margin:0 0 8px}
+.u-clock{margin:0}
+.u-clock-face{display:block}
 .u-clock-text{display:block;font-size:clamp(28px,8vw,48px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .u-clock[data-state=under] .u-clock-text{color:var(--u-line-session)}
 .u-clock[data-state=no_data] .u-clock-text{color:var(--ih-muted)}
@@ -54,3 +54,4 @@ section h2{font-size:18px;margin:24px 0 8px}
 .u-message{max-width:720px;margin-top:20px}.u-message h2{margin:0 0 8px}.u-message label{display:block;margin:20px 0 6px}.u-message textarea{min-height:160px;resize:vertical}.u-message-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}.u-message-actions [role=status]{flex:1 1 180px}.u-pace-line{fill:none;stroke-width:2.5}.u-pace-target{stroke:var(--u-line-session);stroke-dasharray:6 4}.u-pace-used{stroke:var(--u-line-week)}
 
 .u-gauge{max-width:210px;margin:8px auto 0}.u-gauge svg{display:block;width:100%;height:auto;overflow:visible}.u-gauge-segment{fill:none;stroke-width:12;stroke-linecap:butt}.u-gauge-segment.good{stroke:#2a9d62}.u-gauge-segment.warning{stroke:#dda521}.u-gauge-segment.danger{stroke:#da5b5b}.u-gauge-needle{stroke:var(--foreground);stroke-width:3;stroke-linecap:round}.u-gauge-hub{fill:var(--foreground)}.u-gauge text{fill:var(--muted-foreground);font:11px var(--ih-font)}
+.u-metric .u-clock-text{font-size:32px}

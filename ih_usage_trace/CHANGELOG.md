@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1
+- The ticking "Time until under pace" clock now sits inside the "Hours until under pace" gauge card, and the gauge needle follows the clock every second. The separate clock panel is removed.
+
 ## 0.4.0
 - Shared tab bar (Tasks, Work, Runner, Jobs, Usage) under the top bar: each tab links to that add-on's own page, so one IH Tasks experience across five add-ons (task #456). Data, logins and old endpoints are unchanged.
 
