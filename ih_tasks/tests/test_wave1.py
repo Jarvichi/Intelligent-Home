@@ -222,5 +222,14 @@ class SharedFieldList(unittest.TestCase):
         self.assertIn("api('POST', '/tasks/' + t.id + '/run_now'", js)
 
 
+class ListNotCappedAt500(Case):
+    def test_tasks_above_500_are_listed(self):
+        for i in range(520):
+            self.s.create('Made-up task %d' % i, 'worker', allow_duplicate=True)
+        ids = [t['id'] for t in self.s.list()]
+        self.assertEqual(len(ids), 520)
+        self.assertEqual(max(ids), 520)
+
+
 if __name__ == '__main__':
     unittest.main()

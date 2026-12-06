@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.1] - 2026-12-06
+- Fix: the task list was cut off at 500 (oldest first), so tasks #501 and up never showed on the page or in the API list. The cap is now 5000 (task #565).
+
 ## [0.15.0] - 2026-12-05
 - `POST /tasks/<n>/answer` now accepts `instruction: {via: "discord"|"terminal", message_id}` from a worker token (task #543). Without it a worker is still refused. With it the open questions are answered, and the history shows "Answered by Claude on Andrew's instruction (discord message N)" with the answer. A Discord instruction must carry the message id. The owner token and the page work as before; no other action opens up for workers.
 
