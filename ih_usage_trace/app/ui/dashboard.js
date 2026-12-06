@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cfg = null, samples = [], countdown = null, hass = null, history = {};
   var planRows = [], NS = 'http://www.w3.org/2000/svg';
-  var panels = ['usage', 'today', 'message', 'traces'].map(function (id) { return $('panel-' + id); });
+  var panels = ['usage', 'today', 'traces'].map(function (id) { return $('panel-' + id); });
   var tabs = window.IHUI.tabs($('dashboard-tabs'), panels);
   $('tab-traces').addEventListener('click', function () { window.dispatchEvent(new Event('resize')); });
 
@@ -128,20 +128,5 @@
   }
   ['plan-search','plan-status','plan-who','plan-kind'].forEach(function (id) { $(id).addEventListener(id === 'plan-search' ? 'input' : 'change', renderPlan); });
   $('plan-clear').addEventListener('click', function () { ['plan-search','plan-status','plan-who','plan-kind'].forEach(function (id) { $(id).value = ''; }); renderPlan(); });
-  var text = $('message-text'), send = $('message-send'), status = $('message-status');
-  function updateMessage() { $('message-count').textContent = text.value.length + ' / 4000'; send.disabled = !text.value.trim() || text.value.length > 4000; }
-  text.addEventListener('input', updateMessage);
-  send.addEventListener('click', async function () {
-    var h = getHA(), message = text.value.trim(); if (!message || message.length > 4000) return;
-    if (!h || !h.connection) { status.textContent = 'Home Assistant is unavailable. Your message is still here.'; return; }
-    send.disabled = true; status.textContent = 'Sending…';
-    try {
-      var result = await h.connection.sendMessagePromise({type:'call_service',domain:'shell_command',service:'assistant_tell',service_data:{key:'clara',text:message},return_response:true});
-      var response = result && result.response || {}, output = String(response.stdout || '').trim();
-      if (response.returncode !== 0 || !/^OK/.test(output)) throw new Error('The message was not accepted.');
-      if (text.value.trim() === message) text.value = ''; status.textContent = 'Sent.';
-    } catch (e) { status.textContent = 'Could not send. Your message is still here.'; }
-    updateMessage();
-  });
-  updateHass(); load(); setInterval(load, 120000); setInterval(updateHass, 15000); updateMessage();
+  updateHass(); load(); setInterval(load, 120000); setInterval(updateHass, 15000);
 }());
