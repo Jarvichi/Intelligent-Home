@@ -28,6 +28,10 @@
   "news_token": "",
   "where_url": "http://172.30.32.1:8862",
   "where_token": "",
+  "brain_url": "http://172.30.32.1:8820",
+  "brain_token": "",
+  "diary_past_days": 7,
+  "diary_ahead_days": 14,
   "hearth": {
     "enabled": false,
     "persona": "hearth",

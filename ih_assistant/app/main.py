@@ -23,10 +23,11 @@ import gateway as gatewaymod
 import hearth as hearthmod
 import inbox_events as inboxmod
 import ownermsg as ownermsgmod
+import diary as diarymod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.40.0'
+VERSION = '0.42.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -272,6 +273,9 @@ def load_options(path):
             'presence_entities': parse_presence_entities(o.get('presence_entities')),
             'weather_url': str(o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'weather_token': str(o.get('weather_token') or '').strip(),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
+            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(),
+            'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
+            'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diarymod.AHEAD))),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
@@ -295,6 +299,7 @@ class Assistant:
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
+        self.diary_opener = None     # urlopen-like for the shared diary call to ih_brain (tests inject a fake)
         self.where_opener = None     # urlopen-like for the who-is-where lookup (tests inject a fake)
         self.facts_opener = facts_opener   # urlopen-like, for the orchestrator facts (tests inject a fake)
         self.ha = ha   # Home Assistant client (calendar_events, state); None = no HA
@@ -2927,6 +2932,16 @@ class Assistant:
         self.stores[key].log_outbox({'kind': 'owner_message', 'chars': chars, 'parts': len(evs), 'mode': 'live', 'ok': True})
         return 200, {'ok': True, 'sent': True, 'dry': False, 'parts': len(evs), 'chars': chars, 'ids': ids}
 
+    def diary(self, key, body):
+        """Assistant diary (task #566). Shared entries go to ih_brain; private ones stay in this add-on's database. Text is never logged."""
+        try:
+            code, out = diarymod.handle(self.adb, self.opts, key, body, self.now(), self.diary_opener)
+        except assistantdb.DatabaseUnavailable:
+            return 503, {'ok': False, 'why': 'database not available'}
+        if code != 200:
+            self.log('persona %s: diary %s refused (HTTP %s)' % (key, body.get('op') or 'add', code))
+        return code, out
+
     def owner_messages(self, key, limit=10):
         """The last owner messages sent to this persona: time, characters, parts, mode. Never the text."""
         if key not in self.stores:
@@ -3131,6 +3146,10 @@ def make_handler(app):
                 return self._send(*app.whereis_view(key, (parse_qs(u.query).get('person') or [''])[0]))
             if method == 'GET' and act == 'where' and len(parts) == 3:
                 return self._send(*app.where_view(key))
+            if method == 'GET' and act == 'diary' and len(parts) == 3:
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                q['op'] = 'read'
+                return self._send(*app.diary(key, q))
             if method == 'GET' and act == 'behaviour' and len(parts) == 3:
                 return self._send(200, app.behaviour(key))
             if method == 'GET' and act == 'selflog' and len(parts) == 3:
@@ -3193,6 +3212,8 @@ def make_handler(app):
                 return self._send(*app.event(key, body))
             if act == 'owner_message' and len(parts) == 3:
                 return self._send(*app.owner_message(key, body))
+            if act == 'diary' and len(parts) == 3:
+                return self._send(*app.diary(key, body))
             if act == 'remind' and len(parts) == 3:
                 return self._send(*app.remind_add(key, body))
             if act == 'remind' and len(parts) == 4 and parts[3] == 'cancel':
@@ -3241,7 +3262,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['news_token'], opts['where_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['news_token'], opts['where_token'], opts['brain_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
