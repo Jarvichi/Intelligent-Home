@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.3] - 2026-12-06
+- A task parked behind another open task (blocked_by / depends_on) now has `waiting_on: "tasks"` and shows "Waiting for other tasks" on the board, the dashboard and the to-do mirror. It is no longer counted as needing your input, even if it still carries an old question (the question is kept). When the blocker is Done or Closed the task goes back to its normal state. `GET /tasks?waiting=tasks` works (task #564).
+
 ## [0.15.2] - 2026-12-06
 - The board page no longer draws every Done and Closed task: they show the newest 100 each (with the real count and a "Show all" button). The open columns still show everything. `GET /board` returns `count` and `hidden` per column; `GET /board?all=1` returns them all. Searching, or picking Done or Closed in the stage filter, loads the rest by itself (task #565). The task list itself (`GET /tasks`) now has no cap at all; a caller can still pass a limit.
 

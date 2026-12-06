@@ -23,7 +23,7 @@
     });
   }
   var REL_TEXT = { blocked_by: 'Blocked by', depends_on: 'Depends on', relates_to: 'Relates to', blocks: 'Blocks', needed_by: 'Needed by' };
-  var WAIT_TEXT = { owner: 'Waiting for you', worker: 'With the worker', check: 'Being checked', children: 'Waiting for its child tasks' };
+  var WAIT_TEXT = { owner: 'Waiting for you', worker: 'With the worker', check: 'Being checked', children: 'Waiting for its child tasks', tasks: 'Waiting for other tasks' };
   var KIND_TEXT = { created: 'Created', moved: 'Moved', closed: 'Closed', comment: 'Comment', asked: 'Question asked', answered: 'Answered',
     rejected: 'Plan rejected', link: 'Link added', plan: 'Plan', edited: 'Edited', imported: 'Carried over', question_withdrawn: 'Question withdrawn',
     reminder_set: 'Reminder set', reminder_fired: 'Reminder fired', child_added: 'Child task', children_finished: 'Child tasks finished', duplicate_linked: 'Duplicate', merged: 'Merged', merged_into: 'Merged', not_duplicate: 'Not a duplicate', related: 'Link added', unrelated: 'Link removed', run_now: 'Work this now' };
@@ -58,7 +58,7 @@
     var lb = $('f-label').value;
     if (lb && (t.labels || []).indexOf(lb) < 0) return false;
     if (st && t.stage !== st) return false;
-    if (w === 'input' && !t.needs_input) return false;
+    if (w === 'input' && (!t.needs_input || t.blocked)) return false;
     if (w === 'blocked' && !t.blocked) return false;
     if (w && w !== 'input' && w !== 'blocked' && t.waiting_on !== w) return false;
     if (q && t.title.toLowerCase().indexOf(q) < 0 && String(t.id) !== q) return false;
@@ -66,7 +66,8 @@
   }
   function card(t) {
     var flags = [];
-    if (t.needs_input) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: 'Needs your input' }));
+    if (t.waiting_on === 'tasks') flags.push(el('span', { 'class': 't-flag', text: 'Waiting for other tasks' }));
+    else if (t.needs_input) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: 'Needs your input' }));
     else if (t.waiting_on === 'owner') flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: t.stage === 'planning' ? 'Plan ready for you' : 'Waiting for you' }));
     if (t.run_now) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'ok', text: 'Work now' }));
     if (t.blocked && t.blocked_by) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: 'Blocked by #' + t.blocked_by }));
