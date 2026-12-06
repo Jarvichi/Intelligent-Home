@@ -59,7 +59,7 @@ WAITS_ON = ('blocked_by', 'depends_on')      # both mean "src cannot finish befo
 INVERSE = {'blocked_by': 'blocks', 'depends_on': 'needed_by', 'relates_to': 'relates_to'}
 TASK_COLS = ('id', 'title', 'description', 'plan', 'stage', 'due', 'verify_by', 'revise', 'source', 'result', 'closed_reason', 'closed_detail',
              'duplicate_of', 'created_by', 'created_at', 'updated_at', 'priority', 'labels', 'parent_id', 'remind_at', 'raised_by', 'run_now', 'pr')
-LIST_LIMIT = 500
+LIST_LIMIT = 5000   # was 500: the list is oldest-first, so a cap of 500 hid every task above #500 (6 Dec 2026)
 IDENTITY_KINDS = ('todo_uid', 'queue_id')   # sending the same old item twice returns the task it already became; other old ids only label a task
 COMMENT_MAX = 4000
 
