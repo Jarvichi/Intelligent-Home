@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2
+- Removed the "Message Clara" tab (use the IH Assistant page, Message a person). The under-pace clock says "Now" instead of "Under pace now", and the long note under the clock gauge is gone.
+
 ## 0.4.1
 - The ticking "Time until under pace" clock now sits inside the "Hours until under pace" gauge card, and the gauge needle follows the clock every second. The separate clock panel is removed.
 
