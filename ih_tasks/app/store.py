@@ -67,10 +67,12 @@ COMMENT_MAX = 4000
 
 
 def waiting_on(task):
-    """Who has to act next: 'owner', 'worker', 'check' or '' (finished)."""
+    """Who has to act next: 'owner', 'worker', 'check', 'children', 'tasks' (blocked by another task) or '' (finished)."""
     s = task['stage']
     if s in ('done', 'closed'):
         return ''
+    if task.get('blocked'):
+        return 'tasks'             # parked behind another open task: wins over an old question (6 Dec 2026, task #564)
     if task.get('needs_input'):
         return 'owner'
     if s in ('approved', 'implementing') and task.get('children_open'):
@@ -190,8 +192,8 @@ class TaskStore:
         for s in stages or ():
             if s not in M.STAGES:
                 raise M.RuleError('bad', 'stage must be from: ' + ', '.join(M.STAGES))
-        if waiting not in (None, '', 'owner', 'worker', 'check', 'children'):
-            raise M.RuleError('bad', 'waiting must be owner, worker, check or children')
+        if waiting not in (None, '', 'owner', 'worker', 'check', 'children', 'tasks'):
+            raise M.RuleError('bad', 'waiting must be owner, worker, check, children or tasks')
         sql, args = 'SELECT %s FROM tasks' % ', '.join(TASK_COLS), []
         if stages:
             sql += ' WHERE stage IN (%s)' % ', '.join('?' * len(stages))
@@ -225,7 +227,7 @@ class TaskStore:
             if st in OLD_STAGES and not all_old and n > old_limit:
                 ts = ts[-old_limit:]          # list() is oldest-number first, so the tail is the newest
             cols.append({'stage': st, 'label': M.STAGE_LABELS[st], 'count': n, 'hidden': n - len(ts), 'tasks': ts})
-        return {'columns': cols, 'needs_input': sum(1 for t in items if t['needs_input']), 'total': len(items)}
+        return {'columns': cols, 'needs_input': sum(1 for t in items if t['needs_input'] and not t['blocked']), 'total': len(items)}
 
     def labels(self):
         """Labels in use on any task -> {labels: [{label, count}]}, most used first. For the page's suggestions and filter."""

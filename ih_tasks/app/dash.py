@@ -40,7 +40,9 @@ def rows(tasks, today, labels, n=200, w=70):
         lab, sev, bucket = _when(d, today)
         wf = 'You' if t.get('waiting_on') == 'owner' else 'A check' if t.get('waiting_on') == 'check' else 'Worker'
         r = dict(u='task-%d' % t['id'], n=t['id'], what=t['title'][:w], due=d.isoformat() if d else '', w=lab, c=sev, b=bucket, st=labels.get(t['stage'], t['stage']), wf=wf)
-        if t.get('needs_input'):
+        if t.get('waiting_on') == 'tasks':
+            r['tg'] = 'waits for other tasks'
+        elif t.get('needs_input'):
             r['tg'] = 'needs your answer'
         elif t['stage'] == 'planning' and t.get('waiting_on') == 'owner':
             r['tg'] = 'waits for Approve'
@@ -65,7 +67,7 @@ def detail(t, history, labels):
         return x if len(x) <= cap else x[:cap] + '\n[... cut]'
     hist = '\n'.join('%s %s %s%s%s' % ((h.get('at') or '')[:16].replace('T', ' '), 'Andrew' if h.get('actor') == 'owner' else h.get('actor', ''), h.get('kind', ''),
                                       ' to ' + labels.get(h['to'], h['to']) if h.get('to') else '', ': ' + h['text'][:300] if h.get('text') else '') for h in (history or [])[-15:])
-    who = {'owner': 'you', 'worker': 'a worker', 'check': 'a check'}.get(t.get('waiting_on'), 'nobody')
+    who = {'owner': 'you', 'worker': 'a worker', 'check': 'a check', 'tasks': 'other tasks'}.get(t.get('waiting_on'), 'nobody')
     return {'summary': 'Task #%d: %s' % (t['id'], t['title']),
             'stage': '%s. Waits for %s.%s' % (labels.get(t['stage'], t['stage']), who, ' It needs your answer (Needs you tab).' if t.get('needs_input') else ''),
             'plan': cut(t.get('plan') or '(no plan yet)'), 'description': cut(t.get('description') or '(none)'), 'history': cut(hist, 3000), 'status': t['stage']}

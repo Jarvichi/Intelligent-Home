@@ -14,7 +14,9 @@ def status_line(task):
     parts = ['%s%d' % (MARK, task['id']), M.STAGE_LABELS[task['stage']]]
     if task['stage'] == 'closed' and task.get('closed_reason'):
         parts.append(M.CLOSE_LABELS.get(task['closed_reason'], task['closed_reason']))
-    if task.get('needs_input'):
+    if task.get('waiting_on') == 'tasks':
+        parts.append('waiting for other tasks')
+    elif task.get('needs_input'):
         parts.append('needs your input')
     elif task.get('waiting_on') == 'owner':
         parts.append('waiting for you')
