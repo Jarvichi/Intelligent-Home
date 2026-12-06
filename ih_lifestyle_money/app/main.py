@@ -3,6 +3,7 @@ import datetime as dt
 import hmac
 import json
 import os
+import secrets
 import threading
 import time
 import urllib.request
@@ -12,9 +13,13 @@ import delivery
 import ui_server
 
 
+PROPOSAL_SECONDS = 900
+
+
 class App:
     def __init__(self, db, token='', today=dt.date.today):
         self.db, self.token, self.today = db, token, today
+        self.pending = {}  # confirm code -> (contract, expiry); memory only, lost on restart
 
     def route(self, method, path, auth='', body=None):
         if method == 'GET' and path == '/healthz':
@@ -43,6 +48,23 @@ class App:
                     return 400, {'error': 'contracts and sent history required'}
                 store.import_once(self.db, body['contracts'], body['sent'])
                 return 200, {'ok': True, 'contracts': len(body['contracts']), 'sent': len(body['sent'])}
+            if method == 'POST' and path == '/contracts/propose':
+                contract, action, preview = store.build_proposal(self.db, body)
+                now = time.time()
+                self.pending = {k: v for k, v in self.pending.items() if v[1] > now}
+                if len(self.pending) >= 20:
+                    return 429, {'error': 'too many open proposals'}
+                code = secrets.token_hex(8)
+                self.pending[code] = (contract, now + PROPOSAL_SECONDS)
+                return 200, {'action': action, 'preview': preview, 'confirm_code': code,
+                             'expires_in': PROPOSAL_SECONDS, 'saved': False}
+            if method == 'POST' and path == '/contracts/confirm':
+                code = body.get('confirm_code') if isinstance(body, dict) else None
+                entry = self.pending.pop(code, None) if isinstance(code, str) else None
+                if not entry or entry[1] <= time.time():
+                    return 410, {'error': 'confirm code unknown, used or expired'}
+                store.save_contract(self.db, entry[0])
+                return 200, {'ok': True, 'id': entry[0]['id']}
             if method == 'PUT' and path == '/contracts':
                 store.save_contract(self.db, body)
                 return 200, {'ok': True}
