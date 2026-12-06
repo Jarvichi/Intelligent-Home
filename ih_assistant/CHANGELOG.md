@@ -1,8 +1,16 @@
 # Changelog
 
-## [0.40.0] - 2026-12-05
+## [0.40.1] - 2026-12-05
 ### Added
 - The persona prompt from `GET /behaviour` now has a "contract documents" line: on a lease, insurance or mortgage document the persona proposes the details to IH Money, asks one question and saves only after a yes (Money `/contracts/propose`, `/contracts/confirm`). Task #498.
+
+## [0.40.0] - 2026-12-05
+### Added
+- Clara's question list and orders now live in the database (migration 2: tables `clara_questions` and `clara_orders`), so Clara can mark a question answered or track an order without editing a brain note (IH task #488).
+- `GET/POST /persona/<key>/questions` (list with optional `?status=`, add `{text, why}`, update `{number, status: open|later|answered, date, link}`, one-time seed `{import: [rows]}` into an empty table) and `GET/POST /persona/<key>/orders` (list with `?open=1`, add `{item, eta, next_step}`, update `{id, status: ordered|shipped|delayed|delivered|cancelled, eta, next_step, delivered}`).
+- Status shows row counts only, never question or order text. Degraded mode (no database): these endpoints answer 503 instead of writing files.
+- No question text is shipped in the add-on: the list is seeded from the private brain note by the import call.
+- Not in this release: tone dials as options (the spec only names them; names and defaults still to be chosen by the owner).
 
 ## [0.39.2] - 2026-12-05
 ### Fixed
@@ -19,7 +27,7 @@
 
 ## [0.39.0] - 2026-12-04
 ### Added
-- Non-work days from the calendar (Andrew, 4 Dec 2026): per-persona option `off_work_words` (for example `holiday`, `off work`, `annual leave`). An ALL-DAY event in the persona's `calendars` that covers a day and whose title contains one of those words makes it a non-work day: the weekday `busy_windows` do not apply that day (calendar events and meal times still do). Empty by default = no change. `GET /persona/<key>/plan` shows `off_work` for today.
+- Non-work days from the calendar: per-persona option `off_work_words` (for example `holiday`, `off work`, `annual leave`). An ALL-DAY event in the persona's `calendars` that covers a day and whose title contains one of those words makes it a non-work day: the weekday `busy_windows` do not apply that day (calendar events and meal times still do). Empty by default = no change. `GET /persona/<key>/plan` shows `off_work` for today.
 
 ## [0.38.2] - 2026-12-04
 ### Added

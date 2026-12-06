@@ -33,7 +33,7 @@ def allowance_number(value, message):
     return int(value) if float(value).is_integer() else round(float(value),1)
 
 def validate(doc):
-    if not isinstance(doc, dict) or set(doc) - {'name','fuel_type','entities','actions','images','plate','source','enabled','annual_allowance','lease_end_allowance'} or not {'name','fuel_type','entities','actions'} <= set(doc): raise Invalid('Check the vehicle settings.')
+    if not isinstance(doc, dict) or set(doc) - {'name','fuel_type','entities','actions','images','plate','source','enabled','annual_allowance','lease_end_allowance','lease_id'} or not {'name','fuel_type','entities','actions'} <= set(doc): raise Invalid('Check the vehicle settings.')
     name, fuel, fields, actions = doc['name'], doc['fuel_type'], doc['entities'], doc['actions']
     if not isinstance(name,str) or not name.strip() or len(name.strip())>80 or any(ord(c)<32 for c in name): raise Invalid('Enter a vehicle name.')
     plate=doc.get('plate','')
@@ -66,7 +66,49 @@ def validate(doc):
     for key,label in (('annual_allowance','yearly'),('lease_end_allowance','total')):
         number=allowance_number(doc.get(key),'Enter the %s lease mileage as a number of miles, or leave it empty.'%label)
         if number is not None: out[key]=number
+    lease=doc.get('lease_id')
+    if lease is not None and not isinstance(lease,str): raise Invalid('Check the lease setting.')
+    if lease is not None and lease.strip():
+        lease=lease.strip()
+        if len(lease)>80 or any(ord(c)<32 for c in lease): raise Invalid('Check the lease setting.')
+        out['lease_id']=lease
     return out
+
+LEASE_SENSOR='sensor.lifestyle_money_contracts'
+
+def _number(value):
+    """A finite number from a number or numeric text, else None."""
+    if isinstance(value,bool): return None
+    if isinstance(value,str):
+        try: value=float(value.strip().replace(',',''))
+        except ValueError: return None
+    if isinstance(value,(int,float)) and value==value and abs(value)!=float('inf'): return float(value)
+    return None
+
+def _date(value):
+    try: return datetime.strptime(str(value)[:10],'%Y-%m-%d').date()
+    except ValueError: return None
+
+def lease_rows(states):
+    """The Money car-lease rows (id, name) published by the Money add-on; empty when the sensor is missing."""
+    for row in states or []:
+        if isinstance(row,dict) and row.get('entity_id')==LEASE_SENSOR:
+            rows=(row.get('attributes') or {}).get('rows') if isinstance(row.get('attributes'),dict) else None
+            return [{'id':str(r['id']),'name':str(r.get('name') or r['id'])[:80]} for r in rows or [] if isinstance(r,dict) and r.get('id') is not None and r.get('kind')=='car lease']
+    return []
+
+def lease_metric(row, today):
+    """The allowed_mileage metric from a Money row, or None when it lacks a start date or miles a year. Same rule as Money: miles a year x days since start / 365, and it stops growing at the collection date."""
+    yearly,start=_number(row.get('miles_per_year')),_date(row.get('start'))
+    if not yearly or yearly<=0 or not start: return None
+    collect=_date(row.get('collection_date'))
+    days=max(0,((min(today,collect) if collect else today)-start).days)
+    value={'state':str(int(yearly*days/365+0.5)),'unit':'mi','updated':'','annual_allowance':yearly,'lease_name':str(row.get('name') or '')[:80]}
+    end=_date(row.get('end'))
+    if end and end>start: value['lease_end_allowance']=int(yearly*(end-start).days/365+0.5)
+    pence=_number(row.get('excess_mile_pence'))
+    if pence is not None and pence>0: value['excess_pence']=pence
+    return value
 
 def build(kind, config, states, now=None):
     """One car in the common format. `kind` is the car's id."""
@@ -100,6 +142,13 @@ def build(kind, config, states, now=None):
             lat,lon=attributes.get('latitude'),attributes.get('longitude')
             if isinstance(lat,(int,float)) and isinstance(lon,(int,float)) and -90<=lat<=90 and -180<=lon<=180: value['latitude'],value['longitude']=lat,lon
         metrics[key]=value
+    lease_id=config.get('lease_id')
+    if lease_id:   # a linked Money lease wins over the sensor and the manual fields; a missing or deleted lease changes nothing
+        sensor=index.get(LEASE_SENSOR)
+        rows=(sensor.get('attributes') or {}).get('rows') if isinstance(sensor,dict) and isinstance(sensor.get('attributes'),dict) else None
+        row=next((r for r in rows or [] if isinstance(r,dict) and str(r.get('id'))==lease_id and r.get('kind')=='car lease'),None)
+        value=lease_metric(row,(now or datetime.now(timezone.utc)).date()) if row else None
+        if value: metrics['allowed_mileage']=value
     for key,path in config.get('images',{}).items():
         if key not in metrics or not metrics[key].get('picture'):
             metrics[key]={'state':'available','unit':'','updated':'','picture':path}

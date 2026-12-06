@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 import urllib.error
 from pathlib import Path
 
@@ -294,6 +295,38 @@ class CarHistoryTests(unittest.TestCase):
         sensor=[{'entity_id':'sensor.a','state':'11770','attributes':{'annual_allowance':'6000','lease_end_allowance':18000}}]
         m=cars.build('x',cfg,sensor)['metrics']['allowed_mileage']; self.assertEqual((m['annual_allowance'],m['lease_end_allowance']),(6000,18000))
         m=cars.build('x',cars.validate(base),plain)['metrics']['allowed_mileage']; self.assertNotIn('annual_allowance',m)
+
+class LeaseLinkTests(unittest.TestCase):
+    BASE={'source':'ha_entities','name':'M','fuel_type':'electric','entities':{},'actions':{}}
+    def states(self,**row):
+        r=dict({'id':'c1','kind':'car lease','name':'MINI','start':'2025-01-01','miles_per_year':'3650','excess_mile_pence':'6.6'},**row)
+        return [{'entity_id':'sensor.lifestyle_money_contracts','state':'2','attributes':{'rows':[r,{'id':'l2','kind':'loan','name':'Loan'}]}}]
+    def build(self,states,lease='c1',day=(2025,4,11)):
+        cfg=cars.validate(dict(self.BASE,lease_id=lease)) if lease else cars.validate(self.BASE)
+        return cars.build('x',cfg,states,datetime(*day,tzinfo=timezone.utc))['metrics'].get('allowed_mileage')
+    def test_validate(self):
+        self.assertEqual(cars.validate(dict(self.BASE,lease_id=' c1 '))['lease_id'],'c1')
+        self.assertNotIn('lease_id',cars.validate(dict(self.BASE,lease_id='')))
+        with self.assertRaises(cars.Invalid): cars.validate(dict(self.BASE,lease_id=5))
+    def test_allowance_text_numbers_and_rate(self):
+        m=self.build(self.states())
+        self.assertEqual((m['state'],m['annual_allowance'],m['excess_pence']),('1000',3650.0,6.6))   # 100 days x 3650 / 365
+    def test_collection_stops_allowance(self):
+        m=self.build(self.states(collection_date='2025-02-10'))
+        self.assertEqual(m['state'],'400')
+    def test_no_rate(self):
+        self.assertNotIn('excess_pence',self.build(self.states(excess_mile_pence='')))
+    def test_deleted_or_wrong_kind_lease_keeps_old_display(self):
+        self.assertIsNone(self.build(self.states(),lease='gone'))
+        self.assertIsNone(self.build(self.states(),lease='l2'))
+        self.assertIsNone(self.build([],lease='c1'))
+        self.assertIsNone(self.build(self.states(miles_per_year='')))
+    def test_lease_wins_over_manual_fields(self):
+        cfg=cars.validate(dict(self.BASE,lease_id='c1',annual_allowance=9999))
+        m=cars.build('x',cfg,self.states(),datetime(2025,4,11,tzinfo=timezone.utc))['metrics']['allowed_mileage']
+        self.assertEqual(m['annual_allowance'],3650.0)
+    def test_lease_rows(self):
+        self.assertEqual(cars.lease_rows(self.states()),[{'id':'c1','name':'MINI'}]); self.assertEqual(cars.lease_rows([]),[])
 
 class ApiTokenTests(unittest.TestCase):
     def call(self, svc, method, path, token=None, body=None):

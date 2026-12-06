@@ -1995,6 +1995,53 @@ class Assistant:
         n = self.stores[key].update_state(rm)
         return 200, {'ok': True, 'removed': n}
 
+    def _list_call(self, fn):
+        """Run a question/order database call -> (code, body). No file fallback: degraded mode answers 503."""
+        try:
+            return 200, fn()
+        except assistantdb.DatabaseUnavailable:
+            return 503, {'ok': False, 'why': 'database not available'}
+        except ValueError as e:
+            return 400, {'ok': False, 'why': str(e)}
+
+    def questions_view(self, status=None):
+        def f():
+            return {'ok': True, 'questions': self.adb.questions_list(status or None)}
+        return self._list_call(f)
+
+    def questions_set(self, body):
+        """Body: {import: [rows]} (one-time seed), {text, why} (add), or {number, status, date?, link?} (update)."""
+        def f():
+            if 'import' in body:
+                if not isinstance(body['import'], list):
+                    raise ValueError('import: a list of rows')
+                return {'ok': True, 'imported': self.adb.questions_import(body['import'])}
+            if 'number' not in body:
+                return {'ok': True, 'number': self.adb.question_add(body.get('text'), body.get('why'))}
+            if not isinstance(body['number'], int) or isinstance(body['number'], bool):
+                raise ValueError('number: an integer')
+            if not self.adb.question_update(body['number'], body.get('status'), body.get('date'), body.get('link')):
+                return {'ok': False, 'why': 'no such question'}
+            return {'ok': True}
+        code, out = self._list_call(f)
+        return (404 if code == 200 and not out.get('ok') else code), out
+
+    def orders_view(self, open_only=False):
+        return self._list_call(lambda: {'ok': True, 'orders': self.adb.orders_list(open_only)})
+
+    def orders_set(self, body):
+        """Body: {item, status?, eta?, next_step?} (add) or {id, status?, eta?, next_step?, delivered?} (update)."""
+        def f():
+            if 'id' not in body:
+                return {'ok': True, 'id': self.adb.order_add(body)}
+            if not isinstance(body['id'], int) or isinstance(body['id'], bool):
+                raise ValueError('id: an integer')
+            if not self.adb.order_update(body['id'], body):
+                return {'ok': False, 'why': 'no such order'}
+            return {'ok': True}
+        code, out = self._list_call(f)
+        return (404 if code == 200 and not out.get('ok') else code), out
+
     def plan_rebuild(self, key):
         """Rebuild TODAY's plan now (Andrew, 4 Dec 2026: live mode was switched on after today's plan was made). Only for personas in
         adaptive_mode live with checkin_plan on. Slots already sent or done, agreed times and anything due this minute stay; every
@@ -3078,6 +3125,10 @@ def make_handler(app):
                 return self._send(200, {'ok': True, 'profile': app.stores[key].profile()})
             if method == 'GET' and act == 'usage_texts' and len(parts) == 3:
                 return self._send(*app.usage_texts_view(key))
+            if method == 'GET' and act == 'questions' and len(parts) == 3:
+                return self._send(*app.questions_view((parse_qs(u.query).get('status') or [''])[0]))
+            if method == 'GET' and act == 'orders' and len(parts) == 3:
+                return self._send(*app.orders_view((parse_qs(u.query).get('open') or ['0'])[0] == '1'))
             if method == 'GET' and act == 'checkin_rules' and len(parts) == 3:
                 return self._send(*app.checkin_rules_view(key))
             if method != 'POST':
@@ -3134,6 +3185,10 @@ def make_handler(app):
                 return self._send(*app.checkin_offer(key, body))
             if act == 'plan' and len(parts) == 4 and parts[3] == 'rebuild':
                 return self._send(*app.plan_rebuild(key))
+            if act == 'questions' and len(parts) == 3:
+                return self._send(*app.questions_set(body))
+            if act == 'orders' and len(parts) == 3:
+                return self._send(*app.orders_set(body))
             if act == 'agree' and len(parts) == 3:
                 return self._send(*app.agree(key, body))
             if act == 'agree' and len(parts) == 4 and parts[3] == 'remove':
