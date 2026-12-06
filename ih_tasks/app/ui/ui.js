@@ -115,12 +115,24 @@
     var r = (state.meta ? state.meta.close_reasons : []).filter(function (x) { return x.id === id; })[0];
     return r ? r.label : id;
   }
+  /* Done and Closed arrive as the newest 100 only; this loads the rest (also done on its own when you search or pick Done/Closed). */
+  function moreButton(c) {
+    var b = el('button', { 'class': 't-button', type: 'button', text: 'Show all ' + c.count + ' (' + c.hidden + ' older)' });
+    b.addEventListener('click', function () { needAll(true); });
+    return b;
+  }
+  function needAll(force) {
+    if (state.all || !state.board) return;
+    var hasHidden = state.board.columns.some(function (c) { return c.hidden; });
+    if (hasHidden && (force || $('f-search').value.trim() || $('f-stage').value === 'done' || $('f-stage').value === 'closed')) { state.all = true; loadBoard(); }
+  }
   function renderBoard() {
     var b = state.board; if (!b) return;
+    needAll(false);
     var board = $('board'), shown = 0, total = 0, only = $('f-stage').value, suppressed = 0, visibleColumns = 0, selectedHidden = false;
     clear(board);
     b.columns.forEach(function (c) {
-      total += c.tasks.length;
+      total += c.count != null ? c.count : c.tasks.length;
       var tasks = c.tasks.filter(matches);
       if (hiddenColumns.indexOf(c.stage) >= 0) {
         suppressed += tasks.length;
@@ -130,9 +142,10 @@
       }
       shown += tasks.length;
       if (c.stage === 'closed') {
-        $('closed-title').textContent = 'Closed (' + tasks.length + ')';
+        $('closed-title').textContent = 'Closed (' + (c.hidden ? c.count : tasks.length) + (c.hidden ? ', newest ' + c.tasks.length + ' shown' : '') + ')';
         clear($('closed-list'));
         tasks.forEach(function (t) { $('closed-list').appendChild(card(t)); });
+        if (c.hidden) $('closed-list').appendChild(moreButton(c));
         $('closed-box').hidden = !!only && only !== 'closed';
         if (only === 'closed') $('closed-box').open = true;
         return;
@@ -140,8 +153,8 @@
       if (only && only !== c.stage) return;
       visibleColumns++;
       board.appendChild(el('section', { 'class': 't-col', 'aria-label': c.label }, [
-        el('h2', {}, [c.label, el('span', { text: String(tasks.length) })]),
-        el('div', { 'class': 't-col-list' }, tasks.length ? tasks.map(card) : [el('p', { 'class': 't-empty', text: 'Nothing here' })])
+        el('h2', {}, [c.label, el('span', { text: String(c.hidden ? c.count : tasks.length) })]),
+        el('div', { 'class': 't-col-list' }, (tasks.length ? tasks.map(card) : [el('p', { 'class': 't-empty', text: 'Nothing here' })]).concat(c.hidden ? [moreButton(c)] : []))
       ]));
     });
     board.hidden = only === 'closed' || visibleColumns === 0;
@@ -257,7 +270,7 @@
       box.appendChild(el('p', { text: pending.length ? pending.length + ' reminder notification(s) waiting: ' + (info.reminder_delivery.configured ? 'the inbox could not be reached; retrying.' : 'inbox is not configured.') : 'No reminder notifications waiting.' }));
       pending.forEach(function (r) { box.appendChild(el('p', { text: '#' + r.id + ' · ' + r.title + ' · due ' + r.date })); });
     }).catch(function () { $('backup-info').textContent = 'Backup and reminder status unavailable.'; });
-    return api('GET', '/board').then(function (b) {
+    return api('GET', state.all ? '/board?all=1' : '/board').then(function (b) {
       state.board = b;
       var s = $('service-status');
       s.setAttribute('status', b.needs_input ? 'warn' : 'ok');

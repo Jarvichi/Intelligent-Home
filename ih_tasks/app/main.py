@@ -4,7 +4,7 @@
 API on IHT_PORT (bearer token; an empty token refuses everything except /healthz):
   api_token    -> the caller is a worker (or, with "actor": "check", an automated check). It can never act as the owner.
   owner_token  -> the caller is the owner (approve, reject, answer, reopen, import).
-  GET  /healthz (open)   GET /status   GET /board   GET /tasks?stage=a,b&needs_input=1&waiting=owner&q=text   GET /tasks/<n>   GET /tasks/<n>/history   GET /tasks/<n>/detail (dashboard drill-down text)
+  GET  /healthz (open)   GET /status   GET /board[?all=1]   GET /tasks?stage=a,b&needs_input=1&waiting=owner&q=text   GET /tasks/<n>   GET /tasks/<n>/history   GET /tasks/<n>/detail (dashboard drill-down text)
   GET  /labels (labels in use, with counts)   GET  /legacy?kind=todo_uid&value=...
   POST /tasks {title, description?, due?, priority? (high|normal|low), labels? (list of words), raised_by? (default: the caller; 'claude' for a worker or check),
                blocked_by? / depends_on? / relates_to? (lists of task numbers, set with the new task), source?, legacy?, allow_duplicate?}
@@ -43,7 +43,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.15.1'
+VERSION = '0.15.2'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -145,7 +145,7 @@ def dispatch(store, status, method, path, query, body, role, user=''):
         if path == '/status':
             return status()
         if path == '/board':
-            return store.board()
+            return store.board(all_old=((parse_qs(query).get('all') or [''])[0]) in ('1', 'true', 'yes'))
         if path == '/tasks':
             q = parse_qs(query)
             one = lambda k: (q.get(k) or [''])[0]
