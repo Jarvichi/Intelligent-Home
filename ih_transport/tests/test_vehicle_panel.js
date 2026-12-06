@@ -71,6 +71,11 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  // lease footer: only the total when the sensor has no annual allowance (the lease sensor gives its attributes as text, cars.py turns them into numbers)
  data={cars:[{id:'l',name:'Petrol',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{fuel:{state:'55',unit:'%'},odometer:{state:'18265.8',unit:'mi'},allowed_mileage:{state:'20055',unit:'mi',lease_end_allowance:24000}}}]};
  await window.IHVehiclePanel.refresh(root);all=text(root);assert(all.includes('24,000 total lease allowance'));assert(!all.includes('miles a year'));
+ // linked Money lease: over the allowance shows miles over and the cost; under it shows no cost
+ data={cars:[{id:'l',name:'T-Roc',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{odometer:{state:'1100',unit:'mi'},allowed_mileage:{state:'1000',unit:'mi',annual_allowance:3650,excess_pence:6.6}}}]};
+ await window.IHVehiclePanel.refresh(root);all=text(root);assert(all.includes('100 mi over = £6.60'),all);
+ data={cars:[{id:'l',name:'T-Roc',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{odometer:{state:'1100',unit:'mi'},allowed_mileage:{state:'1000',unit:'mi',annual_allowance:3650}}}]};
+ await window.IHVehiclePanel.refresh(root);all=text(root);assert(all.includes('100 mi over'));assert(!all.includes('= £'));
  // phone layout: one three-column row, whatever the width (the stylesheet no longer stacks the gauge)
  const css=fs.readFileSync(path.join(__dirname,'..','app','ui','ui.css'),'utf8');assert(!/\.vp-gwrap\{grid-column:1\/-1\}/.test(css),'gauge is not moved to its own row');assert(/@media\(max-width:600px\)\{\.vehicle-overview\.vp-row3\{grid-template-columns:minmax\(0,1fr\) minmax\(0,\.8fr\) minmax\(0,\.9fr\)/.test(css),'three columns on a phone');
  console.log('Shared vehicle panel handles selection, actions, fixture and stale data.');
