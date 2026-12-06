@@ -27,15 +27,16 @@
     if (week === null) week = number(latest.week); if (session === null) session = number(latest.session); if (pace === null) pace = number(latest.pace);
     $('usage-note').textContent = usingSample && latest.ts ? 'Some values use the last recorded sample from ' + new Date(latest.ts * 1000).toLocaleString() + '.' : usingSample ? 'Some usage values are unavailable.' : 'Live values from Home Assistant.';
     metric('week-used', week, '%'); metric('session-used', session, '%'); metric('week-pace', pace, ' points');
-    var hours = countdown && countdown.state !== 'no_data' ? number(countdown.hours_until_under) : null;
-    metric('hours-pace', hours, ' h');
     gauge('week-gauge', 'Week used', week, 0, 100, [[0,70,'good'],[70,90,'warning'],[90,100,'danger']]);
     gauge('session-gauge', 'Session used', session, 0, 100, [[0,70,'good'],[70,90,'warning'],[90,100,'danger']]);
     gauge('pace-gauge', 'Weekly pace', pace, -10, 10, [[-10,-1,'good'],[-1,0,'warning'],[0,10,'danger']]);
-    gauge('hours-gauge', 'Hours until under pace', hours, 0, 24, [[0,0.5,'good'],[0.5,1,'warning'],[1,24,'danger']]);
+    drawHours();
     resetText('week-reset', resetEntity(cfg.week_entity, '_week_usage', '_weekly_reset_time'));
     resetText('session-reset', resetEntity(cfg.session_entity, '_session_usage', '_session_reset_time'));
   }
+  var hoursLeft = null, hoursKey = '';
+  function drawHours() { var k = hoursLeft === null ? '' : String(Math.round(hoursLeft * 240)); if (k === hoursKey && $('hours-gauge').firstChild) return; hoursKey = k; gauge('hours-gauge', 'Hours until under pace', hoursLeft, 0, 24, [[0,0.5,'good'],[0.5,1,'warning'],[1,24,'danger']]); }
+  window.addEventListener('ih-clock', function (e) { hoursLeft = e.detail.hours; drawHours(); });
   function svg(tag, attrs, txt) { var n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (txt !== undefined) n.textContent = txt; return n; }
   function gauge(id, label, value, min, max, segments) {
     var host = $(id); host.textContent = '';

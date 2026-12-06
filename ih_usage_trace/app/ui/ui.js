@@ -185,11 +185,11 @@
     return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + m + 'm ' + s + 's';
   }
   function tick() {
-    var box = $('clock-text'), tile = $('clock').parentNode, state = 'no_data', text = 'No data', note;
+    var box = $('clock-text'), tile = $('clock').parentNode, state = 'no_data', text = 'No data', note, hrs = null;
     if (cd && cd.state !== 'no_data') {
       var left = cd.target_ts - (Date.now() / 1000 + offset);
-      if (cd.state === 'under' || left <= 0) { state = 'under'; text = 'Under pace now'; }
-      else { state = 'counting'; text = dhms(left); }
+      if (cd.state === 'under' || left <= 0) { state = 'under'; text = 'Under pace now'; hrs = 0; }
+      else { state = 'counting'; text = dhms(left); hrs = left / 3600; }
       note = 'Pace ' + cd.pace + ' points over an even spread; sample from ' + fmt(cd.sample_ts) + '. Counts down to ' + fmt(cd.target_ts) + ' if no more Claude is used; re-synced when new data arrives.';
     } else {
       note = cd && cd.sample_ts ? 'The newest sample is from ' + fmt(cd.sample_ts) + ' (older than 15 minutes) or has no pace.' : 'No usage samples yet.';
@@ -197,6 +197,7 @@
     tile.setAttribute('data-state', state);
     if (box.textContent !== text) { box.textContent = text; $('clock').setAttribute('aria-label', text); }
     $('clock-note').textContent = note;
+    window.dispatchEvent(new CustomEvent('ih-clock', {detail: {hours: hrs}}));
   }
   function loadClock() {
     return api('/countdown').then(function (d) { cd = d; offset = d.server_ts - Date.now() / 1000; tick(); }).catch(function () { cd = null; tick(); });
