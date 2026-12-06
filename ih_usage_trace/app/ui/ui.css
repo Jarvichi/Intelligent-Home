@@ -55,3 +55,4 @@ section h2{font-size:18px;margin:24px 0 8px}
 
 .u-gauge{max-width:210px;margin:8px auto 0}.u-gauge svg{display:block;width:100%;height:auto;overflow:visible}.u-gauge-segment{fill:none;stroke-width:12;stroke-linecap:butt}.u-gauge-segment.good{stroke:#2a9d62}.u-gauge-segment.warning{stroke:#dda521}.u-gauge-segment.danger{stroke:#da5b5b}.u-gauge-needle{stroke:var(--foreground);stroke-width:3;stroke-linecap:round}.u-gauge-hub{fill:var(--foreground)}.u-gauge text{fill:var(--muted-foreground);font:11px var(--ih-font)}
 .u-metric .u-clock-text{font-size:32px}
+.u-metric .u-clock[data-state=under] .u-clock-text{font-size:24px;line-height:38px}
