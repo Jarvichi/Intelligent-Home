@@ -188,7 +188,7 @@
     var box = $('clock-text'), tile = $('clock').parentNode, state = 'no_data', text = 'No data', hrs = null;
     if (cd && cd.state !== 'no_data') {
       var left = cd.target_ts - (Date.now() / 1000 + offset);
-      if (cd.state === 'under' || left <= 0) { state = 'under'; text = 'Now'; hrs = 0; }
+      if (cd.state === 'under' || left <= 0) { state = 'under'; text = 'Under pace'; hrs = 0; }
       else { state = 'counting'; text = dhms(left); hrs = left / 3600; }
     }
     tile.setAttribute('data-state', state);

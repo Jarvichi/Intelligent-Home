@@ -26,7 +26,7 @@
     var usingSample = week === null || session === null || pace === null;
     if (week === null) week = number(latest.week); if (session === null) session = number(latest.session); if (pace === null) pace = number(latest.pace);
     $('usage-note').textContent = usingSample && latest.ts ? 'Some values use the last recorded sample from ' + new Date(latest.ts * 1000).toLocaleString() + '.' : usingSample ? 'Some usage values are unavailable.' : 'Live values from Home Assistant.';
-    metric('week-used', week, '%'); metric('session-used', session, '%'); metric('week-pace', pace, ' points');
+    metric('week-used', week, '%'); metric('session-used', session, '%'); metric('week-pace', pace, ' pts');
     gauge('week-gauge', 'Week used', week, 0, 100, [[0,70,'good'],[70,90,'warning'],[90,100,'danger']]);
     gauge('session-gauge', 'Session used', session, 0, 100, [[0,70,'good'],[70,90,'warning'],[90,100,'danger']]);
     gauge('pace-gauge', 'Weekly pace', pace, -10, 10, [[-10,-1,'good'],[-1,0,'warning'],[0,10,'danger']]);
