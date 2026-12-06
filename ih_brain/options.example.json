@@ -18,6 +18,8 @@
   "ingest_url": "http://172.30.32.1:8790",
   "ingest_token": "",
   "local_sort_model": "",
+  "diary_past_days": 7,
+  "diary_ahead_days": 14,
   "ollama_url": "http://32c8114c-ih-ollama:11434",
   "instructions_mode": "off",
   "instructions_files": ["house"],

@@ -50,7 +50,12 @@ MIGRATIONS = [
         'status TEXT NOT NULL DEFAULT \'open\', status_date TEXT, answer_link TEXT);'
         'CREATE TABLE clara_orders(id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'ordered\', eta TEXT, '
         'next_step TEXT, delivered TEXT, updated TEXT NOT NULL)'),
+    (3, 'CREATE TABLE diary_private(id INTEGER PRIMARY KEY AUTOINCREMENT, persona TEXT NOT NULL, line_id TEXT NOT NULL, day TEXT NOT NULL, hhmm TEXT NOT NULL, '
+        'kind TEXT NOT NULL, text TEXT NOT NULL, topic TEXT, status TEXT, superseded_by TEXT, reason TEXT);'
+        'CREATE UNIQUE INDEX diary_private_line ON diary_private(persona, line_id);'
+        'CREATE INDEX diary_private_day ON diary_private(persona, day)'),
 ]
+DIARY_FIELDS = ('line_id', 'day', 'hhmm', 'kind', 'text', 'topic', 'status', 'superseded_by', 'reason')
 QUESTION_STATUS = ('open', 'later', 'answered')
 ORDER_STATUS = ('ordered', 'shipped', 'delayed', 'delivered', 'cancelled')
 QUESTION_FIELDS = ('number', 'text', 'why', 'status', 'status_date', 'answer_link')
@@ -486,6 +491,29 @@ class AssistantDB:
     @staticmethod
     def _clean(v, limit=TEXT_MAX):
         return v.strip()[:limit] if isinstance(v, str) and v.strip() else None
+
+    # ---- private diary (task #566): per person, never sent to the shared brain
+    def diary_rows(self, persona):
+        self._need_db()
+        rows = self._call(lambda: self.db.query('SELECT %s FROM diary_private WHERE persona=? ORDER BY day, hhmm, id' % ', '.join(DIARY_FIELDS), (persona,)))
+        return [dict(zip(DIARY_FIELDS, r)) for r in rows]
+
+    def diary_insert(self, persona, row):
+        self._need_db()
+        def put():
+            with self.db.tx() as con:
+                con.execute('INSERT INTO diary_private(persona, %s) VALUES(?,%s)' % (', '.join(DIARY_FIELDS), ','.join('?' * len(DIARY_FIELDS))),
+                            (persona,) + tuple(row.get(f) for f in DIARY_FIELDS))
+        self._call(put)
+
+    def diary_set_status(self, persona, line_id, status=None, superseded_by=None, reason=None):
+        """Only the status columns change; the text never does. -> True if a line without a status was marked."""
+        self._need_db()
+        def put():
+            with self.db.tx() as con:
+                return con.execute('UPDATE diary_private SET status=?, superseded_by=?, reason=? WHERE persona=? AND line_id=? AND status IS NULL',
+                                   (status, superseded_by, reason, persona, line_id)).rowcount > 0
+        return self._call(put)
 
     def questions_list(self, status=None):
         self._need_db()

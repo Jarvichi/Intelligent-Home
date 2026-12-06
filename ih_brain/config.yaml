@@ -1,5 +1,5 @@
 name: "Intelligent Home - Brain"
-version: "0.6.5"
+version: "0.7.0"
 slug: ih_brain
 image: "ghcr.io/jarvichi/{arch}-ih_brain"
 description: "Serves House Brain notes to Claude over MCP and provides an admin-only ingress UI to browse, search and read notes. Optional admin-only instructions editor (off by default)."
@@ -44,6 +44,8 @@ options:
   ingest_url: "http://172.30.32.1:8790"
   ingest_token: ""
   local_sort_model: ""
+  diary_past_days: 7
+  diary_ahead_days: 14
   ollama_url: "http://32c8114c-ih-ollama:11434"
   instructions_mode: "off"
   instructions_files:
@@ -69,6 +71,8 @@ schema:
   ingest_url: str?
   ingest_token: password?
   local_sort_model: str?
+  diary_past_days: int(0,365)?
+  diary_ahead_days: int(0,365)?
   ollama_url: str?
   instructions_mode: list(off|view|edit)?
   instructions_files:

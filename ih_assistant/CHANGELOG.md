@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.42.0] - 2026-12-06
+- Assistant diary (task #566): `POST /persona/<key>/diary` (body `op`: add, mark or read). Shared entries are forwarded to the ih_brain add-on (new options `brain_url`, `brain_token`); the persona is always the author. Private entries (`private: true`) are kept only in this add-on's own database (new table `diary_private`, schema 3, per person) and are never sent to ih_brain. `GET /persona/<key>/diary` reads. New card on the add-on page shows a person's private diary.
+- A new line may carry `replaces` (the old line is marked superseded); `mark` cancels or finishes a line. Text is never changed or deleted. Read returns current lines in a window (options `diary_past_days` 7, `diary_ahead_days` 14).
+- Limit: the private diary is not encrypted at rest (same as the message inbox).
+
 ## [0.41.0] - 2026-12-05
 ### Changed
 - One send path per chat, continued from 0.38.0: check-ins, usage notices, questions (`ask`) and GIFs now take the same per-chat lock as `/reply`, so a persona's messages to one person go out one at a time. The lock is re-entrant, so `/reply` can still send its GIF.

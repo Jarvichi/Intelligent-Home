@@ -7,8 +7,9 @@ from ihlib import trace
 import brainlib, mcp, extras, codex_todo, local_sort
 import ui_server
 import instructions_api
+import diary
 
-VERSION = '0.6.3'
+VERSION = '0.7.0'
 MAX_BODY = 512 * 1024
 
 
@@ -44,6 +45,8 @@ def load_options(path):
             'instructions_mode': instructions_api.clean_mode(o.get('instructions_mode')),
             'instructions_files': instructions_api.clean_files(o.get('instructions_files')),
             'instructions_user_ids': instructions_api.clean_user_ids(o.get('instructions_user_ids')),
+            'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diary.DEFAULT_PAST))),
+            'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diary.DEFAULT_AHEAD))),
             'local_sort_model': str(o.get('local_sort_model') or '').strip(),
             'ollama_url': str(o.get('ollama_url') or 'http://32c8114c-ih-ollama:11434').strip(),
             'ingest_url': str(o.get('ingest_url') or '').strip(),'ingest_token': str(o.get('ingest_token') or '').strip()}
@@ -170,7 +173,7 @@ def make_handler(st):
         def do_POST(self):
             p = self.path.split('?')[0].rstrip('/') or '/'
             if p not in ('/mcp', '/codex-mcp', '/codex-todo-mcp', '/', '/apple-notes', '/pocket-sync',
-                     '/local-sort/suggest', '/local-sort/filed'):
+                     '/local-sort/suggest', '/local-sort/filed', '/diary/add', '/diary/mark', '/diary/read'):
                 return self._send(404, {'ok': False})
             if not (self._codex_gate('codex_todo_token' if p == '/codex-todo-mcp' else 'codex_read_token') if p in ('/codex-mcp', '/codex-todo-mcp') else self._gate()):
                 return
@@ -181,6 +184,18 @@ def make_handler(st):
             if n < 0 or n > MAX_BODY:
                 return self._send(413, {'ok': False, 'why': 'body too large'})
             raw = self.rfile.read(n)
+            if p in ('/diary/add', '/diary/mark', '/diary/read'):
+                try:
+                    body = json.loads(raw or b'{}')
+                    if not isinstance(body, dict):
+                        raise ValueError('JSON object required')
+                    if p == '/diary/add':
+                        return self._send(200, diary.add(st.brain, body))
+                    if p == '/diary/mark':
+                        return self._send(200, diary.mark(st.brain, body))
+                    return self._send(200, diary.read(st.brain, body, past=st.opts['diary_past_days'], ahead=st.opts['diary_ahead_days']))
+                except ValueError as e:        # DiaryError, read-only refusal, secret refusal, bad JSON
+                    return self._send(400, {'ok': False, 'why': str(e)})
             if p == '/apple-notes':
                 try:
                     return self._send(200, st.apple_note(raw))

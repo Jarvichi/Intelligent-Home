@@ -46,6 +46,15 @@
         <div id="owner-list"></div>
         <p id="owner-empty" class="ih-empty-inline" hidden>Nothing sent yet.</p>
       </ih-card>
+
+      <ih-card id="diary-card" class="status-card">
+        <h2>Private diary</h2>
+        <p class="ih-metadata">Personal diary lines kept by one assistant for one person. They are stored only in this add-on and never reach the shared brain.</p>
+        <label class="owner-label" for="diary-persona">Person</label>
+        <select id="diary-persona" class="owner-field"></select>
+        <div id="diary-list"></div>
+        <p id="diary-empty" class="ih-empty-inline" hidden>No private lines yet.</p>
+      </ih-card>
       <ih-card id="today-card" class="status-card" hidden>
         <h2 id="today-title">Today</h2>
         <p id="today-sub" class="status-sub"></p>
@@ -74,5 +83,6 @@
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ui.js"></script>
   <script src="owner.js"></script>
+  <script src="diary.js"></script>
 </body>
 </html>
