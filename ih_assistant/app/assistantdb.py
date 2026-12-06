@@ -46,10 +46,24 @@ KEY_RE = re.compile(r'^[a-z][a-z0-9_]{1,20}$')    # same rule as store.KEY_RE
 MIGRATIONS = [
     (1, 'CREATE TABLE outbox_log(id INTEGER PRIMARY KEY AUTOINCREMENT, persona TEXT NOT NULL, ts TEXT NOT NULL, kind TEXT, entry TEXT NOT NULL);'
         'CREATE INDEX outbox_log_persona_kind ON outbox_log(persona, kind, id)'),
+    (2, 'CREATE TABLE clara_questions(id INTEGER PRIMARY KEY AUTOINCREMENT, number INTEGER NOT NULL UNIQUE, text TEXT NOT NULL, why TEXT NOT NULL DEFAULT \'\', '
+        'status TEXT NOT NULL DEFAULT \'open\', status_date TEXT, answer_link TEXT);'
+        'CREATE TABLE clara_orders(id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'ordered\', eta TEXT, '
+        'next_step TEXT, delivered TEXT, updated TEXT NOT NULL)'),
 ]
+QUESTION_STATUS = ('open', 'later', 'answered')
+ORDER_STATUS = ('ordered', 'shipped', 'delayed', 'delivered', 'cancelled')
+QUESTION_FIELDS = ('number', 'text', 'why', 'status', 'status_date', 'answer_link')
+ORDER_FIELDS = ('id', 'item', 'status', 'eta', 'next_step', 'delivered', 'updated')
+TEXT_MAX = 1000
+DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 EXPECTED_SCHEMA = MIGRATIONS[-1][0]
 
 _LOG = logging.getLogger('ih_assistant')
+
+
+class DatabaseUnavailable(Exception):
+    pass
 
 
 def _short(e):
@@ -463,6 +477,122 @@ class AssistantDB:
         t = threading.Thread(target=loop, daemon=True, name='assistantdb-maint')
         t.start()
         return t
+
+    # ---- Clara's question list and orders (database only: no file fallback, so degraded mode raises DatabaseUnavailable)
+    def _need_db(self):
+        if self.db is None:
+            raise DatabaseUnavailable(self.degraded or 'database not open')
+
+    @staticmethod
+    def _clean(v, limit=TEXT_MAX):
+        return v.strip()[:limit] if isinstance(v, str) and v.strip() else None
+
+    def questions_list(self, status=None):
+        self._need_db()
+        sql, args = 'SELECT %s FROM clara_questions' % ', '.join(QUESTION_FIELDS), []
+        if status:
+            sql += ' WHERE status=?'; args.append(status)
+        rows = self._call(lambda: self.db.query(sql + ' ORDER BY number', args))
+        return [dict(zip(QUESTION_FIELDS, r)) for r in rows]
+
+    def questions_import(self, rows):
+        """Seed the list from [{number, text, why, status, status_date, answer_link}]. Only into an EMPTY table (one-time import).
+        -> number of rows added (0 when the table already has rows)."""
+        self._need_db()
+        clean = []
+        for r in rows:
+            if not isinstance(r, dict) or not isinstance(r.get('number'), int) or isinstance(r.get('number'), bool) or not self._clean(r.get('text')):
+                raise ValueError('each row needs a number and text')
+            st = r.get('status') or 'open'
+            if st not in QUESTION_STATUS:
+                raise ValueError('status: %s' % '/'.join(QUESTION_STATUS))
+            clean.append((r['number'], self._clean(r['text']), self._clean(r.get('why')) or '', st, self._clean(r.get('status_date'), 10), self._clean(r.get('answer_link'), 200)))
+        if len({c[0] for c in clean}) != len(clean):
+            raise ValueError('duplicate number')
+        def put():
+            with self.db.tx() as con:
+                if con.execute('SELECT COUNT(*) FROM clara_questions').fetchone()[0]:
+                    return 0
+                con.executemany('INSERT INTO clara_questions(number, text, why, status, status_date, answer_link) VALUES(?,?,?,?,?,?)', clean)
+                return len(clean)
+        return self._call(put)
+
+    def question_add(self, text, why=''):
+        self._need_db()
+        text = self._clean(text)
+        if not text:
+            raise ValueError('text required')
+        def put():
+            with self.db.tx() as con:
+                n = con.execute('SELECT COALESCE(MAX(number), 0) + 1 FROM clara_questions').fetchone()[0]
+                con.execute('INSERT INTO clara_questions(number, text, why) VALUES(?,?,?)', (n, text, self._clean(why) or ''))
+                return n
+        return self._call(put)
+
+    def question_update(self, number, status, date=None, link=None):
+        """-> True if the question exists."""
+        self._need_db()
+        if status not in QUESTION_STATUS:
+            raise ValueError('status: %s' % '/'.join(QUESTION_STATUS))
+        if date is not None and not (isinstance(date, str) and DATE_RE.match(date)):
+            raise ValueError('date: YYYY-MM-DD')
+        def put():
+            with self.db.tx() as con:
+                cur = con.execute('UPDATE clara_questions SET status=?, status_date=?, answer_link=? WHERE number=?',
+                                  (status, date, self._clean(link, 200), number))
+                return cur.rowcount > 0
+        return self._call(put)
+
+    def orders_list(self, open_only=False):
+        self._need_db()
+        sql = 'SELECT %s FROM clara_orders' % ', '.join(ORDER_FIELDS)
+        if open_only:
+            sql += " WHERE status NOT IN ('delivered', 'cancelled')"
+        return [dict(zip(ORDER_FIELDS, r)) for r in self._call(lambda: self.db.query(sql + ' ORDER BY id'))]
+
+    def _order_fields(self, body, creating):
+        out = {}
+        if 'item' in body or creating:
+            out['item'] = self._clean(body.get('item'))
+            if not out['item']:
+                raise ValueError('item required')
+        if 'status' in body:
+            if body['status'] not in ORDER_STATUS:
+                raise ValueError('status: %s' % '/'.join(ORDER_STATUS))
+            out['status'] = body['status']
+        for k in ('eta', 'delivered'):
+            if k in body and body[k] is not None:
+                if not (isinstance(body[k], str) and DATE_RE.match(body[k])):
+                    raise ValueError('%s: YYYY-MM-DD' % k)
+                out[k] = body[k]
+        if 'next_step' in body:
+            out['next_step'] = self._clean(body.get('next_step'))
+        if out.get('status') == 'delivered' and 'delivered' not in out:
+            out['delivered'] = datetime.fromtimestamp(self.clock(), timezone.utc).strftime('%Y-%m-%d')
+        return out
+
+    def order_add(self, body):
+        self._need_db()
+        f = self._order_fields(body, True)
+        f['updated'] = ihdb._iso(self.clock())
+        def put():
+            with self.db.tx() as con:
+                cur = con.execute('INSERT INTO clara_orders(%s) VALUES(%s)' % (', '.join(f), ', '.join('?' * len(f))), list(f.values()))
+                return cur.lastrowid
+        return self._call(put)
+
+    def order_update(self, oid, body):
+        """-> True if the order exists."""
+        self._need_db()
+        f = self._order_fields(body, False)
+        if not f:
+            raise ValueError('nothing to change')
+        f['updated'] = ihdb._iso(self.clock())
+        def put():
+            with self.db.tx() as con:
+                cur = con.execute('UPDATE clara_orders SET %s WHERE id=?' % ', '.join(k + '=?' for k in f), list(f.values()) + [oid])
+                return cur.rowcount > 0
+        return self._call(put)
 
     # ---- status (counts only)
     def _health_now(self):
