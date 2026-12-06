@@ -1,11 +1,19 @@
 # Changelog
 
-## [0.40.0] - 2026-12-05
+## [0.41.0] - 2026-12-05
 ### Changed
 - One send path per chat, continued from 0.38.0: check-ins, usage notices, questions (`ask`) and GIFs now take the same per-chat lock as `/reply`, so a persona's messages to one person go out one at a time. The lock is re-entrant, so `/reply` can still send its GIF.
 - A check-in is dropped (logged as skipped, event `sent: false`) if the person wrote within `quiet_if_messaged_h` while it was queued; the check is made inside the lock.
 - The usage notice's 'answered in the meantime' test is repeated inside the lock.
 - Reminders and dates only raise events; they never send directly, so they need no lock.
+
+## [0.40.0] - 2026-12-05
+### Added
+- Clara's question list and orders now live in the database (migration 2: tables `clara_questions` and `clara_orders`), so Clara can mark a question answered or track an order without editing a brain note (IH task #488).
+- `GET/POST /persona/<key>/questions` (list with optional `?status=`, add `{text, why}`, update `{number, status: open|later|answered, date, link}`, one-time seed `{import: [rows]}` into an empty table) and `GET/POST /persona/<key>/orders` (list with `?open=1`, add `{item, eta, next_step}`, update `{id, status: ordered|shipped|delayed|delivered|cancelled, eta, next_step, delivered}`).
+- Status shows row counts only, never question or order text. Degraded mode (no database): these endpoints answer 503 instead of writing files.
+- No question text is shipped in the add-on: the list is seeded from the private brain note by the import call.
+- Not in this release: tone dials as options (the spec only names them; names and defaults still to be chosen by the owner).
 
 ## [0.39.2] - 2026-12-05
 ### Fixed
@@ -22,7 +30,7 @@
 
 ## [0.39.0] - 2026-12-04
 ### Added
-- Non-work days from the calendar (Andrew, 4 Dec 2026): per-persona option `off_work_words` (for example `holiday`, `off work`, `annual leave`). An ALL-DAY event in the persona's `calendars` that covers a day and whose title contains one of those words makes it a non-work day: the weekday `busy_windows` do not apply that day (calendar events and meal times still do). Empty by default = no change. `GET /persona/<key>/plan` shows `off_work` for today.
+- Non-work days from the calendar: per-persona option `off_work_words` (for example `holiday`, `off work`, `annual leave`). An ALL-DAY event in the persona's `calendars` that covers a day and whose title contains one of those words makes it a non-work day: the weekday `busy_windows` do not apply that day (calendar events and meal times still do). Empty by default = no change. `GET /persona/<key>/plan` shows `off_work` for today.
 
 ## [0.38.2] - 2026-12-04
 ### Added

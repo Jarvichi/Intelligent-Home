@@ -222,7 +222,7 @@ class Nightly(Base):
         c = s.adb.last_check
         self.assertTrue(c['ok'] and c['rows_match_live'])
         self.assertEqual(c['rows']['outbox_log'], 1)
-        self.assertEqual(c['schema_version'], 1)
+        self.assertEqual(c['schema_version'], 2)
 
     def test_no_second_snapshot_the_same_night_and_not_before_the_hour(self):
         s = self.store()
@@ -290,7 +290,7 @@ class Status(Base):
         s.adb._call(lambda: s.adb.maintain(5))
         h = s.adb.health()
         self.assertNotIn(MARKER, json.dumps(h))
-        self.assertEqual(h['schema_version'], 1)
+        self.assertEqual(h['schema_version'], 2)
         self.assertFalse(h['degraded'])
         self.assertEqual(h['rows']['outbox_log'], 1)
         self.assertEqual(h['snapshots'], 1)
@@ -307,7 +307,7 @@ class Status(Base):
         a.stores['pp'].update_state(lambda x: x.__setitem__('reminders', [{'text': MARKER}]))
         out = a.status()
         self.assertFalse(out['db_degraded'])
-        self.assertEqual(out['db']['schema_version'], 1)
+        self.assertEqual(out['db']['schema_version'], 2)
         self.assertNotIn(MARKER, json.dumps(out))
         self.assertEqual(out['personas']['pp']['inbox'], 1)
 

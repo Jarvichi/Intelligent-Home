@@ -129,6 +129,7 @@ class Handler(BaseHTTPRequestHandler):
             if method=='GET' and path=='/cars/config' and admin: return self.reply(200,{'cars':self.svc.cars.list(),'sources':cars.source_list()})
             if method=='GET' and path=='/cars/suggest' and admin:
                 query=parse_qs(parsed.query); return self.reply(200,cars.suggest((query.get('source') or [''])[0],self.svc.ha.get('states') or [],(query.get('contains') or [''])[0]))
+            if method=='GET' and path=='/cars/leases' and admin: return self.reply(200,{'leases':cars.lease_rows(self.svc.ha.get('states') or [])})
             if method=='POST' and path=='/cars/config' and admin: return self.reply(201,self.svc.cars.save(self.body()))
             match=re.fullmatch(r'/cars/config/([a-f0-9]{32})',path)
             if match and admin and method=='PUT': return self.reply(200,self.svc.cars.save(self.body(),match.group(1)))
