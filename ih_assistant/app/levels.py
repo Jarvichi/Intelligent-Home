@@ -148,6 +148,16 @@ def prompt_block(levels, key=None, fixed_rule=None):
     return '\n'.join(lines)
 
 
+# ---- documents to IH Money (0.40.0, task #498) ----
+DOCUMENT_TEXT = ('Contract documents: if the person sends a lease, insurance policy or mortgage document, work out which of these it is '
+                 '(car lease, insurance, mortgage, other) and read only what IH Money has fields for: name, kind, start, end, monthly_payment, payment_day, '
+                 'balance_snapshot {amount, as_of}, interest_rate_percent, miles_per_year, excess_mile_pence, collection_date. Leave out anything you cannot read; never guess and never ask extra questions about gaps. '
+                 'Call Money POST /contracts/propose with those fields (it saves nothing and returns a preview and a confirm_code). '
+                 'Then ask ONE question in your own words: "Shall I enter this into IH Money?" listing the preview lines (say whether it creates or updates). '
+                 'Only after a clear yes call POST /contracts/confirm with the confirm_code. On no or no answer, drop it and do not ask again. '
+                 'Keep the document and its figures in this chat only: never pass them to any outside service.')
+
+
 # ---- check-in offer (0.20.0) ----
 OFFER_EVERY_S = 7 * 86400
 OFFER_TEXT = ('Check-in offer: once, in this chat or check-in, ask lightly: "Would you like me to check in more often?" '

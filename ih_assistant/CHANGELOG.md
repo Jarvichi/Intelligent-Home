@@ -7,6 +7,10 @@
 - The usage notice's 'answered in the meantime' test is repeated inside the lock.
 - Reminders and dates only raise events; they never send directly, so they need no lock.
 
+## [0.40.1] - 2026-12-05
+### Added
+- The persona prompt from `GET /behaviour` now has a "contract documents" line: on a lease, insurance or mortgage document the persona proposes the details to IH Money, asks one question and saves only after a yes (Money `/contracts/propose`, `/contracts/confirm`). Task #498.
+
 ## [0.40.0] - 2026-12-05
 ### Added
 - Clara's question list and orders now live in the database (migration 2: tables `clara_questions` and `clara_orders`), so Clara can mark a question answered or track an order without editing a brain note (IH task #488).
