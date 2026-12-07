@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0] - 2026-12-07
+- New topics `places` and `route`. `GET /data/places?q=<place or postcode>` geocodes with OpenStreetMap Nominatim; `GET /data/route?from=<lat,lon or place>&to=<lat,lon or place>` gives driving km and minutes from OSRM (no traffic). Logic ported from the Jobs car_charge plugin (full string, then UK postcode, then leading address parts dropped; straight line x 1.3 when OSRM is down, flagged `estimate`). Only the place text goes to Nominatim and only coordinates to OSRM.
+- Nominatim usage policy: one outside call at a time, at least 1.1 s apart across all clients; identifying User-Agent from the new option `places_user_agent` (generic default; add a contact); answers cached hard in `/data/places.json` (found 90 days, not found 7 days, route 30 days, failures never cached, max 3000 entries); an expired entry is served flagged `stale` if the service fails. New options `places_countrycodes` (default `gb`) and `osrm_url` (https only, default the public OSRM server). Jobs car_charge and ih_where are unchanged; clients switch later. Based on 0.6.0 (showtimes).
+
 ## [0.6.0] - 2026-12-07
 - New topic `showtimes`: `GET /data/showtimes?cinema=&film=&date=YYYY-MM-DD` (cinema listings from SerpApi / Google). Fetch and parse ported from the AI Layer's `serpapi` provider; web search and game art stay there. New options `serpapi_key` (empty by default, never returned, logged or cached), `showtimes_default_cinema`, `showtimes_cache_h` (default 12), `showtimes_daily_cap` (default 20 live calls a day, counted before the call). SerpApi is paid, so one listing per (film, cinema) is cached on disk (`/data/showtimes.json`, survives restarts), the `date` param only filters it, and when SerpApi fails or the cap is hit the last listing is served flagged `stale` for up to 7 days. The AI Layer is unchanged; it switches later. Based on 0.5.0 (news).
 
