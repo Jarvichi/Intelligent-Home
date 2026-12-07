@@ -8,7 +8,8 @@ import re
 import urllib.request
 
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
-# "Make it so" and "Engage" are NOT canned lines on their own: they only make sense as the answer to a Data line ("System ready for execution, sir").
+# "Make it so" and "Engage" are NOT canned lines on their own. The model may use them only in context, as the captain's approval of something the line has just said
+# (the fire is lit, the kettle is ready); never as the greeting itself (Andrew 7 Dec 2026).
 DEFAULT_LINES = [
     'Welcome home, {name}. The bridge has been awaiting your return.',
     'Ah, {name}. Welcome aboard. Tea, Earl Grey, hot, is the only reasonable response to a day like this.',
@@ -17,7 +18,8 @@ DEFAULT_LINES = [
     '{name}, you are home. Our revels now are ended. The kettle, however, is only beginning.',
     'Welcome, {name}. We are such stuff as dreams are made on, and tonight, the sofa is waiting.',
 ]
-FORBIDDEN = re.compile(r"(?i)make it so|engage\b|https?://|www\.|[\[\]{}*_#`<>]|\(\s*(?:pause|smiles|laughs)")
+ORDER = re.compile(r"(?i)\b(make it so|engage)\b")
+FORBIDDEN = re.compile(r"(?i)https?://|www\.|[\[\]{}*_#`<>]|\(\s*(?:pause|smiles|laughs)")
 SECRET_RE = re.compile(r'(?i)(\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b|\b[A-Za-z0-9_\-]{32,}\b)')
 
 
@@ -105,14 +107,21 @@ def build_prompt(name, facts, max_chars):
     return ('You are Captain Jean-Luc Picard, performed as Patrick Stewart would perform him, welcoming %(name)s home through the house speakers. '
             'Write ONE or TWO spoken sentences, at most %(n)d characters in total. Weave in one or two of the facts below naturally, with warmth and a dry wit; '
             'a touch of Shakespeare is welcome. Do not list the facts, do not invent others, no stage directions, no quotation marks, no emoji, no markdown. '
-            'Do NOT say "Make it so" or "Engage". Reply with the spoken line only.\nFacts:\n%(facts)s\n'
+            'Use "Make it so" or "Engage" ONLY when it makes sense in context: as the captain approving something your line has just said (for example the fire is lit '
+            'and the kettle is on, so make it so). Never use them as the greeting or as a stand-alone line, and most welcomes should not use them at all. '
+            'Reply with the spoken line only.\nFacts:\n%(facts)s\n'
             % {'name': name, 'n': max_chars, 'facts': '\n'.join('- ' + f for f in facts)})
 
 
 def clean_line(text, max_chars):
-    """-> the line, or '' if it is unusable (too long, empty, has links/markup, or says the reserved phrases)."""
+    """-> the line, or '' if it is unusable (too long, empty, has links/markup, or opens with Make it so / Engage)."""
     t = ' '.join(str(text or '').replace('"', '').replace('“', '').replace('”', '').split())
     if not t or len(t) > max_chars or FORBIDDEN.search(t):
+        return ''
+    m = ORDER.search(t)
+    if m and not t[:m.start()].strip(' .,;:!-'):
+        return ''  # the order may not open the line or be the whole line: it has to answer something said first
+    if m and len(ORDER.findall(t)) > 1:
         return ''
     return t
 
