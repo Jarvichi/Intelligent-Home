@@ -177,6 +177,52 @@ class TBus(unittest.TestCase):
     def test_parse_windows_ignores_bad_lines(self):
         self.assertEqual(B.parse_windows(['nonsense', 'mon@25:00', 'mon@07:45', 'S:tue,wed@08:00']), [('', {0}, 465), ('S', {1, 2}, 480)])
 
+    ROUTE = ['STOP1:inbound:50.90,-3.05;50.95,-3.00;STOP1@50.96,-3.00;50.97,-3.00']
+
+    def test_route_eta_projected_along_route(self):
+        h = self.make(bus_routes=self.ROUTE)
+        d = h.get('bus', {'route': '30', 'stop': 'STOP1'}, 'a')[1]['data']
+        by = {x['vehicle']: x for x in d['buses']}
+        self.assertEqual([x['vehicle'] for x in d['buses']], ['V-1', 'V-2', 'V-3'])       # route ETA first, straight-line (outbound) last
+        self.assertEqual((by['V-1']['eta_method'], by['V-2']['eta_method'], by['V-3']['eta_method']), ('route', 'route', 'straight_line'))
+        self.assertAlmostEqual(by['V-1']['rem_km'], B.km((50.95, -3.00), (50.96, -3.00)), places=2)
+        self.assertAlmostEqual(by['V-1']['eta_min'], by['V-1']['rem_km'] * 1.25 / 35 * 60, delta=0.1)
+        self.assertAlmostEqual(by['V-2']['rem_km'], B.km((50.90, -3.05), (50.95, -3.00)) + by['V-1']['rem_km'], places=1)
+        self.assertGreater(by['V-2']['eta_min'], by['V-1']['eta_min'])
+        for k in ('vehicle', 'distance_km', 'eta_min', 'age_min', 'stale'):       # old fields stay
+            self.assertIn(k, by['V-1'])
+
+    def test_no_route_is_straight_line_unchanged(self):
+        h = self.make()
+        d = h.get('bus', {'route': '30', 'stop': 'STOP1'}, 'a')[1]['data']
+        self.assertEqual({x['eta_method'] for x in d['buses']}, {'straight_line'})
+        self.assertEqual([x['vehicle'] for x in d['buses']], ['V-1', 'V-3', 'V-2'])
+        self.assertAlmostEqual(d['buses'][0]['eta_min'], d['buses'][0]['distance_km'] * 1.25 / 35 * 60, delta=0.1)
+
+    def test_bus_past_stop_or_off_route_has_no_eta(self):
+        h = self.make(bus_routes=self.ROUTE)
+        rec = datetime.fromtimestamp(self.clock.t - 60, TZ).isoformat()
+        self.fake.body = feed(rec, activity('P-1', 50.965, -3.00, rec), activity('F-1', 51.5, -2.0, rec))
+        d = h.get('bus', {'route': '30', 'stop': 'STOP1'}, 'a')[1]['data']
+        for x in d['buses']:
+            self.assertEqual(x['eta_method'], 'passed_or_off_route')
+            self.assertNotIn('eta_min', x)
+        self.assertIn('route 30', h.text('bus', {'ok': True, 'data': d}).lower().replace('route30', 'route 30'))
+
+    def test_parse_routes_ignores_bad_lines(self):
+        stops = {'STOP1': (50.96, -3.00)}
+        self.assertEqual(B.parse_routes(['x', 'STOP1:up:1,2;3,4', 'NOPE1:inbound:1,2;3,4', 'STOP1:inbound:50.9,-3;1,2', 'STOP1:inbound:STOP1@50.96,-3.0;50.97,-3.0'], stops), {})
+        r = B.parse_routes(['STOP1:inbound:50.90,-3.05;50.95979,-3.00;50.97,-3.0'], stops)       # no code: nearest point within 0.1 km
+        self.assertEqual(r[('STOP1', 'inbound')][1], 1)
+
+    def test_route_does_not_change_polling(self):
+        h = self.make(bus_routes=self.ROUTE, bus_windows=['mon@07:45'])
+        h.get('bus', {'route': '30', 'stop': 'STOP1'}, 'a')
+        self.assertEqual(len(self.fake.seen), 1)
+        for i in range(3):
+            h.get('bus', {'route': 'L%d' % i}, 'a')
+        self.assertEqual(h.get('bus', {'route': 'L9'}, 'a')[0], 503)
+
     def test_topic_listed(self):
         h = self.make()
         self.assertIn('bus', [x['topic'] for x in h.topics()])

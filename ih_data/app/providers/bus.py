@@ -8,7 +8,12 @@ Poll policy ("window"): with bus_windows set, BODS is only called inside a windo
 its last cached feed (flagged not live) without calling BODS. With bus_windows empty every time is allowed, limited only by the minimum interval cache.
 bus_windows entries: "<days>@<HH:MM>" or "<STOP>:<days>@<HH:MM>" (days: mon,tue,... ; HH:MM = the usual time; window = from usual - bus_window_before_min
 to usual + bus_window_after_min, defaults 25 and 10). bus_closed entries: "YYYY-MM-DD" or "YYYY-MM-DD..YYYY-MM-DD" (days with no bus window).
-bus_stops entries: "<code>:<lat>:<lon>". The ETA is a straight-line distance x road factor / average speed, not a timetable.
+bus_stops entries: "<code>:<lat>:<lon>". The ETA is never a timetable.
+ETA (eta_method): with a route configured for the stop (bus_routes) it is the distance ALONG the route x road factor / average speed ("route", ported unchanged
+from the Jobs bus_watch plugin: project the bus onto the route's stop sequence). A bus that already passed the stop, or is more than 6 km off the route, gets
+"passed_or_off_route" and no eta_min. Without a route (or for the other direction) it stays the old straight-line distance x road factor / speed ("straight_line").
+bus_routes entries: "<stop code>:<inbound|outbound>:<point>;<point>;..." points in route order, each "<lat>,<lon>" or "<code>@<lat>,<lon>"; the point whose code
+equals the stop code (else the point within 0.1 km of the stop's bus_stops position) is the stop, later points are beyond it. Bad lines are ignored.
 """
 import math
 import re
@@ -61,6 +66,63 @@ def parse(xml):
                         'lon': float(g(m + 's:VehicleLocation/s:Longitude')), 'rec': datetime.fromisoformat(g('s:RecordedAtTime')),
                         'origin': g(m + 's:OriginName'), 'dest': g(m + 's:DestinationName')})
         except Exception:
+            continue
+    return out
+
+
+# ---------------- route-projected ETA (ported unchanged from the Jobs bus_watch plugin: project, remaining_km) ----------------
+def project(p, a, b):
+    """Nearest point on segment a-b: (distance km from p, fraction t)."""
+    ax = (b[1] - a[1]) * math.cos(math.radians(a[0]))
+    ay = b[0] - a[0]
+    px = (p[1] - a[1]) * math.cos(math.radians(a[0]))
+    py = p[0] - a[0]
+    t = 0 if ax == 0 and ay == 0 else max(0, min(1, (px * ax + py * ay) / (ax * ax + ay * ay)))
+    return km(p, (a[0] + t * ay, a[1] + t * (b[1] - a[1]))), t
+
+
+def remaining_km(pl, si, p):
+    """km along the polyline pl from the bus p to point index si (the stop), or None if the bus is past it or more than 6 km from the route. -> (km or None, off-route km)."""
+    best = None
+    for i in range(len(pl) - 1):
+        d, t = project(p, pl[i], pl[i + 1])
+        if best is None or d < best[0]:
+            best = (d, i, t)
+    d, i, t = best
+    if d > 6:
+        return None, d
+    if i >= si:
+        return None, d
+    rem = (1 - t) * km(pl[i], pl[i + 1]) + sum(km(pl[j], pl[j + 1]) for j in range(i + 1, si))
+    return rem, d
+
+
+def parse_routes(lines, stops):
+    """['STOP1:inbound:A@50.9,-3.1;50.95,-3.0;STOP1@50.96,-3.0;50.97,-2.9'] -> {(stop, direction): (points, stop index)}. Bad lines are ignored."""
+    out = {}
+    for line in lines or []:
+        try:
+            stop, direction, pts = [x.strip() for x in str(line).split(':', 2)]
+            if direction not in ('inbound', 'outbound') or stop not in stops:
+                continue
+            pl, codes = [], []
+            for pt in pts.split(';'):
+                code, _, xy = pt.strip().rpartition('@')
+                lat, lon = xy.split(',')
+                pl.append((float(lat), float(lon)))
+                codes.append(code.strip())
+            if len(pl) < 2:
+                continue
+            if stop in codes:
+                si = codes.index(stop)
+            else:
+                dist = [km(stops[stop], q) for q in pl]
+                si = dist.index(min(dist))
+                if dist[si] > 0.1:
+                    continue
+            if si > 0:
+                out[(stop, direction)] = (pl, si)
+        except (ValueError, IndexError):
             continue
     return out
 
@@ -165,6 +227,12 @@ class Bus:
             except ValueError:
                 continue
         self.road_factor, self.speed = 1.25, 35.0
+        for attr, k, lo, hi in (('road_factor', 'bus_road_factor', 1.0, 3.0), ('speed', 'bus_speed_kmh', 5.0, 100.0)):
+            try:
+                setattr(self, attr, max(lo, min(hi, float(opts.get(k, getattr(self, attr))))))
+            except (TypeError, ValueError):
+                pass
+        self.routes = parse_routes(opts.get('bus_routes'), self.stops)
         self.policy = make_policy(opts)
         self.clock = clock
         self.opener = opener or urllib.request.build_opener(NoRedirect())
@@ -230,10 +298,22 @@ class Bus:
             if pos:
                 d = km(pos, (b['lat'], b['lon']))
                 row['distance_km'] = round(d, 2)
-                row['eta_min'] = round(d * self.road_factor / self.speed * 60, 1)
+                route = self.routes.get((stop, b['dir']))
+                if route:
+                    rem, off = remaining_km(route[0], route[1], (b['lat'], b['lon']))
+                    row['off_route_km'] = round(off, 2)
+                    if rem is None:
+                        row['eta_method'] = 'passed_or_off_route'
+                    else:
+                        row['eta_method'] = 'route'
+                        row['rem_km'] = round(rem, 2)
+                        row['eta_min'] = round(rem * self.road_factor / self.speed * 60, 1)
+                else:
+                    row['eta_method'] = 'straight_line'
+                    row['eta_min'] = round(d * self.road_factor / self.speed * 60, 1)
             out.append(row)
         if pos:
-            out.sort(key=lambda r: r['distance_km'])
+            out.sort(key=lambda r: (r.get('eta_method') != 'route', r['eta_min'] if r.get('eta_method') == 'route' else r['distance_km']) if self.routes else r['distance_km'])
         try:
             limit = max(1, min(20, int(params.get('limit', 10))))
         except ValueError:
