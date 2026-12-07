@@ -8,10 +8,10 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 """
 import hmac, json, time
 
-from providers import bus, car, news, rail, showtimes, weather
+from providers import bus, car, news, places, rail, route, showtimes, weather
 
-PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, news.TOPIC: news, showtimes.TOPIC: showtimes}
-PARAMS = ('cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
+PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route}
+PARAMS = ('cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -32,7 +32,7 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
@@ -40,6 +40,7 @@ class Hub:
         self._cache = {}
         self.news = news.News(opts, clock=clock, opener=news_opener)
         self.showtimes = showtimes.Showtimes(opts, clock=clock, opener=showtimes_opener, cache_path=showtimes_cache)
+        self.geo = places.Geo(opts, clock=clock, opener=places_opener, cache_path=places_cache, sleep=places_sleep)
         self.bus = bus.Bus(opts, clock=clock, opener=bus_opener)
         self.rail = rail.Rail(rail_db, opts.get('rtt_api_token'), opts.get('rtt_token_type') or 'access', clock=clock, opener=rail_opener) if rail_db else None
 
@@ -92,6 +93,8 @@ class Hub:
                 data = p.get(self.news, clean, now)
             elif topic == 'showtimes':
                 data = p.get(self.showtimes, clean, now)
+            elif topic in ('places', 'route'):
+                data = p.get(self.geo, clean, now)
             elif topic == 'car':
                 data = p.get(self.ha, self.cars, clean, now)
             else:
@@ -107,7 +110,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'news', 'showtimes'):
+            if topic in ('rail', 'bus', 'car', 'news', 'showtimes', 'places', 'route'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:

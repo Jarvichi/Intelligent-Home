@@ -1,8 +1,8 @@
 name: "Intelligent Home - Data"
-version: "0.6.0"
+version: "0.7.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
-description: "Read-only data hub: one interface for weather, rail, bus, car, news and showtimes (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+description: "Read-only data hub: one interface for weather, rail, bus, car, news, showtimes, places and route (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
 arch:
   - aarch64
   - amd64
@@ -41,6 +41,9 @@ options:
   showtimes_default_cinema: ""
   showtimes_cache_h: 12
   showtimes_daily_cap: 20
+  places_user_agent: ""
+  places_countrycodes: "gb"
+  osrm_url: "https://router.project-osrm.org"
   timezone: "Europe/London"
 schema:
   clients:
@@ -68,4 +71,7 @@ schema:
   showtimes_default_cinema: str?
   showtimes_cache_h: int(1,168)?
   showtimes_daily_cap: int(1,250)?
+  places_user_agent: str?
+  places_countrycodes: str?
+  osrm_url: str?
   timezone: str?
