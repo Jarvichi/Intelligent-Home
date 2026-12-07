@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 import bus
 import cars
+import datahub
 import entities
 import fuel
 import rail
@@ -32,6 +33,7 @@ class Services:
         self.cars = cars.CarStore(self.root / 'transport.sqlite')
         self.rail = rail.Rail(self.root / 'transport.sqlite', opts.get('rtt_api_token'), opts.get('rtt_token_type','access'), opts.get('rail_cache_seconds',300), opener=rail_opener)
         self.history_cache={}
+        self.hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # car state from ih_data when both options are set
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
         self.fuel = fuel.FuelLog(self.root, legacy_dir=str(self.bus.folder))   # shares the add-on database /data/ih.db with the bus deck answers
     def overview(self):
@@ -112,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             path=path[4:]
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
-            if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [])})
+            if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [],hub=self.svc.hub)})
             match=re.fullmatch(r'/cars/([a-f0-9]{32})/history',path)
             if match and method=='GET':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.car_history(match.group(1),int((query.get('hours') or ['48'])[0])))

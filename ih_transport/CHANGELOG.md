@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.0
+- Car state can come from the ih_data hub. New optional settings `data_url` (the hub, for example its host port 8870) and `data_token` (this add-on's entry in the hub's `clients`). When both are set, a car whose name matches a car in the hub's `cars` option (lower case, spaces as `_`) takes the fields the hub supplies (level, range, odometer, locks, doors, windows, service and so on) from `GET /data/car/<id>`; tyres, pictures, location, charge history, lease and controls still come from Home Assistant, and fill-ups stay in this add-on. If the hub is not set, is down, or does not know the car, the car is built from Home Assistant entities exactly as before. Answers are cached for 30 seconds.
+
 ## 0.7.0
 - A car can link to a Money car lease. New optional car setting `lease_id` and a "Lease" dropdown in the car settings (lists Money contracts of kind car lease, read from `sensor.lifestyle_money_contracts`; new admin route `GET api/cars/leases`). When linked, the lease's miles a year, start date, collection date and excess mile rate fill the lease mileage bar, and the panel shows "N mi over = £X" when the car is over (miles over only when the lease has no rate). Allowed miles follow Money's rule: miles a year x days since start / 365, stopping at the collection date. The linked lease wins over the allowance sensor and the manual fields; a missing or deleted lease, or one without miles a year or a start date, shows the old display with no error. Money itself is unchanged.
 
