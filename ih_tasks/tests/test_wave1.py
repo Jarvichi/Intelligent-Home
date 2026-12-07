@@ -231,6 +231,23 @@ class ListNotCappedAt500(Case):
         self.assertEqual(max(ids), 520)
 
 
+class ListLimitKeepsNewest(Case):
+    def test_limit_returns_newest_in_number_order(self):
+        for i in range(520):
+            self.s.create('Made-up task %d' % i, 'worker', allow_duplicate=True)
+        self.assertEqual([t['id'] for t in self.s.list(limit=10)], list(range(511, 521)))
+
+    def test_api_limit_and_bad_limit(self):
+        import main as MAIN
+        for i in range(15):
+            self.s.create('Made-up task %d' % i, 'worker', allow_duplicate=True)
+        r = MAIN.dispatch(self.s, lambda: {}, 'GET', '/tasks', 'limit=3', None, 'worker')
+        self.assertEqual([t['id'] for t in r['tasks']], [13, 14, 15])
+        for bad in ('abc', '0', '-2'):
+            with self.assertRaises(M.RuleError):
+                MAIN.dispatch(self.s, lambda: {}, 'GET', '/tasks', 'limit=' + bad, None, 'worker')
+
+
 class ListNotCapped(Case):
     def test_all_tasks_listed(self):
         for i in range(1200):

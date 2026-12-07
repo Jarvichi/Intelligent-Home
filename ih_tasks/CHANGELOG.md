@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.4] - 2026-12-07
+- `GET /tasks?limit=N` now works and returns the NEWEST N tasks (still in number order); before, the parameter was ignored and a limit in code kept the oldest. A bad limit (not a whole number, or below 1) gives a 400 error (task #565).
+
 ## [0.15.3] - 2026-12-06
 - A task parked behind another open task (blocked_by / depends_on) now has `waiting_on: "tasks"` and shows "Waiting for other tasks" on the board, the dashboard and the to-do mirror. It is no longer counted as needing your input, even if it still carries an old question (the question is kept). When the blocker is Done or Closed the task goes back to its normal state. `GET /tasks?waiting=tasks` works (task #564).
 
