@@ -12,6 +12,8 @@ import groceries_client
 import layouts
 import list_bridge
 import meal_merge
+import receipts
+import ticklog
 import service
 
 PEER = '172.30.32.2'
@@ -95,8 +97,12 @@ def main():
     shopping = list_bridge.ShoppingList(ha_client.HA(os.environ.get('SUPERVISOR_TOKEN','')), entity)
     meals = meal_merge.MealShopping(cooking_client.Cooking(opts.get('cooking_url') or '', opts.get('cooking_api_token') or ''), shopping)
     groceries = groceries_client.Groceries(opts.get('groceries_url') or '')
+    receipt = receipts.Receipts(shopping, receipts.Ledger(opts.get('groceries_url'), opts.get('groceries_api_token')), opts.get('shop_log_path') or '')
     def app():
-        return service.App(layouts.connect(os.path.join(data,'shopping.db')), shopping, opts.get('list_writes_enabled'), meals, groceries)
+        return service.App(layouts.connect(os.path.join(data,'shopping.db')), shopping, opts.get('list_writes_enabled'), meals, groceries, receipt)
+    if os.environ.get('SUPERVISOR_TOKEN') and opts.get('tick_log_enabled'):
+        log = ticklog.TickLog(shopping, os.path.join(data,'tick_log'), layouts.connect(os.path.join(data,'shopping.db')), opts.get('aisles_path') or '')
+        threading.Thread(target=log.run, daemon=True).start()
     ingress = HTTPServer(('0.0.0.0',8826),make_handler(app(), token, ingress=True))
     threading.Thread(target=ingress.serve_forever,daemon=True).start()
     HTTPServer(('0.0.0.0',8804),make_handler(app(), token)).serve_forever()

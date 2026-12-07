@@ -15,6 +15,8 @@ panel_title: "IH · Shopping"
 panel_icon: mdi:cart-variant
 panel_admin: false
 homeassistant_api: true
+map:
+  - share:rw
 ports:
   8804/tcp: null
 ports_description:
@@ -27,6 +29,10 @@ options:
   cooking_url: ""
   cooking_api_token: ""
   groceries_url: ""
+  groceries_api_token: ""
+  shop_log_path: ""
+  tick_log_enabled: false
+  aisles_path: ""
 schema:
   api_token: password?
   shopping_list_entity: str
@@ -34,3 +40,7 @@ schema:
   cooking_url: str?
   cooking_api_token: password?
   groceries_url: str?
+  groceries_api_token: password?
+  shop_log_path: str?
+  tick_log_enabled: bool?
+  aisles_path: str?
