@@ -24,6 +24,7 @@ import hearth as hearthmod
 import inbox_events as inboxmod
 import ownermsg as ownermsgmod
 import diary as diarymod
+import welcome as welcomemod
 import selfprompts as selfmod
 import random
 
@@ -277,6 +278,7 @@ def load_options(path):
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
             'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diarymod.AHEAD))),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
+            'ai_layer_url': str(o.get('ai_layer_url') or '').strip().rstrip('/'), 'ai_layer_token': str(o.get('ai_layer_token') or '').strip(),
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
             'inbox_live': o.get('inbox_events') == 'live', 'inbox_url': str(o.get('inbox_url') or 'http://172.30.32.1:8800').strip().rstrip('/'), 'inbox_token': str(o.get('inbox_token') or '').strip(),
@@ -337,7 +339,8 @@ class Assistant:
         if not (h['speaker'] and h['alarm_entity']):
             self.log('hearth: speaker or alarm_entity not set: bedtime message will not run')
         hz = hearthmod.Hearth(self.ha, h, hearthmod.make_speaker_client(self.opts.get('speaker_url'), self.opts.get('speaker_token')), self.now, self.sleep, self.log,
-                                lambda: self.is_live(k), store=self.stores[k], rng=self.rng)
+                                lambda: self.is_live(k), store=self.stores[k], rng=self.rng,
+                                ai=welcomemod.make_ai_client(self.opts.get('ai_layer_url'), self.opts.get('ai_layer_token')))
         hz.news = hearthmod.make_news_client(self.opts.get('news_url'), self.opts.get('news_token'), self.news_opener, NEWS_TIMEOUT_S)
         return hz
 
@@ -3076,8 +3079,11 @@ class Assistant:
         """Read-only: what Hearth would say now for 'armed' or 'failed' (it plays nothing and says nothing to the speaker)."""
         if self.hearth is None:
             return 404, {'ok': False, 'why': 'hearth is off'}
+        if event == 'welcome':   # the Picard welcome as it would be written right now (facts + model, or the lines); nothing is spoken
+            line, source = welcomemod.welcome_text(self.hearth, self.hearth.cfg['picard']['person_name'], self.now().timestamp())
+            return 200, {'ok': True, 'event': event, 'text': line, 'source': source, 'facts': welcomemod.gather_facts(self.hearth, self.hearth.cfg['picard']['person_name'])}
         if event not in ('armed', 'failed'):
-            return 400, {'ok': False, 'why': 'event is armed or failed'}
+            return 400, {'ok': False, 'why': 'event is armed, failed or welcome'}
         h = self.hearth
         return 200, {'ok': True, 'event': event, 'awake': h.awake(), 'would_speak': event == 'failed' or h.awake(), 'check_door_first': bool(h.suspect()) and event != 'failed', 'text': h.build(event, False)}
 
