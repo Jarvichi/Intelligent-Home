@@ -2,15 +2,16 @@
 
 GET /data                 -> list of topics
 GET /data/<topic>?...     -> {topic, ok, data, fetched_at, age_s, cached, stale} (JSON) or ?format=text for a plain-text block when the topic has one
+A provider may declare a poll policy: window(client, params, now) -> {open, next_open}; outside the window it answers from its own cache and makes no outside call (bus).
 Answers are cached a short time per (topic, params); when a provider fails the last good answer is served flagged stale for up to STALE_KEEP_S.
 The last good answer and per-client request counts live in /data/ih.db; tokens are options and never stored or logged.
 """
 import hmac, json, time
 
-from providers import rail, weather
+from providers import bus, rail, weather
 
-PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail}
-PARAMS = ('days', 'from', 'station', 'to', 'when')
+PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus}
+PARAMS = ('days', 'direction', 'from', 'limit', 'route', 'station', 'stop', 'to', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -31,11 +32,12 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self._cache = {}
+        self.bus = bus.Bus(opts, clock=clock, opener=bus_opener)
         self.rail = rail.Rail(rail_db, opts.get('rtt_api_token'), opts.get('rtt_token_type') or 'access', clock=clock, opener=rail_opener) if rail_db else None
 
     def who(self, header):
@@ -78,6 +80,8 @@ class Hub:
                 if self.rail is None:
                     raise LookupError('rail not set up')
                 data = p.get(self.rail, clean, now)
+            elif topic == 'bus':
+                data = p.get(self.bus, clean, now)     # the provider applies its own poll window (bus.window) before calling out
             else:
                 data = p.get(self.ha, clean, now)
             stale = bool(isinstance(data, dict) and data.get('stale'))     # a provider may serve its own last answer, flagged
@@ -91,7 +95,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic == 'rail':
+            if topic in ('rail', 'bus'):
                 return 400, {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:
@@ -101,7 +105,7 @@ class Hub:
             rows = self.db.query('SELECT at, body FROM last_good WHERE key=?', (key,))
         except Exception:
             pass
-        if rows and now - rows[0][0] <= STALE_KEEP_S:
+        if rows and now - rows[0][0] <= getattr(p, 'STALE_KEEP_S', STALE_KEEP_S):
             return 200, {'topic': topic, 'ok': True, 'data': json.loads(rows[0][1]), 'fetched_at': rows[0][0], 'age_s': int(now - rows[0][0]), 'cached': True, 'stale': True}
         return 503, {'topic': topic, 'ok': False, 'error': 'no data available'}
 

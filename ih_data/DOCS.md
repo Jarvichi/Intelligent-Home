@@ -24,9 +24,15 @@ Source order: `sensor.weather_forecast_best` (the Jobs Met Office job: Met Offic
 
 `GET /data/rail?from=TAU&to=BRI&when=2026-12-08T08:00:00` (`from` or `station` required: a station code; `to` and `when` optional; bad input gives 400). `data` = `from`, `to`, `services [{scheduled, expected, platform, destination, operator, cancelled}]`, `updated_at`, `stale`, optional `notice`. Needs the `rtt_api_token` option (Realtime Trains; `rtt_token_type` access or refresh). Own cache (5 min) and durable limits (9/min, 90/h, 900/day) in `/data/rail.sqlite`; when Realtime Trains fails the last result is served with `stale: true`. `when` is passed to Realtime Trains as `timeFrom`.
 
+## Topic: bus
+
+`GET /data/bus?route=30&stop=<code>&direction=inbound&limit=5` (`route` required; `stop` must be a code listed in `bus_stops`, else 400). `data` = `route`, `stop`, `buses [{vehicle, direction, origin, destination, lat, lon, recorded_at, age_min, stale, distance_km, eta_min}]` (nearest first when a stop is given; the last two only with a stop), `live`, `window_open`, `updated_at`, optional `next_window`, `notice`, `stale`. The ETA is straight-line distance x 1.25 / 35 km/h, a rough guide that does not know the route or which buses have passed the stop: filter with `direction` and `age_min`.
+Options: `bods_api_key` (Bus Open Data key, empty = topic answers 503), `bods_operator_ref` (optional filter), `bus_stops` (lines `<code>:<lat>:<lon>`), `timezone` (default Europe/London), `bus_min_interval_s` (feed cache, 15 to 600, default 30; max 4 BODS calls a minute).
+Poll policy: `bus_windows` lines `mon,tue,wed@07:45` (usual time) or `<stop>:mon@07:45` open BODS polling from usual - `bus_window_before_min` (25) to usual + `bus_window_after_min` (10); `bus_closed` lines `2026-12-21..2027-01-04` or a single date remove those days. Outside a window the answer is the last cached feed with `live: false` and `next_window`, and BODS is not called. With `bus_windows` empty, polling is always allowed. A cached bus feed is served stale for 15 minutes at most.
+
 ## Adding a topic
 
-Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now)`, optional `text(data)`, register it in `hub.PROVIDERS`, add tests, bump the version. Providers only read.
+Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now)`, optional `text(data)`, optional `window(client, params, now)` (poll policy: `{open, next_open}`), register it in `hub.PROVIDERS`, add tests, bump the version. Providers only read.
 
 # Data and backups
 
