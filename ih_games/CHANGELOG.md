@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-07
+- The PSN token now follows Home Assistant's PlayStation Network integration (task #547). New read-only map `homeassistant_config:ro`: every hour the add-on reads only the `playstation_network` entry of HA's config entries file and, when the token changed, stores it in its own database with an expiry of 60 days after the change was seen (the 12-hour expiry alert uses it). The `psn_npsso` option stays as a fallback. The token is never logged: the log says only "npsso synced from HA" or "npsso unchanged". Before the first sync `ih.db` is copied to `ih.db.before-npsso-sync`.
+
 ## [0.18.1] - 2026-12-07
 - Page standard (task #503): burger tools menu top right (Research, Operations console), player tabs use the shared `ihTabs` helper, no shadow on the selected tab. Shared UI copies refreshed.
 
