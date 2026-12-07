@@ -14,7 +14,7 @@ def rss(*items):
 
 
 BBC = rss(('Storm &amp; flood', 'https://www.bbc.co.uk/news/1', '&lt;p&gt;Heavy   rain&lt;/p&gt;', 'Mon, 07 Dec 2026 10:00:00 GMT',
-           '<media:thumbnail url="https://ichef.bbci.co.uk/a.jpg" width="240"/><media:thumbnail url="https://evil.example/b.jpg" width="900"/>'),
+           '<media:thumbnail url="https://ichef.bbci.co.uk/a.jpg" width="240"/><media:thumbnail url="https://evil.example/b.jpg" width="100"/>'),
           ('No link', 'http://insecure.example/x', 'x', 'Mon, 07 Dec 2026 09:00:00 GMT', ''),
           ('Older', 'https://www.bbc.co.uk/news/2', 'o', 'Mon, 07 Dec 2026 08:00:00 GMT', ''))
 GUARD = rss(('Guardian lead', 'https://www.theguardian.com/a', 'g', 'Mon, 07 Dec 2026 11:00:00 GMT', ''),
@@ -81,7 +81,7 @@ class TNews(unittest.TestCase):
         s = N.parse(BBC, 'bbc', 'uk')
         self.assertEqual([x['title'] for x in s], ['Storm & flood', 'Older'])      # insecure link dropped
         self.assertEqual(s[0]['summary'], 'Heavy rain')
-        self.assertEqual(s[0]['image_url'], 'https://ichef.bbci.co.uk/a.jpg')       # the wider image is on a disallowed host
+        self.assertEqual(s[0]['image_url'], 'https://ichef.bbci.co.uk/a.jpg')       # the narrower image is on a disallowed host
         self.assertEqual(s[0]['published'], '2026-12-07T10:00:00Z')
 
     def test_merge_newest_first_and_dedupe(self):
