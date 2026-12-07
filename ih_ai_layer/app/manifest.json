@@ -1,6 +1,6 @@
 {
  "name": "ih_ai_layer",
- "version": "0.11.0",
+ "version": "0.12.0",
  "kind": "addon",
  "description": "Intelligent Home - AI Layer: routes AI requests to AI providers (built in) and agent add-ons. No Discord.",
  "owner": "local add-on ih_ai_layer",
@@ -29,7 +29,8 @@
   "serpapi_key",
   "serper_key",
   "xai_key",
-  "anthropic_key"
+  "anthropic_key",
+  "data_token"
  ],
  "restore": "Stop the add-on. Uninstall to remove.",
  "requires": []

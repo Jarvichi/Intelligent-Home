@@ -12,7 +12,7 @@ IMAGE_SEARCH = 'isch'      # Google image-search mode
 
 
 class SerpApi(Provider):
-    NAME, LABEL, VERSION = 'serpapi', 'SerpApi', '0.1.5'
+    NAME, LABEL, VERSION = 'serpapi', 'SerpApi', '0.1.6'
     CAPABILITIES = ['showtimes', 'web_search', 'game_art_search']
     HAS_MODELS = False
     KEY_OPTION = 'serpapi_key'
@@ -25,7 +25,7 @@ class SerpApi(Provider):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.cache_hits = 0
+        self.cache_hits = self.hub_hits = 0
 
     def ask(self, obj, timeout=None):
         """-> dict {ok, answer, request_id, ...}. Never raises; never logs text."""
@@ -45,6 +45,11 @@ class SerpApi(Provider):
             return res(False, 'SerpApi provider is stopped (kill switch).', why='stopped')
         if not self.opts['key']:
             return res(False, 'SerpApi is not configured (no key for provider serpapi).', why='not_configured')
+        if cap == 'showtimes':
+            hub_answer = self.from_hub(ctx, timeout)
+            if hub_answer:
+                self.hub_hits += 1
+                return res(True, hub_answer, cached=False, source='ih_data')
         q = self.build_query(cap, text, ctx)
         ck = art.cache_key(cap, q, ctx)
         cache = self._read('cache.json')
@@ -74,6 +79,16 @@ class SerpApi(Provider):
             cache[ck] = {'t': self.clock(), 'answer': answer}
             self._write('cache.json', cache)
         return res(True, answer, cached=False)
+
+    def from_hub(self, ctx, timeout=None):
+        """Showtimes from ih_data (no SerpApi call, no cap used). None = use SerpApi as before."""
+        if self.hub is None or not self.hub.enabled:
+            return None
+        film = str(ctx.get('film') or '').strip()
+        rows = self.hub.showtimes(str(ctx.get('cinema') or self.opts['default_cinema'] or ''), film, min(SEARCH_TIMEOUT_S, timeout) if timeout else SEARCH_TIMEOUT_S)
+        if rows and film:
+            rows = [r for r in rows if film.lower() in r['movie'].lower()]
+        return sp.format_showtimes(rows) if rows else None
 
     def build_query(self, cap, text, ctx):
         if cap == 'showtimes':
@@ -106,4 +121,5 @@ class SerpApi(Provider):
     def status(self):
         s = super().status()
         s['cache_hits'] = self.cache_hits
+        s['hub_hits'] = self.hub_hits
         return s

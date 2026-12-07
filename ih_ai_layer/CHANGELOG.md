@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.0] - 2026-12-07
+- Showtimes can come from the ih_data hub (task #580). New optional options `data_url` (the hub, for example its host port 8870) and `data_token` (this add-on's entry in the hub's `clients`). When both are set, the SerpApi provider asks `GET /data/showtimes` for a `showtimes` request first (cinema and film from the request, or `default_cinema`); a hub answer costs no SerpApi call and uses none of the daily cap. If the hub is unset, down, has no SerpApi key, or finds nothing, SerpApi is called directly as before (cache and caps unchanged). `/status` shows `hub_hits` per provider. This add-on fetches no rail, bus, weather or places data itself, so nothing else changes.
+
 ## [0.11.0] - 2026-12-07
 - New "Outside AI job history" card on the admin page: list with flag filter, tap a job to load its prompt, answer, tries and verdict, add a note, flag or close. Stored only in this add-on's own data folder (jobs.jsonl, notes.json); never in sensors, status or usage lines. New token-protected `POST /jobs/ingest` (admin token) takes one job record, or a one-off import of the old audit log. (task #409)
 
