@@ -40,10 +40,14 @@ Mapping option `cars`, one line per car: `<id>:<fuel_type>:<field>=<entity>,<fie
 `GET /data/news?topic=uk&source=bbc&limit=10` (all optional; `limit` 1 to 30, default 10; an unknown topic or source gives 400). `data` = `topic`, `stories [{source, topic, title, summary, link, image_url, published}]` (newest first, duplicate links removed), `updated_at`, `feeds`, `feeds_failed`, and `stale` + `notice` when a feed failed. Public RSS only; no key.
 Options: `news_feeds` lines `<source>:<topic>:<https url>` (empty = defaults: BBC and Guardian, topics `uk`, `world`, `technology`, `business`; only https URLs on bbc.co.uk, bbci.co.uk, bbc.com, theguardian.com are fetched, also across redirects), `news_cache_s` (per-feed cache, 60 to 3600, default 600). When a feed fails its last stories are served with `stale: true` for up to 6 hours. Fetch and parse are ported from ih_news; choosing stories, summaries, pictures and full text stay in ih_news.
 
+## Topic: showtimes
+
+`GET /data/showtimes?cinema=<name>&film=<name>&date=2026-12-10` (`cinema` or `film` required unless `showtimes_default_cinema` is set; `date` optional, filters the listing, bad format gives 400). `data` = `film`, `cinema`, `date`, `showings [{day, movie, type, times}]`, `updated_at`, `stale`, optional `notice`. Needs the `serpapi_key` option (empty = topic answers 503). SerpApi is paid and limited: one listing per (film, cinema) is cached `showtimes_cache_h` hours (1 to 168, default 12) in `/data/showtimes.json`; at most `showtimes_daily_cap` live calls a day (1 to 250, default 20, counted before the call); an empty answer is never cached. When SerpApi fails or the cap is reached the last listing is served with `stale: true` for up to 7 days. `date` matching reads Google's day labels (`Today`, `Tomorrow`, weekday and day number) and is tolerant, not exact.
+
 ## Adding a topic
 
 Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now)`, optional `text(data)`, optional `window(client, params, now)` (poll policy: `{open, next_open}`), register it in `hub.PROVIDERS`, add tests, bump the version. Providers only read.
 
 # Data and backups
 
-`/data/rail.sqlite` holds the rail cache and rate-limit log (no token). `/data/ih.db` holds the last good answers and per-client request counts per day. No tokens are stored. Snapshots in `/data/backup` nightly (3 kept). Restore: stop the add-on, copy a snapshot over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, start it.
+`/data/showtimes.json` holds the showtimes cache and daily call count (no key). `/data/rail.sqlite` holds the rail cache and rate-limit log (no token). `/data/ih.db` holds the last good answers and per-client request counts per day. No tokens are stored. Snapshots in `/data/backup` nightly (3 kept). Restore: stop the add-on, copy a snapshot over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, start it.
