@@ -1,5 +1,5 @@
 name: "Intelligent Home - Jobs"
-version: "0.30.0"
+version: "0.31.0"
 slug: ih_jobs
 image: "ghcr.io/jarvichi/{arch}-ih_jobs"
 description: "PARENT of the Jobs family. Lists and triggers the child job add-ons (Jobs - Backup, Jobs - Met Office), hosts plugins (app/plugins, option plugins) and still runs both jobs itself until you turn that off. All local details are options. DRY-RUN by default (logs what it would set); a job goes live per job (live_jobs) after any older loop is switched off. Maps the media and share folders (read-write) for the photo, receipt and inbox plugins; the brain_stats plugin only reads the brain folder in share."
@@ -51,6 +51,7 @@ options:
   discord_token: ""
   files_token: ""
   bods_api_key: ""
+  rtt_token: ""
   mail_password: ""
   anthropic_key: ""
   ai_layer_url: "http://172.30.32.1:8801"
@@ -89,6 +90,7 @@ schema:
   discord_token: password?
   files_token: password?
   bods_api_key: password?
+  rtt_token: password?
   mail_password: password?
   anthropic_key: password?
   ai_layer_url: str?

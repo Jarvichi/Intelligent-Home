@@ -24,6 +24,7 @@
   "host_info": true,
   "discord_token": "",
   "bods_api_key": "",
+  "rtt_token": "",
   "mail_password": "",
   "anthropic_key": "",
   "ai_layer_url": "http://172.30.32.1:8801",
