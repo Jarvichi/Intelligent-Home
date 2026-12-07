@@ -16,6 +16,7 @@
       <div class="ih-page-heading">
         <h1 id="page-title">Intelligent Home</h1>
         <ih-status id="service-status" class="livepill" status="unknown" role="status" aria-live="polite">Connecting…</ih-status>
+        <div id="page-menu" class="status-menu"></div>
       </div>
       <p id="purpose" class="status-purpose"></p>
       <ih-card class="status-card">
@@ -24,7 +25,6 @@
             <b id="state" class="status-state">Checking…</b>
             <span id="checked" class="ih-freshness" data-state="unknown">Checking now</span>
           </div>
-          <button id="check" class="ih-button" type="button">Check</button>
         </div>
         <p id="detail" class="ih-metadata"></p>
       </ih-card>
@@ -33,15 +33,6 @@
         <p id="today-sub" class="status-sub"></p>
         <div id="today-rows"></div>
         <p id="today-foot" class="ih-metadata" hidden></p>
-      </ih-card>
-      <ih-card id="scores-card" class="status-card" hidden>
-        <h2 id="scores-title">AI scores</h2>
-        <p id="scores-sub" class="status-sub"></p>
-        <p id="scores-msg" class="ih-metadata" hidden></p>
-        <div class="scores-wrap"><table id="scores-table" class="scores-table" hidden>
-          <thead><tr><th>AI</th><th class="n">IQ</th><th class="n">Test</th><th class="n">Live</th><th>Made things up</th><th>Tested</th></tr></thead>
-          <tbody id="scores-rows"></tbody>
-        </table></div>
       </ih-card>
       <ih-card class="status-card">
         <h2>What it does</h2>

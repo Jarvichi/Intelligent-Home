@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.13] - 2026-12-07
+- Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
+
 ## [0.1.12] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

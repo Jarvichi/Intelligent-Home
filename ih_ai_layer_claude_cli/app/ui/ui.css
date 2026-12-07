@@ -38,3 +38,5 @@
 @media(max-width:700px){.status-app{padding:14px 12px 32px}.ih-page-heading{margin-bottom:12px}.ih-page-heading h1{font-size:27px}.livepill{padding:6px 9px;font-size:11px;white-space:normal}}
 @media(max-width:520px){.status-footer{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.ih-button{transition:none}}
+
+.status-app .ih-page-heading{justify-content:flex-start}.status-app .livepill{margin-left:auto}.status-menu{flex:0 0 auto}.status-menu .ih-menu{float:none}

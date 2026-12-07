@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.21] - 2026-12-07
+- Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
+
 ## [0.2.20] - 2026-12-04
 - New command `system status` (also `health`): asks the IH Orchestrator /health/summary and posts its plain-words lines. Replaces the host helper system_status.py. Off by default: new options `health_url` and `health_token`; empty means the command is not offered. Any failure posts one UNKNOWN line.
 
