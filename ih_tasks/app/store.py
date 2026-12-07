@@ -213,7 +213,8 @@ class TaskStore:
             t['has_plan'] = bool(t.pop('plan'))
             t.pop('description')
             out.append(t)
-        return out if limit is None else out[:max(1, int(limit))]
+        # a limit keeps the NEWEST N (still in number order): dropping the newest would hide new work
+        return out if limit is None else out[-max(1, int(limit)):]
 
     def board(self, all_old=False, old_limit=BOARD_OLD_LIMIT):
         """{columns: [{stage, label, count, tasks, hidden}], needs_input, total} for the Kanban page. The open columns always hold every task. Done and Closed

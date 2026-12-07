@@ -43,7 +43,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.15.3'
+VERSION = '0.15.4'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -153,7 +153,15 @@ def dispatch(store, status, method, path, query, body, role, user=''):
             ni = one('needs_input')
             if ni not in ('', '0', '1'):
                 raise M.RuleError('bad', 'needs_input must be 0 or 1')
-            return {'tasks': store.list(stages or None, None if ni == '' else ni == '1', one('waiting') or None, one('q'))}
+            lim = one('limit')
+            if lim:
+                try:
+                    lim = int(lim)
+                except ValueError:
+                    raise M.RuleError('bad', 'limit must be a whole number above 0')
+                if lim < 1:
+                    raise M.RuleError('bad', 'limit must be a whole number above 0')
+            return {'tasks': store.list(stages or None, None if ni == '' else ni == '1', one('waiting') or None, one('q'), lim or None)}
         if path == '/tasks/duplicates':
             return store.duplicates()
         if path == '/labels':
