@@ -1,6 +1,6 @@
 """bus_watch: a recorder for one bus route. Polls the Bus Open Data (BODS SIRI-VM) vehicle feed during morning windows, projects each bus onto the route to estimate
 minutes to a stop, keeps a SHADOW log (every poll, for scoring the estimate later) and a PROMISE log (one record per day and stop: which vehicle came and whether it
-was a double-decker). It never sends a DM and has no 'run' mode: it is a recorder only. Runs as a `service` plugin (its own thread, one pass every `seconds`, 90 by default).
+was a double-decker). It never sends a DM and has no 'run' mode: it is a recorder only. Reads the ih_data hub first (add-on options data_url + data_token, /data/bus); this plugin's own BODS poller is the automatic fallback. Runs as a `service` plugin (its own thread, one pass every `seconds`, 90 by default).
 A pass outside every window returns at once without touching the network.
 Day logic (same as the old host script): on a day with rules for today that is not in `closed` and is Monday-Friday, each rule {stop, time} is tracked from
 (time - start_before_min) to (time + shadow_after_min): the bus whose estimated arrival is nearest `time` is followed, a 'passed' row ends it, and ONE promise record is written.
@@ -155,11 +155,18 @@ def candidates(s, stop_key, buses, now):
         if b['dir'] != s['direction']:
             continue
         age = (now - b['rec']).total_seconds() / 60
-        rem, off = remaining_km(s, stop_key, (b['lat'], b['lon']))
+        h = b.get('hub')   # the ih_data hub already projected this bus onto the route of this stop: its distance is used, the ETA is made with OUR speed and factor
+        if h and h.get('eta_method') == 'passed_or_off_route':
+            continue
+        if h and h.get('eta_method') == 'route' and h.get('rem_km') is not None:
+            rem, off, how = float(h['rem_km']), float(h.get('off_route_km') or 0), 'route'
+        else:
+            rem, off = remaining_km(s, stop_key, (b['lat'], b['lon']))
+            how = None
         if rem is None:
             continue
         eta = rem * s['road_factor'] / s['avg_speed_kmh'] * 60
-        res.append({**b, 'age_min': age, 'rem_km': rem, 'eta_min': eta, 'off_route_km': off, 'stale': age > s['stale_min']})
+        res.append({**b, 'age_min': age, 'rem_km': rem, 'eta_min': eta, 'off_route_km': off, 'stale': age > s['stale_min'], 'eta_method': how})
     return sorted(res, key=lambda r: r['eta_min'])
 
 
@@ -320,6 +327,44 @@ def fetch(ctx, s):
         raise RuntimeError('no BODS key option set')
     q = urllib.parse.urlencode({'api_key': key, 'operatorRef': s['operator_ref'], 'lineRef': s['line_ref']})
     return ctx.http.get_bytes(s['feed_url'] + '?' + q, timeout=30)
+
+
+HUB_TIMEOUT = 10
+
+
+def hub_buses(ctx, s, code=''):
+    """All buses of the line from the ih_data hub (/data/bus, all=1; with `code` the hub also projects each bus onto the route of that stop), in the same shape as parse().
+    None = the hub cannot give data (options unset, down, 4xx/5xx, bad answer, live false, no buses): the caller then asks BODS itself. Nothing private is logged."""
+    url = str(ctx.option('data_url') or '').strip().rstrip('/')
+    tok = str(ctx.option('data_token') or '').strip()
+    if not tok or not url.startswith(('http://', 'https://')):
+        return None
+    q = {'route': s['line_ref'], 'all': '1'}
+    if code:
+        q['stop'] = code
+    try:
+        doc = ctx.http.get_json('%s/data/bus?%s' % (url, urllib.parse.urlencode(q)), headers={'Authorization': 'Bearer ' + tok}, timeout=HUB_TIMEOUT)
+        data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+        if not isinstance(data, dict) or not data.get('live') or not isinstance(data.get('buses'), list):
+            ctx.log('data hub has no live data, asking BODS')
+            return None
+        out = []
+        for r in data['buses']:
+            try:
+                b = {'dir': r.get('direction'), 'veh': r.get('vehicle'), 'lat': float(r['lat']), 'lon': float(r['lon']), 'rec': dt.datetime.fromisoformat(r['recorded_at']),
+                     'origin': r.get('origin'), 'dest': r.get('destination'), 'code': r.get('journey_code') or None}
+                if r.get('eta_method'):
+                    b['hub'] = {'eta_method': r['eta_method'], 'rem_km': r.get('rem_km'), 'off_route_km': r.get('off_route_km')}
+                out.append(b)
+            except Exception:
+                continue
+    except Exception as e:
+        ctx.log('data hub failed, asking BODS: ' + type(e).__name__)
+        return None
+    if not out:
+        ctx.log('data hub returned no buses, asking BODS')
+        return None
+    return out
 
 
 def page_type(h):
@@ -568,7 +613,7 @@ def poll_rule(ctx, box, s, rule, sess, buses, now, journey='morning'):
             sess['mind_d'], sess['mind_t'] = d, now.isoformat()
     if c:
         row = {'kind': 'poll', 'stop': rule['stop'], 'due': rule['time'], 't': now.isoformat(), 'veh': veh, 'lat': c['lat'], 'lon': c['lon'], 'rem_km': round(c['rem_km'], 2),
-               'eta_min': round(c['eta_min'], 1), 'pred_arrival': (now + dt.timedelta(minutes=c['eta_min'])).isoformat(), 'route': 'stops' if s.get('route_stops') else 'memory'}
+               'eta_min': round(c['eta_min'], 1), 'pred_arrival': (now + dt.timedelta(minutes=c['eta_min'])).isoformat(), 'route': 'stops' if c.get('eta_method') == 'route' or s.get('route_stops') else 'memory'}
         if journey == 'return':
             row['journey'] = 'return'
         if not sess['dm_done'] and c['eta_min'] <= s['dm_when_eta_min'] and c['eta_min'] > 3:
@@ -713,7 +758,7 @@ def status(ctx, box, s, journey, getbuses, now):
     u = dt.datetime.combine(now.date(), dt.time.fromisoformat(act['time']), now.tzinfo)
     out.update(stop=js['stops'][act['stop']]['name'], usual=u.strftime('%H:%M'))
     try:
-        buses = [b for b in getbuses() if b['dir'] == js['direction']]
+        buses = [b for b in getbuses(js['stops'][act['stop']].get('code')) if b['dir'] == js['direction']]
     except Exception as e:
         out.update(state='No data', note='BODS fetch failed: ' + type(e).__name__)
         return out
@@ -873,7 +918,7 @@ def track(ctx, box, s, rs, sessions, now, getbuses, journey, poll_due=lambda: Tr
             break
         box.save('poll', {'t': now.isoformat()})
         try:
-            buses = [b for b in getbuses() if b['dir'] == s['direction']]
+            buses = [b for b in getbuses(s['stops'][r['stop']].get('code')) if b['dir'] == s['direction']]
         except Exception as e:
             ctx.log('feed failed: ' + type(e).__name__)
             return False
@@ -920,8 +965,13 @@ def run(ctx):
     # the tracker asks the feed every poll_seconds (the old script's poll_seconds), whatever the pass interval; this is decided once per pass
     due = not last_poll or (now - dt.datetime.fromisoformat(last_poll)).total_seconds() >= float(s['poll_seconds']) - float(s['seconds']) / 2
 
-    def getbuses():
-        """All buses of the feed, fetched at most once per pass (an error is remembered for the pass)."""
+    def getbuses(code=''):
+        """All buses of the line, fetched at most once per pass and stop code: the ih_data hub first, else BODS (an error is remembered for the pass)."""
+        k = 'hub:%s' % (code or '')
+        if k not in feed:
+            feed[k] = hub_buses(ctx, s, code or '')
+        if feed[k] is not None:
+            return feed[k]
         if 'err' in feed:
             raise feed['err']
         if 'b' not in feed:
