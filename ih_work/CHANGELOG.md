@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.2] - 2026-12-07
+- Removed the daily caps on "Work this now" items (10 per 24 h) and handoffs (30 per 24 h) (task #570, Andrew 7 Dec 2026: "if I need to work something now there should be no cap"). A capped item at the front had held the whole queue, so the night run of 6-7 Dec did nothing. Session and week stops still apply. There is no hidden setting left.
+
 ## [0.17.1] - 2026-12-04
 - New Claude workers sensor (`workers_sensor`: off | dry | live, default off): publishes `workers_entity` (twin `sensor.claude_workers_ih`; the real id is `sensor.claude_workers`) every 30 s with the number of active workers as state and the 'Working now' lines (`md`) and `rows` as attributes. Port of the host script workers_sensor.py (task #476).
 - New job notes for the Agents dashboard: `POST /jobnotes {id, note?, flagged?, closed?}` and `GET /jobnotes/<job id>` keep Andrew's note, flag and closed state per outside-AI job in /data/jobnotes.json. Port of the host script job_note.py. Not ported: the job detail text (prompt, response), which needs the mailbox log that an add-on cannot read.
