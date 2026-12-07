@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.32.0] - 2026-12-07
+- New plugin `claude_login_watch` (Andrew 7 Dec 2026): a Discord DM when the Claude login on the HA terminal is lost (again every 3 h while it stays lost), when it is back, once a day while it expires within 3 days, and when the host check stops (no new result for 20 min). Runs every 5 minutes. An add-on cannot run `claude`, so a small host script writes `claude auth status` (no model call, no tokens) to `/share/claude_login/status.json` every 5 minutes and this plugin reads it. Settings: `user_id`, `token_option`, `status_file`, `warn_days`, `repeat_h`, `stale_min`. Dry by default like other plugins.
+
 ## [0.31.0] - 2026-12-07
 - New plugin `train_watch` (task #384): a Discord DM when a train you list is 3+ min late (or the forecast moves 3+ min again), cancelled, or changes platform. Any journey: list `{from, to, date, time, name?, window_min?, delay_min?}` entries in the plugin settings (station codes, scheduled departure); entries outside their window (default 120 min before departure) or past departure are skipped.
 - Uses the Real Time Trains free tier: one `/gb-nr/location` call per route per run (every 2 min, only inside a window), well inside 10/min, 100/h, 1000/day. Backs off on a rate-limit (Retry-After) or any error; one DM if RTT stays unreachable in the last 30 min before a train. Each alert is sent once (state per journey). Dry by default: logs what it would DM, saves nothing.
