@@ -1,7 +1,8 @@
 """car_charge: one evening heads-up by Discord DM about the electric car: it looks at tomorrow's events (with a place) in ONE calendar, works out the
 driving distance from home, and says whether tonight's charge covers it. Sends at most one card + one message per evening, inside a send window.
 Only the place text of an event goes to the free OpenStreetMap geocoder (Nominatim, cached) and coordinates to the OSRM router; event titles never leave the add-on
-except in the DM itself. Runs every 10 minutes; sends once per day.
+except in the DM itself. With the add-on options data_url and data_token both set, the same two lookups go to the ih_data hub (/data/places, /data/route; it
+keeps the Nominatim/OSRM rules and a long cache) and Nominatim/OSRM are asked directly only when the hub cannot answer. Runs every 10 minutes; sends once per day.
 Every house value comes from settings (JSON in plugins[].settings):
   user_id, token_option      Discord user id to DM; add-on option holding the bot token (default discord_token)
   calendar_entity            the ONE calendar entity to read
@@ -25,6 +26,9 @@ import json
 import math
 import re
 import urllib.parse
+
+HUB_TIMEOUT = 25
+KM_PER_MILE = 1.609344
 
 import plugins.car_log as car_log
 
@@ -55,8 +59,22 @@ def hav(a, b):
 
 class Geo:
     """Geocoder + router with a cache dict (saved by the caller). http = ctx.http. 1.1 s gap per host (the geocoder's rule)."""
-    def __init__(self, http, cache, ua, log):
+    def __init__(self, http, cache, ua, log, hub_url='', hub_token=''):
         self.http, self.cache, self.ua, self.log, self.dirty = http, cache, ua, log, False
+        hub_url = str(hub_url or '').strip().rstrip('/')
+        self.hub = (hub_url, str(hub_token or '').strip()) if hub_url.startswith(('http://', 'https://')) and str(hub_token or '').strip() else None
+
+    def _hub_json(self, path, params):
+        """Answer 'data' of the ih_data hub, or None when it cannot answer (down, token refused, bad answer): the caller then asks the public services itself."""
+        if not self.hub:
+            return None
+        try:
+            doc = self.http.get_json('%s/data/%s?%s' % (self.hub[0], path, urllib.parse.urlencode(params)), headers={'Authorization': 'Bearer ' + self.hub[1]}, timeout=HUB_TIMEOUT)
+            data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+            return data if isinstance(data, dict) else None
+        except Exception as e:
+            self.log('data hub failed, asking the public service: ' + type(e).__name__)
+            return None
 
     def _json(self, url):
         return self.http.get_json(url, headers={'User-Agent': self.ua}, min_interval=1.1)
@@ -64,6 +82,18 @@ class Geo:
     def geocode1(self, place):
         k = 'geo:' + place.strip().lower()
         if k not in self.cache:
+            d = self._hub_json('places', {'q': place})
+            if d is not None and d.get('found') is False:
+                self.cache[k] = None
+                self.dirty = True
+                return None
+            if d is not None and d.get('found') is True:
+                try:
+                    self.cache[k] = [float(d['lat']), float(d['lon'])]
+                    self.dirty = True
+                    return self.cache[k]
+                except (KeyError, TypeError, ValueError):
+                    pass
             try:
                 r = self._json(GEO + urllib.parse.quote(place))
                 self.cache[k] = [float(r[0]['lat']), float(r[0]['lon'])] if r else None
@@ -90,6 +120,17 @@ class Geo:
     def miles(self, a, b):
         k = 'route:%.4f,%.4f:%.4f,%.4f' % (a[0], a[1], b[0], b[1])
         if k not in self.cache:
+            d = self._hub_json('route', {'from': '%f,%f' % (a[0], a[1]), 'to': '%f,%f' % (b[0], b[1])})
+            try:
+                if d is not None and isinstance(d.get('km'), (int, float)):
+                    miles = d['km'] / KM_PER_MILE
+                    if d.get('estimate'):
+                        return miles   # the hub's own straight-line x 1.3 estimate (routing was down): same as the fallback below, not cached
+                    self.cache[k] = miles
+                    self.dirty = True
+                    return miles
+            except (TypeError, ValueError):
+                pass
             try:
                 r = self._json(ROUTE % (a[1], a[0], b[1], b[0]))
                 self.cache[k] = r['routes'][0]['distance'] / 1609.34
@@ -294,7 +335,7 @@ def run(ctx):
         ctx.log('home location unavailable: ' + type(e).__name__)
         return False
     cache = ctx.state.load('cache')
-    geo = Geo(ctx.http, cache, s['user_agent'], ctx.log)
+    geo = Geo(ctx.http, cache, s['user_agent'], ctx.log, ctx.option('data_url'), ctx.option('data_token'))
     trace = ctx.log if ctx.dry else None
 
     def events_raw(t0, t1):
