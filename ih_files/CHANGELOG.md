@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.7] - 2026-12-07
+- New Filters button with search and a share-access field for connections, shares and logins, with a count (UI standard slice 3, task #504).
+
 ## [0.2.6] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

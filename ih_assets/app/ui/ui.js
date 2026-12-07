@@ -3,6 +3,14 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+  var filter = window.IHUI.ihFilter($('filter-host'), {
+    search: 'Search items',
+    fields: [
+      { key: 'cat', label: 'Category', options: [] },
+      { key: 'st', label: 'Priced', options: [{ label: 'Priced', value: 'p' }, { label: 'Not priced', value: 'u' }] }
+    ],
+    onChange: function () { draw(); }
+  });
   var items = [], sortKey = 'name', asc = true, pricing = null, sellAsk = null, sellTimer = null, loaded = false;
 
   function el(tag, attrs, kids) {
@@ -54,7 +62,7 @@
   }
 
   function visible() {
-    var q = $('q').value.trim().toLowerCase(), c = $('cat').value, s = $('st').value;
+    var fv = filter.values(), q = fv.search.trim().toLowerCase(), c = fv.cat, s = fv.st;
     var L = items.filter(function (i) {
       return (!q || (i.name + ' ' + (i.platform || '')).toLowerCase().indexOf(q) >= 0) && (!c || i.category === c) && (!s || (s === 'p') === priced(i));
     });
@@ -103,7 +111,7 @@
     var none = !L.length;
     $('empty').hidden = !none;
     $('empty').textContent = none ? (items.length ? 'No items match these filters.' : 'No items yet. Add one below, or put inventory.json in the add-on import folder (see the add-on documentation).') : '';
-    $('count').textContent = loaded ? 'Showing ' + L.length + ' of ' + items.length + ' items.' : '';
+    filter.setCount(loaded ? L.length + ' of ' + items.length + ' items' : '');
   }
 
   function sell(i) {
@@ -122,7 +130,7 @@
     cats.forEach(function (c) {
       $('addcat').appendChild(el('option', { value: c, text: c }));
       $('bcat').appendChild(el('option', { value: c, text: c }));
-      $('cat').appendChild(el('option', { value: c, text: c }));
+      filter.panel.querySelectorAll('select')[0].appendChild(el('option', { value: c, text: c }));
     });
   }
 
@@ -131,13 +139,9 @@
       items = r[1].items; loaded = true;
       fillCats(r[0].categories); tiles(r[0].totals, r[0].mode); chart(r[2].history); draw();
       status('ok', r[0].mode === 'live' ? 'Publishing sensors' : 'Dry run: no sensors published');
-    }).catch(function (e) { status('error', 'Unavailable'); $('count').textContent = ''; fail(e); });
+    }).catch(function (e) { status('error', 'Unavailable'); filter.setCount(''); fail(e); });
   }
 
-  $('q').addEventListener('input', draw);
-  $('cat').addEventListener('change', draw);
-  $('st').addEventListener('change', draw);
-  $('clear').addEventListener('click', function () { $('q').value = ''; $('cat').value = ''; $('st').value = ''; draw(); });
   Array.prototype.forEach.call(document.querySelectorAll('.a-sort'), function (b) {
     b.addEventListener('click', function () { var k = b.getAttribute('data-k'); asc = sortKey === k ? !asc : true; sortKey = k; draw(); });
   });

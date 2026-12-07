@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.29.1] - 2026-12-07
+- Jobs list: search, Show and Sort by now sit in the shared Filters button and hidden panel, with the "3 of 9" count (UI standard slice 3, task #504).
+
 ## [0.29.0] - 2026-12-08
 - New plugin `github_issues` (task #501): every 15 minutes it turns each new open issue of the public Intelligent-Home repo into an IH Task (title `IH <addon>: <issue title> (GH #N)`, description = issue URL + body, priority high, due in 7 days), then comments `Tracked as IH Task #N` and adds the label `ih-task` (created if missing). Pull requests, closed issues and issues that already have the label, an `IH Task #N` comment or a row in the plugin's own table are skipped. The table (`/data/github_issues/ih.db`) is the dedupe, so a restart never makes duplicates; a failed comment or label is retried alone on the next run. Seeded with issue 439 -> task 500.
 - Dry by default: reads GitHub, logs what it would do, writes nothing to GitHub or the Tasks add-on. The comment on GitHub holds only the task number (the repo is public).

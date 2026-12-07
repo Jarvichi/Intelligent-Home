@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.7] - 2026-12-07
+- Today rows: new Filters button with search and a State field, with a count (UI standard slice 3, task #504).
+
 ## [0.3.6] - 2026-12-07
 - Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
 

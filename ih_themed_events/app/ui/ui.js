@@ -4,7 +4,12 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var STATUS_TEXT = { planned: 'Planned', built: 'Built, not installed', live: 'Live' };
-  var current = null;
+  var current = null, allEvents = [];
+  var filter = window.IHUI.ihFilter($('filter-host'), {
+    search: 'Search events',
+    fields: [{ key: 'status', label: 'Status', options: Object.keys(STATUS_TEXT).map(function (k) { return { label: STATUS_TEXT[k], value: k }; }) }],
+    onChange: function () { drawEvents(); }
+  });
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag), k;
@@ -42,20 +47,26 @@
     current = null;
     $('detail-view').hidden = true;
     $('list-view').hidden = false;
-    return api('GET', '/events').then(function (d) {
-      var box = $('events');
-      clear(box);
-      $('events-empty').hidden = d.events.length > 0;
-      d.events.forEach(function (ev) {
-        box.appendChild(el('article', { class: 'e-card' }, [
-          el('div', { class: 'e-card-top' }, [el('span', { class: 'e-card-icon', 'aria-hidden': 'true', text: '✦' }), el('span', { class: 'e-pill', text: STATUS_TEXT[ev.status] || ev.status })]),
-          el('h2', { text: ev.name }),
-          el('div', { class: 'e-card-date', text: nextText(ev.next) }),
-          el('div', { class: 'e-card-meta', text: ev.open_items + ' checklist item' + (ev.open_items === 1 ? '' : 's') + ' to do' }),
-          el('button', { class: 'e-card-link', type: 'button', text: 'View event →', on: { click: function () { showEvent(ev.slug); } } })
-        ]));
-      });
+    return api('GET', '/events').then(function (d) { allEvents = d.events; drawEvents(); 
     }).catch(fail);
+  }
+
+  function drawEvents() {
+    var box = $('events'), fv = filter.values(), q = fv.search.trim().toLowerCase();
+    var shown = allEvents.filter(function (ev) { return (!fv.status || ev.status === fv.status) && (!q || String(ev.name).toLowerCase().indexOf(q) >= 0); });
+    clear(box);
+    $('events-empty').hidden = shown.length > 0;
+    $('events-empty').textContent = allEvents.length ? 'No events match.' : 'No events yet.';
+    filter.setCount(shown.length + ' of ' + allEvents.length);
+    shown.forEach(function (ev) {
+      box.appendChild(el('article', { class: 'e-card' }, [
+        el('div', { class: 'e-card-top' }, [el('span', { class: 'e-card-icon', 'aria-hidden': 'true', text: '✦' }), el('span', { class: 'e-pill', text: STATUS_TEXT[ev.status] || ev.status })]),
+        el('h2', { text: ev.name }),
+        el('div', { class: 'e-card-date', text: nextText(ev.next) }),
+        el('div', { class: 'e-card-meta', text: ev.open_items + ' checklist item' + (ev.open_items === 1 ? '' : 's') + ' to do' }),
+        el('button', { class: 'e-card-link', type: 'button', text: 'View event →', on: { click: function () { showEvent(ev.slug); } } })
+      ]));
+    });
   }
 
   function section(title, kids) { return el('div', { class: 'e-sect' }, [el('h3', { text: title })].concat(kids)); }
