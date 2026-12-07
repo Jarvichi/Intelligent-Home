@@ -440,3 +440,15 @@ Port of the add-on ih_jobs_trust. List it in `plugins` like any plugin: `{"name"
 - **Copy the old history** (never moved): start the old ih_jobs_trust add-on, run `ih/trust_copy.py` on the host (dry first, then `--yes`). The next plugin run moves the copied files into trust.db (checked row by row); a month already in trust.db is kept.
 - **Rollback**: set the plugin to dry or remove it from `plugins`; the old add-on still has all its data and keeps running.
 - Backup and Met Office: this add-on has always had both built in (`live_jobs`). To retire the child add-ons: compare the sensors for a day, put the job in `live_jobs`, then stop the child (needs `old_loops_disabled`). Their catalogue entries are removed in a later release.
+
+### Plugin `github_issues` (0.29.0): GitHub issues to IH Tasks
+List it in `plugins`: `{"name": "github_issues", "live": false, "settings": "{}"}`.
+- Every 15 minutes: lists the open issues of the repo (pull requests skipped), creates one IH Task per new issue (title `IH <addon>: <title> (GH #N)`, description = issue URL + body, priority high, due +7 days), then comments `Tracked as IH Task #N` and adds the label `ih-task` (created if missing). Closed issues are never touched.
+- Skipped: an issue with the label `ih-task`, a comment containing `IH Task #N`, or a row in the table `/data/github_issues/ih.db` (dedupe by issue number; the row is written before the comment, so a restart never duplicates; a failed comment or label is retried alone).
+- The comment holds only the task number: the repo is public.
+- Options: `github_token` (REPLACE_ME until you set a token with issues write on the repo), `tasks_token` (worker token of the Tasks add-on), `tasks_url` (default is the Tasks add-on on the add-on network).
+- Settings (JSON): `repo` Jarvichi/Intelligent-Home, `label` ih-task, `due_days` 7, `max_new` 5 (new tasks per run), `minutes` 15, `seed` {"439": 500}.
+- Dry (default): reads GitHub, logs what it would do, writes nothing to GitHub or the Tasks add-on. Only the seed row and the last-run note are saved locally.
+- Seed: issue 439 -> task 500 (tracked by hand). It gets its comment and label on the first live run.
+- Page: card "GitHub issues to tasks" shows the last run and the issue-to-task map.
+- Rollback: set the plugin dry or remove it from `plugins`. Comments and labels already on GitHub stay.

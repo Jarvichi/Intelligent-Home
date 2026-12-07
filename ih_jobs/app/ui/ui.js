@@ -216,6 +216,21 @@
     }));
   }
 
+  async function ghCard() {
+    const card = $('gh-card');
+    let j = null;
+    try { j = await getJson('api/github-issues'); } catch (e) { j = null; }
+    if (!j || !j.available) { card.hidden = true; return; }
+    card.hidden = false;
+    const l = j.last;
+    $('gh-sub').textContent = l ? 'Last run: ' + l.at + (l.dry ? ' (dry, nothing written)' : '') + '. Open issues ' + l.open + ', new tasks ' + l.created + ', problems ' + l.problems + '.' : 'No run yet.';
+    $('gh-rows').replaceChildren(...(Array.isArray(j.rows) ? j.rows : []).map((r) => {
+      const row = el('div', 'ih-toolbar jb-bus');
+      row.append(el('span', '', 'Issue #' + r.issue + ' -> task #' + r.task + ' (' + (r.commented && r.labeled ? 'linked' : 'link pending') + ')'));
+      return row;
+    }));
+  }
+
   function render() { health(); renderSummary(); renderFamily(); renderList(); }
 
   document.addEventListener('click', (e) => {
@@ -232,5 +247,6 @@
   render();
   refresh();
   trustCard();
-  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); } }, 30000);
+  ghCard();
+  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); ghCard(); } }, 30000);
 })();
