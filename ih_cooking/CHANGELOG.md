@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.12.0] - 2026-12-07
+- **Sunday clash post** (task #527, move 1 of the cooking move): on Sunday 09:00-11:59 the add-on builds the week's meal-vs-calendar clashes (same data as `GET /clashes`) and sends one short message to the house channel through the Discord add-on (`POST /identity/say`). Once per Sunday, state in `/data/clash_post.state`. OFF unless `clash_post_enabled`; DRY (logs only) unless `clash_post_live`. New options: `clash_post_enabled`, `clash_post_live`, `clash_post_url`, `clash_post_token`, `clash_post_channel`, `clash_post_persona`, `clash_post_owner`.
+- **Plan sensor**: option `plan_publish_entity` makes the add-on set that HA sensor itself every 60 s (state ok/down, attributes mon..sun and source), the same shape as the old `ih_plan.py` command_line sensor. Empty = off. Retire the old sensor before using its entity id.
+- Tests: `tests/test_weeklypost.py` (fake HA, fake Discord, no oven command).
+
 ## [0.11.9] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 
