@@ -172,10 +172,9 @@ class Claim(Base):
         self.r.v['session'] = 10.0; self.r.v['week'] = 99.6; self.svc._reading = (0, None, '')
         self.assertIn('week', self.svc.claim('w')['reason'])
         self.r.v['week'] = 40.0; self.svc._reading = (0, None, '')
-        self.svc.URGENT_PER_DAY = 2
-        for n in ('1', '2'):
+        for n in ('1', '2', '3', '4'):
             self.handoff(n); r = self.svc.claim('w'); self.assertTrue(r['claimed'], r); self.svc.store.finish(r['item']['id'], 'w', True)
-        self.handoff('9'); self.assertIn('handoffs in the last 24 hours', self.svc.claim('w')['reason'])
+        self.handoff('9'); self.assertTrue(self.svc.claim('w')['claimed'])   # no daily cap on handoffs
 
     def test_handoff_in_stop_mode_waits(self):
         self.make(stop=True); self.handoff()
@@ -213,19 +212,10 @@ class Claim(Base):
         self.make(stop=True); self.runnow()
         self.assertFalse(self.svc.claim('w')['claimed'])
 
-    def test_runnow_daily_cap_separate_from_handoffs(self):
-        self.make(); self.pace(5.0); self.svc.RUNNOW_PER_DAY = 2
-        for n in ('1', '2'):
-            self.runnow(n); r = self.svc.claim('w'); self.assertTrue(r['claimed'], r); self.svc.store.finish(r['item']['id'], 'w', True)
-        self.runnow('9'); self.assertIn('run-now items in the last 24 hours', self.svc.claim('w')['reason'])
-        self.handoff('1'); self.assertTrue(self.svc.claim('w')['claimed'])   # the handoff count is untouched
-
-    def test_capped_runnow_item_does_not_block_ordinary_items(self):
-        self.make(); self.pace(5.0); self.svc.RUNNOW_PER_DAY = 1
-        r = self.runnow('1'); c = self.svc.claim('w'); self.assertTrue(c['claimed'], c); self.svc.store.finish(c['item']['id'], 'w', True)
-        self.runnow('2'); self.add('plain'); self.pace(-8.0)
-        c = self.svc.claim('w'); self.assertTrue(c['claimed'], c)   # the capped item no longer holds the queue: work goes on under the normal pace gate
-        self.assertEqual(len(self.svc.load_state().get('runnow_claims', [])), 1)   # and it did not count as a second run-now claim
+    def test_runnow_has_no_daily_cap(self):
+        self.make(); self.pace(5.0)
+        for n in range(1, 41):   # far above the old cap of 10 per 24 h
+            self.runnow(str(n)); r = self.svc.claim('w'); self.assertTrue(r['claimed'], (n, r)); self.svc.store.finish(r['item']['id'], 'w', True)
 
     def test_override_is_python_only(self):
         self.make(); self.add(); self.pace(5.0)
