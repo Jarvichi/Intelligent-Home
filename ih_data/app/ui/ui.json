@@ -1,0 +1,14 @@
+{
+  "title": "Data",
+  "purpose": "One place the house asks for data such as the weather.",
+  "description": "Assistants, jobs and displays all ask this add-on for weather and other data, so they get the same answer from the same source. It only reads: it never changes anything in the house. Each user of the data has its own access token.",
+  "health_port": 8870,
+  "health_path": "/healthz",
+  "navigation": [
+    "Weather now and the next days",
+    "Same answer for assistants, jobs and displays",
+    "Falls back to Home Assistant weather"
+  ],
+  "access": "Home Assistant authenticated ingress only",
+  "page": "status"
+}

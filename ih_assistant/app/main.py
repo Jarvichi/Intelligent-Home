@@ -117,7 +117,7 @@ FACT_RE = re.compile(r'^[a-z0-9_.-]{1,64}/[a-z0-9_.-]{1,64}$')
 FACT_TIMEOUT_S = 5
 WEATHER_TIMEOUT_S = 5
 NEWS_TIMEOUT_S = 5
-WEATHER_DEFAULT_URL = 'http://172.30.32.1:8799'   # ih_jobs_metoffice host port
+WEATHER_DEFAULT_URL = 'http://172.30.32.1:8870'   # ih_data host port (the house's one data interface)
 NEWS_DEFAULT_URL = 'http://172.30.32.1:8860'   # ih_news host port
 WHERE_TIMEOUT_S = 5
 WHERE_DEFAULT_URL = 'http://172.30.32.1:8862'   # ih_where host port
@@ -2557,12 +2557,17 @@ class Assistant:
         out.sort(key=lambda x: x['kind'] != 'gps')   # GPS first, then home/away presence as the fallback
         return out
 
-    def weather_view(self, key):
-        """Today's weather from the Met Office add-on (GET <weather_url>/summary, read only, short timeout). Plain-sentence answers when it is off or fails; the token is never logged. -> (code, body)"""
+    def weather_view(self, key, days='3'):
+        """The weather from the Data hub (GET <weather_url>/data/weather?days=N, bearer weather_token = this client's token in ih_data `clients`; read only, short timeout).
+        Plain-sentence answers when it is off or fails; the token is never logged. -> (code, body)"""
         token, url = self.opts.get('weather_token'), self.opts.get('weather_url')
         if not (token and url):
             return 200, {'ok': False, 'available': False, 'text': 'Weather lookup is not set up yet.'}
-        req = urllib.request.Request(url + '/summary?format=json', headers={'Authorization': 'Bearer ' + token})
+        try:
+            n = max(1, min(7, int(days)))
+        except (TypeError, ValueError):
+            n = 3
+        req = urllib.request.Request('%s/data/weather?days=%d' % (url, n), headers={'Authorization': 'Bearer ' + token})
         try:
             with (self.weather_opener or urllib.request.urlopen)(req, timeout=WEATHER_TIMEOUT_S) as r:
                 data = json.loads(r.read())
@@ -2572,9 +2577,12 @@ class Assistant:
         except Exception as e:
             self.log('persona %s: weather lookup failed (%s)' % (key, type(e).__name__))
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the weather service just now.'}
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not isinstance(data.get('data'), dict):
             return 200, {'ok': False, 'available': False, 'text': 'The weather service gave an answer I could not read.'}
-        return 200, {'ok': True, 'available': True, 'summary': data}
+        out = {'ok': True, 'available': True, 'summary': data['data']}
+        if data.get('stale'):
+            out['stale'] = True
+        return 200, out
 
     def news_view(self, key, limit='5', unseen='0'):
         """Headlines from the ih_news add-on (GET <news_url>/stories, bearer news_token, read only: never calls /seen, so the Kindle unseen count is unchanged).
@@ -3144,7 +3152,7 @@ def make_handler(app):
                 q = parse_qs(u.query)
                 return self._send(*app.calendar_view(key, (q.get('days') or ['14'])[0], (q.get('start') or [None])[0]))
             if method == 'GET' and act == 'weather' and len(parts) == 3:
-                return self._send(*app.weather_view(key))
+                return self._send(*app.weather_view(key, (parse_qs(u.query).get('days') or ['3'])[0]))
             if method == 'GET' and act == 'news' and len(parts) == 3:
                 q = parse_qs(u.query)
                 return self._send(*app.news_view(key, (q.get('limit') or ['5'])[0], (q.get('unseen') or ['0'])[0]))

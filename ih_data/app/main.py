@@ -1,0 +1,91 @@
+"""ih_data: the Data hub. Read-only: GET /data, GET /data/<topic> on the API port (per-client bearer tokens); ingress page on the UI port."""
+import json, logging, os, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from ihlib import db as ihdb
+from ihlib.ha import HA
+import hub as H
+import ui_server
+
+VERSION = '0.1.0'
+DATA = os.environ.get('IHDATA_DATA', '/data')
+PORT = int(os.environ.get('IHDATA_PORT', '8870'))
+UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+
+def load_options():
+    try:
+        with open(os.path.join(DATA, 'options.json')) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def make_handler(hub):
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, code, body, ctype='application/json'):
+            b = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(b)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            u = urlsplit(self.path)
+            if u.path == '/healthz':
+                return self._send(200, b'ok', 'text/plain')
+            if u.path == '/status':
+                return self._send(200, {'version': VERSION, 'topics': [t['topic'] for t in hub.topics()], 'clients': len(hub.clients)})
+            if not hub.clients:
+                return self._send(404, b'not found\n', 'text/plain')     # no client tokens configured: the data API is off
+            client = hub.who(self.headers.get('Authorization'))
+            if client is None:
+                return self._send(401, {'ok': False, 'error': 'unauthorised'})
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if u.path in ('/data', '/data/'):
+                return self._send(200, {'ok': True, 'topics': hub.topics()})
+            if u.path.startswith('/data/'):
+                topic = u.path[6:].strip('/')
+                code, body = hub.get(topic, q, client)
+                if q.get('format') == 'text' and code == 200:
+                    return self._send(200, hub.text(topic, body).encode(), 'text/plain; charset=utf-8')
+                return self._send(code, body)
+            self._send(404, {'ok': False, 'error': 'not found'})
+
+        def log_message(self, *a):
+            pass
+    return Handler
+
+
+def main():
+    lg = logging.getLogger('ihdata')
+    lg.setLevel(logging.INFO)
+    sh = logging.StreamHandler(sys.__stdout__)
+    sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S'))
+    lg.addHandler(sh)
+    opts = load_options()
+    d = ihdb.open(os.path.join(DATA, 'ih.db'), H.MIGRATIONS, snapshot_dir=os.path.join(DATA, 'backup'))
+    hub = H.Hub(d, HA(), opts, log=lg.info)
+    lg.info('ih_data %s starting (read-only; %d client token(s); topics: %s)', VERSION, len(hub.clients), ', '.join(t['topic'] for t in hub.topics()))
+
+    def nightly():
+        while True:
+            try:
+                ihdb.snapshot(os.path.join(DATA, 'ih.db'), os.path.join(DATA, 'backup'))
+            except Exception as e:
+                lg.info('snapshot failed (%s)', type(e).__name__)
+            time.sleep(86400)
+    threading.Thread(target=nightly, daemon=True).start()
+    threading.Thread(target=ui_server.make_server(hub, VERSION, UI_PORT, PORT).serve_forever, daemon=True).start()
+    Server(('0.0.0.0', PORT), make_handler(hub)).serve_forever()
+
+
+if __name__ == '__main__':
+    main()

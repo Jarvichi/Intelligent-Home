@@ -1,0 +1,30 @@
+name: "Intelligent Home - Data"
+version: "0.1.0"
+slug: ih_data
+image: "ghcr.io/jarvichi/{arch}-ih_data"
+description: "Read-only data hub: one interface for weather (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+arch:
+  - aarch64
+  - amd64
+startup: application
+# auto_update is a Supervisor setting: turn it on after install (see DOCS.md).
+boot: auto
+watchdog: http://[HOST]:[PORT:8870]/healthz
+init: false
+ingress: true
+ingress_port: 8871
+panel_title: "IH · Data"
+panel_icon: mdi:database-eye
+panel_admin: true
+homeassistant_api: true
+ports:
+  8870/tcp: 8870
+ports_description:
+  8870/tcp: "Health (/healthz open) and data (/data, /data/<topic>; needs a client bearer token)"
+options:
+  clients: []
+  weather_entity: "weather.forecast_home"
+schema:
+  clients:
+    - str
+  weather_entity: str

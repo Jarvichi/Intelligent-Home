@@ -1,0 +1,3 @@
+# Intelligent Home - Data
+
+The house's one read-only interface for data (weather first). Assistants, jobs, displays and the AI layer ask it instead of each reading Home Assistant or an outside service their own way. See [DOCS.md](DOCS.md).
