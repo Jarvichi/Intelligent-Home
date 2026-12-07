@@ -136,7 +136,7 @@ class TestStatus(unittest.TestCase):
         box = B.Box(ctx)
         calls = []
 
-        def getbuses():
+        def getbuses(*a):
             calls.append(1)
             return B.parse(B.fetch(ctx, s))
         return B.status(ctx, box, s, 'return', getbuses, now), calls

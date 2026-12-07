@@ -222,7 +222,7 @@ class TestGolden(unittest.TestCase):
     def st(self, now, http, **over):
         s = T.base_settings(**over)
         c = T.Ctx(tempfile.mkdtemp(), s, now, http)
-        return B.status(c, B.Box(c), s, 'return', lambda: B.parse(B.fetch(c, s)), now)
+        return B.status(c, B.Box(c), s, 'return', lambda *a: B.parse(B.fetch(c, s)), now)
 
     def test_golden_live(self):
         now = dt.datetime(2026, 11, 9, 15, 0, 30, tzinfo=UTC)
