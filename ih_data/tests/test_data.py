@@ -149,7 +149,7 @@ class THub(unittest.TestCase):
     def test_unknown_topic(self):
         code, b = self.hub(FakeHA()).get('nope', {}, 'assistant')
         self.assertEqual(code, 404)
-        self.assertEqual(b['topics'], ['weather'])
+        self.assertEqual(b['topics'], ['rail', 'weather'])
 
     def test_stale_served_then_503(self):
         ha = FakeHA(best(), met(5), entity_days())
@@ -210,7 +210,7 @@ class THttp(unittest.TestCase):
         code, body = self.call(p, '/data/weather?format=text', TOK_A)
         self.assertEqual(code, 200)
         self.assertTrue(body.startswith(b'Now:'))
-        self.assertEqual(json.loads(self.call(p, '/data', TOK_A)[1])['topics'][0]['topic'], 'weather')
+        self.assertEqual(json.loads(self.call(p, '/data', TOK_A)[1])['topics'][1]['topic'], 'weather')
         self.assertEqual(self.call(p, '/data/nope', TOK_A)[0], 404)
         self.assertEqual(self.call(p, '/other', TOK_A)[0], 404)
         self.assertNotIn(TOK_A.encode(), self.call(p, '/status')[1])

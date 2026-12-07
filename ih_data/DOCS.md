@@ -20,10 +20,14 @@ Answers are cached for 30 s. If a provider fails, the last good answer is served
 `GET /data/weather?days=3` (1 to 7). `data` = `now {condition, temperature_c}`, `days [{name, date, condition, high_c, low_c, rain_chance_pct, rain_mm}]` (today, tomorrow, then weekday names), `source`, `source_note`, `forecast_age_min`.
 Source order: `sensor.weather_forecast_best` (the Jobs Met Office job: Met Office, met.no fallback, 3 h stale rule), then the Home Assistant weather entity (`weather_entity`). Days beyond the 3 the job publishes come from the weather entity. Fixed fields only: nothing from a sensor is passed through.
 
+## Topic: rail
+
+`GET /data/rail?from=TAU&to=BRI&when=2026-12-08T08:00:00` (`from` or `station` required: a station code; `to` and `when` optional; bad input gives 400). `data` = `from`, `to`, `services [{scheduled, expected, platform, destination, operator, cancelled}]`, `updated_at`, `stale`, optional `notice`. Needs the `rtt_api_token` option (Realtime Trains; `rtt_token_type` access or refresh). Own cache (5 min) and durable limits (9/min, 90/h, 900/day) in `/data/rail.sqlite`; when Realtime Trains fails the last result is served with `stale: true`. `when` is passed to Realtime Trains as `timeFrom`.
+
 ## Adding a topic
 
 Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now)`, optional `text(data)`, register it in `hub.PROVIDERS`, add tests, bump the version. Providers only read.
 
 # Data and backups
 
-`/data/ih.db` holds the last good answers and per-client request counts per day. No tokens are stored. Snapshots in `/data/backup` nightly (3 kept). Restore: stop the add-on, copy a snapshot over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, start it.
+`/data/rail.sqlite` holds the rail cache and rate-limit log (no token). `/data/ih.db` holds the last good answers and per-client request counts per day. No tokens are stored. Snapshots in `/data/backup` nightly (3 kept). Restore: stop the add-on, copy a snapshot over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, start it.

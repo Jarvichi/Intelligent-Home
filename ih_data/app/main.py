@@ -8,7 +8,7 @@ from ihlib.ha import HA
 import hub as H
 import ui_server
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 DATA = os.environ.get('IHDATA_DATA', '/data')
 PORT = int(os.environ.get('IHDATA_PORT', '8870'))
 UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
@@ -72,7 +72,7 @@ def main():
     lg.addHandler(sh)
     opts = load_options()
     d = ihdb.open(os.path.join(DATA, 'ih.db'), H.MIGRATIONS, snapshot_dir=os.path.join(DATA, 'backup'))
-    hub = H.Hub(d, HA(), opts, log=lg.info)
+    hub = H.Hub(d, HA(), opts, log=lg.info, rail_db=os.path.join(DATA, 'rail.sqlite'))
     lg.info('ih_data %s starting (read-only; %d client token(s); topics: %s)', VERSION, len(hub.clients), ', '.join(t['topic'] for t in hub.topics()))
 
     def nightly():
