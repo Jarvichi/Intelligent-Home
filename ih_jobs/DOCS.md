@@ -49,6 +49,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `discord_token` | No | Optional Discord bot token for plugins that post. |
 | `files_token` | No | Setting `files_token`. |
 | `bods_api_key` | No | Optional Bus Open Data API key for the bus_watch plugin (the plugin setting bods_key_option names this option). |
+| `rtt_token` | No | Real Time Trains refresh token for the train_watch plugin (the plugin setting rtt_option names this option). Never logged. |
 | `mail_password` | No | Optional mailbox app password for the mail_inbox plugin (read with ctx.option, never logged). |
 | `ai_layer_url` | No | AI Layer address for the spare_ai plugin. Default: `http://172.30.32.1:8801`. |
 | `ai_layer_token` | No | The AI Layer `api_token` (admin). spare_ai skips with a log line when empty; never logged. |
@@ -452,3 +453,6 @@ List it in `plugins`: `{"name": "github_issues", "live": false, "settings": "{}"
 - Seed: issue 439 -> task 500 (tracked by hand). It gets its comment and label on the first live run.
 - Page: card "GitHub issues to tasks" shows the last run and the issue-to-task map.
 - Rollback: set the plugin dry or remove it from `plugins`. Comments and labels already on GitHub stay.
+
+## train_watch plugin (task #384)
+Discord DM when a listed train is late (3+ min), cancelled or changes platform, from the Real Time Trains free tier. Plugin settings (JSON): `user_id`, `journeys` = list of `{"from": "AAA", "to": "BBB", "date": "YYYY-MM-DD", "time": "HH:MM", "name": "optional", "window_min": 120, "delay_min": 3}` (station codes, scheduled local departure). Inside the window it polls every 2 min, one call per route; outside it makes no call. Dry by default. Add the token in option `rtt_token`.

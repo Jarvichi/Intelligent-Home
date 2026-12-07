@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.31.0] - 2026-12-07
+- New plugin `train_watch` (task #384): a Discord DM when a train you list is 3+ min late (or the forecast moves 3+ min again), cancelled, or changes platform. Any journey: list `{from, to, date, time, name?, window_min?, delay_min?}` entries in the plugin settings (station codes, scheduled departure); entries outside their window (default 120 min before departure) or past departure are skipped.
+- Uses the Real Time Trains free tier: one `/gb-nr/location` call per route per run (every 2 min, only inside a window), well inside 10/min, 100/h, 1000/day. Backs off on a rate-limit (Retry-After) or any error; one DM if RTT stays unreachable in the last 30 min before a train. Each alert is sent once (state per journey). Dry by default: logs what it would DM, saves nothing.
+- New option `rtt_token` (password): the RTT refresh token; exchanged for a short-lived access token, never logged.
+- Not tested against the real RTT service (needs one live dry run after merge).
+
 ## [0.30.0] - 2026-12-08
 - `trust` plugin (task #15): `POST /plugin/trust/run` (existing route, files_token) now does a forced run. It skips the "day 1 of the month, after run_hour" check, is ALWAYS dry (no to-do, even when the plugin is live) and does not touch the month's row or state, so a real monthly result is never overwritten. The result (scores per AI and question, calls made, no answer text) is written to `/data/trust/forced_run.json`, readable with `GET /plugin/trust/file/forced_run.json`. Use it to compare the scoring with the old host job.
 - A forced run still asks the AI layer the 8 questions per eligible AI (dry does not mean no calls: about 80 calls in all). The timer and the plugin's normal run are unchanged.
