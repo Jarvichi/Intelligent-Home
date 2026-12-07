@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.0] - 2026-12-07
+- Diary topics are linked to the rest of the brain (Andrew 7 Dec 2026). `POST /diary/add` takes `related` (existing note paths, a list or comma text, at most 5; unknown paths and diary notes are ignored). They go into the topic note's `related:` list and a "See also" section, and each linked note gets a back line `Diary topic: [[diary/topics/<topic>]]`. Works on a new topic and on an existing one, never twice. A NEW topic also gets best-effort suggestions: notes whose title or path hold at least two of the topic's words (one word for a one-word topic), never diary, inbox, process or done-project notes. No match leaves the plain stub.
+
 ## [0.7.1] - 2026-12-07
 - Page standard (task #503): burger tools menu top right (agent instructions, names to scrub), view tabs use the shared `ihTabs` helper (keyboard works), no shadow on the selected tab. Shared UI copies refreshed.
 

@@ -30,8 +30,76 @@ def _day_path(day):
     return 'diary/%s.md' % day
 
 
-def _topic_link(brain, topic, author, day, now):
-    """Return the [[link]] text for topic; create a stub note (with a backlink to the day) when it does not exist yet."""
+STOP_WORDS = {'the', 'a', 'an', 'to', 'of', 'for', 'and', 'with', 'in', 'on', 'at', 'new', 'trip', 'plan', 'day', 'learning'}
+SKIP_AREAS = ('diary/', 'inbox/', '_log')
+
+
+def _clean_related(brain, related):
+    """Existing note paths only (a list or a comma separated text); at most 5; never a diary note. Anything else is ignored."""
+    if isinstance(related, str):
+        related = [x for x in related.split(',')]
+    out = []
+    for x in related or []:
+        rel = str(x or '').strip().strip('[]').removesuffix('.md')
+        if not rel or rel.startswith(SKIP_AREAS) or rel in out:
+            continue
+        try:
+            if brain._safe(rel + '.md').exists():
+                out.append(rel)
+        except ValueError:
+            continue
+    return out[:5]
+
+
+def _suggest_related(brain, slug, limit=3):
+    """Best-effort: existing notes whose TITLE or PATH holds at least two of the topic's words (or the one word of a one-word topic). Never diary or inbox notes."""
+    words = [w for w in slug.split('-') if w and w not in STOP_WORDS and len(w) > 1]
+    if not words:
+        return []
+    need = 1 if len(words) == 1 else 2
+    scored = []
+    for rel, f in brain._notes():
+        if rel.startswith(SKIP_AREAS) or rel.startswith('process/') or rel.startswith('projects/done/'):
+            continue
+        try:
+            hay = ' ' + re.sub(r'[^a-z0-9]+', ' ', (brain._title(rel, f.read_text()) + ' ' + rel).lower()) + ' '
+        except (OSError, UnicodeDecodeError):
+            continue
+        n = sum(1 for w in words if (' ' + w + ' ') in hay)
+        if n >= need:
+            scored.append((-n, len(rel), rel.removesuffix('.md')))
+    return [r for _, _, r in sorted(scored)[:limit]]
+
+
+def _add_links(brain, rel, links, author, suggested=False):
+    """Add `links` to the topic note's related: list and its See also section (skips links it already holds)."""
+    f = brain._safe(rel + '.md')
+    if not links or not f.exists():
+        return
+    text = f.read_text()
+    new = [x for x in links if '[[%s]]' % x not in text]
+    if not new:
+        return
+    meta = re.match(r'^---\n(.*?)\n---\n', text, re.S)
+    if meta and 'related:' not in meta.group(1):
+        text = text[:meta.end(1)] + '\nrelated:\n' + ''.join('  - "[[%s]]"\n' % x for x in new).rstrip('\n') + text[meta.end(1):]
+    elif meta:
+        text = re.sub(r'(^related:\n(?:[ \t]+-[^\n]*\n)*)', lambda m: m.group(1) + ''.join('  - "[[%s]]"\n' % x for x in new), text, count=1, flags=re.M)
+    head = '## See also (suggested)' if suggested else '## See also'
+    if head not in text and '## See also' not in text:
+        text = text.rstrip('\n') + '\n\n' + head + '\n'
+    text = text.rstrip('\n') + '\n' + ''.join('- [[%s]]\n' % x for x in new)
+    brain._write(rel + '.md', text, author, 'diary topic links')
+    for x in new:   # the other direction: the linked note points back at the topic
+        t = brain._safe(x + '.md')
+        back = 'Diary topic: [[%s]]' % rel
+        if t.exists() and back not in t.read_text():
+            brain._write(x + '.md', t.read_text().rstrip('\n') + '\n\n' + back + '\n', author, 'diary topic backlink')
+
+
+def _topic_link(brain, topic, author, day, now, related=None):
+    """Return the [[link]] text for topic; create a stub note (with a backlink to the day) when it does not exist yet.
+    `related` = existing brain notes the topic belongs with (the assistant names them); a NEW topic also gets best-effort suggestions by title/path."""
     topic = (topic or '').strip()
     if not topic:
         return ''
@@ -48,10 +116,14 @@ def _topic_link(brain, topic, author, day, now):
         title = (slug or rel.rsplit('/', 1)[-1]).replace('-', ' ')
         brain._write(rel + '.md', '---\ntitle: %s\ntype: note\nstatus: current\nupdated: %s\n---\n# %s\n\nTopic note started from the diary. '
                      'Add the details here (times, places, why).\n\nDiary: [[diary/%s]]\n' % (title, day, title, day), author, 'diary topic stub')
+        if slug:
+            _add_links(brain, rel, [x for x in _clean_related(brain, related)], author)
+            _add_links(brain, rel, [x for x in _suggest_related(brain, slug) if x not in _clean_related(brain, related)], author, suggested=True)
     else:
         text = f.read_text()
         if '[[diary/%s]]' % day not in text:
             brain._write(rel + '.md', text.rstrip('\n') + '\n\nDiary: [[diary/%s]]\n' % day, author, 'diary backlink')
+        _add_links(brain, rel, _clean_related(brain, related), author)   # an assistant may add links to an existing topic later
     return rel
 
 
@@ -143,7 +215,7 @@ def add(brain, body, now=None):
     ids = _all_ids(brain)
     if rep and rep not in ids:
         raise DiaryError('replaces: no diary line with id %s' % rep)
-    link = _topic_link(brain, body.get('topic'), author, day, now)
+    link = _topic_link(brain, body.get('topic'), author, day, now, body.get('related'))
     lid = _new_id(ids, '%s|%s|%s|%s' % (day, hhmm, author, text))
     line = '- %s (%s) [%s] %s%s ^%s' % (hhmm, author, kind, text, ' -> [[%s]]' % link if link else '', lid)
     p = _day_path(day)
