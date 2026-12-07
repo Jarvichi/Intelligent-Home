@@ -55,6 +55,8 @@ The existing Overview / Cars dashboard remains in the Cars tab during migration,
 
 In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider.
 
+**Car state from the ih_data hub (optional).** Set `data_url` and `data_token` (an entry for this add-on in ih_data `clients`) and map the car in ih_data's `cars` option under its name in lower case with `_` for spaces. Fields the hub returns replace the Home Assistant reading of the same field; tyres, pictures, location, history, lease and controls are not in the hub and stay as they are. With the hub unset or unreachable nothing changes.
+
 ## Fuel log (petrol and diesel cars)
 
 Fill-ups are kept in the add-on's database (`/data/ih.db`, table `fuel_fillups`). With the admin token: `POST /cars/<car id>/fuel` with `{"date":"2026-11-08","litres":30,"cost_gbp":45.5,"odometer":18000,"full":true}` adds one (`odometer` optional, `full` false for a part fill); `DELETE /cars/<car id>/fuel/<number>` removes one; `POST /cars/<car id>/fuel/import` with `{"rows":[...]}` loads the list of an old `fuel_log.json` (same field names) and skips rows already stored. `GET /cars/<car id>/fuel` returns the numbers the Cars tab shows: `mpg` and `ppm` (mean of the latest three full-tank intervals), `month_cost`, `series` (last 12 fill-ups), `last`, `avg_ppl`.

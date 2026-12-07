@@ -110,8 +110,8 @@ def lease_metric(row, today):
     if pence is not None and pence>0: value['excess_pence']=pence
     return value
 
-def build(kind, config, states, now=None):
-    """One car in the common format. `kind` is the car's id."""
+def build(kind, config, states, now=None, hub=None):
+    """One car in the common format. `kind` is the car's id. `hub` = {field: {state, unit, updated}} from the ih_data hub: those fields replace the Home Assistant reading, every other field still comes from the car's entities."""
     index={row.get('entity_id'):row for row in states if isinstance(row,dict) and isinstance(row.get('entity_id'),str)}
     metrics={}
     fixture=False
@@ -142,6 +142,8 @@ def build(kind, config, states, now=None):
             lat,lon=attributes.get('latitude'),attributes.get('longitude')
             if isinstance(lat,(int,float)) and isinstance(lon,(int,float)) and -90<=lat<=90 and -180<=lon<=180: value['latitude'],value['longitude']=lat,lon
         metrics[key]=value
+    for key,value in (hub or {}).items():
+        if key in config['entities'] and key in FIELDS and key not in ('image','top_image','history','location','allowed_mileage'): metrics[key]=value
     lease_id=config.get('lease_id')
     if lease_id:   # a linked Money lease wins over the sensor and the manual fields; a missing or deleted lease changes nothing
         sensor=index.get(LEASE_SENSOR)
@@ -181,8 +183,8 @@ def history_points(rows, start_ms, end_ms):
         if v==v and abs(v)!=float('inf') and t<=end_ms: out.append([max(t,start_ms),round(v,1)])
     return out
 
-def build_all(cars, states, now=None):
-    return [build(c['id'], c, states, now) for c in cars if c.get('enabled', True)]
+def build_all(cars, states, now=None, hub=None):
+    return [build(c['id'], c, states, now, hub.metrics(c['name']) if hub else None) for c in cars if c.get('enabled', True)]
 
 def suggest(source, states, contains=''):
     """{entities:{field:entity}, actions:{action:entity}} guessed from the source's patterns. `contains` narrows the match to one car (for example 't_roc')."""
