@@ -298,12 +298,19 @@
     const b = e.target.closest('[data-view]'); if (!b) return;
     setView(b.dataset.view);
   });
-  document.querySelector('ih-tabs').addEventListener('keydown', e => {
-    const tabs = [...document.querySelectorAll('[role=tab]')], i = tabs.indexOf(e.target);
-    if (i < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-    e.preventDefault(); const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
-    tabs[next].focus(); tabs[next].click();
+  // Shared tab behaviour (arrow keys, Home, End, roving tabindex). The views are switched by setView, so the panels are stand-ins.
+  const viewTabs = document.querySelector('ih-tabs');
+  if (window.IHUI && IHUI.ihTabs) IHUI.ihTabs(viewTabs, [...viewTabs.querySelectorAll('[role=tab]')].map(() => ({ hidden: false })));
+  viewTabs.addEventListener('keydown', e => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    const cur = document.activeElement;
+    if (cur && cur.dataset && cur.dataset.view) setView(cur.dataset.view);
   });
+  // Burger tools menu (top right): the editors that used to be two link rows.
+  if (window.IHUI && IHUI.ihMenu) IHUI.ihMenu($('#tools-host'), [
+    { label: 'Edit agent instructions', href: $('#tools-host').dataset.instructions },
+    { label: 'Names to scrub', href: $('#tools-host').dataset.names }
+  ], 'Tools');
 
   /* ---------- map ---------- */
   const COLORS = ['#7ea2ff','#f5a524','#30a46c','#e5484d','#b07cff','#3aa6d8','#e87bd0','#9bd34a','#ffd166','#8d99ae','#06d6a0','#ff8c42'];

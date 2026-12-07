@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.1] - 2026-12-07
+- Page standard (task #503): burger tools menu top right (agent instructions, names to scrub), view tabs use the shared `ihTabs` helper (keyboard works), no shadow on the selected tab. Shared UI copies refreshed.
+
 ## [0.7.0] - 2026-12-06
 - Assistant diary (task #566): `POST /diary/add`, `/diary/mark` (cancel or done) and `/diary/read` (bearer api_token). One note per date, `diary/YYYY-MM-DD.md`, plus the hub `diary/diary.md`. Each line has a kind, a topic link (a stub topic note is made when missing) and a short id. A new line may replace an old one (old line marked superseded); lines are never edited or deleted. Health, money and secret words are refused. Read returns current lines in a rolling window (options `diary_past_days` 7, `diary_ahead_days` 14), older or later ones only on request. Needs `read_only: false`.
 

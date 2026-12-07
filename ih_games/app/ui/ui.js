@@ -113,24 +113,35 @@
     target.replaceChildren(el('p', message, 'notice notice-error'));
   }
   function renderTabs() {
+    const hadFocus = playersEl.contains(document.activeElement);
     playersEl.replaceChildren();
     const tabs = players.map(p => ({ key: p.key, name: p.name }));
     researchEl.setAttribute('aria-pressed', String(selected === 'research'));
+    const rItem = document.querySelector('.topline .ih-menu-item[data-act="research"]'); if (rItem) rItem.setAttribute('aria-pressed', String(selected === 'research'));
     tabs.forEach(function (p, i) {
       const b = el('button', p.name, 'player-tab');
       b.type = 'button'; b.id = 'player-tab-' + i; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(p.key === selected));
-      b.setAttribute('aria-controls', 'library'); b.tabIndex = p.key === selected || (selected === 'research' && i === 0) ? 0 : -1;
+      b.setAttribute('aria-controls', 'library');
       b.addEventListener('click', function () { selectPlayer(p.key); });
-      b.addEventListener('keydown', function (event) {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (i + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
-        playersEl.children[next].focus();
-      });
       playersEl.appendChild(b);
     });
+    // Shared tab behaviour (arrow keys, Home, End, roving tabindex). One panel (#library) serves every tab.
+    if (window.IHUI && IHUI.ihTabs) IHUI.ihTabs(playersEl, tabs.map(() => ({ hidden: false })));
+    const buttons = Array.from(playersEl.children);
+    if (selected === 'research') {
+      buttons.forEach(function (b, i) { b.setAttribute('aria-selected', 'false'); b.tabIndex = i === 0 ? 0 : -1; });
+    } else {
+      buttons.forEach(function (b, i) { b.tabIndex = tabs[i].key === selected ? 0 : -1; });
+    }
+    if (hadFocus) { const cur = buttons.find(b => b.getAttribute('aria-selected') === 'true') || buttons[0]; if (cur) cur.focus(); }
   }
+  playersEl.addEventListener('keydown', function (event) {
+    // The shared helper moves focus; here the focused tab is also opened.
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const cur = document.activeElement;
+    if (cur && cur.getAttribute && cur.getAttribute('role') === 'tab' && cur.getAttribute('aria-selected') !== 'true') cur.click();
+  });
   function row(label, value, note) {
     const r = el('div', null, 'detail-row'); const dt = el('dt', label);
     if (note) {   // a small info glyph with a tooltip
@@ -604,5 +615,15 @@
     } catch (e) { statusEl.setAttribute('status', 'error'); statusEl.textContent = 'Could not connect to Games'; showError(libraryEl, e.message); libraryEl.setAttribute('aria-busy', 'false'); }
   }
   researchEl.addEventListener('click', selectResearch);
+  // Burger tools menu (top right): Research and the console link live inside it.
+  if (window.IHUI && IHUI.ihMenu) {
+    IHUI.ihMenu(document.querySelector('.topline'), [
+      { label: 'Research', pressed: false, onClick: () => researchEl.click() },
+      { label: 'Operations console', href: '/app/32c8114c_ih_orchestrator' }
+    ], 'Tools');
+    const first = document.querySelector('.topline .ih-menu-item'); if (first) first.dataset.act = 'research';
+    const link = document.querySelector('.topline a.ih-menu-item'); if (link) link.target = '_top';
+    researchEl.hidden = true;
+  }
   start();
 }());
