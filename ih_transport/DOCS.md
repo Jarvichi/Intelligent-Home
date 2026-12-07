@@ -57,6 +57,8 @@ In the Settings tab, use Add flight and search by name or entity ID to choose en
 
 **Car state from the ih_data hub (optional).** Set `data_url` and `data_token` (an entry for this add-on in ih_data `clients`) and map the car in ih_data's `cars` option under its name in lower case with `_` for spaces. Fields the hub returns replace the Home Assistant reading of the same field; tyres, pictures, location, history, lease and controls are not in the hub and stay as they are. With the hub unset or unreachable nothing changes.
 
+**Train departures from the ih_data hub (optional).** With the same `data_url` and `data_token`, train departures are read from the hub's `rail` topic (its `rtt_api_token` is used there, so the token can leave this add-on's options once the hub works). If the hub cannot answer, `rtt_api_token` here is used as before. The station directory is still downloaded by this add-on.
+
 ## Fuel log (petrol and diesel cars)
 
 Fill-ups are kept in the add-on's database (`/data/ih.db`, table `fuel_fillups`). With the admin token: `POST /cars/<car id>/fuel` with `{"date":"2026-11-08","litres":30,"cost_gbp":45.5,"odometer":18000,"full":true}` adds one (`odometer` optional, `full` false for a part fill); `DELETE /cars/<car id>/fuel/<number>` removes one; `POST /cars/<car id>/fuel/import` with `{"rows":[...]}` loads the list of an old `fuel_log.json` (same field names) and skips rows already stored. `GET /cars/<car id>/fuel` returns the numbers the Cars tab shows: `mpg` and `ppm` (mean of the latest three full-tank intervals), `month_cost`, `series` (last 12 fill-ups), `last`, `avg_ppl`.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.0
+- Train departures can come from the ih_data hub. With `data_url` and `data_token` set (the same options as the car state) `GET rail/departures` asks the hub (`GET /data/rail?from=..&to=..`, Realtime Trains with the hub's own token, cache and limits) and returns the same fields (`services`, `updated_at`, `stale`, `cached`, `notice`). If the hub is not set, is down, or cannot answer, the add-on asks Realtime Trains itself with `rtt_api_token` exactly as before. With the hub set the Rail tab no longer needs `rtt_api_token` here. The station directory and bus/flight handling are unchanged. Hub answers are cached for 30 seconds.
+
 ## 0.8.0
 - Car state can come from the ih_data hub. New optional settings `data_url` (the hub, for example its host port 8870) and `data_token` (this add-on's entry in the hub's `clients`). When both are set, a car whose name matches a car in the hub's `cars` option (lower case, spaces as `_`) takes the fields the hub supplies (level, range, odometer, locks, doors, windows, service and so on) from `GET /data/car/<id>`; tyres, pictures, location, charge history, lease and controls still come from Home Assistant, and fill-ups stay in this add-on. If the hub is not set, is down, or does not know the car, the car is built from Home Assistant entities exactly as before. Answers are cached for 30 seconds.
 
