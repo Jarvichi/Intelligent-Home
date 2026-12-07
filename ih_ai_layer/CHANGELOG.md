@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.0] - 2026-12-07
+- New "Outside AI job history" card on the admin page: list with flag filter, tap a job to load its prompt, answer, tries and verdict, add a note, flag or close. Stored only in this add-on's own data folder (jobs.jsonl, notes.json); never in sensors, status or usage lines. New token-protected `POST /jobs/ingest` (admin token) takes one job record, or a one-off import of the old audit log. (task #409)
+
 ## [0.10.1] - 2026-12-07
 - Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
 

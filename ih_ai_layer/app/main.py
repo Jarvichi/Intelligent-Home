@@ -3,11 +3,12 @@ import json, logging, os, sys, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ailayer
+import ailayer, job_history
 from providers import art
 
 PORT = 8801
 MAX_BODY = 16384
+MAX_BODY_INGEST = 1500000  # /jobs/ingest: one record, or a one-off import of the old audit log
 MAX_BODY_IMAGE = 1600000   # /request only: room for one base64 picture (capability 'vision')
 
 
@@ -45,9 +46,9 @@ def make_handler(layer):
         def do_POST(self):
             p = self.path.split('?')[0]
             n = int(self.headers.get('Content-Length') or 0)
-            if p not in ('/request', '/feedback', '/register'):
+            if p not in ('/request', '/feedback', '/register', '/jobs/ingest'):
                 self.send_error(404); return
-            if n > (MAX_BODY_IMAGE if p == '/request' else MAX_BODY):
+            if n > (MAX_BODY_IMAGE if p == '/request' else MAX_BODY_INGEST if p == '/jobs/ingest' else MAX_BODY):
                 self.send_error(413); return
             raw = self.rfile.read(n)
             if p == '/register':
@@ -55,6 +56,21 @@ def make_handler(layer):
             scope = layer.auth_scope(self.headers.get('Authorization'))
             if not scope:
                 self._send(401, {'ok': False, 'error': 'unauthorized'}); return
+            if p == '/jobs/ingest':
+                # Job history is private: admin token only, stored in this add-on's own data folder, never in status or usage.
+                if scope != 'admin':
+                    self._send(403, {'ok': False, 'error': 'forbidden'}); return
+                try:
+                    obj = json.loads(raw)
+                    if not isinstance(obj, dict):
+                        raise ValueError
+                except ValueError:
+                    self._send(400, {'ok': False, 'error': 'bad json'}); return
+                store = job_history.Store(layer.data)
+                if isinstance(obj.get('audit_events'), list):
+                    self._send(200, {'ok': True, 'imported': job_history.import_audit(store, obj['audit_events'], obj.get('notes'))}); return
+                ok = store.ingest(obj)
+                self._send(200 if ok else 400, {'ok': ok}); return
             if scope == 'games_art' and p != '/request':
                 self._send(403, {'ok': False, 'error': 'forbidden'}); return
             if layer.stopped():
