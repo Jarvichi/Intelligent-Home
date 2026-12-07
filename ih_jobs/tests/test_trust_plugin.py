@@ -59,6 +59,45 @@ class PluginShell(Case):
         self.assertTrue(any('[DRY] would add to-do' in l for l in self.logs))
         self.assertEqual(trust.status_line(os.path.join(self.d, 'trust'))['month'], '2026-12')
 
+    def _opener(self, calls=None):
+        def opener(req, timeout=0):
+            if calls is not None:
+                calls.append(req.full_url)
+            if req.full_url.endswith('/status'):
+                return Resp(json.dumps({'providers': [{'provider': 'groq', 'model': 'm1', 'capabilities': ['general_qa'], 'configured': True}]}).encode())
+            return Resp(json.dumps({'ok': True, 'answer': 'W, atomic number 74', 'agent': 'ih_ai_layer_groq', 'took_ms': 5}).encode())
+        return opener
+
+    def test_forced_run_on_day_5_gives_a_result_file_and_stays_dry(self):
+        h = self.host(live=True, settings={'pause_s': 0, 'todo_entity': 'todo.test'}, opener=self._opener())
+        h.clock = lambda: datetime(2026, 12, 5, 14, 0, tzinfo=timezone.utc)
+        self.assertTrue(h.run('trust', trigger='api'))
+        self.assertEqual(self.posts, [])                         # forced = always dry, even when the plugin is live
+        f = os.path.join(self.d, 'trust', 'forced_run.json')
+        self.assertTrue(os.path.isfile(f))
+        obj = json.load(open(f))
+        self.assertTrue(obj['forced']); self.assertEqual(obj['calls'], 8)
+        self.assertIn('test', obj['summary'])
+        self.assertNotIn('answer', json.dumps(obj['results']))   # no answer text in the file
+        self.assertIsNone(trust.status_line(os.path.join(self.d, 'trust'))['month'])   # the month row and state are untouched
+
+    def test_normal_run_on_day_5_still_does_nothing(self):
+        calls = []
+        h = self.host(settings={'pause_s': 0}, opener=self._opener(calls))
+        h.clock = lambda: datetime(2026, 12, 5, 14, 0, tzinfo=timezone.utc)
+        self.assertTrue(h.run('trust'))
+        self.assertTrue(h.run('trust', trigger='timer'))
+        self.assertEqual(calls, [])
+        self.assertFalse(os.path.exists(os.path.join(self.d, 'trust', 'forced_run.json')))
+
+    def test_forced_run_does_not_overwrite_a_real_month(self):
+        h = self.host(settings={'pause_s': 0}, opener=self._opener())
+        self.assertTrue(h.run('trust'))                          # 1 Dec 03:30: the normal dry run
+        before = trust.status_line(os.path.join(self.d, 'trust'))
+        self.assertEqual(before['month'], '2026-12')
+        self.assertTrue(h.run('trust', trigger='api'))
+        self.assertEqual(trust.status_line(os.path.join(self.d, 'trust')), before)
+
     def test_live_adds_the_todo(self):
         def opener(req, timeout=0):
             if req.full_url.endswith('/status'):

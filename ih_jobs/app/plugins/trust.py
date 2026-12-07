@@ -22,12 +22,15 @@ DEFAULTS = {'run_hour': 3, 'pause_s': 4, 'providers': '', 'exclude': 'openai', '
 class _Shim:
     """The small context trustjob.run() was written for (opts, data_dir, dry, log, open, ha), built from the plugin context."""
     def __init__(self, ctx):
-        self.dry, self.log, self.data_dir = ctx.dry, ctx.log, ctx.state.folder
+        self.force = getattr(ctx, 'trigger', '') == 'api'   # POST /plugin/trust/run: skip the day-1 check, always dry, result to a file only
+        self.dry, self.log, self.data_dir = ctx.dry or self.force, ctx.log, ctx.state.folder
         s = ctx.settings
         self.opts = {'ai_layer_url': ctx.option('ai_layer_url'), 'ai_layer_token': ctx.option('ai_layer_token'),
                      'run_hour': s.get('run_hour'), 'pause_s': s.get('pause_s'), 'providers': s.get('providers'), 'exclude': s.get('exclude'),
                      'keep_answers': s.get('keep_answers') is True, 'todo_entity': s.get('todo_entity'),
                      'timezone': s.get('timezone') or ctx.option('timezone') or 'Europe/London'}
+        if self.force:
+            self.opts['_force'] = True
         self._opener = getattr(ctx.http, 'opener', None) or urllib.request.urlopen
         self._ha = ctx.ha
 

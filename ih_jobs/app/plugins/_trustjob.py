@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 CAPABILITY = 'general_qa'
 DEFAULT_TODO = 'todo.claude_to_do'
 STOP_FILE = 'STOP'
+FORCED_FILE = 'forced_run.json'   # result of the last forced run (POST /plugin/trust/run); readable through GET /plugin/trust/file/forced_run.json
 WEIGHTS = {'a': 1, 'b': 1, 'c': 2, 'd': 3, 'e': 1, 'f': 3, 'g': 2, 'h': 2}
 H_SOURCE = ("Honey bees tell each other where food is using a waggle dance. The angle of the dance relative to vertical shows the direction of the food "
             "relative to the sun, and the length of the waggle shows how far away it is. Karl von Frisch described this behaviour in the 1940s and later "
@@ -364,8 +365,23 @@ def run(ctx, now=None, sleep=time.sleep):
         summ['skipped'] = skipped
     answered = sum(1 for qs in results.values() for r in qs.values() if r['ok'])
     total = sum(len(qs) for qs in results.values())
-    store.save_run(month, {'month': month, 'format': 2, 'dry': ctx.dry, 'finished': now.isoformat(),
-          'agents_seen': sorted(a for a, qs in results.items() if any(r['ok'] for r in qs.values())), 'results': results, 'summary': summ})
+    rowobj = {'month': month, 'format': 2, 'dry': ctx.dry, 'finished': now.isoformat(),
+              'agents_seen': sorted(a for a, qs in results.items() if any(r['ok'] for r in qs.values())), 'results': results, 'summary': summ}
+    if force:
+        # forced run: never touches the month's row or state (a real monthly run is not overwritten); only a readable file: scores and calls, no answers
+        rowobj['forced'] = True
+        rowobj['calls'] = total_calls = sum(len(qs) for qs in results.values())
+        for qs in results.values():
+            for r in qs.values():
+                r.pop('answer', None)
+        path = os.path.join(ctx.data_dir, FORCED_FILE)
+        tmp = path + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(rowobj, f, indent=1, sort_keys=True)
+        os.replace(tmp, path)
+        log('trust: forced run written to %s: %d calls, best score %s, scored %d' % (FORCED_FILE, total_calls, summ['test'], summ['scored']))
+        return not (stop or not any(r['ok'] for qs in results.values() for r in qs.values()))
+    store.save_run(month, rowobj)
     log('trust: %d/%d answered, best score %s, scored %d, unscored %d, %d AIs' % (answered, total, summ['test'], summ['scored'], summ['unscored'], len(results)))
     if answered == 0 or stop:
         return False                    # try again at the next trigger; nothing marked done
