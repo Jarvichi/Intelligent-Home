@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.0] - 2026-12-07
+- Headlines can come from the ih_data hub (task #580). New optional options `data_url` (the hub, for example its host port 8870) and `data_token` (this add-on's entry in the hub's `clients`). When both are set, the two default UK feeds (BBC News UK, Guardian UK) are read from `GET /data/news` instead of the RSS feed; a feed with a different URL, an unset or unreachable hub, or an empty answer falls back to reading the feed directly, as before. Pictures and full article text are still fetched here. Answers are cached for 30 seconds.
+
 ## [0.2.1] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

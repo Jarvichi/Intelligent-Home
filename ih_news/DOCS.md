@@ -31,3 +31,5 @@ Own database `/data/ih.db`, snapshot every day in `/data/backup` (live mode). St
 
 ## Not build-tested
 The image needs Pillow 11.0.0 (installed in the Dockerfile). Pillow could not be installed in the build environment, so decoding real pictures is untested until the first container build: check the log for `image failed` lines after the first start.
+
+**Headlines from the ih_data hub (optional).** Set `data_url` and `data_token` (an entry for this add-on in ih_data `clients`). The default BBC and Guardian UK feeds are then read from the hub (`/data/news`); a custom feed URL, or a hub that is unset, down or empty, falls back to reading the feed directly. Pictures and article text are always fetched here.

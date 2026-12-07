@@ -1,5 +1,5 @@
 name: "Intelligent Home - News"
-version: "0.2.1"
+version: "0.3.0"
 slug: ih_news
 image: "ghcr.io/jarvichi/{arch}-ih_news"
 description: "Fetches UK headlines (BBC News UK feed, Guardian UK as fallback) every 15 minutes, keeps them in its own database with a black-and-white dithered picture sized for the Kindle, and also fetches the full article text, and serves them on a token API and a page. It only reads public news feeds: no sounds, no notifications, nothing sent to Home Assistant. DRY by default (fetches and processes, stores nothing)."
@@ -32,6 +32,8 @@ options:
   max_stories: 60
   fetch_articles: true
   max_article_chars: 20000
+  data_url: ""
+  data_token: ""
 schema:
   mode: list(dry|live)
   api_token: password
@@ -44,3 +46,5 @@ schema:
   max_stories: int(10,300)
   fetch_articles: bool
   max_article_chars: int(500,100000)
+  data_url: str?
+  data_token: password?
