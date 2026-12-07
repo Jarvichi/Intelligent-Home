@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.2] - 2026-12-07
+- New game tool `re7` (Resident Evil 7 biohazard, task #549): hand-ticked checklist by area plus statue and coin counters, ticked in chat. Names are spoiler-free; the list is not verified in game. Play time stays automatic from the Xbox feed. No per-achievement tracking.
+
 ## [0.18.1] - 2026-12-07
 - Page standard (task #503): burger tools menu top right (Research, Operations console), player tabs use the shared `ihTabs` helper, no shadow on the selected tab. Shared UI copies refreshed.
 

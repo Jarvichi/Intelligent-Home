@@ -1,0 +1,16 @@
+{
+ "verified": false,
+ "source": "Written from general knowledge of the game, 2026-12-07. Area names are neutral on purpose (no story events). Counts and the area list are NOT checked in game: fix with the 'target' command.",
+ "items": [
+  {"id": "main_house", "alias": "house", "name": "Main house", "target": 1, "unit": "flag"},
+  {"id": "guest_house", "alias": "guest", "name": "Guest house", "target": 1, "unit": "flag"},
+  {"id": "yard", "alias": "yard", "name": "Garage and yard", "target": 1, "unit": "flag"},
+  {"id": "swamp", "alias": "swamp", "name": "Boat and swamp", "target": 1, "unit": "flag"},
+  {"id": "old_house", "alias": "old", "name": "Old house", "target": 1, "unit": "flag"},
+  {"id": "mine", "alias": "mine", "name": "Salt mine", "target": 1, "unit": "flag"},
+  {"id": "ship", "alias": "ship", "name": "Ship", "target": 1, "unit": "flag"},
+  {"id": "finish", "alias": "finish", "name": "Finish the game", "target": 1, "unit": "flag"},
+  {"id": "statues", "alias": "statues", "name": "Statues found", "target": 20, "unit": "count"},
+  {"id": "coins", "alias": "coins", "name": "Coins found", "target": 18, "unit": "count"}
+ ]
+}
