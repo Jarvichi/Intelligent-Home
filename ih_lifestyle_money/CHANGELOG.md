@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.1] - 2026-12-07
+- Page standard (task #503): heading with a burger tools menu (planner backup), section tabs use the shared `ihTabs` helper. Shared UI copies refreshed.
+
 ## [0.8.0] - 2026-12-05
 - New `POST /contracts/propose` (dry run: checks the fields, finds an existing contract with the same name and kind, returns a preview and a 15-minute single-use confirm code; saves nothing) and `POST /contracts/confirm` (saves only with that code). Task #498.
 

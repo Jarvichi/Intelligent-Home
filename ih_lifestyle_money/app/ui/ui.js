@@ -115,7 +115,13 @@
     $('#status').textContent='Loading contracts…';try {const r=await fetch('api/contracts',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();items=data.contracts;projections=data.projections;series=data.series||{};baselines=data.series_without_overpayments||{};mortgageTerms=data.mortgage_terms||{};recipients=data.recipients;$('#status').textContent='';render();}
     catch(e){$('#status').textContent='Could not load contracts. Please try again.';}
   }
+  const moneyTabs=$('#money-tabs');
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));editor.hidden=true;$('#planner').hidden=tab!=='planner';$('#list').hidden=tab==='planner';document.querySelector('.section-actions').hidden=tab==='planner';if(tab==='planner')window.IHMoneyPlanner.load();else render();});
+  // Shared tab behaviour (arrow keys, Home, End, roving tabindex); the click handler above switches the content, so the panels are stand-ins.
+  if(window.IHUI&&IHUI.ihTabs)IHUI.ihTabs(moneyTabs,Array.from(moneyTabs.querySelectorAll('[role=tab]')).map(()=>({hidden:false})));
+  moneyTabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const cur=document.activeElement;if(cur&&cur.dataset&&cur.dataset.tab&&cur.dataset.tab!==tab)cur.click();});
+  // Burger tools menu (top right).
+  if(window.IHUI&&IHUI.ihMenu)IHUI.ihMenu($('#tools-host'),[{label:'Import or back up planner',onClick:()=>{const t=moneyTabs.querySelector('[data-tab=planner]');if(t)t.click();const d=document.querySelector('.planner-data');if(d)d.open=true;}}],'Tools');
   const changeNames={balance:'Recorded balance',rate:'Interest rate (%)',payment:'Monthly payment (£)',overpayment:'Planned one-off overpayment (£)',recurring_overpayment:'Planned monthly overpayment (£)',provider:'Provider',account:'Account number'};
   function addChange(value={}){
     const row=document.createElement('div');row.className='change-row';
