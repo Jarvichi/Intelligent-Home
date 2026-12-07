@@ -114,6 +114,38 @@ class T(unittest.TestCase):
         ids = {self.add('same text')['id'] for _ in range(30)}
         self.assertEqual(len(ids), 30)
 
+    def note(self, path, title, body='x'):
+        self.b._write(path, '---\ntitle: "%s"\ntype: note\nstatus: current\n---\n# %s\n\n%s\n' % (title, title, body), 'test', 'seed')
+
+    def test_related_notes_are_linked_both_ways_on_a_new_topic(self):
+        self.note('lifestyle/vehicles/vauxhaul-corsa.md', 'Vauxhall Corsa (Rob)')
+        self.add(topic='rob-learning-to-drive', related=['lifestyle/vehicles/vauxhaul-corsa', 'no/such-note', 'diary/2026-12-10'])
+        t = self.b.t_brain_read({'path': 'diary/topics/rob-learning-to-drive.md'})
+        self.assertIn('[[lifestyle/vehicles/vauxhaul-corsa]]', t); self.assertIn('related:', t); self.assertNotIn('no/such-note', t); self.assertNotIn('[[diary/2026-12-10]]\n- ', t)
+        self.assertIn('Diary topic: [[diary/topics/rob-learning-to-drive]]', self.b.t_brain_read({'path': 'lifestyle/vehicles/vauxhaul-corsa.md'}))
+
+    def test_related_as_comma_text_and_added_later_to_an_existing_topic(self):
+        self.note('lifestyle/vehicles/polestar-2.md', 'Polestar 2 (next car)')
+        self.add(topic='new-car')
+        self.add('Test drive', topic='new-car', related='lifestyle/vehicles/polestar-2, nothing/here')
+        t = self.b.t_brain_read({'path': 'diary/topics/new-car.md'})
+        self.assertEqual(t.count('[[lifestyle/vehicles/polestar-2]]'), 2)   # related: entry + See also line
+        self.add('Again', topic='new-car', related='lifestyle/vehicles/polestar-2')
+        self.assertEqual(self.b.t_brain_read({'path': 'diary/topics/new-car.md'}).count('[[lifestyle/vehicles/polestar-2]]'), 2)   # no duplicate
+
+    def test_new_topic_gets_suggested_notes_when_two_words_match_a_title(self):
+        self.note('lifestyle/vehicles/polestar-2.md', 'Polestar 2 (Andrew\'s next car)'); self.note('lifestyle/vehicles/vw-troc.md', 'VW T-Roc', 'car')
+        self.add(topic='new-car-polestar')
+        t = self.b.t_brain_read({'path': 'diary/topics/new-car-polestar.md'})
+        self.assertIn('[[lifestyle/vehicles/polestar-2]]', t); self.assertNotIn('vw-troc', t)   # one word ('car') is not enough
+        self.assertIn('Diary topic:', self.b.t_brain_read({'path': 'lifestyle/vehicles/polestar-2.md'}))
+
+    def test_no_match_leaves_the_plain_stub(self):
+        self.note('people/friends/ben-public.md', 'Ben (public)')
+        self.add(topic='ben-birthday')
+        t = self.b.t_brain_read({'path': 'diary/topics/ben-birthday.md'})
+        self.assertNotIn('See also', t); self.assertNotIn('related:', t)
+
 
 if __name__ == '__main__':
     unittest.main()
