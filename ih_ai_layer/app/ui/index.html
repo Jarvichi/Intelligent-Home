@@ -49,11 +49,19 @@
           <p class="ih-metadata">This page reports service availability only. Configure options and secrets in the Home Assistant add-on settings.</p>
         </div>
       </ih-card>
+      <ih-card id="history-card" class="status-card">
+        <h2>Outside AI job history</h2>
+        <p class="ih-metadata">Private. Prompts and answers load only when you open a job.</p>
+        <label><input type="checkbox" id="hist-flagged"> Flagged only</label>
+        <div id="hist-list"></div>
+        <div id="hist-detail" hidden></div>
+      </ih-card>
       <p id="access" class="ih-metadata status-access"></p>
       <footer class="status-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ui.js"></script>
+  <script src="history.js"></script>
 </body>
 </html>
