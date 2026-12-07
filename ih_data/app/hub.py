@@ -7,9 +7,10 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 """
 import hmac, json, time
 
-from providers import weather
+from providers import rail, weather
 
-PROVIDERS = {weather.TOPIC: weather}
+PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail}
+PARAMS = ('days', 'from', 'station', 'to', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -30,11 +31,12 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self._cache = {}
+        self.rail = rail.Rail(rail_db, opts.get('rtt_api_token'), opts.get('rtt_token_type') or 'access', clock=clock, opener=rail_opener) if rail_db else None
 
     def who(self, header):
         """'Authorization: Bearer <token>' -> client name or None (constant-time compare against every configured token)."""
@@ -64,20 +66,34 @@ class Hub:
             return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
         now = self.clock()
         self._count(client, topic, now)
-        clean = {k: v for k, v in sorted(params.items()) if k in ('days',)}
+        clean = {k: v for k, v in sorted(params.items()) if k in PARAMS}
         key = topic + '?' + json.dumps(clean, sort_keys=True)
         hit = self._cache.get(key)
         if hit and now - hit[0] < CACHE_S:
             return 200, dict(hit[1], cached=True)
         try:
-            data = p.get(self.ha, clean, now, self.entity) if topic == 'weather' else p.get(self.ha, clean, now)
-            body = {'topic': topic, 'ok': True, 'data': data, 'fetched_at': now, 'age_s': 0, 'cached': False, 'stale': False}
+            if topic == 'weather':
+                data = p.get(self.ha, clean, now, self.entity)
+            elif topic == 'rail':
+                if self.rail is None:
+                    raise LookupError('rail not set up')
+                data = p.get(self.rail, clean, now)
+            else:
+                data = p.get(self.ha, clean, now)
+            stale = bool(isinstance(data, dict) and data.get('stale'))     # a provider may serve its own last answer, flagged
+            body = {'topic': topic, 'ok': True, 'data': data, 'fetched_at': now, 'age_s': 0, 'cached': False, 'stale': stale}
             self._cache[key] = (now, body)
+            if stale:
+                return 200, body
             try:
                 self.db.execute('INSERT INTO last_good(key,at,body) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET at=excluded.at,body=excluded.body', (key, now, json.dumps(data)))
             except Exception as e:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
+        except ValueError as e:
+            if topic == 'rail':
+                return 400, {'topic': topic, 'ok': False, 'error': str(e)}
+            self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         rows = []
