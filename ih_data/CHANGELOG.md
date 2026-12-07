@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.0] - 2026-12-07
+- New topic `showtimes`: `GET /data/showtimes?cinema=&film=&date=YYYY-MM-DD` (cinema listings from SerpApi / Google). Fetch and parse ported from the AI Layer's `serpapi` provider; web search and game art stay there. New options `serpapi_key` (empty by default, never returned, logged or cached), `showtimes_default_cinema`, `showtimes_cache_h` (default 12), `showtimes_daily_cap` (default 20 live calls a day, counted before the call). SerpApi is paid, so one listing per (film, cinema) is cached on disk (`/data/showtimes.json`, survives restarts), the `date` param only filters it, and when SerpApi fails or the cap is hit the last listing is served flagged `stale` for up to 7 days. The AI Layer is unchanged; it switches later. Based on 0.5.0 (news).
+
 ## [0.5.0] - 2026-12-07
 - New topic `news`: `GET /data/news?topic=&source=&limit=` (headlines from BBC and Guardian RSS, merged newest first). Feed fetch and parse ported from ih_news (host allow-list, 2 MB cap, redirects kept on allowed hosts); selection, summaries, pictures and article text stay in ih_news. New options `news_feeds` (lines `<source>:<topic>:<url>`, empty = defaults) and `news_cache_s` (default 600). Per-feed cache; a failed feed's last stories are served flagged stale for up to 6 h. ih_news is unchanged. Based on 0.4.0 (car).
 
