@@ -100,7 +100,6 @@
 
   async function refresh() {
     const mine = ++seq;
-    $('check').disabled = true;
     setHealth('unknown', 'Checking…', 'Checking…', 'Checking now', '');
     loadToday(mine);
     try {
@@ -117,8 +116,6 @@
     } catch (e) {
       if (mine !== seq) return;
       setHealth('error', 'Not reachable', 'Not reachable', 'Checked ' + clock(new Date()), 'Could not reach the add-on status endpoint. The service state is unknown.');
-    } finally {
-      if (mine === seq) $('check').disabled = false;
     }
   }
 
@@ -156,7 +153,7 @@
     toggle.setAttribute('aria-expanded', String(open));
     body.hidden = !open;
   });
-  $('check').addEventListener('click', refresh);
+  if (window.IHUI && IHUI.ihMenu) IHUI.ihMenu($('page-menu'), [{ label: 'Check again', onClick: refresh }], 'Page menu');
   capsEmpty.hidden = false;
   loadInfo();
   refresh();

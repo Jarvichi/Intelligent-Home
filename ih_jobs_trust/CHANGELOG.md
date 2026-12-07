@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.7] - 2026-12-07
+- Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
+
 ## [0.4.6] - 2026-12-03
 - New `GET /export` (bearer register_key, read-only): every stored month and the state as JSON files, for the copy into the ih_jobs `trust` plugin (task #359). Nothing is changed or removed here.
 
