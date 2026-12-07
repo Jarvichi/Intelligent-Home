@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.33.0] - 2026-12-07
+- car_charge: place lookups and driving distances can come from the ih_data hub (`/data/places`, `/data/route`). New optional add-on options `data_url` and `data_token` (this add-on's entry in the hub's `clients`). When both are set the plugin asks the hub first (the hub follows the Nominatim and OSRM usage rules and keeps a long cache); if the hub is down or cannot answer, it asks Nominatim and OSRM itself exactly as before. Distances are the same OSRM driving figures (km converted to miles); when the hub reports its straight-line estimate, the plugin uses it like its own straight-line x 1.3 fallback and does not cache it. Nothing changes with the options empty. train_watch and bus_watch are unchanged (they need fresher or fuller data than the hub serves).
+
 ## [0.32.0] - 2026-12-07
 - New plugin `claude_login_watch` (Andrew 7 Dec 2026): a Discord DM when the Claude login on the HA terminal is lost (again every 3 h while it stays lost), when it is back, once a day while it expires within 3 days, and when the host check stops (no new result for 20 min). Runs every 5 minutes. An add-on cannot run `claude`, so a small host script writes `claude auth status` (no model call, no tokens) to `/share/claude_login/status.json` every 5 minutes and this plugin reads it. Settings: `user_id`, `token_option`, `status_file`, `warn_days`, `repeat_h`, `stale_min`. Dry by default like other plugins.
 

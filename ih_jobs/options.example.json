@@ -31,5 +31,7 @@
   "ai_layer_token": "",
   "assistant_url": "http://172.30.32.1:8830",
   "assistant_token": "",
+  "data_url": "",
+  "data_token": "",
   "plugins": []
 }

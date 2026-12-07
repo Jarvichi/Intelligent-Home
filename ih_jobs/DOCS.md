@@ -56,6 +56,8 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `anthropic_key` | No | Optional Anthropic API key for the receipt_photos plugin (reads receipt photos; live only, paid per call; never logged). |
 | `assistant_url` | No | IH assistant address for the contracts plugin reminders. Default: `http://172.30.32.1:8830`. |
 | `assistant_token` | No | The ih_assistant `api_token`. contracts sends nothing when empty; never logged. |
+| `data_url` | No | ih_data hub address (for example `http://172.30.32.1:8870`). With `data_token` also set, the car_charge plugin looks up event places and driving distances through the hub; empty = it asks Nominatim and OSRM directly. |
+| `data_token` | No | This add-on's entry in the ih_data `clients` option. Never logged. |
 | `plugins` | No | Extra job plugins to enable. |
 
 ## Troubleshooting
