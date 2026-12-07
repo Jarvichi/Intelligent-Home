@@ -48,7 +48,7 @@
     "own_calendar": "calendar.example_own",
     "event_calendars": ["calendar.example_family"],
     "wake_up_entity": "input_datetime.example_wake_up",
-    "picard": {"enabled": false, "door_entity": "binary_sensor.example_door", "person_switch": "switch.example_person_home", "person_name": "Alex", "speaker": "kitchen", "voice": "picard", "lines": ["Welcome home, {name}. Make it so."]}
+    "picard": {"enabled": false, "door_entity": "binary_sensor.example_door", "person_switch": "switch.example_person_home", "person_name": "Alex", "speaker": "kitchen", "voice": "picard", "lines": ["Welcome home, {name}. The bridge has been awaiting your return."], "delay_s": 30, "ai_enabled": false, "ai_model": "", "weather_entity": "weather.example_home", "fire_entities": ["input_boolean.example_fire=the snug"], "others_home": ["switch.example_other_home=Sam"], "calendar_entity": "", "calendar_hours": 12}
   },
   "personas": [
     {

@@ -1,5 +1,5 @@
 name: "Intelligent Home - Assistant - Personas"
-version: "0.42.1"
+version: "0.43.0"
 slug: ih_assistant
 image: "ghcr.io/jarvichi/{arch}-ih_assistant"
 description: "Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins, and sends replies written elsewhere. Every persona has its own separate datastore. DRY-RUN by default."
@@ -38,6 +38,8 @@ options:
   usage_autoreply: true
   speaker_url: ""
   speaker_token: ""
+  ai_layer_url: ""
+  ai_layer_token: ""
   weather_url: "http://172.30.32.1:8799"
   weather_token: ""
   news_url: "http://172.30.32.1:8860"
@@ -79,6 +81,8 @@ schema:
     - str?
   speaker_url: str?
   speaker_token: password?
+  ai_layer_url: str?
+  ai_layer_token: password?
   weather_url: str?
   weather_token: password?
   news_url: str?
@@ -131,6 +135,18 @@ schema:
       min_gap_min: int(1,1440)?
       lines:
         - str?
+      delay_s: int(0,300)?
+      ai_enabled: bool?
+      ai_model: str?
+      ai_max_chars: int(60,400)?
+      weather_entity: str?
+      outdoor_temp_entity: str?
+      fire_entities:
+        - str?
+      others_home:
+        - str?
+      calendar_entity: str?
+      calendar_hours: int(1,72)?
   personas:
     - key: str
       sender_label: str?

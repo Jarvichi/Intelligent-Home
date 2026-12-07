@@ -11,6 +11,8 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
+import welcome as W
+
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
 ARMED = ('armed_home', 'armed_away', 'armed_night')
@@ -18,15 +20,7 @@ DISHWASHER_READY = ('Ready', 'Inactive', 'Finished')
 AWAKE_GRACE_S = 300
 CHECK_WAIT_S = 12
 OFF_PATTERN = r'off work|holiday|annual leave|day off|A/L'
-DEFAULT_LINES = [
-    'Welcome home, {name}. Make it so.',
-    'Ah, {name}. The bridge has been awaiting your return. Engage.',
-    '{name} has arrived on board. Tea, earl grey, hot.',
-    'Welcome home, {name}. O brave new world, that has such people in it.',
-    'Ah, {name}. Be not afeard. The house is full of noises, and all of them are friendly.',
-    '{name}, you are home. Our revels now are ended. The kettle, however, is only beginning.',
-    'Welcome, {name}. We are such stuff as dreams are made on, and tonight, the sofa is waiting.',
-]
+DEFAULT_LINES = W.DEFAULT_LINES
 
 
 def _ents(v):
@@ -95,6 +89,7 @@ def parse_options(o):
             'window_start': _hhmm(pc.get('window_start'), '07:00'), 'window_end': _hhmm(pc.get('window_end'), '22:00'),
             'min_gap_min': _num(pc.get('min_gap_min'), 1, 1440, 60),
             'lines': [x.strip()[:200] for x in (pc.get('lines') if isinstance(pc.get('lines'), list) else []) if isinstance(x, str) and x.strip()][:20],
+            **W.parse(pc),
         },
     }
 
@@ -174,10 +169,10 @@ def make_news_client(url, token, opener=None, timeout=5):
 
 
 class Hearth:
-    def __init__(self, ha, cfg, speak, now, sleep, log, live, store=None, rng=None):
+    def __init__(self, ha, cfg, speak, now, sleep, log, live, store=None, rng=None, ai=None):
         """live: callable -> bool (add-on live AND the Hearth persona live). store: PersonaStore-like (state(), update_state(fn)) or None."""
         self.ha, self.cfg, self.speak, self.now, self.sleep, self.log = ha, cfg, speak, now, sleep, log
-        self.live, self.store, self.rng = live, store, rng
+        self.live, self.store, self.rng, self.ai = live, store, rng, ai
         self.news = None                   # optional news client (make_news_client); None = off
         self.lock = threading.Lock()       # bedtime messages one at a time, in order
         self._mem = {}
@@ -377,8 +372,7 @@ class Hearth:
         if ts - self._last_welcome() <= p['min_gap_min'] * 60:
             return {'spoke': False, 'why': 'welcomed less than %d minutes ago' % p['min_gap_min']}
         dry = force_dry or not self.live()
-        lines = p['lines'] or DEFAULT_LINES
-        line = (lines[int(self.rng() * len(lines)) % len(lines)] if self.rng else lines[ts.__int__() % len(lines)]).replace('{name}', p['person_name'])
+        line, source = W.welcome_text(self, p['person_name'], ts)
         res = self.speak({'text': line, 'persona': self.cfg['persona'], 'speaker': p['speaker'] or self.cfg['speaker'], 'voice': p['voice'],
                           'volume': 'keep', 'skip_if_playing': True, 'dry_run': dry})
         st = res.get('status')
@@ -386,8 +380,15 @@ class Hearth:
             self._mark_welcome(ts)
         elif dry and st == 'dry':
             self._mem['picard_at'] = ts     # dry: remember in memory only, so a dry run does not use up the hour on disk
-        self.log('hearth: welcome %s (%s)' % ('dry' if dry else 'live', st))
-        return {'spoke': st == 'spoken', 'dry': dry, 'text': line, 'speaker': st, 'reason': res.get('reason', '')}
+        self.log('hearth: welcome %s (%s, %s)' % ('dry' if dry else 'live', st, source))
+        return {'spoke': st == 'spoken', 'dry': dry, 'text': line, 'source': source, 'speaker': st, 'reason': res.get('reason', '')}
+
+    def picard_after_delay(self):
+        """Door opened: wait `delay_s` (she is still coming in), then run the normal checks, so the welcome is not fired the instant the door opens."""
+        d = self.cfg['picard']['delay_s']
+        if d:
+            self.sleep(d)
+        return self.picard()
 
     # ---- events ----
     def on_state_change(self, data):
@@ -402,7 +403,7 @@ class Hearth:
             if old == 'arming' and new == 'disarmed':
                 return self._spawn(self.bedtime, 'failed')
         if e and e == self.cfg['picard']['door_entity'] and old == 'off' and new == 'on':
-            return self._spawn(self.picard)
+            return self._spawn(self.picard_after_delay)
         return None
 
     def _spawn(self, fn, *a):
