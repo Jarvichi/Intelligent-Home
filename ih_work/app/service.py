@@ -12,7 +12,7 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.17.1'
+VERSION = '0.17.2'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -128,8 +128,8 @@ class Service:
             state, reason = 'working', 'an item is running'
         elif not queued:
             state, reason = 'idle', 'queue empty'
-        elif st is not None and self.urgent_head(items) is not None and not self.urgent_ok(st, r, now, self.urgent_head(items))[0]:
-            state, reason = 'waiting for a limit', self.urgent_ok(st, r, now, self.urgent_head(items))[1]   # an urgent/run-now item is held by a hard stop (not the pace pause)
+        elif st is not None and self.urgent_head(items, st, now) is not None and not self.urgent_ok(st, r, now, self.urgent_head(items, st, now))[0]:
+            state, reason = 'waiting for a limit', self.urgent_ok(st, r, now, self.urgent_head(items, st, now))[1]   # an urgent/run-now item is held by a hard stop (not the pace pause)
         elif not d.ok:
             state, reason = 'waiting for pace', d.reason
         else:
@@ -275,9 +275,23 @@ class Service:
     # (claimed first, no pace pause) with its own daily cap. The bypass is decided ONLY by that ref prefix, never by a request flag.
     RUNNOW_KINDS, RUNNOW_PREFIX, RUNNOW_PER_DAY = ('todo', 'other'), 'runnow-', 10
 
-    def urgent_head(self, items):
-        """The first queued urgent item: a handoff (kind other, ref handoff-...) first, else a run-now item (kind todo/other, ref runnow-...). None if neither."""
-        q = [i for i in items if i['status'] == 'queued']
+    def capped(self, st, now, it):
+        """0.17.2 (task #570): True if this urgent item's own daily cap (handoffs or run-now items) is used up. Such an item is skipped, so it cannot hold the whole queue."""
+        key, cap = ('runnow_claims', self.RUNNOW_PER_DAY) if self.is_runnow(it) else ('urgent_claims', self.URGENT_PER_DAY)
+        cut = now - timedelta(hours=24)
+        return len([t for t in st.get(key, []) if (parse(t) or cut) > cut]) >= cap
+
+    def cap_note(self, items, st, now):
+        """'; run-now item waits: 10 run-now items in the last 24 hours' for a queued urgent item held back only by its daily cap (it is skipped, the queue goes on). '' if none."""
+        for i in items:
+            if i['status'] == 'queued' and (self.is_runnow(i) or (i.get('kind') == self.URGENT_KIND and str(i.get('ref', '')).startswith(self.URGENT_PREFIX))) and self.capped(st, now, i):
+                return '; ' + self.urgent_ok(st, None, now, i)[1]
+        return ''
+
+    def urgent_head(self, items, st=None, now=None):
+        """The first queued urgent item: a handoff (kind other, ref handoff-...) first, else a run-now item (kind todo/other, ref runnow-...). None if neither.
+        With st and now, items whose daily cap is used up are skipped (0.17.2, task #570)."""
+        q = [i for i in items if i['status'] == 'queued' and (st is None or now is None or not self.capped(st, now, i))]
         return (next((i for i in q if i.get('kind') == self.URGENT_KIND and str(i.get('ref', '')).startswith(self.URGENT_PREFIX)), None)
                 or next((i for i in q if i.get('kind') in self.RUNNOW_KINDS and str(i.get('ref', '')).startswith(self.RUNNOW_PREFIX)), None))
 
@@ -318,7 +332,7 @@ class Service:
             if d.mode != st.get('mode') or d.band != st.get('band'):
                 st.update(mode=d.mode, band=d.band, mode_since=iso(now))
             run = self.run_eval(st, now, r)
-            urgent = self.urgent_head(items)
+            urgent = self.urgent_head(items, st, now)
             if urgent:   # handoffs jump the line and skip the pace pause (hard stops above still apply)
                 ok_u, why_u = self.urgent_ok(st, r, now, urgent)
                 if not ok_u:
@@ -340,7 +354,7 @@ class Service:
                 d = d._replace(ok=True, reason='override: ' + d.reason)
             if not d.ok:
                 self.save_state(st)
-                return dict(claimed=False, reason=d.reason, gate=self.gate_line(d, r))
+                return dict(claimed=False, reason=d.reason + self.cap_note(items, st, now), gate=self.gate_line(d, r))
             key, recent = self._recent_claims(st, now)
             if self.opts.get('mode') != 'live':
                 head = queue_order(items)[0]

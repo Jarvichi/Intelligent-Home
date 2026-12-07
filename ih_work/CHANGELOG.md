@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.2] - 2026-12-07
+- A "Work this now" or handoff item whose daily cap is used up is now skipped instead of holding the whole queue (task #570). Before, one capped item at the front kept the worker at "waiting for a limit" all night and nothing else ran (7 Dec 2026). Session and week stops still hold everything. The caps are still fixed in code (10 run-now, 30 handoffs per 24 h); showing them on the Work page is the next step of task #570.
+
 ## [0.17.1] - 2026-12-04
 - New Claude workers sensor (`workers_sensor`: off | dry | live, default off): publishes `workers_entity` (twin `sensor.claude_workers_ih`; the real id is `sensor.claude_workers`) every 30 s with the number of active workers as state and the 'Working now' lines (`md`) and `rows` as attributes. Port of the host script workers_sensor.py (task #476).
 - New job notes for the Agents dashboard: `POST /jobnotes {id, note?, flagged?, closed?}` and `GET /jobnotes/<job id>` keep Andrew's note, flag and closed state per outside-AI job in /data/jobnotes.json. Port of the host script job_note.py. Not ported: the job detail text (prompt, response), which needs the mailbox log that an add-on cannot read.
