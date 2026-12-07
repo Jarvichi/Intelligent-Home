@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.43.1] - 2026-12-07
+- Picard welcome: "Make it so" and "Engage" may be used again, but only in context (Andrew 7 Dec 2026): the prompt tells the model to use them only as the captain approving something the line has just said, never as the greeting. A line that opens with the phrase, or uses it twice, still falls back to the `lines`. No Data voice is needed (task #577 is dropped).
+
 ## [0.43.0] - 2026-12-07
 - Hearth's Picard welcome is personal (Andrew 7 Dec 2026, after Claire said the lines were too simple and sometimes made no sense). New `hearth.picard` settings: `ai_enabled` (off by default), `ai_model`, `ai_max_chars` (260), `weather_entity` / `outdoor_temp_entity`, `fire_entities` (`entity=the snug`), `others_home` (`entity=Name`), `calendar_entity` + `calendar_hours` (opt-in: the title of the next event is sent to the AI provider). With `ai_enabled` the facts of the moment (time of day, weather and temperature, the fire, who else is home, an upcoming event) go to the model through the ih_ai_layer add-on (new options `ai_layer_url`, `ai_layer_token`) with a skeleton prompt; the model plays Picard and writes one or two spoken sentences. Anything unusable (empty, too long, links or markup, "Make it so", "Engage") or an unreachable layer falls back to the `lines`.
 - "Make it so" and "Engage" are no longer built-in lines: they only make sense as the answer to a Data line ("System ready for execution, sir"). A Data voice is a later step.

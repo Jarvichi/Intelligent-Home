@@ -60,13 +60,17 @@ class Text(unittest.TestCase):
         r = h.picard()
         self.assertEqual((r['spoke'], r['source']), (True, 'ai'))
         self.assertIn('fire in the snug', spk.calls[0]['text'])
-        self.assertIn('Captain Jean-Luc Picard', seen[0]); self.assertIn('fire is lit in the snug', seen[0]); self.assertIn('Do NOT say "Make it so"', seen[0])
+        self.assertIn('Captain Jean-Luc Picard', seen[0]); self.assertIn('fire is lit in the snug', seen[0]); self.assertIn('ONLY when it makes sense in context', seen[0])
 
     def test_unusable_model_answers_fall_back_to_the_lines(self):
-        for bad in ('', 'Make it so, Pat.', 'x' * 400, 'See https://example.com', 'Welcome *home*', None):
+        for bad in ('', 'Make it so, Pat.', 'Engage.', 'Make it so. The fire is lit.', 'x' * 400, 'See https://example.com', 'Welcome *home*', None):
             h, ha, spk, _ = build(ai=lambda p, m, b=bad: b, lines=['Hello {name}.'])
             r = h.picard()
             self.assertEqual((r['source'], spk.calls[0]['text']), ('lines', 'Hello Pat.'), bad)
+
+    def test_order_phrase_allowed_only_after_something_it_answers(self):
+        self.assertEqual(W.clean_line('The fire is lit and the kettle is on, {n}. Make it so.'.format(n='Pat'), 260), 'The fire is lit and the kettle is on, Pat. Make it so.')
+        self.assertEqual(W.clean_line('Make it so. The fire is lit.', 260), '')
 
     def test_ai_off_or_missing_uses_the_lines(self):
         h, ha, spk, _ = build(ai=lambda p, m: 'Never used.', extra=dict(EXTRA, ai_enabled=False), lines=['Hello {name}.'])
