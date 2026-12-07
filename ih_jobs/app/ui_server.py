@@ -15,6 +15,18 @@ def trust_payload(data_dir=None):
  rows=[{'name':str(x.get('name') or '')[:40],'test':x['test'] if isinstance(x.get('test'),(int,float)) and not isinstance(x.get('test'),bool) else None,
   'scored':x.get('scored') if isinstance(x.get('scored'),int) else 0,'unscored':x.get('unscored') if isinstance(x.get('unscored'),int) else 0,'invented':x.get('invented') is True} for x in r.get('rows') or [] if isinstance(x,dict)]
  return {'available':bool(r.get('month')),'month':str(r.get('month') or '')[:7],'dry':r.get('dry') is True,'rows':rows}
+def github_payload(data_dir=None):
+ """GitHub issues job card: last run and the issue-to-task map, read-only from the plugin's own folder. Numbers only."""
+ try:
+  from plugins import github_issues
+  from ihlib import state
+  folder=os.path.join(data_dir or DATA,'github_issues')
+  last=state.Store(folder).load('last_run'); rows=github_issues.read_links(folder)
+ except Exception: return {'available':False}
+ ok=isinstance(last,dict) and last.get('at')
+ out_last={'at':str(last['at'])[:25],'dry':last.get('dry') is True,'open':last.get('open') if isinstance(last.get('open'),int) else 0,
+  'created':last.get('created') if isinstance(last.get('created'),int) else 0,'problems':last.get('problems') if isinstance(last.get('problems'),int) else 0} if ok else None
+ return {'available':bool(ok or rows),'last':out_last,'rows':rows}
 SCHEDULE_KINDS=('daily','every','service','event')
 def clean_schedule(value):
  """Keep only the plain schedule fields the page shows."""
@@ -69,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(503,b'{"available":false,"error":"Job results are temporarily unavailable."}','application/json; charset=utf-8')
   if path=='/api/trust':
    out=trust_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/github-issues':
+   out=github_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)
   if not name:return self.send_error(404)
   try: body=(ROOT/name).read_bytes()

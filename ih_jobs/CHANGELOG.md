@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.29.0] - 2026-12-08
+- New plugin `github_issues` (task #501): every 15 minutes it turns each new open issue of the public Intelligent-Home repo into an IH Task (title `IH <addon>: <issue title> (GH #N)`, description = issue URL + body, priority high, due in 7 days), then comments `Tracked as IH Task #N` and adds the label `ih-task` (created if missing). Pull requests, closed issues and issues that already have the label, an `IH Task #N` comment or a row in the plugin's own table are skipped. The table (`/data/github_issues/ih.db`) is the dedupe, so a restart never makes duplicates; a failed comment or label is retried alone on the next run. Seeded with issue 439 -> task 500.
+- Dry by default: reads GitHub, logs what it would do, writes nothing to GitHub or the Tasks add-on. The comment on GitHub holds only the task number (the repo is public).
+- New options `github_token` (REPLACE_ME until set; needs issues write), `tasks_url` and `tasks_token` (the Tasks add-on worker token).
+- Page: new "GitHub issues to tasks" card (last run and the issue-to-task map, numbers only).
+
 ## [0.28.0] - 2026-12-04
 - New plugin `brain_snapshot` (task #416): the daily 04:00 local git snapshot of the House Brain ("Daily snapshot <date>"). Dry by default: logs "would commit N files" and commits nothing. Refuses to run if the repo has any remote, so private notes can never leave the house.
 - Dockerfile now installs git (needs an add-on rebuild). Not installed or switched live: the host snapshot job stays until Andrew approves the cutover.
