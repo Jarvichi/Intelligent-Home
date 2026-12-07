@@ -54,16 +54,7 @@
 
       <section aria-labelledby="jobs-title">
         <h2 id="jobs-title" class="jb-sr">All jobs</h2>
-        <div class="ih-toolbar jb-toolbar">
-          <label>Search jobs<input id="q" type="search" placeholder="Job name" autocomplete="off"></label>
-          <label>Show<select id="f"></select></label>
-          <label>Sort by<select id="s">
-            <option value="next">Next run</option>
-            <option value="last">Last run</option>
-            <option value="name">Name</option>
-            <option value="runs">Most runs</option>
-          </select></label>
-        </div>
+        <div id="filter-host"></div>
         <p id="count" class="jb-count" role="status" aria-live="polite"></p>
         <div id="state" class="jb-state" hidden></div>
         <div id="list" class="jb-list" aria-busy="true"></div>

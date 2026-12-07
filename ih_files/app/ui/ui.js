@@ -2,7 +2,14 @@
 (() => {
   const base = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
   const $ = (id) => document.getElementById(id);
-  let seq = 0;
+  let seq = 0, last = null;
+  // Search covers connections, shares and logins; Access narrows the shares (rows already loaded, no new calls).
+  const filter = window.IHUI.ihFilter($('filter-host'), {
+    search: 'Search shares, logins and connections',
+    fields: [{ key: 'access', label: 'Share access', options: [{ label: 'Someone can write', value: 'rw' }, { label: 'Read only', value: 'ro' }, { label: 'Any valid login', value: 'open' }] }],
+    onChange: () => { if (last) render(last); }
+  });
+  const has = (q, ...parts) => !q || parts.join(' ').toLowerCase().indexOf(q) >= 0;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const gb = (n) => (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB';
   const clock = (t) => t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -17,6 +24,9 @@
   }
 
   function render(j) {
+    last = j;
+    const fv = filter.values(), q = fv.search.trim().toLowerCase(), acc = fv.access;
+    let total = 0, shown = 0;
     $('version').textContent = typeof j.version === 'string' ? j.version : '–';
     $('port').textContent = Number.isInteger(j.smb_port) ? String(j.smb_port) + ' (inside the add-on; the outside port is in its network settings)' : '–';
     const d = j.disk, bar = $('disk-bar');
@@ -34,7 +44,9 @@
       $('disk-note').textContent = '';
     }
     const ss = $('sessions'); ss.replaceChildren();
-    const sessions = Array.isArray(j.sessions) ? j.sessions : [];
+    const allSessions = Array.isArray(j.sessions) ? j.sessions : [];
+    const sessions = allSessions.filter((s) => has(q, s.user, s.share, s.machine));
+    total += allSessions.length; shown += sessions.length;
     for (const s of sessions) {
       const row = el('div', 'f-row');
       row.appendChild(el('div', 'f-name', (s.user || 'Unknown') + ' on ' + s.share));
@@ -42,10 +54,13 @@
       ss.appendChild(row);
     }
     const se = $('sessions-empty');
-    se.textContent = j.sessions_known === false ? 'Connections could not be read.' : 'Nobody is connected.';
+    se.textContent = j.sessions_known === false ? 'Connections could not be read.' : allSessions.length ? 'No connection matches.' : 'Nobody is connected.';
     se.hidden = sessions.length > 0;
     const sh = $('shares'); sh.replaceChildren();
-    const shares = Array.isArray(j.shares) ? j.shares : [];
+    const allShares = Array.isArray(j.shares) ? j.shares : [];
+    const shares = allShares.filter((s) => has(q, s.name, s.comment, s.path) && (!acc ||
+      (acc === 'open' ? s.open_to_all : acc === 'rw' ? (s.access || []).some((a) => a.mode === 'read-write') : !(s.access || []).some((a) => a.mode === 'read-write'))));
+    total += allShares.length; shown += shares.length;
     for (const s of shares) {
       const row = el('div', 'f-row');
       row.appendChild(el('div', 'f-name', s.name));
@@ -58,11 +73,16 @@
       row.appendChild(chips);
       sh.appendChild(row);
     }
+    $('shares-empty').textContent = allShares.length ? 'No share matches.' : 'No shares could be read.';
     $('shares-empty').hidden = shares.length > 0;
     const lg = $('logins'); lg.replaceChildren();
-    const logins = Array.isArray(j.logins) ? j.logins : [];
+    const allLogins = Array.isArray(j.logins) ? j.logins : [];
+    const logins = allLogins.filter((l) => has(q, l.name));
+    total += allLogins.length; shown += logins.length;
     for (const l of logins) lg.appendChild(el('li', 'f-chip' + (l.login_enabled ? ' rw' : ' off'), l.name + (l.login_enabled ? '' : ' (no password set)')));
+    $('logins-empty').textContent = allLogins.length ? 'No login matches.' : 'No logins found.';
     $('logins-empty').hidden = logins.length > 0;
+    filter.setCount(shown + ' of ' + total);
   }
 
   async function refresh() {

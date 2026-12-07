@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.16] - 2026-12-07
+- Events list: new Filters button with search and a Status field, with a count (UI standard slice 3, task #504).
+
 ## [0.1.15] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

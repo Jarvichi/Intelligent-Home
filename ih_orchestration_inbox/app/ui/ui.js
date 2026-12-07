@@ -5,7 +5,14 @@
   const pill = $('service-status'), state = $('state'), checked = $('checked'), detail = $('detail');
   const caps = $('capabilities'), capsEmpty = $('capabilities-empty');
   const todayCard = $('today-card'), todayRows = $('today-rows');
-  let seq = 0;
+  let seq = 0, todayData = null;
+  // Rows already loaded are filtered in the browser: search by name, and by state when rows carry one.
+  const tfilter = window.IHUI.ihFilter($('today-filter'), {
+    search: 'Search rows',
+    fields: [{ key: 'state', label: 'State', options: [] }],
+    onChange: () => { if (todayData) renderToday(todayData); }
+  });
+  const stateSel = tfilter.panel.querySelectorAll('select')[0];
 
   function clock(t) {
     return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -31,8 +38,15 @@
   const num = (v) => typeof v === 'number' && isFinite(v) ? v : null;
 
   function renderToday(j) {
-    const rows = j && Array.isArray(j.rows) ? j.rows.filter((r) => r && typeof r === 'object' && typeof r.name === 'string' && r.name) : [];
-    if (!rows.length) { todayCard.hidden = true; todayRows.replaceChildren(); return; }
+    todayData = j;
+    const all = j && Array.isArray(j.rows) ? j.rows.filter((r) => r && typeof r === 'object' && typeof r.name === 'string' && r.name) : [];
+    if (!all.length) { todayCard.hidden = true; todayRows.replaceChildren(); return; }
+    const seen = new Set(Array.prototype.map.call(stateSel.options, (o) => o.value));
+    for (const r of all) if (typeof r.state === 'string' && r.state && !seen.has(r.state)) { seen.add(r.state); const o = el('option', '', r.state); o.value = r.state; stateSel.appendChild(o); }
+    stateSel.closest('label').style.display = stateSel.options.length < 2 ? 'none' : '';
+    const fv = tfilter.values(), q = fv.search.trim().toLowerCase();
+    const rows = all.filter((r) => (!fv.state || r.state === fv.state) && (!q || r.name.toLowerCase().indexOf(q) >= 0));
+    tfilter.setCount(rows.length + ' of ' + all.length);
     $('today-title').textContent = typeof j.title === 'string' && j.title ? j.title : 'Today';
     const sub = $('today-sub');
     sub.textContent = typeof j.subtitle === 'string' ? j.subtitle : '';
@@ -41,6 +55,7 @@
     foot.textContent = typeof j.footnote === 'string' ? j.footnote : '';
     foot.hidden = !foot.textContent;
     todayRows.replaceChildren();
+    if (!rows.length) todayRows.appendChild(el('p', 'ih-empty-inline', 'No rows match.'));
     for (const r of rows) {
       const row = el('div', 'today-row');
       row.appendChild(el('div', 'today-name', r.name));

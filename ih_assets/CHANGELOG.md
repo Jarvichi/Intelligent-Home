@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.6] - 2026-12-07
+- Items list: search, Category and Priced now sit in the shared Filters button and hidden panel, with the "3 of 9" count (UI standard slice 3, task #504).
+
 ## [0.2.5] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

@@ -13,6 +13,16 @@
   let loaded = false;
   let busy = false;
   const open = new Set();
+  // Search, Show and Sort by live in the shared collapsible filter. An empty Show means all; an empty Sort means Next run.
+  const filter = window.IHUI.ihFilter($('filter-host'), {
+    search: 'Search jobs',
+    fields: [
+      { key: 'show', label: 'Show', options: [{ label: 'Live', value: 'live' }, { label: 'Test mode', value: 'dry' }, { label: 'Switched off', value: 'off' }, { label: 'Not run yet', value: 'wait' }] },
+      { key: 'sort', label: 'Sort by', options: [{ label: 'Last run', value: 'last' }, { label: 'Name', value: 'name' }, { label: 'Most runs', value: 'runs' }] }
+    ],
+    onChange: () => { if (loaded) renderList(); }
+  });
+  { const sel = filter.panel.querySelectorAll('select'); sel[0].options[0].textContent = 'All'; sel[1].options[0].textContent = 'Next run'; }
 
   async function getJson(path) {
     const r = await fetch(base + path, { cache: 'no-store' });
@@ -161,14 +171,6 @@
     box.replaceChildren(el('b', '', title), document.createTextNode(text));
   }
 
-  function renderFilterOptions(c) {
-    const f = $('f'), cur = f.value || 'all';
-    const opts = [['all', 'All (' + c.all + ')'], ['live', 'Live (' + c.live + ')'], ['dry', 'Test mode (' + c.dry + ')'], ['off', 'Switched off (' + c.off + ')'], ['wait', 'Not run yet (' + c.wait + ')']];
-    f.replaceChildren();
-    for (const [v, label] of opts) { const o = el('option', '', label); o.value = v; f.append(o); }
-    f.value = cur;
-  }
-
   function renderList() {
     const list = $('list'), count = $('count');
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.job : null;
@@ -179,9 +181,8 @@
       stateBox('bad', 'Job results could not be read.', ' This is a failed read, not an empty list. Check that the Jobs service is running, then choose Check again.');
       return;
     }
-    const q = $('q').value, show = $('f').value, key = $('s').value, now = data.checked_ms;
+    const fv = filter.values(), q = fv.search, show = fv.show || 'all', key = fv.sort || 'next', now = data.checked_ms;
     const all = data.jobs, c = L.counts(all);
-    renderFilterOptions(c);
     const shown = L.sortJobs(L.filterJobs(all, q, show), key, now);
     const active = shown.filter((j) => L.modeOf(j) !== 'off'), off = shown.filter((j) => L.modeOf(j) === 'off');
     list.replaceChildren(...active.map((j) => itemFor(j, now)));
@@ -195,7 +196,8 @@
       offBody.replaceChildren(wrap);
       $('off-toggle').setAttribute('aria-expanded', String(offOpen)); offBody.hidden = !offOpen;
     }
-    count.textContent = shown.length + ' of ' + plural(all.length, 'job', 'jobs') + (readFailed ? '. Could not refresh; showing the last good read.' : '');
+    filter.setCount(shown.length + ' of ' + plural(all.length, 'job', 'jobs'));
+    count.textContent = readFailed ? 'Could not refresh; showing the last good read.' : '';
     if (!all.length) stateBox('info', 'No jobs reported.', ' Jobs is running but lists nothing. Review the add-on configuration.');
     else if (!shown.length) stateBox('info', 'No jobs match.', ' Clear the search or choose All to see every job.');
     else stateBox(readFailed ? 'bad' : null, 'Could not refresh job results.', ' The list below is from the last good read.');
@@ -242,7 +244,6 @@
     if (body) body.hidden = !now;
     if (b.dataset.job) { if (now) open.add(b.dataset.job); else open.delete(b.dataset.job); }
   });
-  ['q', 'f', 's'].forEach((id) => $(id).addEventListener('input', () => { if (loaded) renderList(); }));
   $('check').addEventListener('click', refresh);
   render();
   refresh();

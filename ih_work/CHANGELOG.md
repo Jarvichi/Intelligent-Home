@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.3] - 2026-12-07
+- Today rows: new Filters button with search and a State field, with a count (UI standard slice 3, task #504).
+
 ## [0.17.2] - 2026-12-07
 - Removed the daily caps on "Work this now" items (10 per 24 h) and handoffs (30 per 24 h) (task #570, Andrew 7 Dec 2026: "if I need to work something now there should be no cap"). A capped item at the front had held the whole queue, so the night run of 6-7 Dec did nothing. Session and week stops still apply. There is no hidden setting left.
 
