@@ -85,8 +85,9 @@ class Discord:
 
 
 class PluginCtx:
-    def __init__(self, name, settings, dry, now, ha, discord, state, log, http=None, data=None, opts=None):
+    def __init__(self, name, settings, dry, now, ha, discord, state, log, http=None, data=None, opts=None, trigger='manual'):
         self.name, self.settings, self.dry, self.now = name, settings, dry, now
+        self.trigger = trigger   # why this run: 'api' = POST /plugin/<name>/run; the timer uses its own word
         self.ha, self.discord, self.state, self.log = ha, discord, state, log
         self.http = http or ihlib.http.Http()   # ctx.http.get_json(url) / get_bytes(url): outside web, read-only, works in dry too
         self.data = data   # the add-on data folder (plugins may READ another plugin's folder under it)
@@ -210,7 +211,7 @@ class Host:
                 return False
             dry = mode != 'live'
             ctx = PluginCtx(name, settings, dry, self.clock(), self.ha, Discord(self.opts, dry, log, self.opener),
-                            ihlib.state.Store(os.path.join(self.data, name)), log, ihlib.http.Http(self.opener), self.data, self.opts)
+                            ihlib.state.Store(os.path.join(self.data, name)), log, ihlib.http.Http(self.opener), self.data, self.opts, trigger=trigger)
             try:
                 ok = self.mods[name].run(ctx) is not False
                 info['runs'] += 1

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.30.0] - 2026-12-08
+- `trust` plugin (task #15): `POST /plugin/trust/run` (existing route, files_token) now does a forced run. It skips the "day 1 of the month, after run_hour" check, is ALWAYS dry (no to-do, even when the plugin is live) and does not touch the month's row or state, so a real monthly result is never overwritten. The result (scores per AI and question, calls made, no answer text) is written to `/data/trust/forced_run.json`, readable with `GET /plugin/trust/file/forced_run.json`. Use it to compare the scoring with the old host job.
+- A forced run still asks the AI layer the 8 questions per eligible AI (dry does not mean no calls: about 80 calls in all). The timer and the plugin's normal run are unchanged.
+- Plugin context: new `ctx.trigger` ('api' for the route, 'timer', 'manual', ...).
+
 ## [0.29.1] - 2026-12-07
 - Jobs list: search, Show and Sort by now sit in the shared Filters button and hidden panel, with the "3 of 9" count (UI standard slice 3, task #504).
 
