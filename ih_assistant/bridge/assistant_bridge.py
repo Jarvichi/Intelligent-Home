@@ -19,7 +19,7 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py tell <from key> <to key> "text"      (allowed only if <to> is in <from>'s can_tell)
        assistant_bridge.py whereis <key> [person]            who is where, from ih_where: room + confidence for everyone (or one person); read only
        assistant_bridge.py where <key>                         where this person is (GPS, else home/away), who else is home, their calendar events around now
-       assistant_bridge.py weather <key>                       today's weather (Met Office add-on, read only); use it for "what's the weather today?"
+       assistant_bridge.py weather <key> [now|today|week|N]    the weather from the house Data hub (read only): now/today = 1 day, week = 7, N = 1..7 days (default 3); use it for "what's the weather?"
        assistant_bridge.py calendar <key> [days=14] [YYYY-MM-DD]   events in this person's calendars (read only)
        assistant_bridge.py calendar-add <key> <calendar entity> "title" "YYYY-MM-DD HH:MM" ["YYYY-MM-DD HH:MM"]   add ONE event (all day: "YYYY-MM-DD"); add only, no edit or delete
        assistant_bridge.py calendar-edit <key> <calendar entity> <uid> "current title" field=value ...   change ONE event (fields: summary, start, end, location, description; start and end together, "YYYY-MM-DD HH:MM" or "YYYY-MM-DD")
@@ -486,7 +486,9 @@ def main():
         print('removed %s' % r['removed'] if code == 200 else 'failed %s: %s' % (code, (r or {}).get('why')))
     elif cmd == 'weather':
         key = key_arg(2)
-        code, r = call('GET', '/persona/%s/weather' % key, timeout=15)
+        arg = sys.argv[3] if len(sys.argv) > 3 else ''
+        days = {'now': 1, 'today': 1, 'week': 7}.get(arg) or (int(arg) if arg.isdigit() else 3)
+        code, r = call('GET', '/persona/%s/weather?days=%d' % (key, max(1, min(7, days))), timeout=15)
         if code != 200:
             print('failed %s: %s' % (code, (r or {}).get('why')))
         else:

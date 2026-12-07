@@ -1,0 +1,109 @@
+"""The Data hub: one read-only interface for house data. Clients (assistants, jobs, displays, the AI layer) each hold their own bearer token.
+
+GET /data                 -> list of topics
+GET /data/<topic>?...     -> {topic, ok, data, fetched_at, age_s, cached, stale} (JSON) or ?format=text for a plain-text block when the topic has one
+Answers are cached a short time per (topic, params); when a provider fails the last good answer is served flagged stale for up to STALE_KEEP_S.
+The last good answer and per-client request counts live in /data/ih.db; tokens are options and never stored or logged.
+"""
+import hmac, json, time
+
+from providers import weather
+
+PROVIDERS = {weather.TOPIC: weather}
+CACHE_S = 30
+STALE_KEEP_S = 6 * 3600
+MIGRATIONS = [
+    (1, 'CREATE TABLE last_good(key TEXT PRIMARY KEY, at REAL NOT NULL, body TEXT NOT NULL)'),
+    (2, 'CREATE TABLE usage(client TEXT NOT NULL, topic TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, last REAL, PRIMARY KEY(client, topic, day))'),
+]
+
+
+def parse_clients(raw):
+    """option list of 'name:token' -> {token: name}. Bad lines and short tokens (< 16 chars) are ignored."""
+    out = {}
+    for line in raw or []:
+        name, _, tok = str(line).partition(':')
+        name, tok = name.strip().lower(), tok.strip()
+        if name and len(tok) >= 16:
+            out[tok] = name
+    return out
+
+
+class Hub:
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None):
+        self.db, self.ha, self.clock, self.log = db, ha, clock, log
+        self.clients = parse_clients(opts.get('clients'))
+        self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
+        self._cache = {}
+
+    def who(self, header):
+        """'Authorization: Bearer <token>' -> client name or None (constant-time compare against every configured token)."""
+        if not isinstance(header, str) or header[:7].lower() != 'bearer ':
+            return None
+        sent, found = header[7:].strip().encode(), None
+        for tok, name in self.clients.items():
+            if hmac.compare_digest(sent, tok.encode()):
+                found = name
+        return found
+
+    def topics(self):
+        return [{'topic': k, 'description': p.DESCRIPTION} for k, p in sorted(PROVIDERS.items())]
+
+    def _count(self, client, topic, now):
+        day = time.strftime('%Y-%m-%d', time.localtime(now))
+        try:
+            self.db.execute('INSERT INTO usage(client,topic,day,n,last) VALUES(?,?,?,1,?) ON CONFLICT(client,topic,day) DO UPDATE SET n=n+1,last=excluded.last',
+                            (client, topic, day, now))
+        except Exception as e:
+            self.log('usage count failed (%s)' % type(e).__name__)
+
+    def get(self, topic, params, client):
+        """-> (status, body dict). Never raises."""
+        p = PROVIDERS.get(topic)
+        if p is None:
+            return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
+        now = self.clock()
+        self._count(client, topic, now)
+        clean = {k: v for k, v in sorted(params.items()) if k in ('days',)}
+        key = topic + '?' + json.dumps(clean, sort_keys=True)
+        hit = self._cache.get(key)
+        if hit and now - hit[0] < CACHE_S:
+            return 200, dict(hit[1], cached=True)
+        try:
+            data = p.get(self.ha, clean, now, self.entity) if topic == 'weather' else p.get(self.ha, clean, now)
+            body = {'topic': topic, 'ok': True, 'data': data, 'fetched_at': now, 'age_s': 0, 'cached': False, 'stale': False}
+            self._cache[key] = (now, body)
+            try:
+                self.db.execute('INSERT INTO last_good(key,at,body) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET at=excluded.at,body=excluded.body', (key, now, json.dumps(data)))
+            except Exception as e:
+                self.log('last_good save failed (%s)' % type(e).__name__)
+            return 200, body
+        except Exception as e:
+            self.log('%s failed (%s)' % (topic, type(e).__name__))
+        rows = []
+        try:
+            rows = self.db.query('SELECT at, body FROM last_good WHERE key=?', (key,))
+        except Exception:
+            pass
+        if rows and now - rows[0][0] <= STALE_KEEP_S:
+            return 200, {'topic': topic, 'ok': True, 'data': json.loads(rows[0][1]), 'fetched_at': rows[0][0], 'age_s': int(now - rows[0][0]), 'cached': True, 'stale': True}
+        return 503, {'topic': topic, 'ok': False, 'error': 'no data available'}
+
+    def text(self, topic, body):
+        p = PROVIDERS.get(topic)
+        fn = getattr(p, 'text', None)
+        return fn(body['data']) if fn and body.get('ok') else json.dumps(body)
+
+    def card(self):
+        """Weather card for the ingress page, or None."""
+        try:
+            return weather.card(self.ha, self.clock(), self.entity)
+        except Exception:
+            return None
+
+    def usage(self, days=7):
+        try:
+            return [{'client': c, 'topic': t, 'day': d, 'n': n} for c, t, d, n in
+                    self.db.query('SELECT client,topic,day,n FROM usage ORDER BY day DESC, client LIMIT ?', (days * 20,))]
+        except Exception:
+            return []

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.44.0] - 2026-12-07
+- Weather now comes from the new Data hub add-on (ih_data), not the removed Met Office add-on (Andrew, 7 Dec 2026: jobs and assistants get data through the same interface). `weather_url` now defaults to `http://172.30.32.1:8870` and `weather_token` is this assistant's token in ih_data's `clients` option. `GET /persona/<key>/weather?days=N` (1 to 7, default 3) and `assistant_bridge.py weather <key> [now|today|week|N]` return today plus the next days. Before, every lookup failed with "could not reach the weather service" because nothing answered on port 8799. A stale answer from the hub is flagged `stale: true`.
+
 ## [0.43.1] - 2026-12-07
 - Picard welcome: "Make it so" and "Engage" may be used again, but only in context (Andrew 7 Dec 2026): the prompt tells the model to use them only as the captain approving something the line has just said, never as the greeting. A line that opens with the phrase, or uses it twice, still falls back to the `lines`. No Data voice is needed (task #577 is dropped).
 
