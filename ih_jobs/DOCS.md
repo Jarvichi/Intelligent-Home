@@ -456,3 +456,10 @@ List it in `plugins`: `{"name": "github_issues", "live": false, "settings": "{}"
 
 ## train_watch plugin (task #384)
 Discord DM when a listed train is late (3+ min), cancelled or changes platform, from the Real Time Trains free tier. Plugin settings (JSON): `user_id`, `journeys` = list of `{"from": "AAA", "to": "BBB", "date": "YYYY-MM-DD", "time": "HH:MM", "name": "optional", "window_min": 120, "delay_min": 3}` (station codes, scheduled local departure). Inside the window it polls every 2 min, one call per route; outside it makes no call. Dry by default. Add the token in option `rtt_token`.
+
+## claude_login_watch plugin
+DMs you when the Claude login on the HA terminal is lost or about to expire. An add-on cannot run `claude` or read that login, so the host script `claude_scripts/login_watch/login_watch.py` (tmux `loginwatch`) runs `claude auth status` every 5 minutes (it reads the stored login; no model call, no tokens) and writes `/share/claude_login/status.json` = `{"loggedIn": bool, "expiresAt": ISO or null, "checked": epoch seconds}`. The plugin reads that file every 5 minutes.
+- Settings (JSON in `plugins[].settings`): `user_id` (Discord user to DM), `token_option` (option holding the bot token, default `discord_token`), `status_file`, `warn_days` (3), `repeat_h` (3), `stale_min` (20).
+- DMs: logged out (repeated every `repeat_h` hours while it stays lost), back again, expiring within `warn_days` (once a day), and "the check has stopped" when the file is older than `stale_min` (once, with a "running again" message).
+- It only sees the stored login, so it cannot tell if the server has already rejected it.
+- Fix when logged out: in the HA terminal run `claude auth login`.
