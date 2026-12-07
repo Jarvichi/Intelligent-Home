@@ -385,6 +385,23 @@ class DataHubTests(unittest.TestCase):
         self.assertEqual(hub.metrics('Test Car'),{})
         opener=HubOpener(self.DOC); hub=datahub.Hub('http://hub:8870','tok',opener=opener,clock=lambda:0)
         hub.metrics('Test Car'); hub.metrics('Test Car'); self.assertEqual(len(opener.requests),1)
+    RAIL={'ok':True,'data':{'from':'ABC','to':'','services':[{'scheduled':'08:00','expected':'08:02','platform':'2','destination':'Example','operator':'Op','cancelled':False}],'updated_at':5,'stale':True,'notice':'late'}}
+    def test_rail_from_hub(self):
+        opener=HubOpener(self.RAIL); hub=datahub.Hub('http://hub:8870','tok',opener=opener,clock=lambda:0)
+        got=hub.rail('ABC','XYZ'); self.assertEqual(got['services'][0]['platform'],'2'); self.assertTrue(got['stale']); self.assertEqual(got['notice'],'late')
+        self.assertEqual(opener.requests[0].full_url,'http://hub:8870/data/rail?from=ABC&to=XYZ'); self.assertEqual(opener.requests[0].get_header('Authorization'),'Bearer tok')
+        hub.rail('ABC','XYZ'); self.assertEqual(len(opener.requests),1)
+    def test_rail_hub_unusable_gives_none(self):
+        for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.RAIL)),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False})),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'services':'x'}}))):
+            self.assertIsNone(hub.rail('ABC'))
+    def test_departures_hub_first_then_local(self):
+        import tempfile, main
+        svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
+        svc.hub.opener=HubOpener(self.RAIL)
+        self.assertEqual(svc.departures('abc')['services'][0]['destination'],'Example')
+        svc.hub.opener=HubOpener(None,fail=True); svc.hub._cache.clear()
+        with self.assertRaisesRegex(rail.RailError,'Configure the Realtime Trains token'): svc.departures('abc')   # hub down, no local token: old behaviour
+        with self.assertRaises(ValueError): svc.departures('a b')
     def test_real_fake_server(self):
         import http.server, threading
         seen=[]

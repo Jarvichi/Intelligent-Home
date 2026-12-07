@@ -1,5 +1,5 @@
 name: "Intelligent Home - Transport"
-version: "0.8.0"
+version: "0.9.0"
 slug: ih_transport
 image: "ghcr.io/jarvichi/{arch}-ih_transport"
 description: "Buses, trains, cars and selected flight information in one place."
