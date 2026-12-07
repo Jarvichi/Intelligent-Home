@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.42.1] - 2026-12-07
+- The assistants' command-line client `assistant_bridge.py` now lives in this repo (`ih_assistant/bridge/`, task #576, Andrew 7 Dec 2026), with its tests and a host loader that runs the origin/main copy (refreshed hourly, last copy kept if offline). No change to the add-on itself. See `bridge/README.md`.
+
 ## [0.42.0] - 2026-12-06
 - Assistant diary (task #566): `POST /persona/<key>/diary` (body `op`: add, mark or read). Shared entries are forwarded to the ih_brain add-on (new options `brain_url`, `brain_token`); the persona is always the author. Private entries (`private: true`) are kept only in this add-on's own database (new table `diary_private`, schema 3, per person) and are never sent to ih_brain. `GET /persona/<key>/diary` reads. New card on the add-on page shows a person's private diary.
 - A new line may carry `replaces` (the old line is marked superseded); `mark` cancels or finishes a line. Text is never changed or deleted. Read returns current lines in a window (options `diary_past_days` 7, `diary_ahead_days` 14).
