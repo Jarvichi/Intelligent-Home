@@ -1,9 +1,9 @@
 """ih_news engine: poll feeds, store stories and Kindle pictures in the add-on's own database."""
 import json, time, threading
 from datetime import datetime, timezone, timedelta
-import feed as F, imaging as I, article as A
+import feed as F, imaging as I, article as A, datahub
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 ARTICLES_PER_POLL = 10
 ARTICLE_TRIES = 3
 ARTICLE_DELAY = 0.5
@@ -29,6 +29,7 @@ class Engine:
         self.live = opts.get('mode') == 'live'
         self.last = {'at': None, 'source': None, 'fetched': 0, 'new': 0, 'images_ok': 0, 'images_failed': 0, 'articles_ok': 0, 'articles_failed': 0, 'error': None, 'dry': not self.live}
         self.lock = threading.Lock()
+        self.hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # headlines from ih_data when both options are set
 
     def _feeds(self):
         o = self.opts
@@ -38,6 +39,12 @@ class Engine:
         """Try the BBC first; if it fails or is empty use the Guardian. -> (source name, stories)."""
         errs = []
         for name, url in self._feeds():
+            try:
+                stories = self.hub.stories(url, 30)
+                if stories:
+                    return name, stories, errs
+            except Exception as e:
+                errs.append('%s hub: %s' % (name, type(e).__name__))
             try:
                 stories = F.parse(F.fetch(url, self.opener), 'bbc' if 'bbc' in url else 'guardian' if 'guardian' in url else name)
                 if stories:
