@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-12-07
+- New topic `news`: `GET /data/news?topic=&source=&limit=` (headlines from BBC and Guardian RSS, merged newest first). Feed fetch and parse ported from ih_news (host allow-list, 2 MB cap, redirects kept on allowed hosts); selection, summaries, pictures and article text stay in ih_news. New options `news_feeds` (lines `<source>:<topic>:<url>`, empty = defaults) and `news_cache_s` (default 600). Per-feed cache; a failed feed's last stories are served flagged stale for up to 6 h. ih_news is unchanged. Based on 0.4.0 (car).
+
 ## [0.4.0] - 2026-12-07
 - New topic `car`: `GET /data/car` (list) and `GET /data/car/<id>` (odometer, fuel or charge level, range, locks, doors, service due) read from Home Assistant entities. The car-to-entity mapping is the new `cars` option (lines `<id>:<fuel_type>:<field>=<entity>,...`), so no ids or registrations are in the code. Entity reading ported from ih_transport (`cars.py`, `car_sources`); position, images and controls are not read. Unknown id gives 404; HA failure serves the last answer stale. ih_transport is unchanged; it switches later. Based on 0.3.0 (bus).
 

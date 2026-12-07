@@ -8,10 +8,10 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 """
 import hmac, json, time
 
-from providers import bus, car, rail, weather
+from providers import bus, car, news, rail, weather
 
-PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car}
-PARAMS = ('days', 'direction', 'from', 'limit', 'route', 'station', 'stop', 'to', 'when')
+PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, news.TOPIC: news}
+PARAMS = ('days', 'direction', 'from', 'limit', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -32,12 +32,13 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self.cars = car.parse_cars(opts.get('cars'))
         self._cache = {}
+        self.news = news.News(opts, clock=clock, opener=news_opener)
         self.bus = bus.Bus(opts, clock=clock, opener=bus_opener)
         self.rail = rail.Rail(rail_db, opts.get('rtt_api_token'), opts.get('rtt_token_type') or 'access', clock=clock, opener=rail_opener) if rail_db else None
 
@@ -86,6 +87,8 @@ class Hub:
                 data = p.get(self.rail, clean, now)
             elif topic == 'bus':
                 data = p.get(self.bus, clean, now)     # the provider applies its own poll window (bus.window) before calling out
+            elif topic == 'news':
+                data = p.get(self.news, clean, now)
             elif topic == 'car':
                 data = p.get(self.ha, self.cars, clean, now)
             else:
@@ -101,7 +104,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car'):
+            if topic in ('rail', 'bus', 'car', 'news'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:
