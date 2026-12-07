@@ -3,6 +3,7 @@
 Request text is never stored or put in /status. Logs hold metadata only (ids, caller, capability, agent, model, sizes, timings, result) unless option log_payloads is true:
 then each log line also carries the first 200 chars of the request and of the answer. Keys, tokens, signatures and headers are never logged."""
 import collections, json, os, re, threading, time, urllib.parse, urllib.request, uuid
+import datahub
 import health
 import jobs_link
 import providers as provmod
@@ -227,6 +228,7 @@ def load_options(path):
             'log_payloads': str(o.get('log_payloads', False)).lower() in ('true', '1', 'yes'),
             'fail_threshold': num('fail_threshold', 5, 1, 100), 'cooldown_minutes': num('cooldown_minutes', 30, 1, 1440),
             'providers': load_providers(o.get('providers')),
+            'data_url': str(o.get('data_url') or '').strip(), 'data_token': str(o.get('data_token') or '').strip(),
             'provider_keys': {n: str(o.get(opt) or '').strip() for n, opt in provmod.KEY_OPTIONS.items()}}
 
 
@@ -251,6 +253,9 @@ class Layer:
         self.agents = {}                       # name -> dict(url, capabilities, version, healthy, seen): EXTERNAL agent add-ons that registered
         # in-process providers (Phase 4), same agent names as the old add-ons ('ih_ai_layer_groq' ...) so scores carry over
         self.providers = provmod.build(opts.get('providers'), opts.get('provider_keys') or {}, data, self.log, provider_opener or urllib.request.urlopen, clock, today)
+        hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'), provider_opener)      # showtimes from ih_data, SerpApi as fallback
+        for p in self.providers.values():
+            p.hub = hub
         merge_keywords(self.providers)
         self.health = health.ProviderHealth(clock, opts.get('fail_threshold', 5), opts.get('cooldown_minutes', 30) * 60)
         self.scores = self._load()             # cap -> agent -> dict(n, ok, ms, up, down)

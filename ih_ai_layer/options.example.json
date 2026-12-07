@@ -25,6 +25,8 @@
   "openai_key": "",
   "pollinations_key": "",
   "serpapi_key": "",
+  "data_url": "",
+  "data_token": "",
   "xai_key": "",
   "anthropic_key": ""
 }
