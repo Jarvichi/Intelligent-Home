@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] - 2026-12-07
+- Heating analysis ported from the old claude_scripts (task #519): warm-up race, observed Nest schedule, daily heating table, gas per degree-day, boost comparison (library) and a read-only warm-room status. New `heating` key on `/insights` and a new `/heating` endpoint (bearer token). History reads only: no TRV or boiler write, no service call. The old warm_room hold-the-Nest loop is NOT ported.
+- New options: `heating_every_min` (60), `gas_prefix` (found automatically), `fire_starts` (list of fire start times, optional).
+
 ## [0.2.5] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

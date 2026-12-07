@@ -38,6 +38,8 @@ def make_handler(eng, token):
             sent = (self.headers.get('Authorization') or '')[7:]
             if not t or not hmac.compare_digest(sent, t):
                 return self._send(401, {'error': 'unauthorized'})
+            if self.path == '/heating':
+                return self._send(200, eng.heating)
             if self.path in ('/status', '/insights'):
                 return self._send(200, {'mode': eng.opts.get('mode'), 'version': E.VERSION, **eng.last})
             self._send(404, {'error': 'not found'})
