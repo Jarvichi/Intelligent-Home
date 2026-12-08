@@ -34,6 +34,12 @@
         <div id="today-rows"></div>
         <p id="today-foot" class="ih-metadata" hidden></p>
       </ih-card>
+      <ih-card class="status-card" id="sources-card">
+        <h2>Data sources</h2>
+        <p class="status-sub">Everything this hub can answer. Open one to see what it holds, how to ask for it and the current data.</p>
+        <div id="sources"></div>
+        <p id="sources-empty" class="ih-empty-inline">Loading…</p>
+      </ih-card>
       <ih-card class="status-card">
         <h2>What it does</h2>
         <ul id="capabilities" class="status-bullets"></ul>
@@ -54,6 +60,6 @@
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
-  <script src="ui.js"></script>
+  <script src="ui.js?v=src1"></script><script src="sources.js"></script>
 </body>
 </html>

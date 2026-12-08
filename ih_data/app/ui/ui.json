@@ -7,7 +7,8 @@
   "navigation": [
     "Weather now and the next days",
     "Same answer for assistants, jobs and displays",
-    "Falls back to Home Assistant weather"
+    "Falls back to Home Assistant weather",
+    "List of every data source, each opening to show what it holds, how to ask and the current data"
   ],
   "access": "Home Assistant authenticated ingress only",
   "page": "status"
