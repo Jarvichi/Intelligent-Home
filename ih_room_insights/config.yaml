@@ -30,11 +30,7 @@ options:
   mould_pct: 70
   mould_hours: 2
   rooms: []
-  exclude:
-    - volkswagen
-    - troc
-    - t_roc
-    - garage
+  exclude: []
   humidity_sensors: []
   heating_every_min: 60
   gas_prefix: ""

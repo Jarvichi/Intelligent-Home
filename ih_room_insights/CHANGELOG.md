@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.3.2] - 2026-12-08
-- The skipped-climate words (car, garage) are now the default of the `exclude` option in the add-on config, not a list in the code. An empty `exclude` now skips nothing. If you saved `exclude: []` earlier, add the words you want skipped.
+- No skipped-climate words are built in any more: `exclude` is empty by default and is set in the add-on options after install (nothing household-specific in the repo). An empty `exclude` skips nothing.
 
 ## [0.3.1] - 2026-12-08
 - The kitchen and dining room underfloor heating are now included by default (they were skipped, so those rooms never showed). Their `hvac_action: cooling` is read as heating. Put `underfloor` in `exclude` to skip them again.
