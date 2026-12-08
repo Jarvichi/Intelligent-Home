@@ -7,7 +7,7 @@ Every `interval_min` minutes it reads the last `history_days` days of each TRV (
 3. **Mould risk.** `sensor.ih_mould_risk` = `ok`, `watch` (above `mould_pct` now) or `high` (above for `mould_hours` without a break). Per-sensor detail in attributes. A row only: no push, no sound.
 
 ## Safety
-No service calls exist in the code. The only writes are the three kinds of sensor above, and only in `mode: live`. In `dry` it computes and logs only. Excluded by default: car, garage and the hall Nest (the hall Nest is used for the heating analysis instead). The electric underfloor climates (kitchen, dining room) ARE included; the add-on reads their `hvac_action: cooling` as heating.
+No service calls exist in the code. The only writes are the three kinds of sensor above, and only in `mode: live`. In `dry` it computes and logs only. Excluded: the hall Nest (used for the heating analysis instead) and any word you list in `exclude`. The electric underfloor climates (kitchen, dining room) ARE included; the add-on reads their `hvac_action: cooling` as heating.
 
 ## Options
 Every list option may stay empty: empty means "find them yourself". You only fill one in to override that.
@@ -21,7 +21,7 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `frozen_hours` | 6 | Hours with no change before a valve is suspect. |
 | `mould_pct` / `mould_hours` | 70 / 2 | Humidity level and how long it must stay above it for `high`. |
 | `rooms` | empty | Climate entities to analyse. Empty = every `climate.*` that is not unavailable and not excluded: the TRVs and the underfloor heating (kitchen, dining room). The hall Nest is never in this list. |
-| `exclude` | empty | Words; a climate whose entity id contains one is skipped. Empty = the built-in list (car, garage). Setting it REPLACES that list, so add `underfloor` yourself if you want it skipped. |
+| `exclude` | empty | Words; a climate whose entity id contains one is skipped. Empty skips nothing. Set the words in the add-on options after installing; the repo carries no household names. |
 | `humidity_sensors` | empty | Empty = every sensor with device class humidity. |
 | `heating_every_min` | 60 | Minutes between the heavier heating analysis runs. |
 | `gas_prefix` | empty | Start of the gas meter entity names. Empty = found automatically from the entity list. |
