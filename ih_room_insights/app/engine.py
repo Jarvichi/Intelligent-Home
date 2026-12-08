@@ -34,7 +34,7 @@ class Engine:
         out = []
         for s in self.ha.get('states') or []:
             e = s.get('entity_id', '')
-            if e.startswith('climate.') and e != (self.opts.get('nest_entity') or H.NEST) \
+            if e.startswith('climate.') and e != self.opts.get('nest_entity') \
                     and not any(x in e for x in ex) and s.get('state') != 'unavailable':
                 out.append(e)
         return sorted(out)
@@ -105,8 +105,8 @@ class Engine:
         ids = [s.get('entity_id', '') for s in (self.ha.get('states') or [])]
         gp = self.opts.get('gas_prefix') or H.find_gas_prefix(ids)
         gas = H.gas_entities(gp)
-        boiler, nest = self.opts.get('boiler_entity') or H.BOILER, self.opts.get('nest_entity') or H.NEST
-        weather = self.opts.get('weather_entity') or H.WEATHER
+        boiler, nest = self.opts.get('boiler_entity') or '', self.opts.get('nest_entity') or ''
+        weather = self.opts.get('weather_entity') or ''
         rooms, _boost = H.rooms_from_options(self.opts.get('heating_rooms'))
         hist = {}
         for ent in H.all_entities(gp, boiler, nest, weather, rooms, _boost):
@@ -115,6 +115,8 @@ class Engine:
             except Exception as e:
                 self.log('history failed for %s (%s)' % (ent, type(e).__name__))
                 hist[ent] = []
+        for ent in (boiler, nest, weather):
+            hist.setdefault(ent, [])   # an unset entity just gives an empty analysis
         g = lambda k: hist.get(gas.get(k), [])
         fires = [f for f in (self.opts.get('fire_starts') or []) if f]
         out = {'race': H.race(hist[boiler], hist, t, days=int(self.opts.get('history_days', 14)), rooms=rooms),

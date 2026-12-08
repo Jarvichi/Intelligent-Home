@@ -136,7 +136,7 @@ class EngineTest(unittest.TestCase):
     def test_run_and_publish_make_no_service_calls(self):
         d = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
         ha = FakeHA()
-        eng = E.Engine(d, ha, {}, clock=lambda: T0 + timedelta(hours=4))
+        eng = E.Engine(d, ha, {'nest_entity': 'climate.hallway_thermostat'}, clock=lambda: T0 + timedelta(hours=4))
         out = eng.run_once()
         self.assertEqual(list(out['rooms']), ['climate.kitchen_underfloor', 'climate.office_thermostat_thermostat'])
         r = out['rooms']['climate.office_thermostat_thermostat']

@@ -27,9 +27,9 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `gas_prefix` | empty | Start of the gas meter entity names. Empty = found automatically from the entity list. |
 | `fire_starts` | empty | Optional list of times the fire was lit, so those days are not blamed on the boiler. Empty = none known. |
 | `heating_rooms` | empty | THE room list. Each row: `name` (shown in the race table), `climates` (one or more climate entities, e.g. both radiators of a bedroom), `target` (optional input_number holding that room's target, used by the boost comparison). Its climates are the rooms analysed when `rooms` is empty. Nothing is written in the code. |
-| `boiler_entity` | binary_sensor.boiler_heating | Boiler on/off sensor for the race and heating days. |
-| `nest_entity` | climate.hallway_thermostat | The hall thermostat (schedule and warm-room status). |
-| `weather_entity` | weather.forecast_home | Weather entity for degree-days. |
+| `boiler_entity` | empty | Boiler on/off sensor for the race and heating days. Empty = that analysis is skipped. |
+| `nest_entity` | empty | The hall thermostat (schedule and warm-room status). Empty = skipped, and no climate is left out of the room list because of it. |
+| `weather_entity` | empty | Weather entity for degree-days. Empty = skipped. |
 
 ## After install (Andrew)
 Set `api_token`, turn on auto_update in the Supervisor page of the add-on. Boot is auto and the watchdog is set in config.yaml. Dry first: read the log, then switch to `live`.
