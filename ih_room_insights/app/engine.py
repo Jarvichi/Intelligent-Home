@@ -2,9 +2,10 @@
 the only write is publishing our own sensor states (live mode); no service call exists in this add-on."""
 from datetime import datetime, timedelta, timezone
 
+import heating as H
 import insights as I
 
-VERSION = '0.2.2'
+VERSION = '0.3.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
 ]
@@ -19,6 +20,8 @@ class Engine:
     def __init__(self, db, ha, opts, clock=utcnow, log=lambda *a: None):
         self.db, self.ha, self.opts, self.clock, self.log = db, ha, opts, clock, log
         self.last = {}
+        self.heating = {}
+        self._heat_at = None
 
     # ---- discovery ----
     def trvs(self):
@@ -82,8 +85,39 @@ class Engine:
                 continue
             mould[ent] = dict(I.mould_check(hs, now, pct, hrs), room=I.slug(ent))
         self.last = {'at': now.isoformat(), 'version': VERSION, 'rooms': rooms, 'frozen': frozen, 'mould': mould,
-                     'mould_pct': pct, 'mould_hours': hrs}
+                     'mould_pct': pct, 'mould_hours': hrs, 'heating': self.heating_insights(now)}
         return self.last
+
+    # ---- heating analysis (ported from the old scripts; history reads only) ----
+    def heating_insights(self, now):
+        """race, nest schedule, heating days, gas per degree-day. Recomputed at most every `heating_every_min` minutes (default 60)."""
+        every = timedelta(minutes=int(self.opts.get('heating_every_min', 60)))
+        if self._heat_at and now - self._heat_at < every and self.heating:
+            return self.heating
+        days = max(int(self.opts.get('history_days', 14)), 21)
+        start, t = now - timedelta(days=days + 2), now.timestamp()
+        ids = [s.get('entity_id', '') for s in (self.ha.get('states') or [])]
+        gp = self.opts.get('gas_prefix') or H.find_gas_prefix(ids)
+        gas = H.gas_entities(gp)
+        hist = {}
+        for ent in H.all_entities(gp):
+            try:
+                hist[ent] = self.ha.history(ent, start, now)
+            except Exception as e:
+                self.log('history failed for %s (%s)' % (ent, type(e).__name__))
+                hist[ent] = []
+        g = lambda k: hist.get(gas.get(k), [])
+        fires = [f for f in (self.opts.get('fire_starts') or []) if f]
+        out = {'race': H.race(hist[H.BOILER], hist, t, days=int(self.opts.get('history_days', 14))),
+               'nest_schedule': H.nest_schedule(hist[H.NEST], t),
+               'heating_days': H.heating_days(hist[H.BOILER], g('prev_cost'), g('prev_kwh'), fires, t)}
+        if gas:
+            res = H.gas_per_degree_day(g('prev_kwh'), g('cur_kwh'), hist[H.WEATHER], fires, t)
+            out['gas_per_degree_day'] = {'summary': res['summary'], 'verdict': res['verdict'], 'text': H.render_gas_per_hdd(res)}
+        out['warm_room'] = {e: H.warm_room_status({s['entity_id']: s for s in (self.ha.get('states') or [])}, e)
+                            for _, es in H.ROOMS for e in es}
+        self.heating, self._heat_at = out, now
+        return out
 
     # ---- publish (our own sensors only; live mode) ----
     def publish(self, out):
