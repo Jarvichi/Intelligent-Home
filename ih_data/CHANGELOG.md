@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.0] - 2026-12-08
+- The ingress page now lists every data source. Each opens to show where it comes from, what it holds, what it needs set up, which clients used it today, how to ask for it (parameters, example call) and the current data. Free sources (weather, fires, car, news) load their current data when opened; paid or rate-limited ones (rail, bus, showtimes, places, route) load only when you type parameters and press Load. Looking at the page does not count as use. Read only; no tokens or options are sent to the page.
+
 ## [0.10.0] - 2026-12-08
 - New topic `fires`: when the log burner was lit, read from the Fire Advisor plugin of ih_jobs (the owner keeps the history; the hub only reads it). Options `fires_url` and `fires_token` (empty = topic off, nothing in the repo). `days` and `limit` params; newest first; who was at home is not passed on. Last good answer is served stale if the plugin is down. Lets Room Insights drop its typed-in `fire_starts` list.
 

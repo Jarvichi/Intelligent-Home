@@ -8,7 +8,7 @@ from ihlib.ha import HA
 import hub as H
 import ui_server
 
-VERSION = '0.10.0'
+VERSION = '0.11.0'
 DATA = os.environ.get('IHDATA_DATA', '/data')
 PORT = int(os.environ.get('IHDATA_PORT', '8870'))
 UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
