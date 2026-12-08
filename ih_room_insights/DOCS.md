@@ -25,7 +25,8 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `humidity_sensors` | empty | Empty = every sensor with device class humidity. |
 | `heating_every_min` | 60 | Minutes between the heavier heating analysis runs. |
 | `gas_prefix` | empty | Start of the gas meter entity names. Empty = found automatically from the entity list. |
-| `fire_starts` | empty | Optional list of times the fire was lit, so those days are not blamed on the boiler. Empty = none known. |
+| `data_url` | empty | Address of the IH Data add-on (for example `http://<host>:8870`). Room Insights asks it for `/data/fires` (when the log burner was lit) so those days are not blamed on the boiler. Empty = no fires known. |
+| `data_token` | empty | A client token from IH Data's `clients` option. |
 | `heating_rooms` | empty | THE room list. Each row: `name` (shown in the race table), `climates` (one or more climate entities, e.g. both radiators of a bedroom), `target` (optional input_number holding that room's target, used by the boost comparison). Its climates are the rooms analysed when `rooms` is empty. Nothing is written in the code. |
 | `boiler_entity` | empty | Boiler on/off sensor for the race and heating days. Empty = that analysis is skipped. |
 | `nest_entity` | empty | The hall thermostat (schedule and warm-room status). Empty = skipped, and no climate is left out of the room list because of it. |
