@@ -1,11 +1,13 @@
 """Reads Home Assistant state and history, learns per room, builds the three outputs. READ-ONLY toward devices:
 the only write is publishing our own sensor states (live mode); no service call exists in this add-on."""
+import json
+import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import heating as H
 import insights as I
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
 ]
@@ -16,11 +18,27 @@ def utcnow():
 
 
 class Engine:
-    def __init__(self, db, ha, opts, clock=utcnow, log=lambda *a: None):
+    def __init__(self, db, ha, opts, clock=utcnow, log=lambda *a: None, opener=None):
         self.db, self.ha, self.opts, self.clock, self.log = db, ha, opts, clock, log
+        self.opener = opener or urllib.request.urlopen
+        self._fires = []
         self.last = {}
         self.heating = {}
         self._heat_at = None
+
+    def fire_starts(self):
+        """Fire start times from IH Data (GET <data_url>/data/fires, bearer data_token). Failure or unset: the last good list (empty at first)."""
+        base, tok = str(self.opts.get('data_url') or '').strip().rstrip('/'), str(self.opts.get('data_token') or '').strip()
+        if not base or not tok or not base.startswith(('http://', 'https://')):
+            return self._fires
+        try:
+            req = urllib.request.Request(base + '/data/fires', headers={'Authorization': 'Bearer ' + tok})
+            with self.opener(req, timeout=10) as r:
+                body = json.loads(r.read(1_000_001))
+            self._fires = [f['start'] for f in body['data']['fires'] if isinstance(f.get('start'), str)]
+        except Exception as e:
+            self.log('fires from IH Data failed (%s)' % type(e).__name__)
+        return self._fires
 
     # ---- discovery ----
     def trvs(self):
@@ -117,7 +135,7 @@ class Engine:
         for ent in (boiler, nest, weather):
             hist.setdefault(ent, [])   # an unset entity just gives an empty analysis
         g = lambda k: hist.get(gas.get(k), [])
-        fires = [f for f in (self.opts.get('fire_starts') or []) if f]
+        fires = self.fire_starts()
         out = {'race': H.race(hist[boiler], hist, t, days=int(self.opts.get('history_days', 14)), rooms=rooms),
                'nest_schedule': H.nest_schedule(hist[nest], t),
                'heating_days': H.heating_days(hist[boiler], g('prev_cost'), g('prev_kwh'), fires, t)}

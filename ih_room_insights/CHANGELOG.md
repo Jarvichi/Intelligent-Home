@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.0] - 2026-12-08
+- Fire times come from IH Data (`/data/fires`, read from the Fire Advisor) instead of the typed-in `fire_starts` option, which is removed. New options `data_url` and `data_token`. If IH Data cannot be reached the last list is kept; at first start it is empty.
+
 ## [0.3.2] - 2026-12-08
 - No skipped-climate words are built in any more: `exclude` is empty by default and is set in the add-on options after install (nothing household-specific in the repo). An empty `exclude` skips nothing.
 

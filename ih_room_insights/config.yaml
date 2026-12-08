@@ -1,5 +1,5 @@
 name: "Intelligent Home - Room Insights"
-version: "0.3.2"
+version: "0.4.0"
 slug: ih_room_insights
 image: "ghcr.io/jarvichi/{arch}-ih_room_insights"
 description: "Read-only room insights from Home Assistant history: learned warm-up minutes per room, frozen-valve check, mould risk from humidity, heating race, Nest schedule, heating days, gas per degree-day. It never changes a setpoint or calls a service. DRY by default (computes, publishes nothing)."
@@ -34,7 +34,8 @@ options:
   humidity_sensors: []
   heating_every_min: 60
   gas_prefix: ""
-  fire_starts: []
+  data_url: ""
+  data_token: ""
   heating_rooms: []
   boiler_entity: ""
   nest_entity: ""
@@ -55,8 +56,8 @@ schema:
     - str
   heating_every_min: int(10,1440)
   gas_prefix: str?
-  fire_starts:
-    - str?
+  data_url: str?
+  data_token: password?
   heating_rooms:
     - name: str
       climates:
