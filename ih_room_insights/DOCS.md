@@ -26,7 +26,10 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `heating_every_min` | 60 | Minutes between the heavier heating analysis runs. |
 | `gas_prefix` | empty | Start of the gas meter entity names. Empty = found automatically from the entity list. |
 | `fire_starts` | empty | Optional list of times the fire was lit, so those days are not blamed on the boiler. Empty = none known. |
-| `nest_entity` | climate.hallway_thermostat | The hall Nest, used for the heating analysis. Not a setting in the UI. |
+| `heating_rooms` | empty | THE room list. Each row: `name` (shown in the race table), `climates` (one or more climate entities, e.g. both radiators of a bedroom), `target` (optional input_number holding that room's target, used by the boost comparison). Its climates are the rooms analysed when `rooms` is empty. Nothing is written in the code. |
+| `boiler_entity` | binary_sensor.boiler_heating | Boiler on/off sensor for the race and heating days. |
+| `nest_entity` | climate.hallway_thermostat | The hall thermostat (schedule and warm-room status). |
+| `weather_entity` | weather.forecast_home | Weather entity for degree-days. |
 
 ## After install (Andrew)
 Set `api_token`, turn on auto_update in the Supervisor page of the add-on. Boot is auto and the watchdog is set in config.yaml. Dry first: read the log, then switch to `live`.

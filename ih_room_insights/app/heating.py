@@ -12,23 +12,23 @@ NEST = 'climate.hallway_thermostat'
 WEATHER = 'weather.forecast_home'
 GAS_START, GAS_KWH_END = 'sensor.octopus_energy_gas_', '_previous_accumulative_consumption_kwh'
 # the gas meter ids are private: the prefix is found from the live entity list (or the gas_prefix option), never written here
-ROOMS = [('Living room', ['climate.living_room_thermostat_thermostat']),
-         ('Bedroom', ['climate.bedroom_window_radiator_thermostat', 'climate.bedroom_door_radiator_thermostat']),
-         ('Office', ['climate.office_thermostat_thermostat']),
-         ('Guest bedroom', ['climate.guest_bedroom_thermostat_thermostat']),
-         ('Bathroom', ['climate.first_floor_bathroom_thermostat']),
-         ('Landing', ['climate.first_floor_landing_thermostat_thermostat']),
-         ('Small bedroom', ['climate.radiator_thermostat'])]
-# boost_compare: climate -> target helper
-BOOST_ROOMS = {
-    'bedroom_window': ('climate.bedroom_window_radiator_thermostat', 'input_number.heating_target_bedroom'),
-    'bedroom_door': ('climate.bedroom_door_radiator_thermostat', 'input_number.heating_target_bedroom'),
-    'guest': ('climate.guest_bedroom_thermostat_thermostat', 'input_number.heating_target_guest_bedroom'),
-    'living': ('climate.living_room_thermostat_thermostat', 'input_number.heating_target_living_room'),
-    'bathroom': ('climate.first_floor_bathroom_thermostat', 'input_number.heating_target_bathroom'),
-    'small': ('climate.radiator_thermostat', 'input_number.heating_target_small_bedroom'),
-    'office': ('climate.office_thermostat_thermostat', 'input_number.heating_target_office'),
-}
+# Rooms, boiler, Nest and weather entities come from the add-on options (heating_rooms, boiler_entity, nest_entity, weather_entity); nothing is hard-coded.
+
+
+def rooms_from_options(heating_rooms):
+    """heating_rooms: [{name, climates: [..], target: 'input_number...' (optional)}] -> (ROOMS [(name,[climates])], BOOST {key: (climate, target)})."""
+    rooms, boost = [], {}
+    for r in heating_rooms or []:
+        cl = [c for c in (r.get('climates') or []) if c]
+        if not r.get('name') or not cl:
+            continue
+        rooms.append((r['name'], cl))
+        if r.get('target'):
+            for c in cl:
+                boost[c.split('.', 1)[-1]] = (c, r['target'])
+    return rooms, boost
+
+
 P_MIN = 0.0115   # GBP per boiler minute (heating-cost-estimate)
 
 
@@ -45,14 +45,14 @@ def gas_entities(prefix):
                                       ('cur_kwh', 'current_accumulative_consumption_kwh'))} if prefix else {}
 
 
-def all_entities(gas_prefix=None):
+def all_entities(gas_prefix=None, boiler=BOILER, nest=NEST, weather=WEATHER, rooms=(), boost=None):
     """Every entity the heating analysis reads (the engine fetches history for each; nothing else)."""
-    ents = {BOILER, NEST, WEATHER}
-    for _, es in ROOMS:
+    ents = {boiler, nest, weather}
+    for _, es in rooms:
         ents.update(es)
     ents.update(gas_entities(gas_prefix).values())
-    ents.update(h for _, h in BOOST_ROOMS.values())
-    return sorted(ents)
+    ents.update(h for _, h in (boost or {}).values())
+    return sorted(e for e in ents if e)
 
 
 def _ts(v):
@@ -108,7 +108,7 @@ def _time_avg(rs, t0, t1, key):
 
 
 # ---------------- race (heating/race.py) ----------------
-def race(boiler, trvs, now, days=14, min_run=600, tz=LON, rooms=ROOMS):
+def race(boiler, trvs, now, days=14, min_run=600, tz=LON, rooms=()):
     """Warm-up race. boiler: rows of binary_sensor.boiler_heating; trvs: {entity: rows}. -> {'last', 'avg', 'days'}."""
     since = now - days * 86400 - 86400
     runs, start, prev = [], None, None
@@ -329,9 +329,10 @@ def render_gas_per_hdd(res):
 
 
 # ---------------- boost_compare.py ----------------
-def boost_compare(days, test_day, cur_kwh, weather, boiler, trvs, targets, now, base=15.5, tz=LON, rooms=BOOST_ROOMS):
+def boost_compare(days, test_day, cur_kwh, weather, boiler, trvs, targets, now, base=15.5, tz=LON, rooms=None):
     """Per day: gas (max reading), outdoor, HDD, kWh/HDD, boiler hours, minutes >=0.5 C under target per room; verdict for test_day vs the
     median of the other days. targets: {helper entity: float|None}. -> {'rows', 'verdict'}."""
+    rooms = rooms or {}
     cs, ws, bs = series(cur_kwh), series(weather), series(boiler)
     tr = {e: series(trvs.get(e)) for _, (e, _) in rooms.items()}
     rows = []

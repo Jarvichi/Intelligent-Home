@@ -10,6 +10,10 @@ UTC = ZoneInfo('UTC')
 T0 = datetime(2026, 11, 10, 0, 0, tzinfo=timezone.utc)
 NOW = (T0 + timedelta(days=5)).timestamp()
 LIVING, OFFICE = 'climate.living_room_thermostat_thermostat', 'climate.office_thermostat_thermostat'
+GUEST = 'climate.guest_bedroom_thermostat_thermostat'
+ROOMS, BOOST = H.rooms_from_options([{'name': 'Living room', 'climates': [LIVING], 'target': 'input_number.heating_target_living_room'},
+                                     {'name': 'Office', 'climates': [OFFICE], 'target': 'input_number.heating_target_office'},
+                                     {'name': 'Guest bedroom', 'climates': [GUEST]}])
 
 
 def r(t, state, **attrs):
@@ -23,7 +27,7 @@ class Race(unittest.TestCase):
         trvs = {LIVING: [r(start - timedelta(hours=1), 'heat', hvac_action='heating'), r(start + timedelta(minutes=25), 'heat', hvac_action='idle')],
                 OFFICE: [r(start - timedelta(hours=1), 'heat', hvac_action='idle')],
                 'climate.guest_bedroom_thermostat_thermostat': [r(start - timedelta(hours=1), 'heat', hvac_action='heating')]}
-        out = H.race(boiler, trvs, NOW, tz=UTC)
+        out = H.race(boiler, trvs, NOW, tz=UTC, rooms=ROOMS)
         rooms = dict(map(tuple, out['last']['rooms']))
         self.assertEqual(rooms['Living room'], 25)
         self.assertEqual(rooms['Office'], 'warm')
@@ -35,7 +39,7 @@ class Race(unittest.TestCase):
 
     def test_short_blip_ignored(self):
         s = T0 + timedelta(days=4)
-        out = H.race([r(s, 'on'), r(s + timedelta(minutes=5), 'off')], {LIVING: [r(s, 'heat', hvac_action='idle')]}, NOW, tz=UTC)
+        out = H.race([r(s, 'on'), r(s + timedelta(minutes=5), 'off')], {LIVING: [r(s, 'heat', hvac_action='idle')]}, NOW, tz=UTC, rooms=ROOMS)
         self.assertIsNone(out['last'])
         self.assertEqual(out['avg'], {})
 
@@ -110,12 +114,12 @@ class Boost(unittest.TestCase):
         weather = [r(s(d1, 0) - timedelta(hours=1), 'x', temperature=5.5)]
         boiler = [r(s(d1, 6), 'on'), r(s(d1, 8), 'off'), r(s(d2, 6), 'on'), r(s(d2, 11), 'off')]
         trvs = {OFFICE: [r(s(d1, 0) - timedelta(hours=1), 'heat', current_temperature=17.0)]}
-        out = H.boost_compare([d1, d2], d2, cur, weather, boiler, trvs, {'input_number.heating_target_office': 20.0}, NOW, tz=UTC)
+        out = H.boost_compare([d1, d2], d2, cur, weather, boiler, trvs, {'input_number.heating_target_office': 20.0}, NOW, tz=UTC, rooms=BOOST)
         x = {q['d']: q for q in out['rows']}
         self.assertEqual(x[d1]['gas'], 30.0)
         self.assertAlmostEqual(x[d1]['kdd'], 3.0)
         self.assertAlmostEqual(x[d2]['boil'], 5.0)
-        self.assertEqual(x[d1]['under']['office'], 24 * 60)
+        self.assertEqual(x[d1]['under']['office_thermostat_thermostat'], 24 * 60)
         self.assertEqual(out['verdict']['median_gas'], 30.0)
         self.assertEqual(out['verdict']['test_day']['gas'], 60.0)
 
@@ -162,7 +166,7 @@ class NoWrites(unittest.TestCase):
     def test_engine_heating_makes_no_service_call_or_write(self):
         d = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
         ha = StrictHA()
-        eng = E.Engine(d, ha, {}, clock=lambda: T0 + timedelta(days=5))
+        eng = E.Engine(d, ha, {'heating_rooms': [{'name': 'Living room', 'climates': [LIVING]}]}, clock=lambda: T0 + timedelta(days=5))
         out = eng.run_once()   # post/call_service would raise
         h = out['heating']
         self.assertEqual(set(h), {'race', 'nest_schedule', 'heating_days', 'gas_per_degree_day', 'warm_room'})

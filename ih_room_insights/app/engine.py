@@ -26,13 +26,15 @@ class Engine:
     # ---- discovery ----
     def trvs(self):
         want = [e for e in (self.opts.get('rooms') or []) if e]
+        if not want:   # the heating_rooms list is the room config: its climates are analysed
+            want = [c for _, cl in H.rooms_from_options(self.opts.get('heating_rooms'))[0] for c in cl]
         if want:
             return want
         ex = tuple(x.lower() for x in (self.opts.get('exclude') or [])) or DEFAULT_EXCLUDE
         out = []
         for s in self.ha.get('states') or []:
             e = s.get('entity_id', '')
-            if e.startswith('climate.') and e != self.opts.get('nest_entity', 'climate.hallway_thermostat') \
+            if e.startswith('climate.') and e != (self.opts.get('nest_entity') or H.NEST) \
                     and not any(x in e for x in ex) and s.get('state') != 'unavailable':
                 out.append(e)
         return sorted(out)
@@ -103,8 +105,11 @@ class Engine:
         ids = [s.get('entity_id', '') for s in (self.ha.get('states') or [])]
         gp = self.opts.get('gas_prefix') or H.find_gas_prefix(ids)
         gas = H.gas_entities(gp)
+        boiler, nest = self.opts.get('boiler_entity') or H.BOILER, self.opts.get('nest_entity') or H.NEST
+        weather = self.opts.get('weather_entity') or H.WEATHER
+        rooms, _boost = H.rooms_from_options(self.opts.get('heating_rooms'))
         hist = {}
-        for ent in H.all_entities(gp):
+        for ent in H.all_entities(gp, boiler, nest, weather, rooms, _boost):
             try:
                 hist[ent] = self.ha.history(ent, start, now)
             except Exception as e:
@@ -112,14 +117,14 @@ class Engine:
                 hist[ent] = []
         g = lambda k: hist.get(gas.get(k), [])
         fires = [f for f in (self.opts.get('fire_starts') or []) if f]
-        out = {'race': H.race(hist[H.BOILER], hist, t, days=int(self.opts.get('history_days', 14))),
-               'nest_schedule': H.nest_schedule(hist[H.NEST], t),
-               'heating_days': H.heating_days(hist[H.BOILER], g('prev_cost'), g('prev_kwh'), fires, t)}
+        out = {'race': H.race(hist[boiler], hist, t, days=int(self.opts.get('history_days', 14)), rooms=rooms),
+               'nest_schedule': H.nest_schedule(hist[nest], t),
+               'heating_days': H.heating_days(hist[boiler], g('prev_cost'), g('prev_kwh'), fires, t)}
         if gas:
-            res = H.gas_per_degree_day(g('prev_kwh'), g('cur_kwh'), hist[H.WEATHER], fires, t)
+            res = H.gas_per_degree_day(g('prev_kwh'), g('cur_kwh'), hist[weather], fires, t)
             out['gas_per_degree_day'] = {'summary': res['summary'], 'verdict': res['verdict'], 'text': H.render_gas_per_hdd(res)}
-        out['warm_room'] = {e: H.warm_room_status({s['entity_id']: s for s in (self.ha.get('states') or [])}, e)
-                            for _, es in H.ROOMS for e in es}
+        out['warm_room'] = {e: H.warm_room_status({s['entity_id']: s for s in (self.ha.get('states') or [])}, e, nest)
+                            for _, es in rooms for e in es}
         self.heating, self._heat_at = out, now
         return out
 

@@ -35,6 +35,10 @@ options:
   heating_every_min: 60
   gas_prefix: ""
   fire_starts: []
+  heating_rooms: []
+  boiler_entity: "binary_sensor.boiler_heating"
+  nest_entity: "climate.hallway_thermostat"
+  weather_entity: "weather.forecast_home"
 schema:
   mode: list(dry|live)
   api_token: password
@@ -53,3 +57,11 @@ schema:
   gas_prefix: str?
   fire_starts:
     - str?
+  heating_rooms:
+    - name: str
+      climates:
+        - str
+      target: str?
+  boiler_entity: str
+  nest_entity: str
+  weather_entity: str

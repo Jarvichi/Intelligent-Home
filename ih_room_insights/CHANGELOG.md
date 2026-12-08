@@ -2,6 +2,7 @@
 
 ## [0.3.1] - 2026-12-08
 - The kitchen and dining room underfloor heating are now included by default (they were skipped, so those rooms never showed). Their `hvac_action: cooling` is read as heating. Put `underfloor` in `exclude` to skip them again.
+- The rooms are now set in the add-on config. New option `heating_rooms` (name, climates, optional target helper) replaces the room lists that were written in the code; its climates are also the rooms analysed when `rooms` is empty. New options `boiler_entity`, `nest_entity`, `weather_entity`.
 - DOCS.md now explains every option, what empty means and what the add-on finds on its own.
 
 ## [0.3.0] - 2026-12-07
