@@ -136,9 +136,9 @@ class EngineTest(unittest.TestCase):
     def test_run_and_publish_make_no_service_calls(self):
         d = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
         ha = FakeHA()
-        eng = E.Engine(d, ha, {}, clock=lambda: T0 + timedelta(hours=4))
+        eng = E.Engine(d, ha, {'nest_entity': 'climate.hallway_thermostat'}, clock=lambda: T0 + timedelta(hours=4))
         out = eng.run_once()
-        self.assertEqual(list(out['rooms']), ['climate.office_thermostat_thermostat'])
+        self.assertEqual(list(out['rooms']), ['climate.kitchen_underfloor', 'climate.office_thermostat_thermostat'])
         r = out['rooms']['climate.office_thermostat_thermostat']
         self.assertAlmostEqual(r['min_per_deg'], 25.0, delta=1)
         self.assertEqual(r['minutes_to_target'], 0)
@@ -151,7 +151,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(ha.services, [])
         self.assertTrue(all(p.startswith('states/sensor.ih_') for p in ha.posts))
         self.assertEqual(sorted(ha.posts), ['states/sensor.ih_frozen_valves', 'states/sensor.ih_mould_risk',
-                                            'states/sensor.ih_warmup_office'])
+                                            'states/sensor.ih_warmup_kitchen_underfloor', 'states/sensor.ih_warmup_office'])
 
     def test_no_service_call_in_source(self):
         base = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')

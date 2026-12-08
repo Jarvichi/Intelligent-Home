@@ -5,11 +5,11 @@ from datetime import datetime, timedelta, timezone
 import heating as H
 import insights as I
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
 ]
-DEFAULT_EXCLUDE = ('underfloor', 'volkswagen', 'troc', 't_roc', 'garage')
+DEFAULT_EXCLUDE = ('volkswagen', 'troc', 't_roc', 'garage')
 
 
 def utcnow():
@@ -26,13 +26,15 @@ class Engine:
     # ---- discovery ----
     def trvs(self):
         want = [e for e in (self.opts.get('rooms') or []) if e]
+        if not want:   # the heating_rooms list is the room config: its climates are analysed
+            want = [c for _, cl in H.rooms_from_options(self.opts.get('heating_rooms'))[0] for c in cl]
         if want:
             return want
         ex = tuple(x.lower() for x in (self.opts.get('exclude') or [])) or DEFAULT_EXCLUDE
         out = []
         for s in self.ha.get('states') or []:
             e = s.get('entity_id', '')
-            if e.startswith('climate.') and e != self.opts.get('nest_entity', 'climate.hallway_thermostat') \
+            if e.startswith('climate.') and e != self.opts.get('nest_entity') \
                     and not any(x in e for x in ex) and s.get('state') != 'unavailable':
                 out.append(e)
         return sorted(out)
@@ -67,6 +69,10 @@ class Engine:
             except Exception as e:
                 self.log('history failed for %s (%s)' % (ent, type(e).__name__))
                 continue
+            if 'underfloor' in ent:   # the electric underfloor climates report their heating as hvac_action 'cooling'
+                for x in samples:
+                    if x['action'] == 'cooling':
+                        x['action'] = 'heating'
             mpd, n, _ = self.learn(ent, samples)
             real = [s for s in samples if s['cur'] is not None]
             cur, tgt = (real[-1]['cur'], real[-1]['target']) if real else (None, None)
@@ -99,23 +105,28 @@ class Engine:
         ids = [s.get('entity_id', '') for s in (self.ha.get('states') or [])]
         gp = self.opts.get('gas_prefix') or H.find_gas_prefix(ids)
         gas = H.gas_entities(gp)
+        boiler, nest = self.opts.get('boiler_entity') or '', self.opts.get('nest_entity') or ''
+        weather = self.opts.get('weather_entity') or ''
+        rooms, _boost = H.rooms_from_options(self.opts.get('heating_rooms'))
         hist = {}
-        for ent in H.all_entities(gp):
+        for ent in H.all_entities(gp, boiler, nest, weather, rooms, _boost):
             try:
                 hist[ent] = self.ha.history(ent, start, now)
             except Exception as e:
                 self.log('history failed for %s (%s)' % (ent, type(e).__name__))
                 hist[ent] = []
+        for ent in (boiler, nest, weather):
+            hist.setdefault(ent, [])   # an unset entity just gives an empty analysis
         g = lambda k: hist.get(gas.get(k), [])
         fires = [f for f in (self.opts.get('fire_starts') or []) if f]
-        out = {'race': H.race(hist[H.BOILER], hist, t, days=int(self.opts.get('history_days', 14))),
-               'nest_schedule': H.nest_schedule(hist[H.NEST], t),
-               'heating_days': H.heating_days(hist[H.BOILER], g('prev_cost'), g('prev_kwh'), fires, t)}
+        out = {'race': H.race(hist[boiler], hist, t, days=int(self.opts.get('history_days', 14)), rooms=rooms),
+               'nest_schedule': H.nest_schedule(hist[nest], t),
+               'heating_days': H.heating_days(hist[boiler], g('prev_cost'), g('prev_kwh'), fires, t)}
         if gas:
-            res = H.gas_per_degree_day(g('prev_kwh'), g('cur_kwh'), hist[H.WEATHER], fires, t)
+            res = H.gas_per_degree_day(g('prev_kwh'), g('cur_kwh'), hist[weather], fires, t)
             out['gas_per_degree_day'] = {'summary': res['summary'], 'verdict': res['verdict'], 'text': H.render_gas_per_hdd(res)}
-        out['warm_room'] = {e: H.warm_room_status({s['entity_id']: s for s in (self.ha.get('states') or [])}, e)
-                            for _, es in H.ROOMS for e in es}
+        out['warm_room'] = {e: H.warm_room_status({s['entity_id']: s for s in (self.ha.get('states') or [])}, e, nest)
+                            for _, es in rooms for e in es}
         self.heating, self._heat_at = out, now
         return out
 

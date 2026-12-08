@@ -7,10 +7,29 @@ Every `interval_min` minutes it reads the last `history_days` days of each TRV (
 3. **Mould risk.** `sensor.ih_mould_risk` = `ok`, `watch` (above `mould_pct` now) or `high` (above for `mould_hours` without a break). Per-sensor detail in attributes. A row only: no push, no sound.
 
 ## Safety
-No service calls exist in the code. The only writes are the three kinds of sensor above, and only in `mode: live`. In `dry` it computes and logs only. Excluded by default: underfloor, car, garage and the hall Nest.
+No service calls exist in the code. The only writes are the three kinds of sensor above, and only in `mode: live`. In `dry` it computes and logs only. Excluded by default: car, garage and the hall Nest (the hall Nest is used for the heating analysis instead). The electric underfloor climates (kitchen, dining room) ARE included; the add-on reads their `hvac_action: cooling` as heating.
 
 ## Options
-`mode` dry|live, `api_token` (bearer for `/status`, `/insights`; `/healthz` is open), `interval_min`, `history_days`, `frozen_hours`, `mould_pct`, `mould_hours`, `rooms` (list of climate entities; empty = auto), `exclude` (words), `humidity_sensors` (empty = every humidity sensor).
+Every list option may stay empty: empty means "find them yourself". You only fill one in to override that.
+
+| Option | Default | What it does |
+|---|---|---|
+| `mode` | dry | `dry` computes and logs only. `live` also publishes the sensors. |
+| `api_token` | (set by you) | Bearer token for `/status` and `/insights`. `/healthz` is open. |
+| `interval_min` | 15 | Minutes between runs (5-1440). |
+| `history_days` | 14 | Days of history read (2-60). |
+| `frozen_hours` | 6 | Hours with no change before a valve is suspect. |
+| `mould_pct` / `mould_hours` | 70 / 2 | Humidity level and how long it must stay above it for `high`. |
+| `rooms` | empty | Climate entities to analyse. Empty = every `climate.*` that is not unavailable and not excluded: the TRVs and the underfloor heating (kitchen, dining room). The hall Nest is never in this list. |
+| `exclude` | empty | Words; a climate whose entity id contains one is skipped. Empty = the built-in list (car, garage). Setting it REPLACES that list, so add `underfloor` yourself if you want it skipped. |
+| `humidity_sensors` | empty | Empty = every sensor with device class humidity. |
+| `heating_every_min` | 60 | Minutes between the heavier heating analysis runs. |
+| `gas_prefix` | empty | Start of the gas meter entity names. Empty = found automatically from the entity list. |
+| `fire_starts` | empty | Optional list of times the fire was lit, so those days are not blamed on the boiler. Empty = none known. |
+| `heating_rooms` | empty | THE room list. Each row: `name` (shown in the race table), `climates` (one or more climate entities, e.g. both radiators of a bedroom), `target` (optional input_number holding that room's target, used by the boost comparison). Its climates are the rooms analysed when `rooms` is empty. Nothing is written in the code. |
+| `boiler_entity` | empty | Boiler on/off sensor for the race and heating days. Empty = that analysis is skipped. |
+| `nest_entity` | empty | The hall thermostat (schedule and warm-room status). Empty = skipped, and no climate is left out of the room list because of it. |
+| `weather_entity` | empty | Weather entity for degree-days. Empty = skipped. |
 
 ## After install (Andrew)
 Set `api_token`, turn on auto_update in the Supervisor page of the add-on. Boot is auto and the watchdog is set in config.yaml. Dry first: read the log, then switch to `live`.
