@@ -5,11 +5,11 @@ from datetime import datetime, timedelta, timezone
 import heating as H
 import insights as I
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
 ]
-DEFAULT_EXCLUDE = ('underfloor', 'volkswagen', 'troc', 't_roc', 'garage')
+DEFAULT_EXCLUDE = ('volkswagen', 'troc', 't_roc', 'garage')
 
 
 def utcnow():
@@ -67,6 +67,10 @@ class Engine:
             except Exception as e:
                 self.log('history failed for %s (%s)' % (ent, type(e).__name__))
                 continue
+            if 'underfloor' in ent:   # the electric underfloor climates report their heating as hvac_action 'cooling'
+                for x in samples:
+                    if x['action'] == 'cooling':
+                        x['action'] = 'heating'
             mpd, n, _ = self.learn(ent, samples)
             real = [s for s in samples if s['cur'] is not None]
             cur, tgt = (real[-1]['cur'], real[-1]['target']) if real else (None, None)
