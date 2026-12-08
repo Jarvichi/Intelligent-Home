@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.2] - 2026-12-08
+- The skipped-climate words (car, garage) are now the default of the `exclude` option in the add-on config, not a list in the code. An empty `exclude` now skips nothing. If you saved `exclude: []` earlier, add the words you want skipped.
+
 ## [0.3.1] - 2026-12-08
 - The kitchen and dining room underfloor heating are now included by default (they were skipped, so those rooms never showed). Their `hvac_action: cooling` is read as heating. Put `underfloor` in `exclude` to skip them again.
 - The rooms are now set in the add-on config. New option `heating_rooms` (name, climates, optional target helper) replaces the room lists that were written in the code; its climates are also the rooms analysed when `rooms` is empty. New options `boiler_entity`, `nest_entity`, `weather_entity`.

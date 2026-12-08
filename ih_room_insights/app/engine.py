@@ -9,7 +9,6 @@ VERSION = '0.3.1'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
 ]
-DEFAULT_EXCLUDE = ('volkswagen', 'troc', 't_roc', 'garage')
 
 
 def utcnow():
@@ -30,7 +29,7 @@ class Engine:
             want = [c for _, cl in H.rooms_from_options(self.opts.get('heating_rooms'))[0] for c in cl]
         if want:
             return want
-        ex = tuple(x.lower() for x in (self.opts.get('exclude') or [])) or DEFAULT_EXCLUDE
+        ex = tuple(x.lower() for x in (self.opts.get('exclude') or []))
         out = []
         for s in self.ha.get('states') or []:
             e = s.get('entity_id', '')

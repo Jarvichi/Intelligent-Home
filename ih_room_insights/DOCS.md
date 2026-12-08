@@ -21,7 +21,7 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `frozen_hours` | 6 | Hours with no change before a valve is suspect. |
 | `mould_pct` / `mould_hours` | 70 / 2 | Humidity level and how long it must stay above it for `high`. |
 | `rooms` | empty | Climate entities to analyse. Empty = every `climate.*` that is not unavailable and not excluded: the TRVs and the underfloor heating (kitchen, dining room). The hall Nest is never in this list. |
-| `exclude` | empty | Words; a climate whose entity id contains one is skipped. Empty = the built-in list (car, garage). Setting it REPLACES that list, so add `underfloor` yourself if you want it skipped. |
+| `exclude` | empty | Words; a climate whose entity id contains one is skipped. Default list: volkswagen, troc, t_roc, garage. Empty skips nothing. Edit the list to change it; add `underfloor` if you want those skipped. |
 | `humidity_sensors` | empty | Empty = every sensor with device class humidity. |
 | `heating_every_min` | 60 | Minutes between the heavier heating analysis runs. |
 | `gas_prefix` | empty | Start of the gas meter entity names. Empty = found automatically from the entity list. |
