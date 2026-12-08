@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.0] - 2026-12-08
+- New topic `fires`: when the log burner was lit, read from the Fire Advisor plugin of ih_jobs (the owner keeps the history; the hub only reads it). Options `fires_url` and `fires_token` (empty = topic off, nothing in the repo). `days` and `limit` params; newest first; who was at home is not passed on. Last good answer is served stale if the plugin is down. Lets Room Insights drop its typed-in `fire_starts` list.
+
 ## [0.9.0] - 2026-12-07
 - Bus topic, so the Jobs `bus_watch` plugin can later read it (additive, nothing existing changes): (1) each bus has `journey_code` (the BODS `DatedVehicleJourneyRef`, what the plugin calls `code`; empty when the feed has none). (2) Per-window times in `bus_windows`: `<days>@HH:MM-B+A` opens from usual - B to usual + A minutes (`-B` before, `+A` after, either order, each optional, 0 to 240; a missing one uses `bus_window_before_min` / `bus_window_after_min`), e.g. `mon,tue@07:45-25+25` or `STOP:wed@07:45+25`. A sweep entry `<days>@HH:MM-HH:MM` (e.g. `sat@07:00-09:00`) opens exactly from the first to the second time. Old lines `<stop>:days@HH:MM` behave as before. (3) New param `all=1` returns every bus of the route (after the `direction` filter, at most 500) for shadow logging; `limit` default 10 and its cap of 20 are unchanged. Based on 0.8.0.
 
