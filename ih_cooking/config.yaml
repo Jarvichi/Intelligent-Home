@@ -1,5 +1,5 @@
 name: "Intelligent Home - Cooking"
-version: "0.11.9"
+version: "0.12.0"
 slug: ih_cooking
 image: "ghcr.io/jarvichi/{arch}-ih_cooking"
 description: "Data owner for recipes and the meal plan, the recipes page (ingress), the weekly meal-vs-calendar check and the cook engine (oven steps, Discord, wall display row, HomePod). Cook control is DRY (logs only) until cook_mode is live and the other-controller guard passes. Maps no folders."
@@ -57,6 +57,14 @@ options:
   shopping_token: ""
   shopping_apply_live: false
   shopping_list_entity: "todo.shopping_list"
+  clash_post_enabled: false
+  clash_post_live: false
+  clash_post_url: ""
+  clash_post_token: ""
+  clash_post_channel: "house"
+  clash_post_persona: "house"
+  clash_post_owner: ""
+  plan_publish_entity: ""
   ingest_url: "http://172.30.32.1:8790"
   ingest_token: ""
 schema:
@@ -95,5 +103,13 @@ schema:
   shopping_token: password?
   shopping_apply_live: bool?
   shopping_list_entity: str?
+  clash_post_enabled: bool?
+  clash_post_live: bool?
+  clash_post_url: str?
+  clash_post_token: password?
+  clash_post_channel: str?
+  clash_post_persona: str?
+  clash_post_owner: str?
+  plan_publish_entity: str?
   ingest_url: str?
   ingest_token: password?

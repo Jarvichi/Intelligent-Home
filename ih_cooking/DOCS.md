@@ -155,3 +155,7 @@ Make the add-on the only owner of the seven-day plan, in one step. Do the steps 
 
 **Rollback**: set `manage_plan: false` and restart. A plan file with content is still used even when `manage_plan` is off, so also empty it: `PUT /plan` with seven empty days (or remove `/data/mealplan.json`). `GET /plan` then reports `source: ha` again. Restore `staples.json` from `staples_backups/` if the staples were changed. Revert the readers (they already fall back to the helpers while the add-on is down).
 Keep `input_select.meal_*`, `script.meal_shopping_list` and `script.recipe_refresh` until the last consumer has moved.
+
+## Sunday clash post and plan sensor (0.12.0)
+- `clash_post_enabled` (default off) turns on the Sunday 09:00-11:59 post of the week's clashes. It is dry (log line only) until `clash_post_live` is true. It sends through the Discord add-on: set `clash_post_url` (that add-on's API base), `clash_post_token` (its admin token), optional `clash_post_channel` (default `house`), `clash_post_persona` (default `house`) and `clash_post_owner` (the name to write as "You are"). One post per Sunday; a failed send is retried every 5 minutes inside the window.
+- `plan_publish_entity` (default empty = off): the add-on sets this HA sensor every 60 s (state `ok`/`down`, attributes `mon`..`sun`, `source`). Use a new id for a parallel run; only use the old `sensor.meal_plan` id after the old command_line sensor is removed.
