@@ -172,3 +172,6 @@ The tests check that every id in these fields exists, that no quest needs itself
 3. Implement `run(ctx, player)` accepting context and a player dict.
 4. Compare state using files in `/data/state_<name>_<player>.json` and append new events.
 5. Atomically write feed to `/data/feeds/<name>_<player>.json` keeping the last 50 events. Register the provider in `app/main.py`.
+
+### Warhammer 40,000: Dawn of War - Anniversary Edition
+No player data exists, so progress is ticked by hand. "Ticked by you" = `app/tools/dawn_of_war_checklist.json` (4 campaigns + 9 factions, hand-written, `verified: false`, names only). "Automatic" = Steam achievement counts (app id 4570, from web search, not yet checked live) from the Steam provider state, shown only after the game was seen running and the profile game details are public. Commands: `done <campaign or faction>`, `undone <name>`, `need [name]`, `have [name]`, `status`. Ticks are kept in `/data/dow/state_<player>.json`; copy it before changing the checklist ids.
