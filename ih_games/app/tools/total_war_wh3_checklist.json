@@ -1,0 +1,896 @@
+{
+ "verified": false,
+ "source": "Hand-written from general knowledge of the game's races (base game plus Immortal Empires). No machine-readable quest or faction list exists and none was checked in the game. Faction list may be incomplete or have extra entries; correct it in this file. Lord and quest names are deliberately not listed (spoilers).",
+ "groups": [
+  {
+   "id": "kislev",
+   "label": "Kislev"
+  },
+  {
+   "id": "cathay",
+   "label": "Grand Cathay"
+  },
+  {
+   "id": "khorne",
+   "label": "Khorne"
+  },
+  {
+   "id": "nurgle",
+   "label": "Nurgle"
+  },
+  {
+   "id": "slaanesh",
+   "label": "Slaanesh"
+  },
+  {
+   "id": "tzeentch",
+   "label": "Tzeentch"
+  },
+  {
+   "id": "daemons",
+   "label": "Daemons of Chaos"
+  },
+  {
+   "id": "ogres",
+   "label": "Ogre Kingdoms"
+  },
+  {
+   "id": "empire",
+   "label": "The Empire"
+  },
+  {
+   "id": "dwarfs",
+   "label": "Dwarfs"
+  },
+  {
+   "id": "greenskins",
+   "label": "Greenskins"
+  },
+  {
+   "id": "vampires",
+   "label": "Vampire Counts"
+  },
+  {
+   "id": "warriors",
+   "label": "Warriors of Chaos"
+  },
+  {
+   "id": "beastmen",
+   "label": "Beastmen"
+  },
+  {
+   "id": "bretonnia",
+   "label": "Bretonnia"
+  },
+  {
+   "id": "high_elves",
+   "label": "High Elves"
+  },
+  {
+   "id": "dark_elves",
+   "label": "Dark Elves"
+  },
+  {
+   "id": "wood_elves",
+   "label": "Wood Elves"
+  },
+  {
+   "id": "lizardmen",
+   "label": "Lizardmen"
+  },
+  {
+   "id": "skaven",
+   "label": "Skaven"
+  },
+  {
+   "id": "tomb_kings",
+   "label": "Tomb Kings"
+  },
+  {
+   "id": "norsca",
+   "label": "Norsca"
+  },
+  {
+   "id": "vampire_coast",
+   "label": "Vampire Coast"
+  },
+  {
+   "id": "chaos_dwarfs",
+   "label": "Chaos Dwarfs"
+  }
+ ],
+ "items": [
+  {
+   "id": "kislev_won",
+   "name": "Kislev: campaign won",
+   "group": "kislev",
+   "faction": "kislev",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "kislev won"
+  },
+  {
+   "id": "kislev_long",
+   "name": "Kislev: long victory",
+   "group": "kislev",
+   "faction": "kislev",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "kislev long"
+  },
+  {
+   "id": "kislev_quests",
+   "name": "Kislev: lord quests done",
+   "group": "kislev",
+   "faction": "kislev",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "kislev quests"
+  },
+  {
+   "id": "cathay_won",
+   "name": "Grand Cathay: campaign won",
+   "group": "cathay",
+   "faction": "cathay",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "cathay won"
+  },
+  {
+   "id": "cathay_long",
+   "name": "Grand Cathay: long victory",
+   "group": "cathay",
+   "faction": "cathay",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "cathay long"
+  },
+  {
+   "id": "cathay_quests",
+   "name": "Grand Cathay: lord quests done",
+   "group": "cathay",
+   "faction": "cathay",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "cathay quests"
+  },
+  {
+   "id": "khorne_won",
+   "name": "Khorne: campaign won",
+   "group": "khorne",
+   "faction": "khorne",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "khorne won"
+  },
+  {
+   "id": "khorne_long",
+   "name": "Khorne: long victory",
+   "group": "khorne",
+   "faction": "khorne",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "khorne long"
+  },
+  {
+   "id": "khorne_quests",
+   "name": "Khorne: lord quests done",
+   "group": "khorne",
+   "faction": "khorne",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "khorne quests"
+  },
+  {
+   "id": "nurgle_won",
+   "name": "Nurgle: campaign won",
+   "group": "nurgle",
+   "faction": "nurgle",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "nurgle won"
+  },
+  {
+   "id": "nurgle_long",
+   "name": "Nurgle: long victory",
+   "group": "nurgle",
+   "faction": "nurgle",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "nurgle long"
+  },
+  {
+   "id": "nurgle_quests",
+   "name": "Nurgle: lord quests done",
+   "group": "nurgle",
+   "faction": "nurgle",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "nurgle quests"
+  },
+  {
+   "id": "slaanesh_won",
+   "name": "Slaanesh: campaign won",
+   "group": "slaanesh",
+   "faction": "slaanesh",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "slaanesh won"
+  },
+  {
+   "id": "slaanesh_long",
+   "name": "Slaanesh: long victory",
+   "group": "slaanesh",
+   "faction": "slaanesh",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "slaanesh long"
+  },
+  {
+   "id": "slaanesh_quests",
+   "name": "Slaanesh: lord quests done",
+   "group": "slaanesh",
+   "faction": "slaanesh",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "slaanesh quests"
+  },
+  {
+   "id": "tzeentch_won",
+   "name": "Tzeentch: campaign won",
+   "group": "tzeentch",
+   "faction": "tzeentch",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "tzeentch won"
+  },
+  {
+   "id": "tzeentch_long",
+   "name": "Tzeentch: long victory",
+   "group": "tzeentch",
+   "faction": "tzeentch",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "tzeentch long"
+  },
+  {
+   "id": "tzeentch_quests",
+   "name": "Tzeentch: lord quests done",
+   "group": "tzeentch",
+   "faction": "tzeentch",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "tzeentch quests"
+  },
+  {
+   "id": "daemons_won",
+   "name": "Daemons of Chaos: campaign won",
+   "group": "daemons",
+   "faction": "daemons",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "daemons won"
+  },
+  {
+   "id": "daemons_long",
+   "name": "Daemons of Chaos: long victory",
+   "group": "daemons",
+   "faction": "daemons",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "daemons long"
+  },
+  {
+   "id": "daemons_quests",
+   "name": "Daemons of Chaos: lord quests done",
+   "group": "daemons",
+   "faction": "daemons",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "daemons quests"
+  },
+  {
+   "id": "ogres_won",
+   "name": "Ogre Kingdoms: campaign won",
+   "group": "ogres",
+   "faction": "ogres",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "ogres won"
+  },
+  {
+   "id": "ogres_long",
+   "name": "Ogre Kingdoms: long victory",
+   "group": "ogres",
+   "faction": "ogres",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "ogres long"
+  },
+  {
+   "id": "ogres_quests",
+   "name": "Ogre Kingdoms: lord quests done",
+   "group": "ogres",
+   "faction": "ogres",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "ogres quests"
+  },
+  {
+   "id": "empire_won",
+   "name": "The Empire: campaign won",
+   "group": "empire",
+   "faction": "empire",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "empire won"
+  },
+  {
+   "id": "empire_long",
+   "name": "The Empire: long victory",
+   "group": "empire",
+   "faction": "empire",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "empire long"
+  },
+  {
+   "id": "empire_quests",
+   "name": "The Empire: lord quests done",
+   "group": "empire",
+   "faction": "empire",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "empire quests"
+  },
+  {
+   "id": "dwarfs_won",
+   "name": "Dwarfs: campaign won",
+   "group": "dwarfs",
+   "faction": "dwarfs",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "dwarfs won"
+  },
+  {
+   "id": "dwarfs_long",
+   "name": "Dwarfs: long victory",
+   "group": "dwarfs",
+   "faction": "dwarfs",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "dwarfs long"
+  },
+  {
+   "id": "dwarfs_quests",
+   "name": "Dwarfs: lord quests done",
+   "group": "dwarfs",
+   "faction": "dwarfs",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "dwarfs quests"
+  },
+  {
+   "id": "greenskins_won",
+   "name": "Greenskins: campaign won",
+   "group": "greenskins",
+   "faction": "greenskins",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "greenskins won"
+  },
+  {
+   "id": "greenskins_long",
+   "name": "Greenskins: long victory",
+   "group": "greenskins",
+   "faction": "greenskins",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "greenskins long"
+  },
+  {
+   "id": "greenskins_quests",
+   "name": "Greenskins: lord quests done",
+   "group": "greenskins",
+   "faction": "greenskins",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "greenskins quests"
+  },
+  {
+   "id": "vampires_won",
+   "name": "Vampire Counts: campaign won",
+   "group": "vampires",
+   "faction": "vampires",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "vampires won"
+  },
+  {
+   "id": "vampires_long",
+   "name": "Vampire Counts: long victory",
+   "group": "vampires",
+   "faction": "vampires",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "vampires long"
+  },
+  {
+   "id": "vampires_quests",
+   "name": "Vampire Counts: lord quests done",
+   "group": "vampires",
+   "faction": "vampires",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "vampires quests"
+  },
+  {
+   "id": "warriors_won",
+   "name": "Warriors of Chaos: campaign won",
+   "group": "warriors",
+   "faction": "warriors",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "warriors won"
+  },
+  {
+   "id": "warriors_long",
+   "name": "Warriors of Chaos: long victory",
+   "group": "warriors",
+   "faction": "warriors",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "warriors long"
+  },
+  {
+   "id": "warriors_quests",
+   "name": "Warriors of Chaos: lord quests done",
+   "group": "warriors",
+   "faction": "warriors",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "warriors quests"
+  },
+  {
+   "id": "beastmen_won",
+   "name": "Beastmen: campaign won",
+   "group": "beastmen",
+   "faction": "beastmen",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "beastmen won"
+  },
+  {
+   "id": "beastmen_long",
+   "name": "Beastmen: long victory",
+   "group": "beastmen",
+   "faction": "beastmen",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "beastmen long"
+  },
+  {
+   "id": "beastmen_quests",
+   "name": "Beastmen: lord quests done",
+   "group": "beastmen",
+   "faction": "beastmen",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "beastmen quests"
+  },
+  {
+   "id": "bretonnia_won",
+   "name": "Bretonnia: campaign won",
+   "group": "bretonnia",
+   "faction": "bretonnia",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "bretonnia won"
+  },
+  {
+   "id": "bretonnia_long",
+   "name": "Bretonnia: long victory",
+   "group": "bretonnia",
+   "faction": "bretonnia",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "bretonnia long"
+  },
+  {
+   "id": "bretonnia_quests",
+   "name": "Bretonnia: lord quests done",
+   "group": "bretonnia",
+   "faction": "bretonnia",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "bretonnia quests"
+  },
+  {
+   "id": "high_elves_won",
+   "name": "High Elves: campaign won",
+   "group": "high_elves",
+   "faction": "high_elves",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "high elves won"
+  },
+  {
+   "id": "high_elves_long",
+   "name": "High Elves: long victory",
+   "group": "high_elves",
+   "faction": "high_elves",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "high elves long"
+  },
+  {
+   "id": "high_elves_quests",
+   "name": "High Elves: lord quests done",
+   "group": "high_elves",
+   "faction": "high_elves",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "high elves quests"
+  },
+  {
+   "id": "dark_elves_won",
+   "name": "Dark Elves: campaign won",
+   "group": "dark_elves",
+   "faction": "dark_elves",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "dark elves won"
+  },
+  {
+   "id": "dark_elves_long",
+   "name": "Dark Elves: long victory",
+   "group": "dark_elves",
+   "faction": "dark_elves",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "dark elves long"
+  },
+  {
+   "id": "dark_elves_quests",
+   "name": "Dark Elves: lord quests done",
+   "group": "dark_elves",
+   "faction": "dark_elves",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "dark elves quests"
+  },
+  {
+   "id": "wood_elves_won",
+   "name": "Wood Elves: campaign won",
+   "group": "wood_elves",
+   "faction": "wood_elves",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "wood elves won"
+  },
+  {
+   "id": "wood_elves_long",
+   "name": "Wood Elves: long victory",
+   "group": "wood_elves",
+   "faction": "wood_elves",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "wood elves long"
+  },
+  {
+   "id": "wood_elves_quests",
+   "name": "Wood Elves: lord quests done",
+   "group": "wood_elves",
+   "faction": "wood_elves",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "wood elves quests"
+  },
+  {
+   "id": "lizardmen_won",
+   "name": "Lizardmen: campaign won",
+   "group": "lizardmen",
+   "faction": "lizardmen",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "lizardmen won"
+  },
+  {
+   "id": "lizardmen_long",
+   "name": "Lizardmen: long victory",
+   "group": "lizardmen",
+   "faction": "lizardmen",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "lizardmen long"
+  },
+  {
+   "id": "lizardmen_quests",
+   "name": "Lizardmen: lord quests done",
+   "group": "lizardmen",
+   "faction": "lizardmen",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "lizardmen quests"
+  },
+  {
+   "id": "skaven_won",
+   "name": "Skaven: campaign won",
+   "group": "skaven",
+   "faction": "skaven",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "skaven won"
+  },
+  {
+   "id": "skaven_long",
+   "name": "Skaven: long victory",
+   "group": "skaven",
+   "faction": "skaven",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "skaven long"
+  },
+  {
+   "id": "skaven_quests",
+   "name": "Skaven: lord quests done",
+   "group": "skaven",
+   "faction": "skaven",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "skaven quests"
+  },
+  {
+   "id": "tomb_kings_won",
+   "name": "Tomb Kings: campaign won",
+   "group": "tomb_kings",
+   "faction": "tomb_kings",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "tomb kings won"
+  },
+  {
+   "id": "tomb_kings_long",
+   "name": "Tomb Kings: long victory",
+   "group": "tomb_kings",
+   "faction": "tomb_kings",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "tomb kings long"
+  },
+  {
+   "id": "tomb_kings_quests",
+   "name": "Tomb Kings: lord quests done",
+   "group": "tomb_kings",
+   "faction": "tomb_kings",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "tomb kings quests"
+  },
+  {
+   "id": "norsca_won",
+   "name": "Norsca: campaign won",
+   "group": "norsca",
+   "faction": "norsca",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "norsca won"
+  },
+  {
+   "id": "norsca_long",
+   "name": "Norsca: long victory",
+   "group": "norsca",
+   "faction": "norsca",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "norsca long"
+  },
+  {
+   "id": "norsca_quests",
+   "name": "Norsca: lord quests done",
+   "group": "norsca",
+   "faction": "norsca",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "norsca quests"
+  },
+  {
+   "id": "vampire_coast_won",
+   "name": "Vampire Coast: campaign won",
+   "group": "vampire_coast",
+   "faction": "vampire_coast",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "vampire coast won"
+  },
+  {
+   "id": "vampire_coast_long",
+   "name": "Vampire Coast: long victory",
+   "group": "vampire_coast",
+   "faction": "vampire_coast",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "vampire coast long"
+  },
+  {
+   "id": "vampire_coast_quests",
+   "name": "Vampire Coast: lord quests done",
+   "group": "vampire_coast",
+   "faction": "vampire_coast",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "vampire coast quests"
+  },
+  {
+   "id": "chaos_dwarfs_won",
+   "name": "Chaos Dwarfs: campaign won",
+   "group": "chaos_dwarfs",
+   "faction": "chaos_dwarfs",
+   "kind": "won",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "chaos dwarfs won"
+  },
+  {
+   "id": "chaos_dwarfs_long",
+   "name": "Chaos Dwarfs: long victory",
+   "group": "chaos_dwarfs",
+   "faction": "chaos_dwarfs",
+   "kind": "long",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "chaos dwarfs long"
+  },
+  {
+   "id": "chaos_dwarfs_quests",
+   "name": "Chaos Dwarfs: lord quests done",
+   "group": "chaos_dwarfs",
+   "faction": "chaos_dwarfs",
+   "kind": "quests",
+   "target": 1,
+   "total": null,
+   "unit": "flag",
+   "alias": "chaos dwarfs quests"
+  }
+ ]
+}
