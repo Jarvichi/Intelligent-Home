@@ -343,6 +343,23 @@ class ApiTokenTests(unittest.TestCase):
             if data: headers.update({'Content-Length':str(len(data)),'Content-Type':'application/json'})
             conn.request(method,path,data,headers); r=conn.getresponse(); return r.status
         finally: server.shutdown(); server.server_close()
+
+    def test_map_tile_route_serves_png_and_rejects_bad_tiles(self):
+        import threading, http.client, maptiles
+        from http.server import ThreadingHTTPServer
+        import main
+        class Svc: pass
+        with tempfile.TemporaryDirectory() as d:
+            svc=Svc(); svc.opts={'api_token':'read'}; svc.tiles=maptiles.Tiles(d,opener=lambda req,timeout=0: type('R',(),{'__enter__':lambda s:s,'__exit__':lambda s,*a:False,'read':lambda s,n=-1:maptiles.PNG+b'x'*20})(),pause=0)
+            server=ThreadingHTTPServer(('127.0.0.1',0),main.make_handler(svc)); threading.Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                def get(path,token='read'):
+                    c=http.client.HTTPConnection('127.0.0.1',server.server_port); c.request('GET',path,headers={'Authorization':'Bearer '+token} if token else {}); r=c.getresponse(); return r.status,r.getheader('Content-Type'),r.read()
+                st,ct,body=get('/map/tile/15/16000/10600'); self.assertEqual((st,ct),(200,'image/png')); self.assertTrue(body.startswith(maptiles.PNG))
+                self.assertEqual(get('/map/tile/15/16000/10600',None)[0],401)
+                self.assertEqual(get('/map/tile/3/1/1')[0],400)
+                svc.opts['map_enabled']=False; self.assertEqual(get('/map/tile/15/16000/10600')[0],404)
+            finally: server.shutdown(); server.server_close()
     def test_read_token_is_read_only_and_admin_token_can_write(self):
         class Svc: pass
         with tempfile.TemporaryDirectory() as d:

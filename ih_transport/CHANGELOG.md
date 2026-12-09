@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+- Car tab (task #615, Andrew 9 Dec 2026): when a car reports a location, a map sits beside the car picture, with a red dot on the car, "Open in Apple Maps" and the OpenStreetMap credit. The Pi fetches the map tiles (`GET api/map/tile/<z>/<x>/<y>`) and caches them on disk for 30 days, so the tile service sees only the Pi (never the phone) and a parked car costs no requests. Only a tile number (about a 1 km square, 3 x 3 tiles around the car at zoom 15) is ever asked for, never the exact coordinates. At most one tile fetch at a time, with a short delay. New options `map_enabled` (default true) and `map_tile_url` (https only, `{z}/{x}/{y}`; default OpenStreetMap).
+- Car tabs can be reordered (Reorder, then the arrows) and each device can mark "This is my car": that tab opens first. Both are saved in the browser on that device, so no login is needed.
+
 ## 0.9.0
 - Train departures can come from the ih_data hub. With `data_url` and `data_token` set (the same options as the car state) `GET rail/departures` asks the hub (`GET /data/rail?from=..&to=..`, Realtime Trains with the hub's own token, cache and limits) and returns the same fields (`services`, `updated_at`, `stale`, `cached`, `notice`). If the hub is not set, is down, or cannot answer, the add-on asks Realtime Trains itself with `rtt_api_token` exactly as before. With the hub set the Rail tab no longer needs `rtt_api_token` here. The station directory and bus/flight handling are unchanged. Hub answers are cached for 30 seconds.
 

@@ -15,6 +15,7 @@ import cars
 import datahub
 import entities
 import fuel
+import maptiles
 import rail
 import store
 from ihlib import ha as ha_lib, state as state_lib
@@ -28,6 +29,7 @@ class Services:
     def __init__(self, root, opts, ha=None, rail_opener=None, jobs_opener=None):
         self.root, self.opts = Path(root), opts
         self.root.mkdir(parents=True,exist_ok=True)
+        self.tiles = maptiles.Tiles(self.root, str(opts.get('map_tile_url') or ''))
         self.ha = ha or ha_lib.HA()
         self.store = store.Store(self.root / 'transport.sqlite')
         self.cars = cars.CarStore(self.root / 'transport.sqlite')
@@ -97,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
     timeout=20
     def reply(self, code, obj, typ='application/json; charset=utf-8'):
         data=obj if isinstance(obj,bytes) else json.dumps(obj,ensure_ascii=False).encode()
-        self.send_response(code); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers(); self.wfile.write(data)
+        self.send_response(code); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','private, max-age=86400' if typ=='image/png' else 'no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers(); self.wfile.write(data)
     def body(self, limit=65536):
         if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json': raise ValueError('Use JSON.')
         size=int(self.headers.get('Content-Length','0'))
@@ -122,6 +124,12 @@ class Handler(BaseHTTPRequestHandler):
             path=path[4:]
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
+            match=re.fullmatch(r'/map/tile/(\d{1,2})/(\d{1,6})/(\d{1,6})',path)
+            if match and method=='GET':
+                if not self.svc.opts.get('map_enabled',True): return self.reply(404,{'error':'Map is off.'})
+                data=self.svc.tiles.get(int(match.group(1)),int(match.group(2)),int(match.group(3)))
+                if data is None: return self.reply(503,{'error':'Map tile unavailable.'})
+                return self.reply(200,data,'image/png')
             if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [],hub=self.svc.hub)})
             match=re.fullmatch(r'/cars/([a-f0-9]{32})/history',path)
             if match and method=='GET':

@@ -1,26 +1,28 @@
 /* Run with node ih_transport/tests/test_vehicle_panel.js. */
 const assert=require('assert'),fs=require('fs'),path=require('path'),vm=require('vm');
 class Element {
-  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.textContent='';this.disabled=false;}
+  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.textContent='';this.disabled=false;this.style={};}
   append(...values){this.children.push(...values);} replaceChildren(...values){this.children=[...values];}
   setAttribute(k,v){this.attributes[k]=v;}
 }
 const document={createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
 const calls=[];
 const hass={callService:async(...args)=>calls.push(args)};
+const window2={top:{document:{querySelector:()=>({hass})}}};
 const window={top:{document:{querySelector:()=>({hass})}}};
 let clock=Date.now(); class Clock extends Date {constructor(...args){super(...(args.length?args:[clock]));} static now(){return clock;}}
 const now=new Clock().toISOString();
 let data={cars:[{id:'a',name:'Electric car',fuel_type:'electric',updated_at:now,valid_for_seconds:120,fixture:true,metrics:{battery:{state:'65',unit:'%'},range:{state:'200',unit:'mi'}},actions:[{id:'lock',domain:'lock',service:'lock',entity:'lock.example'}]},{id:'b',name:'Petrol car',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,metrics:{fuel:{state:'30',unit:'L'}},actions:[]}]};
 let offline=false,historyBody={},fuelBody={n:0},fuelUrls=[];const fetch=async(url)=>{if(offline)throw new Error('offline');if(/\/fuel/.test(url))fuelUrls.push(url);return {ok:true,json:async()=>/history/.test(url)?historyBody:/\/fuel/.test(url)?fuelBody:data};};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','vehicle-panel.js'),'utf8'),{window,document,fetch,Date:Clock,Number,JSON,Math,String});
+const store={};const localStorage={getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=v;}};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','vehicle-panel.js'),'utf8'),{window,document,fetch,Date:Clock,Number,JSON,Math,String,localStorage,encodeURIComponent});
 function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const hit=walk(c,pred);if(hit)return hit;}return null;}
 (async()=>{
  const root=new Element('root');assert.equal(await window.IHVehiclePanel.refresh(root),true);
  assert(walk(root,n=>n.textContent==='Sample data'));assert(walk(root,n=>n.textContent==='65%'));
  const lock=walk(root,n=>n.textContent==='Lock');await lock.onclick();assert.equal(calls[0][0],'lock');assert.equal(calls[0][1],'lock');
  clock+=121000;window.IHVehiclePanel.tick();assert(walk(root,n=>n.textContent==='Unavailable'));assert(!walk(root,n=>n.textContent==='Lock'));offline=true;await window.IHVehiclePanel.refresh(root);assert(!walk(root,n=>n.textContent==='Lock'));clock-=121000;offline=false;await window.IHVehiclePanel.refresh(root);
- const tabs=root.children[0];tabs.children[1].onclick();assert(walk(root,n=>n.textContent==='30 L'));assert(!walk(root,n=>n.tag==='svg'));
+ const tabs=root.children[0].children[0];tabs.children[1].children[0].onclick();assert(walk(root,n=>n.textContent==='30 L'));assert(!walk(root,n=>n.tag==='svg'));
  data={cars:[{...data.cars[0],updated_at:'2020-01-01T00:00:00Z'}]};await window.IHVehiclePanel.refresh(root);
  assert(walk(root,n=>n.textContent==='Unavailable'));assert(!walk(root,n=>n.textContent==='Lock'));
  const text=(n)=>[n.textContent||'',...(n.children||[]).map(text)].join('|');
@@ -76,6 +78,32 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  await window.IHVehiclePanel.refresh(root);all=text(root);assert(all.includes('100 mi over = £6.60'),all);
  data={cars:[{id:'l',name:'T-Roc',fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{odometer:{state:'1100',unit:'mi'},allowed_mileage:{state:'1000',unit:'mi',annual_allowance:3650}}}]};
  await window.IHVehiclePanel.refresh(root);all=text(root);assert(all.includes('100 mi over'));assert(!all.includes('= £'));
+
+ // map, reorder and "my car" (task #615)
+ const mk=(id,name,loc)=>({id,name,fuel_type:'petrol',updated_at:now,valid_for_seconds:120,actions:[],metrics:{odometer:{state:'10',unit:'mi'},...(loc?{location:{state:'not_home',latitude:50.87582,longitude:-2.96506}}:{})}});
+ data={cars:[mk('a','Alpha',true),mk('b','Beta',false),mk('c','Gamma',false)]};
+ for(const k of Object.keys(store))delete store[k];
+ await window.IHVehiclePanel.refresh(root);
+ const imgs=[];(function f(n){if(n.tag==='img'&&/api\/map\/tile\//.test(n.src||''))imgs.push(n.src);(n.children||[]).forEach(f);})(root);
+ assert.equal(imgs.length,9,'9 map tiles for a car with a location');assert(imgs.every(u=>/^api\/map\/tile\/15\/\d+\/\d+$/.test(u)));
+ assert(walk(root,n=>n.textContent==='Open in Apple Maps'&&/^https:\/\/maps\.apple\.com\//.test(n.href)));assert(walk(root,n=>n.textContent==='© OpenStreetMap'));
+ // tabs: Beta has no location so there is no map
+ let tabsEl=root.children[0].children[0];const names=()=>{const o=[];(function f(n){if(n.attributes&&n.attributes.role==='tab')o.push(n.textContent);(n.children||[]).forEach(f);})(root.children[0].children[0]);return o;};
+ assert.deepEqual(names(),['Alpha','Beta','Gamma']);
+ // reorder: move Gamma left twice
+ walk(root,n=>n.textContent==='Reorder').onclick();
+ const move=(label)=>walk(root,n=>n.attributes&&n.attributes['aria-label']===label).onclick();
+ move('Move Gamma left');move('Move Gamma left');assert.deepEqual(names(),['Gamma','Alpha','Beta']);
+ assert.equal(JSON.parse(store['iht.cars.order']).join(''),'cab');
+ walk(root,n=>n.textContent==='Done').onclick();
+ // my car: Beta opens first after a fresh load
+ walk(root,n=>n.attributes&&n.attributes.role==='tab'&&n.textContent==='Beta').onclick();
+ walk(root,n=>n.textContent==='☆ This is my car').onclick();assert.equal(JSON.parse(store['iht.cars.mine']),'b');
+ const root2=new Element('root2');
+ // new panel instance state: reload the script
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','vehicle-panel.js'),'utf8'),{window:window2,document,fetch,Date:Clock,Number,JSON,Math,String,localStorage,encodeURIComponent});
+ await window2.IHVehiclePanel.refresh(root2);
+ const sel=walk(root2,n=>n.attributes&&n.attributes['aria-selected']==='true'&&n.attributes.role==='tab');assert.equal(sel.textContent,'Beta','my car opens first');
  // phone layout: one three-column row, whatever the width (the stylesheet no longer stacks the gauge)
  const css=fs.readFileSync(path.join(__dirname,'..','app','ui','ui.css'),'utf8');assert(!/\.vp-gwrap\{grid-column:1\/-1\}/.test(css),'gauge is not moved to its own row');assert(/@media\(max-width:600px\)\{\.vehicle-overview\.vp-row3\{grid-template-columns:minmax\(0,1fr\) minmax\(0,\.8fr\) minmax\(0,\.9fr\)/.test(css),'three columns on a phone');
  console.log('Shared vehicle panel handles selection, actions, fixture and stale data.');
