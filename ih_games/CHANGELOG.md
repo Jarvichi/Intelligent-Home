@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.19.1] - 2026-12-09
+## [0.21.0] - 2026-12-09
 - New game tool: Warhammer 40,000: Dawn of War - Anniversary Edition (task #165). A short hand-written checklist (four campaigns finished, won a game as each of nine factions) ticked by chat: `done <name>`, `undone`, `need`, `have`, `status`. Progress is never automatic. Ticks live in `/data/dow/state_<player>.json`, which the Steam achievement refresh never writes. Steam achievement counts (app 4570) show only once the Steam provider has seen the game running; achievement names are never shown. The list is unverified and has no story text.
 
 ## [0.19.0] - 2026-12-07
