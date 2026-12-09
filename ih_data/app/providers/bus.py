@@ -8,7 +8,16 @@ Poll policy ("window"): with bus_windows set, BODS is only called inside a windo
 its last cached feed (flagged not live) without calling BODS. With bus_windows empty every time is allowed, limited only by the minimum interval cache.
 bus_windows entries: "<days>@<HH:MM>" or "<STOP>:<days>@<HH:MM>" (days: mon,tue,... ; HH:MM = the usual time; window = from usual - bus_window_before_min
 to usual + bus_window_after_min, defaults 25 and 10). bus_closed entries: "YYYY-MM-DD" or "YYYY-MM-DD..YYYY-MM-DD" (days with no bus window).
-bus_stops entries: "<code>:<lat>:<lon>". The ETA is a straight-line distance x road factor / average speed, not a timetable.
+Per-window overrides (additive, old lines unchanged): "<days>@HH:MM-B+A" opens from usual - B to usual + A minutes ("-B" before, "+A" after, either order, each optional,
+each 0..240; a missing one uses bus_window_before_min / bus_window_after_min), e.g. "mon,tue@07:45-25+25" or "STOP:wed@07:45+25". A sweep entry "<days>@HH:MM-HH:MM"
+(e.g. "sat@07:00-09:00") opens exactly from the first to the second time. Per-bus field journey_code = the BODS DatedVehicleJourneyRef ('' when the feed has none).
+param all=1 returns every bus of the route (after the direction filter, at most 500) instead of limit (default 10, cap 20, unchanged).
+bus_stops entries: "<code>:<lat>:<lon>". The ETA is never a timetable.
+ETA (eta_method): with a route configured for the stop (bus_routes) it is the distance ALONG the route x road factor / average speed ("route", ported unchanged
+from the Jobs bus_watch plugin: project the bus onto the route's stop sequence). A bus that already passed the stop, or is more than 6 km off the route, gets
+"passed_or_off_route" and no eta_min. Without a route (or for the other direction) it stays the old straight-line distance x road factor / speed ("straight_line").
+bus_routes entries: "<stop code>:<inbound|outbound>:<point>;<point>;..." points in route order, each "<lat>,<lon>" or "<code>@<lat>,<lon>"; the point whose code
+equals the stop code (else the point within 0.1 km of the stop's bus_stops position) is the stop, later points are beyond it. Bad lines are ignored.
 """
 import math
 import re
@@ -30,6 +39,7 @@ LINE = re.compile(r'^[A-Za-z0-9]{1,12}$')
 CODE = re.compile(r'^[A-Za-z0-9]{3,20}$')
 MAX_BODY = 8 * 1024 * 1024
 USER_AGENT = 'IH-Data/0.3'
+MAX_ALL = 500
 MAX_CALLS_PER_MIN = 4
 STALE_BUS_MIN = 5
 
@@ -59,8 +69,66 @@ def parse(xml):
         try:
             out.append({'dir': g(m + 's:DirectionRef'), 'veh': g(m + 's:VehicleRef'), 'lat': float(g(m + 's:VehicleLocation/s:Latitude')),
                         'lon': float(g(m + 's:VehicleLocation/s:Longitude')), 'rec': datetime.fromisoformat(g('s:RecordedAtTime')),
-                        'origin': g(m + 's:OriginName'), 'dest': g(m + 's:DestinationName')})
+                        'origin': g(m + 's:OriginName'), 'dest': g(m + 's:DestinationName'),
+                        'code': g(m + 's:FramedVehicleJourneyRef/s:DatedVehicleJourneyRef')})
         except Exception:
+            continue
+    return out
+
+
+# ---------------- route-projected ETA (ported unchanged from the Jobs bus_watch plugin: project, remaining_km) ----------------
+def project(p, a, b):
+    """Nearest point on segment a-b: (distance km from p, fraction t)."""
+    ax = (b[1] - a[1]) * math.cos(math.radians(a[0]))
+    ay = b[0] - a[0]
+    px = (p[1] - a[1]) * math.cos(math.radians(a[0]))
+    py = p[0] - a[0]
+    t = 0 if ax == 0 and ay == 0 else max(0, min(1, (px * ax + py * ay) / (ax * ax + ay * ay)))
+    return km(p, (a[0] + t * ay, a[1] + t * (b[1] - a[1]))), t
+
+
+def remaining_km(pl, si, p):
+    """km along the polyline pl from the bus p to point index si (the stop), or None if the bus is past it or more than 6 km from the route. -> (km or None, off-route km)."""
+    best = None
+    for i in range(len(pl) - 1):
+        d, t = project(p, pl[i], pl[i + 1])
+        if best is None or d < best[0]:
+            best = (d, i, t)
+    d, i, t = best
+    if d > 6:
+        return None, d
+    if i >= si:
+        return None, d
+    rem = (1 - t) * km(pl[i], pl[i + 1]) + sum(km(pl[j], pl[j + 1]) for j in range(i + 1, si))
+    return rem, d
+
+
+def parse_routes(lines, stops):
+    """['STOP1:inbound:A@50.9,-3.1;50.95,-3.0;STOP1@50.96,-3.0;50.97,-2.9'] -> {(stop, direction): (points, stop index)}. Bad lines are ignored."""
+    out = {}
+    for line in lines or []:
+        try:
+            stop, direction, pts = [x.strip() for x in str(line).split(':', 2)]
+            if direction not in ('inbound', 'outbound') or stop not in stops:
+                continue
+            pl, codes = [], []
+            for pt in pts.split(';'):
+                code, _, xy = pt.strip().rpartition('@')
+                lat, lon = xy.split(',')
+                pl.append((float(lat), float(lon)))
+                codes.append(code.strip())
+            if len(pl) < 2:
+                continue
+            if stop in codes:
+                si = codes.index(stop)
+            else:
+                dist = [km(stops[stop], q) for q in pl]
+                si = dist.index(min(dist))
+                if dist[si] > 0.1:
+                    continue
+            if si > 0:
+                out[(stop, direction)] = (pl, si)
+        except (ValueError, IndexError):
             continue
     return out
 
@@ -74,8 +142,43 @@ def _hhmm(s):
     return h * 60 + m
 
 
+WIN_AT = re.compile(r'^(\d{1,2}:\d{2})((?:[-+]\d{1,3}){0,2})$')
+WIN_SWEEP = re.compile(r'^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$')
+WIN_ADJ = re.compile(r'([-+])(\d{1,3})')
+
+
+def parse_at(at):
+    """'07:45' | '07:45-25+25' | '07:00-09:00' -> (usual minute-of-day, minutes before or None, minutes after or None).
+    '-B' = B minutes before the usual time, '+A' = A minutes after (either order, each at most once). 'HH:MM-HH:MM' = a sweep window, exactly start to end."""
+    at = at.strip()
+    m = WIN_SWEEP.match(at)
+    if m:
+        a, b = _hhmm(m.group(1)), _hhmm(m.group(2))
+        if b <= a:
+            raise ValueError
+        return a, 0, b - a
+    m = WIN_AT.match(at)
+    if not m:
+        raise ValueError
+    before = after = None
+    for sign, n in WIN_ADJ.findall(m.group(2)):
+        n = int(n)
+        if n > 240:
+            raise ValueError
+        if sign == '-':
+            if before is not None:
+                raise ValueError
+            before = n
+        else:
+            if after is not None:
+                raise ValueError
+            after = n
+    return _hhmm(m.group(1)), before, after
+
+
 def parse_windows(lines):
-    """['mon,tue@07:45', 'STOP:fri@08:10'] -> [(stop or '', {weekday numbers}, minute of day)]. Bad lines are ignored."""
+    """['mon,tue@07:45', 'STOP:fri@08:10-30+25', 'mon@07:00-09:00'] -> [(stop or '', {weekday numbers}, usual minute of day, before min or None, after min or None)]
+    (None = the bus_window_before_min / bus_window_after_min default). A sweep entry 'HH:MM-HH:MM' becomes (start, 0, end - start). Bad lines are ignored."""
     out = []
     for line in lines or []:
         try:
@@ -84,7 +187,8 @@ def parse_windows(lines):
             stop = stop.strip() if sep else ''
             nums = {DAYS.index(d.strip().lower()[:3]) for d in days.split(',') if d.strip()}
             if nums:
-                out.append((stop, nums, _hhmm(at.strip())))
+                usual, before, after = parse_at(at)
+                out.append((stop, nums, usual, before, after))
         except (ValueError, IndexError):
             continue
     return out
@@ -119,11 +223,11 @@ class Policy:
             day = (local + timedelta(days=off)).date()
             if self._day_closed(day):
                 continue
-            for rstop, nums, usual in self.rules:
+            for rstop, nums, usual, rbefore, rafter in self.rules:
                 if rstop and stop and rstop != stop or day.weekday() not in nums:
                     continue
-                start = datetime(day.year, day.month, day.day, tzinfo=self.tz) + timedelta(minutes=usual - self.before)
-                end = datetime(day.year, day.month, day.day, tzinfo=self.tz) + timedelta(minutes=usual + self.after)
+                start = datetime(day.year, day.month, day.day, tzinfo=self.tz) + timedelta(minutes=usual - (self.before if rbefore is None else rbefore))
+                end = datetime(day.year, day.month, day.day, tzinfo=self.tz) + timedelta(minutes=usual + (self.after if rafter is None else rafter))
                 if start <= local <= end:
                     return {'open': True, 'next_open': ''}
                 if start > local and (nxt is None or start < nxt):
@@ -165,6 +269,12 @@ class Bus:
             except ValueError:
                 continue
         self.road_factor, self.speed = 1.25, 35.0
+        for attr, k, lo, hi in (('road_factor', 'bus_road_factor', 1.0, 3.0), ('speed', 'bus_speed_kmh', 5.0, 100.0)):
+            try:
+                setattr(self, attr, max(lo, min(hi, float(opts.get(k, getattr(self, attr))))))
+            except (TypeError, ValueError):
+                pass
+        self.routes = parse_routes(opts.get('bus_routes'), self.stops)
         self.policy = make_policy(opts)
         self.clock = clock
         self.opener = opener or urllib.request.build_opener(NoRedirect())
@@ -226,18 +336,34 @@ class Bus:
                 continue
             age = (now - b['rec'].timestamp()) / 60 if b['rec'].tzinfo else 0.0
             row = {'vehicle': str(b['veh'] or '')[:40], 'direction': b['dir'], 'origin': str(b['origin'] or '')[:80], 'destination': str(b['dest'] or '')[:80],
-                   'lat': round(b['lat'], 5), 'lon': round(b['lon'], 5), 'recorded_at': b['rec'].isoformat(), 'age_min': round(age, 1), 'stale': age > STALE_BUS_MIN}
+                   'lat': round(b['lat'], 5), 'lon': round(b['lon'], 5), 'recorded_at': b['rec'].isoformat(), 'age_min': round(age, 1), 'stale': age > STALE_BUS_MIN,
+                   'journey_code': str(b.get('code') or '')[:60]}
             if pos:
                 d = km(pos, (b['lat'], b['lon']))
                 row['distance_km'] = round(d, 2)
-                row['eta_min'] = round(d * self.road_factor / self.speed * 60, 1)
+                route = self.routes.get((stop, b['dir']))
+                if route:
+                    rem, off = remaining_km(route[0], route[1], (b['lat'], b['lon']))
+                    row['off_route_km'] = round(off, 2)
+                    if rem is None:
+                        row['eta_method'] = 'passed_or_off_route'
+                    else:
+                        row['eta_method'] = 'route'
+                        row['rem_km'] = round(rem, 2)
+                        row['eta_min'] = round(rem * self.road_factor / self.speed * 60, 1)
+                else:
+                    row['eta_method'] = 'straight_line'
+                    row['eta_min'] = round(d * self.road_factor / self.speed * 60, 1)
             out.append(row)
         if pos:
-            out.sort(key=lambda r: r['distance_km'])
-        try:
-            limit = max(1, min(20, int(params.get('limit', 10))))
-        except ValueError:
-            limit = 10
+            out.sort(key=lambda r: (r.get('eta_method') != 'route', r['eta_min'] if r.get('eta_method') == 'route' else r['distance_km']) if self.routes else r['distance_km'])
+        if str(params.get('all', '')).lower() in ('1', 'true', 'yes'):
+            limit = MAX_ALL     # every bus on the route (shadow logging); the default limit and its cap of 20 are unchanged
+        else:
+            try:
+                limit = max(1, min(20, int(params.get('limit', 10))))
+            except ValueError:
+                limit = 10
         d = {'route': line, 'stop': stop, 'buses': out[:limit], 'live': live, 'window_open': win['open'], 'updated_at': fetched}
         if win.get('next_open'):
             d['next_window'] = win['next_open']
@@ -256,6 +382,8 @@ def check(bus, params):
         raise ValueError('unknown stop (not in bus_stops)')
     if params.get('direction') and params['direction'] not in ('inbound', 'outbound'):
         raise ValueError('direction must be inbound or outbound')
+    if params.get('all') and str(params['all']).lower() not in ('0', '1', 'true', 'false', 'yes', 'no'):
+        raise ValueError('all must be 1 or 0')
     if params.get('limit'):
         try:
             int(params['limit'])

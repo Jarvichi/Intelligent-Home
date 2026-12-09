@@ -156,6 +156,28 @@ class Engine(unittest.TestCase):
         self.assertEqual(r['source'], 'fallback'); self.assertIn('primary', r['error'])
         self.assertEqual(e.stories()[0]['source'], 'guardian')
 
+    def test_hub_used_then_fallback(self):
+        import datahub, json as J
+        calls = []
+        def hub_op(req, timeout=0):
+            calls.append(req.full_url)
+            assert req.get_header('Authorization') == 'Bearer tok'
+            body = J.dumps({'ok': True, 'data': {'stories': [{'source': 'bbc', 'title': 'Hub story', 'summary': 's', 'link': 'https://www.bbc.co.uk/news/h', 'image_url': '', 'published': '2026-12-07T08:00:00Z'},
+                                                            {'title': '', 'link': 'https://x'}, {'title': 'bad link', 'link': 'http://x'}]}}).encode()
+            return type('R', (), {'read': lambda self, n=-1: body, '__enter__': lambda self: self, '__exit__': lambda self, *a: None})()
+        e = self.eng(ops={}, data_url='http://hub:8870', data_token='tok')
+        e.hub = datahub.Hub('http://hub:8870', 'tok', opener=hub_op)
+        r = e.poll()
+        self.assertEqual((r['source'], r['fetched'], r['new']), ('primary', 1, 1)); self.assertIn('source=bbc', calls[0])
+        self.assertEqual(e.stories()[0]['title'], 'Hub story')
+        # hub down -> direct feed
+        def down(req, timeout=0): raise OSError('down')
+        e2 = self.eng(); e2.hub = datahub.Hub('http://hub:8870', 'tok', opener=down)
+        self.assertEqual(e2.poll()['fetched'], 2)
+        # hub unset -> never called; custom URL -> never asked
+        h = datahub.Hub('', '', opener=hub_op); self.assertIsNone(h.stories('https://feeds.bbci.co.uk/news/uk/rss.xml'))
+        h = datahub.Hub('http://hub', 'tok', opener=hub_op); self.assertIsNone(h.stories('https://feeds.bbci.co.uk/news/world/rss.xml'))
+
     def test_both_down(self):
         e = self.eng(ops={}); r = e.poll()
         self.assertEqual(r['fetched'], 0); self.assertIsNone(r['source'])

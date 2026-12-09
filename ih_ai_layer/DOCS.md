@@ -134,6 +134,7 @@ Built-in providers join the same scoring and learning as agents, under the same 
 | `openai_key` | OpenAI API key. The settings hub can fill it. |
 | `pollinations_key` | Pollinations key (optional: the service works without one). |
 | `serpapi_key` | SerpApi key. The settings hub can fill it. |
+| `data_url`, `data_token` | Optional ih_data hub (for example `http://172.30.32.1:8870`) and this add-on's entry in the hub's `clients`. Showtimes are asked from the hub first; SerpApi is the fallback when the hub is unset, down or finds nothing. |
 | `serper_key` | Serper.dev key. The settings hub can fill it. |
 | `xai_key` | xAI (Grok) API key. The settings hub can fill it. |
 | `anthropic_key` | Anthropic (Claude) API key. The settings hub can fill it. |

@@ -11,3 +11,8 @@ The API uses a unique `api_token` and is not published on the LAN. The ingress p
 To validate the private existing store and aisle files without changes, run `python3 tools/import_layouts.py --stores <stores.json> --aisles <aisles.json>`. After backing up the add-on and verifying the target is empty, add `--apply --url <internal-api-url>` and supply `SHOPPING_API_TOKEN` in the environment. The import is atomic and refuses a nonempty target. If interrupted, inspect the target before retrying. Do not migrate while a shop is in progress or within the household's shopping-freeze window.
 
 Known gaps before retirement of the old dashboard include family access, live validation of the integrations, reconciliation of staple data, existing receipt intake and notification workflows, and a coordinated switch of all writers. No dry-run or local test proves a live shopping action.
+
+## Receipts and tick log (0.2.0)
+- `POST /receipts/apply` with `{"result": <result.json>, "dry": false}` ticks matching open items by uid, returns `summary` text for the caller to post, writes the shop log (`shop_log_path`) and posts the ledger to Groceries (`groceries_url` + `groceries_api_token`). `dry: true` only reports. Live runs need `list_writes_enabled`.
+- Reading receipt photos stays outside the add-on; the caller sends the finished result.
+- `tick_log_enabled` logs each newly ticked item to `/data/tick_log` and relearns aisle order and item ranks (layouts document, and `aisles_path` when set).

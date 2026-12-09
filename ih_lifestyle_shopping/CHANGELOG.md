@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - 2026-12-07
+- Add `POST /receipts/apply`: takes a receipt result, ticks the matching OPEN items by uid (duplicate names and a completed twin are safe), returns the summary, writes the shop log and posts the ledger to Groceries `/receipts`. `dry: true` changes nothing. Real runs need `list_writes_enabled`.
+- Add an optional tick log (`tick_log_enabled`): notes each newly ticked item and relearns the aisle order and item ranks into the layouts document (and `aisles_path` if set). Replaces the host `tick_order.py` and `learn_order.py`.
+- New options `groceries_api_token`, `shop_log_path`, `tick_log_enabled`, `aisles_path`. The add-on now maps `/share` read-write (for the shop log). All default off.
+
 ## [0.1.7] - 2026-12-07
 - Page standard (task #503): heading with a burger tools menu (list order inside), section tabs use the shared `ihTabs` helper. Shared UI copies refreshed.
 

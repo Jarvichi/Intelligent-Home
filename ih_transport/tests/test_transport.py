@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import bus
 import cars
+import datahub
 import entities
 import rail
 import store
@@ -353,5 +354,64 @@ class ApiTokenTests(unittest.TestCase):
             self.assertEqual(len(svc.cars.list()),1)
             svc.opts['api_admin_token']=''
             self.assertEqual(self.call(svc,'POST','/cars/config','',car),401)
+
+class HubOpener:
+    def __init__(self, data, fail=False): self.data, self.fail, self.requests = data, fail, []
+    def __call__(self, request, timeout=0):
+        self.requests.append(request)
+        if self.fail: raise OSError('down')
+        return Response(self.data)
+
+class DataHubTests(unittest.TestCase):
+    DOC={'ok':True,'data':{'metrics':{'odometer':{'value':1234,'unit':'mi','updated':'2026-12-07T08:00:00+00:00'},'fuel':{'value':55,'unit':'%','updated':''}}}}
+    CONFIG={'name':'Test Car','fuel_type':'petrol','source':'ha_entities','entities':{'odometer':'sensor.t_odo','fuel':'sensor.t_fuel','tyre_fl':'sensor.t_tyre'},'actions':{},'images':{}}
+    STATES=[{'entity_id':'sensor.t_odo','state':'1','attributes':{'unit_of_measurement':'km'}},{'entity_id':'sensor.t_fuel','state':'unavailable','attributes':{}},{'entity_id':'sensor.t_tyre','state':'220','attributes':{'unit_of_measurement':'kPa'}}]
+    def test_hub_id(self):
+        self.assertEqual(datahub.hub_id('Car One-X!'),'car_one-x')
+    def test_hub_fields_replace_ha_and_others_stay(self):
+        opener=HubOpener(self.DOC); hub=datahub.Hub('http://hub:8870/','tok',opener=opener)
+        car=cars.build_all([dict(self.CONFIG,id='a'*32)],self.STATES,hub=hub)[0]
+        self.assertEqual(car['metrics']['odometer']['state'],'1234'); self.assertEqual(car['metrics']['odometer']['unit'],'mi')
+        self.assertEqual(car['metrics']['fuel']['state'],'55')   # HA had it unavailable, the hub supplies it
+        self.assertEqual(car['metrics']['tyre_fl']['state'],'220')   # not a hub field
+        self.assertEqual(opener.requests[0].full_url,'http://hub:8870/data/car/test_car')
+        self.assertEqual(opener.requests[0].get_header('Authorization'),'Bearer tok')
+    def test_hub_down_or_unset_falls_back_to_ha(self):
+        for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.DOC)),None):
+            car=cars.build_all([dict(self.CONFIG,id='a'*32)],self.STATES,hub=hub)[0]
+            self.assertEqual(car['metrics']['odometer']['state'],'1'); self.assertNotIn('fuel',car['metrics'])
+    def test_not_ok_answer_and_cache(self):
+        hub=datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False}),clock=lambda:0)
+        self.assertEqual(hub.metrics('Test Car'),{})
+        opener=HubOpener(self.DOC); hub=datahub.Hub('http://hub:8870','tok',opener=opener,clock=lambda:0)
+        hub.metrics('Test Car'); hub.metrics('Test Car'); self.assertEqual(len(opener.requests),1)
+    RAIL={'ok':True,'data':{'from':'ABC','to':'','services':[{'scheduled':'08:00','expected':'08:02','platform':'2','destination':'Example','operator':'Op','cancelled':False}],'updated_at':5,'stale':True,'notice':'late'}}
+    def test_rail_from_hub(self):
+        opener=HubOpener(self.RAIL); hub=datahub.Hub('http://hub:8870','tok',opener=opener,clock=lambda:0)
+        got=hub.rail('ABC','XYZ'); self.assertEqual(got['services'][0]['platform'],'2'); self.assertTrue(got['stale']); self.assertEqual(got['notice'],'late')
+        self.assertEqual(opener.requests[0].full_url,'http://hub:8870/data/rail?from=ABC&to=XYZ'); self.assertEqual(opener.requests[0].get_header('Authorization'),'Bearer tok')
+        hub.rail('ABC','XYZ'); self.assertEqual(len(opener.requests),1)
+    def test_rail_hub_unusable_gives_none(self):
+        for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.RAIL)),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False})),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'services':'x'}}))):
+            self.assertIsNone(hub.rail('ABC'))
+    def test_departures_hub_first_then_local(self):
+        import tempfile, main
+        svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
+        svc.hub.opener=HubOpener(self.RAIL)
+        self.assertEqual(svc.departures('abc')['services'][0]['destination'],'Example')
+        svc.hub.opener=HubOpener(None,fail=True); svc.hub._cache.clear()
+        with self.assertRaisesRegex(rail.RailError,'Configure the Realtime Trains token'): svc.departures('abc')   # hub down, no local token: old behaviour
+        with self.assertRaises(ValueError): svc.departures('a b')
+    def test_real_fake_server(self):
+        import http.server, threading
+        seen=[]
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(h):
+                seen.append((h.path,h.headers.get('Authorization')))
+                body=json.dumps(DataHubTests.DOC).encode(); h.send_response(200); h.send_header('Content-Length',str(len(body))); h.end_headers(); h.wfile.write(body)
+            def log_message(h,*a): pass
+        srv=http.server.HTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start(); self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        hub=datahub.Hub('http://127.0.0.1:%d'%srv.server_port,'tok')
+        self.assertEqual(hub.metrics('Test Car')['odometer']['state'],'1234'); self.assertEqual(seen,[('/data/car/test_car','Bearer tok')])
 
 if __name__=='__main__': unittest.main()

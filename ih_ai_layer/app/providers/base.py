@@ -127,6 +127,7 @@ class Provider:
         self.opts, self.data = opts, data
         self.log = log or (lambda m: None)
         self.opener, self.clock, self.today = opener or urllib.request.urlopen, clock, today
+        self.hub = None                   # ih_data hub client (set by the layer when data_url and data_token are set); used by SerpApi showtimes
         self.lock = threading.Lock()
         self.started = clock()
         self.served = self.live_calls = self.refused = 0

@@ -1,5 +1,5 @@
 name: "Intelligent Home - Jobs"
-version: "0.32.0"
+version: "0.34.0"
 slug: ih_jobs
 image: "ghcr.io/jarvichi/{arch}-ih_jobs"
 description: "PARENT of the Jobs family. Lists and triggers the child job add-ons (Jobs - Backup, Jobs - Met Office), hosts plugins (app/plugins, option plugins) and still runs both jobs itself until you turn that off. All local details are options. DRY-RUN by default (logs what it would set); a job goes live per job (live_jobs) after any older loop is switched off. Maps the media and share folders (read-write) for the photo, receipt and inbox plugins; the brain_stats plugin only reads the brain folder in share."
@@ -59,6 +59,8 @@ options:
   assistant_url: "http://172.30.32.1:8830"
   assistant_token: ""
   github_token: "REPLACE_ME"
+  data_url: ""
+  data_token: ""
   tasks_url: "http://32c8114c-ih-tasks:8818"
   tasks_token: ""
   plugins: []
@@ -98,6 +100,8 @@ schema:
   assistant_url: str?
   assistant_token: password?
   github_token: password?
+  data_url: str?
+  data_token: password?
   tasks_url: str?
   tasks_token: password?
   plugins:

@@ -56,6 +56,8 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `anthropic_key` | No | Optional Anthropic API key for the receipt_photos plugin (reads receipt photos; live only, paid per call; never logged). |
 | `assistant_url` | No | IH assistant address for the contracts plugin reminders. Default: `http://172.30.32.1:8830`. |
 | `assistant_token` | No | The ih_assistant `api_token`. contracts sends nothing when empty; never logged. |
+| `data_url` | No | ih_data hub address (for example `http://172.30.32.1:8870`). With `data_token` also set, the car_charge plugin looks up event places and driving distances through the hub, and the bus_watch plugin reads bus positions from the hub's `/data/bus` first (its own BODS poller is the fallback when the hub is down, errors, is not live, or has no buses); empty = both ask the public services directly. |
+| `data_token` | No | This add-on's entry in the ih_data `clients` option. Never logged. |
 | `plugins` | No | Extra job plugins to enable. |
 
 ## Troubleshooting
@@ -242,7 +244,7 @@ Both need Home Assistant history (REST) and the websocket; the add-on has no acc
 
 Schedule kind `service`: the host starts one supervised thread per configured service plugin and calls `run(ctx)` every `seconds` (the plugin default, or `"seconds"` in its settings). Every pass gets a fresh context, so `live`, the kill-switch files (`/data/STOP_LIVE`, `/data/STOP_<name>`) and the clock are re-read each time; an exception in a pass is logged and the loop continues. The 30-second timer never runs a service plugin. Why not `every`: `every` is whole minutes and runs on the shared timer thread, so a slow network call would delay every other plugin; a service pass has its own thread and a seconds interval (90 s for the bus feed). The plugin keeps its progress in state between passes instead of looping inside one call, so a restart in the middle of a window loses nothing.
 
-`bus_watch` (service, 90 s). A recorder only: it has no DM mode. Dry reads the feed (read only) and the vehicle page and logs `would log shadow row`, `would write promise record` and `would POST`; it writes nothing to disk and posts nothing. Live writes `shadow.jsonl`, `promise_log.jsonl`, `sessions.json` and `vehicle_types.json` under `/data/bus_watch/`, and POSTs the promise log to the webhook in settings.
+`bus_watch` (service, 90 s). A recorder only: it has no DM mode. Dry reads the feed (read only) and the vehicle page and logs `would log shadow row`, `would write promise record` and `would POST`; it writes nothing to disk and posts nothing. Live writes `shadow.jsonl`, `promise_log.jsonl`, `sessions.json` and `vehicle_types.json` under `/data/bus_watch/`, and POSTs the promise log to the webhook in settings. With the add-on options `data_url` and `data_token` set it reads bus positions from the ih_data hub (`/data/bus`) first and keeps its own BODS poller as the automatic fallback (hub unset, down, 4xx/5xx, `live: false` or no buses).
 
 ```
 bus_watch: a recorder for one bus route. Polls the Bus Open Data (BODS SIRI-VM) vehicle feed during morning windows, projects each bus onto the route to estimate

@@ -2,14 +2,16 @@
 import layouts
 import list_bridge
 import meal_merge
+import receipts
 
 
 class App:
-    def __init__(self, db, shopping, list_writes_enabled=False, meals=None, groceries=None):
+    def __init__(self, db, shopping, list_writes_enabled=False, meals=None, groceries=None, receipt=None):
         self.db, self.shopping = db, shopping
         self.list_writes_enabled = list_writes_enabled is True
         self.meals = meals
         self.groceries = groceries
+        self.receipt = receipt
 
     def route(self, method, path, body=None):
         if method == 'GET' and path == '/healthz':
@@ -40,6 +42,14 @@ class App:
                 if not self.groceries:
                     return 503, {'error':'Spending is not configured.'}
                 return 200, self.groceries.stats()
+            if method == 'POST' and path == '/receipts/apply':
+                if not self.receipt:
+                    return 503, {'error':'Receipts are not configured.'}
+                if not isinstance(body, dict) or not isinstance(body.get('result'), dict) or not isinstance(body.get('dry', False), bool):
+                    return 400, {'error':'Send the receipt result.'}
+                if not body.get('dry') and not self.list_writes_enabled:
+                    return 403, {'error':'Shopping list changes are not enabled.'}
+                return 200, self.receipt.apply(body['result'], dry=body.get('dry', False))
             if method == 'POST' and path in ('/meal/preview','/meal/apply'):
                 if not self.meals:
                     return 503, {'error':'Meal shopping is not configured.'}
@@ -70,6 +80,8 @@ class App:
                 return 200, {'ok': True}
         except layouts.LayoutConflict:
             return 409, {'error': 'Layouts changed. Reload before saving.'}
+        except receipts.ReceiptError:
+            return 400, {'error': 'Receipt result is not usable.'}
         except meal_merge.MealError:
             return 409, {'error': 'Plan, recipes or list need review. Reload before continuing.'}
         except (layouts.LayoutError, list_bridge.ListError):

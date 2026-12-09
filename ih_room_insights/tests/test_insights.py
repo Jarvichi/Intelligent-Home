@@ -136,9 +136,9 @@ class EngineTest(unittest.TestCase):
     def test_run_and_publish_make_no_service_calls(self):
         d = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
         ha = FakeHA()
-        eng = E.Engine(d, ha, {}, clock=lambda: T0 + timedelta(hours=4))
+        eng = E.Engine(d, ha, {'nest_entity': 'climate.hallway_thermostat'}, clock=lambda: T0 + timedelta(hours=4))
         out = eng.run_once()
-        self.assertEqual(list(out['rooms']), ['climate.office_thermostat_thermostat'])
+        self.assertEqual(list(out['rooms']), ['climate.kitchen_underfloor', 'climate.office_thermostat_thermostat'])
         r = out['rooms']['climate.office_thermostat_thermostat']
         self.assertAlmostEqual(r['min_per_deg'], 25.0, delta=1)
         self.assertEqual(r['minutes_to_target'], 0)
@@ -151,12 +151,37 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(ha.services, [])
         self.assertTrue(all(p.startswith('states/sensor.ih_') for p in ha.posts))
         self.assertEqual(sorted(ha.posts), ['states/sensor.ih_frozen_valves', 'states/sensor.ih_mould_risk',
-                                            'states/sensor.ih_warmup_office'])
+                                            'states/sensor.ih_warmup_kitchen_underfloor', 'states/sensor.ih_warmup_office'])
 
     def test_no_service_call_in_source(self):
         base = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')
         for f in ('engine.py', 'insights.py', 'main.py'):
             self.assertNotIn('call_service', open(os.path.join(base, f)).read())
+
+
+class TFires(unittest.TestCase):
+    def _eng(self, opts, opener):
+        return E.Engine(None, None, opts, opener=opener)
+
+    def test_fires_from_data(self):
+        import io, json as _j
+        seen = []
+        class R(io.BytesIO):
+            def __enter__(s): return s
+            def __exit__(s, *a): return False
+        def op(req, timeout=0):
+            seen.append((req.full_url, req.get_header('Authorization')))
+            return R(_j.dumps({'ok': True, 'data': {'fires': [{'start': '2026-12-06T15:14+00:00'}, {'start': '2026-12-07T10:00+00:00'}]}}).encode())
+        e = self._eng({'data_url': 'http://h.invalid:1/', 'data_token': 'tok-0123456789abcdef'}, op)
+        self.assertEqual(e.fire_starts(), ['2026-12-06T15:14+00:00', '2026-12-07T10:00+00:00'])
+        self.assertEqual(seen, [('http://h.invalid:1/data/fires', 'Bearer tok-0123456789abcdef')])
+
+    def test_unset_and_failure_keep_last(self):
+        self.assertEqual(self._eng({}, None).fire_starts(), [])
+        def boom(req, timeout=0): raise OSError('down')
+        e = self._eng({'data_url': 'http://h.invalid:1', 'data_token': 'x'}, boom)
+        e._fires = ['2026-12-06T15:14+00:00']
+        self.assertEqual(e.fire_starts(), ['2026-12-06T15:14+00:00'])
 
 
 if __name__ == '__main__':

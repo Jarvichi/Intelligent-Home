@@ -25,6 +25,7 @@
         <button class="u-tab" type="button" role="tab" id="tab-usage" aria-controls="panel-usage" aria-selected="true">Usage</button>
         <button class="u-tab" type="button" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="false">Today</button>
         <button class="u-tab" type="button" role="tab" id="tab-traces" aria-controls="panel-traces" aria-selected="false">Events</button>
+        <button class="u-tab" type="button" role="tab" id="tab-weekly" aria-controls="panel-weekly" aria-selected="false">Weekly</button>
       </div>
       <div id="panel-usage" role="tabpanel" aria-labelledby="tab-usage">
         <div class="u-summary" aria-label="Claude usage">
@@ -91,11 +92,24 @@
 
       <p id="access" class="ih-metadata"></p>
       </div>
+      <div id="panel-weekly" role="tabpanel" aria-labelledby="tab-weekly" hidden>
+        <section aria-labelledby="weekly-h">
+          <h2 id="weekly-h">Weekly usage report</h2>
+          <p id="weekly-note" class="ih-metadata" role="status">Loading…</p>
+          <label class="t-visually-hidden" for="weekly-date">Report date</label>
+          <select id="weekly-date" class="input" hidden></select>
+          <div class="u-scroll"><table id="weekly-kind" class="u-table" hidden><caption>By kind of session (share of the week)</caption><thead><tr><th scope="col">Kind</th><th scope="col">Share</th></tr></thead><tbody></tbody></table></div>
+          <div class="u-scroll"><table id="weekly-model" class="u-table" hidden><caption>By model</caption><thead><tr><th scope="col">Model</th><th scope="col">Units</th></tr></thead><tbody></tbody></table></div>
+          <div class="u-scroll"><table id="weekly-day" class="u-table" hidden><caption>By day</caption><thead><tr><th scope="col">Day</th><th scope="col">Units</th></tr></thead><tbody></tbody></table></div>
+          <div class="u-scroll"><table id="weekly-comp" class="u-table" hidden><caption>By component</caption><thead><tr><th scope="col">Component</th><th scope="col">Units</th></tr></thead><tbody></tbody></table></div>
+        </section>
+      </div>
     </main>
   </ih-app>
   <script src="ih-ui.js"></script>
   <script src="ih-section-tabs.js"></script>
   <script src="ui.js"></script>
   <script src="dashboard.js"></script>
+  <script src="weekly.js"></script>
 </body>
 </html>

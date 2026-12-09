@@ -1,0 +1,54 @@
+"""What each data topic is, for the ingress page: where it comes from, what it holds, how to ask, and whether it is set up.
+Descriptions only; no secrets. `ready(hub)` says whether the topic is set up; `safe` = the page may load it without being asked (no paid or rate-limited call)."""
+
+SOURCES = {
+    'weather': dict(title='Weather', source='Home Assistant weather entity (the Met Office job, then weather.forecast_home)', safe=True,
+                    holds='Conditions now, then high/low, condition and rain chance per day, up to 7 days.',
+                    params=[('days', 'optional, 1 to 7, default 3')], example='/data/weather?days=3', preview={'days': '2'}, option='weather_entity'),
+    'fires': dict(title='Log-burner fires', source='Fire Advisor plugin of IH Jobs (the owner keeps the history; this only reads it)', safe=True,
+                  holds='Every fire lit: start, end, room, room temperature before and after, outside temperature. Not who was at home.',
+                  params=[('days', 'optional, only fires from the last N days'), ('limit', 'optional, newest N, up to 500')], example='/data/fires?days=30',
+                  preview={'limit': '3'}, option='fires_url, fires_token'),
+    'car': dict(title='Car', source='Home Assistant entities mapped in the `cars` option (read only, no cloud calls)', safe=True,
+                holds='Odometer, fuel or charge, range, locks, doors, service due. Never position or pictures.',
+                params=[], example='/data/car   then   /data/car/<id>', preview={}, option='cars'),
+    'news': dict(title='News headlines', source='BBC and Guardian RSS feeds (cached, stale kept 6 h)', safe=True,
+                 holds='Headlines with summary, link and time published.',
+                 params=[('topic', 'uk, world, technology, business...'), ('source', 'bbc or guardian'), ('limit', '1 to 30, default 10')],
+                 example='/data/news?topic=uk&limit=5', preview={'limit': '3'}, option='news_feeds (optional)'),
+    'rail': dict(title='Train departures', source='Realtime Trains', safe=False,
+                 holds='Departures from a station, optionally to a destination, with times and platforms.',
+                 params=[('from', 'station code (required)'), ('to', 'station code, optional'), ('when', 'ISO date-time, optional')],
+                 example='/data/rail?from=<code>&to=<code>', preview=None, option='rtt_api_token'),
+    'bus': dict(title='Live buses', source='Bus Open Data Service (SIRI-VM)', safe=False,
+                holds='Buses on a line with a rough distance and ETA to a configured stop.',
+                params=[('route', 'line (required)'), ('stop', 'configured stop code'), ('direction', 'inbound or outbound'), ('limit', '1 to 20'), ('all', '1 = every bus')],
+                example='/data/bus?route=<line>&stop=<code>', preview=None, option='bods_api_key, bus_stops'),
+    'showtimes': dict(title='Cinema showtimes', source='SerpApi (cached hard, daily call cap)', safe=False,
+                      holds='Films and times at a cinema.',
+                      params=[('cinema', 'name, or the configured default'), ('film', 'optional'), ('date', 'YYYY-MM-DD, optional')],
+                      example='/data/showtimes?cinema=<name>', preview=None, option='serpapi_key'),
+    'places': dict(title='Places', source='OpenStreetMap Nominatim (cached, 1 request a second)', safe=False,
+                   holds='Latitude and longitude for a place name or UK postcode.',
+                   params=[('q', 'place or postcode (required)')], example='/data/places?q=<postcode>', preview=None, option='places_user_agent'),
+    'route': dict(title='Driving route', source='OSRM (no traffic, cached)', safe=False,
+                  holds='Driving distance and time between two points.',
+                  params=[('from', 'lat,lon or place (required)'), ('to', 'lat,lon or place (required)')], example='/data/route?from=<a>&to=<b>', preview=None, option='osrm_url'),
+}
+
+
+def ready(topic, hub):
+    o = hub.opts
+    if topic == 'weather':
+        return True
+    if topic == 'fires':
+        return bool(hub.fires.url and hub.fires.token)
+    if topic == 'car':
+        return bool(hub.cars)
+    if topic == 'rail':
+        return hub.rail is not None and bool(o.get('rtt_api_token'))
+    if topic == 'bus':
+        return bool(o.get('bods_api_key'))
+    if topic == 'showtimes':
+        return bool(o.get('serpapi_key'))
+    return True     # news, places and route use public sources with built-in defaults

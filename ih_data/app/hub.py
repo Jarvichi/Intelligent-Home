@@ -8,10 +8,11 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 """
 import hmac, json, time
 
-from providers import bus, car, news, places, rail, route, showtimes, weather
+from sources import SOURCES, ready
+from providers import bus, car, fires, news, places, rail, route, showtimes, weather
 
-PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route}
-PARAMS = ('cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
+PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route}
+PARAMS = ('all', 'cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -32,11 +33,13 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
+        self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self.cars = car.parse_cars(opts.get('cars'))
+        self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
         self._cache = {}
         self.news = news.News(opts, clock=clock, opener=news_opener)
         self.showtimes = showtimes.Showtimes(opts, clock=clock, opener=showtimes_opener, cache_path=showtimes_cache)
@@ -65,14 +68,15 @@ class Hub:
         except Exception as e:
             self.log('usage count failed (%s)' % type(e).__name__)
 
-    def get(self, topic, params, client):
+    def get(self, topic, params, client, count=True):
         """-> (status, body dict). Never raises."""
         topic, _, sub = topic.partition('/')     # /data/car/<id>: the part after the topic is the item id
         p = PROVIDERS.get(topic)
         if p is None or (sub and topic != 'car'):
             return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
         now = self.clock()
-        self._count(client, topic, now)
+        if count:
+            self._count(client, topic, now)
         clean = {k: v for k, v in sorted(params.items()) if k in PARAMS}
         if sub:
             clean['id'] = sub
@@ -97,6 +101,8 @@ class Hub:
                 data = p.get(self.geo, clean, now)
             elif topic == 'car':
                 data = p.get(self.ha, self.cars, clean, now)
+            elif topic == 'fires':
+                data = p.get(self.fires, clean, now)
             else:
                 data = p.get(self.ha, clean, now)
             stale = bool(isinstance(data, dict) and data.get('stale'))     # a provider may serve its own last answer, flagged
@@ -110,7 +116,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'news', 'showtimes', 'places', 'route'):
+            if topic in ('rail', 'bus', 'car', 'fires', 'news', 'showtimes', 'places', 'route'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:
@@ -135,6 +141,24 @@ class Hub:
             return weather.card(self.ha, self.clock(), self.entity)
         except Exception:
             return None
+
+    def sources(self):
+        """Topic cards for the ingress page: description, where from, params, example, whether set up, requests today. No secrets."""
+        day = time.strftime('%Y-%m-%d', time.localtime(self.clock()))
+        used = {}
+        try:
+            for c, t, n in self.db.query('SELECT client,topic,n FROM usage WHERE day=?', (day,)):
+                used.setdefault(t, {})[c] = n
+        except Exception:
+            pass
+        out = []
+        for t, p in sorted(PROVIDERS.items()):
+            m = SOURCES.get(t, {})
+            out.append({'topic': t, 'title': m.get('title', t), 'summary': p.DESCRIPTION, 'source': m.get('source', ''), 'holds': m.get('holds', ''),
+                        'params': [{'name': a, 'note': b} for a, b in m.get('params', [])], 'example': m.get('example', '/data/' + t),
+                        'option': m.get('option', ''), 'ready': ready(t, self), 'safe': bool(m.get('safe')) and ready(t, self),
+                        'today': sum(used.get(t, {}).values()), 'clients_today': sorted(used.get(t, {}))})
+        return out
 
     def usage(self, days=7):
         try:

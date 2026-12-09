@@ -7,11 +7,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
-import discord_presence as discord_presence_listener, schedule_client, orchestrator, npsso_expiry, sensors as sensors_mod, library as library_mod, played, trophies as trophies_mod, card_stat, todos, tools as tools_mod, artwork
+import discord_presence as discord_presence_listener, schedule_client, orchestrator, npsso_expiry, npsso_sync, sensors as sensors_mod, library as library_mod, played, trophies as trophies_mod, card_stat, todos, tools as tools_mod, artwork
 from jobs import common
 from providers import psn_trophies, psn_trophy_names, psn_trophy_titles, psn_sessions, xbox_gamerscore, destiny, steam_presence, steam_achievements, steam_library, discord_presence
 
-VERSION = "0.18.1"
+VERSION = "0.20.0"
 DEFAULT_INGEST_URL = "http://172.30.32.1:8790"
 SOURCE = "ih_games"
 JOBS = ("providers", "orchestrate")
@@ -143,6 +143,18 @@ class Module:
         ctx = common.Ctx(dry=not live, log=self.log, token=self._token, opener=self._opener, data_dir=self.data, opts=self.opts)
         ctx.opts = dict(self.opts)
         return todos.sync(self.library, ctx)
+
+    def npsso_sync(self):
+        """Hourly: copy HA's PlayStation token into our own database (read-only source). Logs only the outcome, never the value."""
+        try:
+            kv = npsso_expiry._kv(self.data)
+            r = npsso_sync.sync(kv, self.data)
+            npsso_sync.apply(self.opts, kv)
+            self.log({"synced": "npsso synced from HA", "unchanged": "npsso unchanged"}.get(r, "npsso not found in HA; using the option"))
+            return r
+        except Exception as ex:
+            self.log("npsso sync failed (%s)" % type(ex).__name__)
+            return None
 
     def npsso_check(self):
         """Alert once, 12 h before the PSN token expires (and once when it has). Never raises."""
@@ -420,10 +432,14 @@ class Module:
         every = {"providers": 120, "orchestrate": 300}
         last = {n: time.time() for n in JOBS}
         npsso_last = [0.0]
+        sync_last = [0.0]
 
         def loop():
             while True:
                 time.sleep(tick)
+                if time.time() - sync_last[0] >= npsso_sync.SYNC_EVERY_S:
+                    sync_last[0] = time.time()
+                    self.npsso_sync()
                 if time.time() - npsso_last[0] >= npsso_expiry.CHECK_EVERY_S:
                     npsso_last[0] = time.time()
                     self.npsso_check()

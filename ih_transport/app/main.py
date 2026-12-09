@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 import bus
 import cars
+import datahub
 import entities
 import fuel
 import rail
@@ -32,14 +33,23 @@ class Services:
         self.cars = cars.CarStore(self.root / 'transport.sqlite')
         self.rail = rail.Rail(self.root / 'transport.sqlite', opts.get('rtt_api_token'), opts.get('rtt_token_type','access'), opts.get('rail_cache_seconds',300), opener=rail_opener)
         self.history_cache={}
+        self.hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # car state from ih_data when both options are set
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
         self.fuel = fuel.FuelLog(self.root, legacy_dir=str(self.bus.folder))   # shares the add-on database /data/ih.db with the bus deck answers
+    def departures(self, station, destination=''):
+        """Train departures: from the ih_data hub when set and answering, else straight from Realtime Trains (rail.Rail) as before."""
+        station, destination = str(station or '').strip().upper(), str(destination or '').strip().upper()
+        if self.hub.enabled and rail.CODE.fullmatch(station) and (not destination or rail.CODE.fullmatch(destination)):
+            answer = self.hub.rail(station, destination)
+            if answer is not None:
+                return answer
+        return self.rail.search(station, destination)
     def overview(self):
         items=self.store.list()
         result=entities.read(items,self.ha)
         result['rail_routes']=[{'id':i['id'],'name':i['name'],'origin':i['entities']['origin'],'destination':i['entities'].get('destination','')} for i in items if i['kind']=='rail']
         result['bus']={'state':self.bus.last.get('state','disabled'),'reason':self.bus.last.get('reason','')}
-        result['rail_configured']=bool(self.opts.get('rtt_api_token'))
+        result['rail_configured']=bool(self.opts.get('rtt_api_token')) or self.hub.enabled
         return result
     def car_history(self, ident, hours=48):
         """Read-only: the last `hours` of the car's battery (or fuel) level for the graph, cached for 10 minutes. Returns {points, limit, hours}."""
@@ -112,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
             path=path[4:]
         try:
             if method=='GET' and path=='/overview': return self.reply(200,self.svc.overview())
-            if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [])})
+            if method=='GET' and path=='/cars': return self.reply(200,{'cars':cars.build_all(self.svc.cars.list(),self.svc.ha.get('states') or [],hub=self.svc.hub)})
             match=re.fullmatch(r'/cars/([a-f0-9]{32})/history',path)
             if match and method=='GET':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.car_history(match.group(1),int((query.get('hours') or ['48'])[0])))
@@ -142,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
             if match and admin and method=='DELETE': return self.reply(200,{'removed':self.svc.store.delete(match.group(1))})
             if method=='GET' and path=='/rail/stations': return self.reply(200,self.svc.rail.stations())
             if method=='GET' and path=='/rail/departures':
-                query=parse_qs(parsed.query); return self.reply(200,self.svc.rail.search((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
+                query=parse_qs(parsed.query); return self.reply(200,self.svc.departures((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
             if method=='GET' and path=='/bus/settings' and admin: return self.reply(200,self.svc.bus_settings())
             if method=='PUT' and path=='/bus/settings' and admin: return self.reply(200,self.svc.save_bus_settings(self.body()))
             if method=='POST' and path=='/bus/import' and admin: return self.reply(200,self.svc.bus.migrate(self.body().get('settings',{})))

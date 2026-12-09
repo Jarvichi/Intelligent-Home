@@ -1,5 +1,6 @@
 """ih_usage_trace storage: the add-on's own SQLite file (/data/ih.db) through ihlib.db.
 Only numbers, labels and times are stored. Never message text. No secrets in the database. Stdlib only."""
+import json
 import os
 import time
 from datetime import datetime, timezone
@@ -13,7 +14,9 @@ MIGRATIONS = [
             start INTEGER NOT NULL, "end" INTEGER)'''),
     (3, 'CREATE INDEX events_start ON events(start)'),
     (4, 'CREATE INDEX events_ref ON events(source, ref)'),
+    (5, '''CREATE TABLE weekly(date TEXT PRIMARY KEY, saved INTEGER NOT NULL, source TEXT NOT NULL, report TEXT NOT NULL)'''),
 ]
+WEEKLY_KEEP = 104           # weekly reports kept (two years)
 MAX_TEXT = 80
 OPEN_CAP_S = 6 * 3600       # an event with no end is shown for at most this long
 MAX_STEP_S = 15 * 60        # a gap between samples longer than this (add-on was down) is never flagged
@@ -138,6 +141,27 @@ class UsageStore:
             args.append(source)
         sql += ' ORDER BY start DESC LIMIT %d' % MAX_EVENTS
         return [self._row(r) for r in self.db.query(sql, args)]
+
+    # ---- weekly report (numbers only; same field names as the old usage_weekly/latest.json)
+    def save_weekly(self, report, source):
+        """Store (or replace) the report of its date. source = 'scan' (read here) or 'push' (posted by the old collector)."""
+        with self.db.tx() as con:
+            con.execute('INSERT OR REPLACE INTO weekly(date, saved, source, report) VALUES(?,?,?,?)',
+                        (report['date'], int(self.clock()), source, json.dumps(report)))
+            con.execute('DELETE FROM weekly WHERE date NOT IN (SELECT date FROM weekly ORDER BY date DESC LIMIT ?)', (WEEKLY_KEEP,))
+
+    def weekly(self, date=None):
+        """The report of `date`, or the newest. -> report dict plus saved/source, or None."""
+        r = (self.db.query('SELECT date, saved, source, report FROM weekly WHERE date=?', (date,)) if date
+             else self.db.query('SELECT date, saved, source, report FROM weekly ORDER BY date DESC LIMIT 1'))
+        if not r:
+            return None
+        out = json.loads(r[0][3])
+        out.update(saved=r[0][1], saved_iso=iso(r[0][1]), source=r[0][2])
+        return out
+
+    def weekly_dates(self):
+        return [r[0] for r in self.db.query('SELECT date FROM weekly ORDER BY date DESC')]
 
     # ---- upkeep
     def purge(self, retention_days):
