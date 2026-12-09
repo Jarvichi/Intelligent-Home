@@ -13,7 +13,8 @@ UI_PORT = int(os.environ.get("IHWR_UI_PORT", "8099"))
 WQ = os.environ.get("IHWR_WQ", "/homeassistant/claude_scripts/work_queue")
 HOME = os.path.join(DATA, "claude-home")
 DEFAULT_ORCH = "http://172.30.32.1:8790"   # the Supervisor gateway seen from an add-on; the orchestrator listens there
-STATE = {"started": time.time(), "last_pass": None, "last_result": "none yet", "mode": "dry", "paused": "", "problems": []}
+STATE = {"started": time.time(), "last_pass": None, "last_result": "none yet", "mode": "dry", "paused": "", "problems": [], "pr_guard": None}
+PRGUARD_EVERY_S = int(os.environ.get("IHWR_PRGUARD_EVERY_S", "3600"))
 
 
 def read_options(path=None):
@@ -25,7 +26,9 @@ def read_options(path=None):
     return {"mode": "live" if o.get("mode") == "live" else "dry", "stop": bool(o.get("stop")), "work_token": str(o.get("work_token") or ""),
             "claude_oauth_token": str(o.get("claude_oauth_token") or ""), "mcp_config_file": str(o.get("mcp_config_file") or ""),
             "work_url": str(o.get("work_url") or ""), "idle_max_s": int(o.get("idle_max_s") or 300), "idle_check_s": int(o.get("idle_check_s") or 15),
-            "ingest_token": str(o.get("ingest_token") or "").strip(), "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/")}
+            "ingest_token": str(o.get("ingest_token") or "").strip(),
+            "pr_guard": o.get("pr_guard") if o.get("pr_guard") in ("off", "live") else "dry", "github_token": str(o.get("github_token") or "").strip(),
+            "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/")}
     # module_key is deliberately NOT read here: only app/addon_call.py reads it from the options file, so it never reaches the worker's environment.
 
 
@@ -120,7 +123,7 @@ class Health(BaseHTTPRequestHandler):
     def do_GET(self):
         ok = self.path.startswith("/healthz") or self.path.startswith("/status")
         body = json.dumps({"ok": True, "mode": STATE["mode"], "paused": STATE["paused"], "last_pass": STATE["last_pass"], "last_result": STATE["last_result"],
-                           "problems": STATE["problems"]} if ok else {"error": "not found"}).encode()
+                           "problems": STATE["problems"], "pr_guard": STATE["pr_guard"]} if ok else {"error": "not found"}).encode()
         self.send_response(200 if ok else 404); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
 
     def log_message(self, *a): pass
@@ -136,8 +139,23 @@ def start_ui():
         STATE["problems"] = STATE["problems"] + [f"status page not started: {type(e).__name__}"]
 
 
+def guard_loop(every=None, sleep=time.sleep, once=False):
+    """Hourly PR guard (prguard.py). Its own thread: a slow git or gh call must never delay the worker loop. The token never enters STATE."""
+    import prguard
+    while True:
+        opts = read_options()
+        try:
+            r = prguard.scan(opts["pr_guard"], opts["github_token"])
+            r["at"] = time.strftime("%F %T"); STATE["pr_guard"] = r
+        except Exception as e:
+            STATE["pr_guard"] = {"mode": opts["pr_guard"], "error": type(e).__name__, "at": time.strftime("%F %T"), "actions": [], "attention": [], "checked": 0}
+        if once: return STATE["pr_guard"]
+        sleep(every or PRGUARD_EVERY_S)
+
+
 def main():
     threading.Thread(target=lambda: HTTPServer(("0.0.0.0", PORT), Health).serve_forever(), daemon=True).start()
+    threading.Thread(target=guard_loop, daemon=True).start()
     start_ui()
     while True:
         opts = read_options()

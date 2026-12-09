@@ -28,8 +28,12 @@
     if (j.pace !== null && j.pace !== undefined) row(st, 'Pace', String(j.pace));
     if (j.run) row(st, 'Work run', [j.run.kind, j.run.state, j.run.text].filter(Boolean).join(' · '));
     row(st, 'Worker lock', j.lock && j.lock.present ? 'file last used ' + dur(j.lock.age_s) + ' ago' : 'no lock file');
+    const g = j.pr_guard;
+    row(st, 'PR guard', g ? g.mode + ' · ' + (g.at || '') + ' · ' + (g.checked || 0) + ' branch(es) with commits' + (g.error ? ' · error: ' + g.error : '') : 'not run yet', !!(g && (g.error || (g.attention || []).length)));
     const pr = $('problems'); pr.replaceChildren();
     for (const p of j.problems || []) pr.appendChild(el('li', 'wr-bad', p));
+    for (const p of (g && g.attention) || []) pr.appendChild(el('li', 'wr-bad', 'PR guard: ' + p));
+    for (const p of (g && g.actions) || []) pr.appendChild(el('li', '', 'PR guard: ' + p));
     const tb = $('runs'); tb.replaceChildren();
     for (const r of j.runs || []) {
       const tr = el('tr');
