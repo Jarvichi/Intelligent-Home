@@ -3,6 +3,9 @@
 ## [0.45.0] - 2026-12-08
 - Generic read-only lookup in the Data hub (task #587): `GET /persona/<key>/data/<topic>` (for example `weather`, `rail`, `bus`, `car/<id>`) and `assistant_bridge.py data <key> <topic> [name=value ...]`. Each assistant uses its own token: new option `data_tokens` is a list of `persona:token` lines (one line per assistant, same token as that assistant's line in ih_data `clients`); `data_url` defaults to `weather_url`. A topic the hub does not serve yet answers "not available yet". Tokens are never logged and are masked in logs. The existing `weather` route is unchanged.
 
+## [0.44.1] - 2026-12-08
+- Shadow record (task #489): each day's `state.shadow` entry now has `held`, the adaptive slot times that `quiet_if_messaged_h` would hold given the person's messages that day so far (times only). Empty for the 00:00 plan. Nothing is sent. The gap part was already fixed in 0.37.0 (planner uses the persona's `min_gap_h`).
+
 ## [0.44.0] - 2026-12-07
 - Weather now comes from the new Data hub add-on (ih_data), not the removed Met Office add-on (Andrew, 7 Dec 2026: jobs and assistants get data through the same interface). `weather_url` now defaults to `http://172.30.32.1:8870` and `weather_token` is this assistant's token in ih_data's `clients` option. `GET /persona/<key>/weather?days=N` (1 to 7, default 3) and `assistant_bridge.py weather <key> [now|today|week|N]` return today plus the next days. Before, every lookup failed with "could not reach the weather service" because nothing answered on port 8799. A stale answer from the hub is flagged `stale: true`.
 

@@ -1787,7 +1787,8 @@ class Assistant:
                 target = 0   # checkin_level 0 = no check-ins at all
             slots = planner.make_adaptive_plan('%s-%s-a' % (key, dkey), wake, busy, target, self.adaptive_gap_min(key), max(floor, wake[0]),
                                                self.reply_scores(key), day.weekday(), self._quiet_fn(key), away, self.reason_list(c))
-            rec = {'target': target, 'away': away, 'adaptive': slots, 'current': [x['time'] for x in current]}
+            rec = {'target': target, 'away': away, 'adaptive': slots, 'current': [x['time'] for x in current],
+                   'held': self.shadow_held(key, day, slots)}
             def put(s):
                 sh = s.setdefault('shadow', {})
                 sh[dkey] = rec
@@ -1797,6 +1798,35 @@ class Assistant:
             self.log('persona %s: [SHADOW] adaptive would pick %d times (current plan %d); nothing sent' % (key, len(slots), len(current)))
         except Exception as e:
             self.log('persona %s: shadow plan failed (%s)' % (key, type(e).__name__))
+
+    @staticmethod
+    def held_by_messages(slot_times, msg_mins, quiet_h):
+        """Slot times ('HH:MM') that quiet_if_messaged_h would hold: a message on the same day at or before the slot, less than quiet_h hours earlier."""
+        out = []
+        for t in slot_times:
+            m = to_min(t)
+            if any(0 <= m - x < quiet_h * 60 for x in msg_mins):
+                out.append(t)
+        return out
+
+    def shadow_held(self, key, day, slots):
+        """Which adaptive slots the send-time 'messaged recently' rule would hold, from the person's messages on that day seen so far.
+        Times only. A plan made at 00:00 has none to go on, so this is empty then. Never raises."""
+        try:
+            mins = []
+            for ev in self.stores[key].read_inbox(0, 500):
+                if ev.get('type') != 'message':
+                    continue
+                try:
+                    t = datetime.datetime.strptime(ev['ts'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc)
+                except (KeyError, ValueError, TypeError):
+                    continue
+                d = t.astimezone(self.tz) if self.tz else t
+                if d.date() == day:
+                    mins.append(d.hour * 60 + d.minute)
+            return self.held_by_messages([x['time'] for x in slots], mins, self.cfg[key]['quiet_if_messaged_h'])
+        except Exception:
+            return []
 
     @staticmethod
     def reason_list(c):
