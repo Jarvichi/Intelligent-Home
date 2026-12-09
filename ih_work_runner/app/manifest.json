@@ -1,6 +1,6 @@
 {
  "name": "ih_work_runner",
- "version": "0.4.0",
+ "version": "0.6.0",
  "kind": "addon",
  "description": "Runs the Claude work for the Work add-on. Asks the orchestrator broker for the API tokens of other IH add-ons so workers can call them without seeing the tokens.",
  "owner": "local add-on ih_work_runner",

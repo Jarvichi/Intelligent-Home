@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0] - 2026-12-09
+- PR guard (Andrew 9 Dec 2026, after three finished games branches sat unpushed): once an hour the add-on checks the IH clone and its worktrees under `/share/ih-work`. A branch with commits and no PR is pushed and gets a PR; an open PR that conflicts with main gets main merged in when that is clean (else it is reported); uncommitted add-on edits are reported and never touched. It never pushes to main.
+- New options `pr_guard` (off, dry, live; default dry: looks and reports only) and `github_token` (password; only passed in the environment of git/gh, never logged or stored). The result shows on the status page and in `/healthz` under `pr_guard`.
+
 ## [0.5.0] - 2026-12-05
 - Supervisor access for the workers (Andrew 5 Dec 2026): `hassio_api: true`, `hassio_role: manager`. Add-on info, options and logs calls from a worker no longer return 403, so a task can check for itself whether a fix worked instead of asking again.
 

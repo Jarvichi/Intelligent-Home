@@ -1,5 +1,5 @@
 name: "Intelligent Home - Work Runner"
-version: "0.5.0"
+version: "0.6.0"
 slug: ih_work_runner
 image: "ghcr.io/jarvichi/{arch}-ih_work_runner"
 description: "Runs the Claude work for the Work add-on: claims a job, runs it with the Claude CLI, reports the result on the task. Replaces the loop that used to start from the host's tmux. Starts in DRY (watches, claims nothing). Never runs twice at once (a lock file). A STOP file or the stop option pauses it."
@@ -42,6 +42,8 @@ options:
   module_key: ""
   ingest_token: ""
   orchestrator_url: "http://172.30.32.1:8790"
+  pr_guard: "dry"
+  github_token: ""
 schema:
   mode: list(dry|live)
   stop: bool
@@ -54,3 +56,5 @@ schema:
   module_key: password?
   ingest_token: password?
   orchestrator_url: str?
+  pr_guard: list(off|dry|live)
+  github_token: password?

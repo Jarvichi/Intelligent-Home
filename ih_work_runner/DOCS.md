@@ -46,3 +46,6 @@ Rollback: stop this add-on, restore the tmux line, restart `workq`.
 
 ## Not proven yet
 Claude login and tools inside a container, `gh` push from the container, a running job surviving an add-on restart (the Work lease runs out and the job returns to the line).
+
+## PR guard
+Every hour the add-on checks the IH clone and its worktrees under `/share/ih-work`. A branch with commits and no PR is pushed and gets a PR; an open PR that conflicts with main gets main merged in when the merge is clean (otherwise it is listed); uncommitted edits under an add-on folder are listed and never touched. It never pushes to main. Option `pr_guard`: `off`, `dry` (default: looks and reports only) or `live`. Option `github_token`: a GitHub token that can write to the IH repo; it is only passed in the environment of `git` and `gh`. Results show on the status page and under `pr_guard` in `/healthz`.

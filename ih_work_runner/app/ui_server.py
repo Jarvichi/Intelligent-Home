@@ -114,6 +114,7 @@ def build_status(opts, state, wq, work_urls=None, fetch=work_get):
            "live_file": os.path.exists(os.path.join(wq, "LIVE")),
            "paused": state.get("paused") or "",
            "problems": [scrub(p, 120) for p in (state.get("problems") or [])][:10],
+           "pr_guard": state.get("pr_guard") and {k: ([scrub(x, 160) for x in v][:20] if isinstance(v, list) else (scrub(v, 120) if isinstance(v, str) else v)) for k, v in state["pr_guard"].items()},
            "last_pass": state.get("last_pass"), "last_result": scrub(state.get("last_result"), 120),
            "work_reachable": w is not None, "jobs": [], "pace": None, "run": None,
            "gate": gate, "lock": lock_info(wq), "runs": runs,
