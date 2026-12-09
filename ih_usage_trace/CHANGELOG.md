@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.5.0
-- Refreshed the shared page helpers copy (`ih-ui.js`) from `ih_ui/components.js`.
+- Refreshed the shared copies `ih-ui.js` and `ih-ui.css` from `ih_ui/`.
 - Weekly usage report (task #551): by kind, model, day and component, same field names as the old usage_weekly/latest.json. Stored in the add-on database (new table, schema 5), shown in a new "Weekly" tab, served by `GET /weekly`.
 - A Sunday 06:00 job scans the Claude session files when this add-on can see them (`IHU_TRANSCRIPTS`, default /root/.claude/projects). If it cannot, it only logs, and the old collector posts its finished report to `POST /weekly`. `POST /weekly/run` scans on demand.
 
