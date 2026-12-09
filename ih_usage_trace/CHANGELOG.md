@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.4
+- Docs only: removed leftover mentions of the Message Clara view (it was removed in 0.4.2).
+
 ## 0.4.3
 - Under-pace clock: "Under pace" in a smaller size, and a short "Assuming no further usage" caption under its gauge. Weekly pace shows "pts" so it stays on one line.
 
