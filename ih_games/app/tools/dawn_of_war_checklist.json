@@ -1,0 +1,94 @@
+{
+ "verified": false,
+ "source": "Hand-written from general knowledge: the four campaigns (base game, Winter Assault, Dark Crusade, Soulstorm) and the playable factions. Not checked in the game and not copied from any wiki. Names only, no story text (no spoilers). Correct this file if a row is wrong.",
+ "groups": [
+  {
+   "id": "campaigns",
+   "label": "Campaigns"
+  },
+  {
+   "id": "factions",
+   "label": "Factions"
+  }
+ ],
+ "items": [
+  {
+   "id": "campaign_dow",
+   "name": "Dawn of War (base game): campaign finished",
+   "group": "campaigns",
+   "alias": "dawn of war"
+  },
+  {
+   "id": "campaign_winter_assault",
+   "name": "Winter Assault: campaign finished",
+   "group": "campaigns",
+   "alias": "winter assault"
+  },
+  {
+   "id": "campaign_dark_crusade",
+   "name": "Dark Crusade: campaign finished",
+   "group": "campaigns",
+   "alias": "dark crusade"
+  },
+  {
+   "id": "campaign_soulstorm",
+   "name": "Soulstorm: campaign finished",
+   "group": "campaigns",
+   "alias": "soulstorm"
+  },
+  {
+   "id": "won_space_marines",
+   "name": "Space Marines: won a game",
+   "group": "factions",
+   "alias": "space marines"
+  },
+  {
+   "id": "won_chaos",
+   "name": "Chaos Space Marines: won a game",
+   "group": "factions",
+   "alias": "chaos space marines"
+  },
+  {
+   "id": "won_eldar",
+   "name": "Eldar: won a game",
+   "group": "factions",
+   "alias": "eldar"
+  },
+  {
+   "id": "won_orks",
+   "name": "Orks: won a game",
+   "group": "factions",
+   "alias": "orks"
+  },
+  {
+   "id": "won_imperial_guard",
+   "name": "Imperial Guard: won a game",
+   "group": "factions",
+   "alias": "imperial guard"
+  },
+  {
+   "id": "won_tau",
+   "name": "Tau: won a game",
+   "group": "factions",
+   "alias": "tau"
+  },
+  {
+   "id": "won_necrons",
+   "name": "Necrons: won a game",
+   "group": "factions",
+   "alias": "necrons"
+  },
+  {
+   "id": "won_dark_eldar",
+   "name": "Dark Eldar: won a game",
+   "group": "factions",
+   "alias": "dark eldar"
+  },
+  {
+   "id": "won_sisters",
+   "name": "Sisters of Battle: won a game",
+   "group": "factions",
+   "alias": "sisters of battle"
+  }
+ ]
+}
