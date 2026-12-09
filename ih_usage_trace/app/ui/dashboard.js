@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cfg = null, samples = [], countdown = null, hass = null, history = {};
   var planRows = [], NS = 'http://www.w3.org/2000/svg';
-  var panels = ['usage', 'today', 'traces'].map(function (id) { return $('panel-' + id); });
+  var panels = ['usage', 'today', 'traces', 'weekly'].map(function (id) { return $('panel-' + id); });
   var tabs = window.IHUI.tabs($('dashboard-tabs'), panels);
   $('tab-traces').addEventListener('click', function () { window.dispatchEvent(new Event('resize')); });
 

@@ -19,6 +19,7 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py tell <from key> <to key> "text"      (allowed only if <to> is in <from>'s can_tell)
        assistant_bridge.py whereis <key> [person]            who is where, from ih_where: room + confidence for everyone (or one person); read only
        assistant_bridge.py where <key>                         where this person is (GPS, else home/away), who else is home, their calendar events around now
+       assistant_bridge.py data <key> <topic> [name=value ...]  any topic of the house Data hub (read only; your own token): weather, rail, bus, car/<id>, news, showtimes, places. "not available yet" = the hub does not serve it yet
        assistant_bridge.py weather <key> [now|today|week|N]    the weather from the house Data hub (read only): now/today = 1 day, week = 7, N = 1..7 days (default 3); use it for "what's the weather?"
        assistant_bridge.py calendar <key> [days=14] [YYYY-MM-DD]   events in this person's calendars (read only)
        assistant_bridge.py calendar-add <key> <calendar entity> "title" "YYYY-MM-DD HH:MM" ["YYYY-MM-DD HH:MM"]   add ONE event (all day: "YYYY-MM-DD"); add only, no edit or delete
@@ -493,6 +494,16 @@ def main():
             print('failed %s: %s' % (code, (r or {}).get('why')))
         else:
             print(json.dumps(r['summary'], indent=1) if r.get('ok') else r.get('text'))
+    elif cmd == 'data':
+        key = key_arg(2)
+        if len(sys.argv) < 4 or not re.fullmatch(r'[a-z0-9_-]{1,32}(/[A-Za-z0-9_.-]{1,32}){0,2}', sys.argv[3]):
+            sys.exit('usage: assistant_bridge.py data <key> <topic> [name=value ...]   e.g. data clara car/<id>')
+        q = '&'.join(a for a in sys.argv[4:] if re.fullmatch(r'[a-z_]{1,24}=[A-Za-z0-9_.:-]{1,64}', a))
+        code, r = call('GET', '/persona/%s/data/%s%s' % (key, sys.argv[3], '?' + q if q else ''), timeout=15)
+        if code != 200:
+            print('failed %s: %s' % (code, (r or {}).get('text') or (r or {}).get('why')))
+        else:
+            print(json.dumps(r['data'], indent=1) if r.get('ok') else r.get('text'))
     elif cmd == 'whereis':
         key = key_arg(2)
         who = sys.argv[3] if len(sys.argv) > 3 else ''
