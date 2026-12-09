@@ -1,7 +1,21 @@
 /* One renderer for every adapter implementing the IH vehicle contract. */
 (() => {
   'use strict';
-  let selected = '', root = null, lastCars = [], lastSignature = '', busy = false;
+  let selected = '', root = null, lastCars = [], lastSignature = '', busy = false, reorder = false, chosen = false;
+  // Per-device settings (no login needed): the tab order and "this is my car" (that tab opens first). Andrew 9 Dec 2026.
+  const KEY_ORDER = 'iht.cars.order', KEY_MINE = 'iht.cars.mine';
+  function loadPref(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (_) { return fallback; } }
+  function savePref(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* private mode: the setting just does not stick */ } }
+  function orderedCars(cars) {
+    const order = loadPref(KEY_ORDER, []); if (!Array.isArray(order)) return cars;
+    const rank = (c) => { const i = order.indexOf(c.id); return i < 0 ? order.length + cars.indexOf(c) : i; };
+    return cars.slice().sort((a, b) => rank(a) - rank(b));
+  }
+  function moveCar(id, delta) {
+    const ids = orderedCars(lastCars).map(c => c.id), i = ids.indexOf(id), j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids.splice(j, 0, ids.splice(i, 1)[0]); savePref(KEY_ORDER, ids);
+  }
   const histories = {};   // car id -> {at, points, limit, hours, busy}: the 48 h battery graph, loaded from api/cars/<id>/history (cached 10 minutes)
   const fuels = {};   // car id -> {at, data, busy}: the fuel log numbers of a petrol car, from api/cars/<id>/fuel (cached 10 minutes)
   const labels={door_fl:'Door',status:'Status',since_refuel:'Since refuel',oil_change_in:'Oil change in',service_in:'Service in',battery:'Battery',fuel:'Fuel',range:'Range',odometer:'Odometer',location:'Location',charging:'Charging',lock_state:'Lock status',doors:'Doors',windows:'Windows',boot:'Boot',bonnet:'Bonnet',cable:'Cable',charge_limit:'Charge limit',time_to_full:'Time to full',voltage_12v:'12V battery',service_due:'Service due',oil_level:'Oil level',tyre_fl:'Front left',tyre_fr:'Front right',tyre_rl:'Rear left',tyre_rr:'Rear right'};
@@ -215,6 +229,27 @@
     const flip=()=>{desc=!desc;dateHead.textContent=desc?'Date ▼':'Date ▲';paint();};dateHead.onclick=flip;dateHead.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}};filter.oninput=paint;
     const thead=node('thead');thead.append(head);table.append(thead,body);const wrap=node('div',null,'vp-tablewrap');wrap.append(table);section.append(wrap);paint();return section;
   }
+  // Map beside the car picture when the car reports a location. The Pi fetches and caches the tiles (api/map/tile/z/x/y); 3 x 3 tiles at zoom 15, so
+  // the area asked for is bigger than the part shown and a parked car reuses the same tiles.
+  const TILE = 256, ZOOM = 15;
+  function mapBox(car, lat, lon) {
+    const n = Math.pow(2, ZOOM), latr = lat * Math.PI / 180;
+    const fx = (lon + 180) / 360 * n, fy = (1 - Math.log(Math.tan(latr) + 1 / Math.cos(latr)) / Math.PI) / 2 * n;
+    const tx = Math.floor(fx), ty = Math.floor(fy);
+    const box = node('div', null, 'vp-map'), grid = node('div', null, 'vp-map-grid');
+    grid.style.left = 'calc(50% - ' + ((fx - (tx - 1)) * TILE).toFixed(1) + 'px)'; grid.style.top = 'calc(50% - ' + ((fy - (ty - 1)) * TILE).toFixed(1) + 'px)';
+    let failed = 0;
+    for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+      const img = node('img'); img.alt = ''; img.width = TILE; img.height = TILE; img.style.left = dx * TILE + 'px'; img.style.top = dy * TILE + 'px';
+      img.onerror = () => { img.remove(); if (++failed >= 9) box.classList.add('vp-map-fail'); };
+      img.src = 'api/map/tile/' + ZOOM + '/' + (tx - 1 + dx) + '/' + (ty - 1 + dy); grid.append(img);
+    }
+    const link = node('a', 'Open in Apple Maps', 'vp-map-link'); link.href = 'https://maps.apple.com/?ll=' + lat.toFixed(5) + ',' + lon.toFixed(5) + '&q=' + encodeURIComponent(car.name); link.target = '_blank'; link.rel = 'noopener';
+    const credit = node('a', '© OpenStreetMap', 'vp-map-credit'); credit.href = 'https://www.openstreetmap.org/copyright'; credit.target = '_blank'; credit.rel = 'noopener';
+    box.append(grid, node('div', null, 'vp-map-dot'), node('div', 'Map unavailable', 'vp-map-msg'), link, credit);
+    box.setAttribute('role', 'img'); box.setAttribute('aria-label', car.name + ' location on a map');
+    return box;
+  }
   function plate(text){const p=node('div',null,'vp-plate');p.append(node('i','UK'),node('b',text));return p;}
   function render(car){
     const card=node('article',null,'card vehicle-card');
@@ -222,8 +257,15 @@
     const m=car.metrics || {}, electric=car.fuel_type==='electric'||(car.fuel_type!=='petrol'&&car.fuel_type!=='diesel'&&!!m.battery);
     const top=node('div',null,'vp-top'), title=node('div',null,'vp-title');title.append(node('span',car.name));
     if(car.fixture)title.append(node('span','Sample data','badge'));if(stale)title.append(node('span','Unavailable','badge'));
+    const mineId=loadPref(KEY_MINE,''), isMine=mineId===car.id, mine=node('button',isMine?'★ My car':'☆ This is my car','vp-mine'+(isMine?' vp-mine-on':''));mine.type='button';
+    mine.setAttribute('aria-pressed',String(isMine));mine.title=isMine?'This tab opens first on this device. Tap to undo.':'Open this car first on this device.';
+    mine.onclick=()=>{savePref(KEY_MINE,isMine?'':car.id);draw();};title.append(mine);
     top.append(title);if(car.plate)top.append(plate(car.plate));
-    if(m.image?.picture){const image=node('img',null,'vehicle-image vp-pic');image.src=m.image.picture;image.alt=car.name;top.append(image);}
+    const loc=m.location, hasMap=!!loc&&Number.isFinite(loc.latitude)&&Number.isFinite(loc.longitude);
+    const media=node('div',null,'vp-media'+(hasMap&&m.image?.picture?' vp-has-map':''));
+    if(hasMap)media.append(mapBox(car,loc.latitude,loc.longitude));
+    if(m.image?.picture){const image=node('img',null,'vehicle-image vp-pic');image.src=m.image.picture;image.alt=car.name;media.append(image);}
+    if(media.children.length)top.append(media);
     card.append(top);
     const level=m.battery||m.fuel, showGauge=!!level&&level.unit==='%';
     const overview=node('div',null,'vehicle-overview vp-row3'), lines=node('div',null,'vp-lines');
@@ -262,10 +304,19 @@
   function draw(){
     if(!root)return;root.replaceChildren();
     if(!lastCars.length){root.append(node('p','No vehicle add-ons are reporting a car yet. Open a vehicle add-on to set it up.','muted'));return;}
-    if(!lastCars.some(car=>car.id===selected))selected=lastCars[0].id;
-    const tabs=node('div',null,'vehicle-tabs');tabs.setAttribute('role','tablist');
-    for(const car of lastCars){const button=node('button',car.name);button.type='button';button.setAttribute('role','tab');button.setAttribute('aria-selected',String(car.id===selected));button.onclick=()=>{selected=car.id;draw();};tabs.append(button);}
-    root.append(tabs,render(lastCars.find(car=>car.id===selected)));
+    const cars=orderedCars(lastCars);
+    if(!chosen||!cars.some(car=>car.id===selected)){const mine=loadPref(KEY_MINE,'');selected=cars.some(car=>car.id===mine)?mine:cars[0].id;chosen=true;}
+    const bar=node('div',null,'vehicle-tabbar'), tabs=node('div',null,'vehicle-tabs');tabs.setAttribute('role','tablist');
+    cars.forEach((car,i)=>{
+      const group=node('div',null,'vp-tabgroup');
+      if(reorder){const left=node('button','◀','vp-move');left.type='button';left.disabled=i===0;left.setAttribute('aria-label','Move '+car.name+' left');left.onclick=()=>{moveCar(car.id,-1);draw();};group.append(left);}
+      const button=node('button',car.name);button.type='button';button.setAttribute('role','tab');button.setAttribute('aria-selected',String(car.id===selected));button.onclick=()=>{selected=car.id;draw();};group.append(button);
+      if(reorder){const right=node('button','▶','vp-move');right.type='button';right.disabled=i===cars.length-1;right.setAttribute('aria-label','Move '+car.name+' right');right.onclick=()=>{moveCar(car.id,1);draw();};group.append(right);}
+      tabs.append(group);
+    });
+    bar.append(tabs);
+    if(cars.length>1){const edit=node('button',reorder?'Done':'Reorder','vp-reorder');edit.type='button';edit.setAttribute('aria-pressed',String(reorder));edit.onclick=()=>{reorder=!reorder;draw();};bar.append(edit);}
+    root.append(bar,render(cars.find(car=>car.id===selected)));
   }
   function redrawIfNeeded(){const signature=JSON.stringify([lastCars,lastCars.map(isStale)]);if(signature!==lastSignature||!root.children.length){lastSignature=signature;draw();}}
   async function refresh(target){
