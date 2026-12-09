@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.0] - 2026-12-09
+- New game tool `monkey_island` (task #159): Steam achievements for The Secret of Monkey Island: Special Edition (read from the existing Steam cache, unearned names stay hidden) plus a four-part "where am I" checklist ticked in chat. No new options. Puzzle progress is not tracked automatically (the game has no API).
+
 ## [0.19.0] - 2026-12-07
 - The PSN token now follows Home Assistant's PlayStation Network integration (task #547). New read-only map `homeassistant_config:ro`: every hour the add-on reads only the `playstation_network` entry of HA's config entries file and, when the token changed, stores it in its own database with an expiry of 60 days after the change was seen (the 12-hour expiry alert uses it). The `psn_npsso` option stays as a fallback. The token is never logged: the log says only "npsso synced from HA" or "npsso unchanged". Before the first sync `ih.db` is copied to `ih.db.before-npsso-sync`.
 
