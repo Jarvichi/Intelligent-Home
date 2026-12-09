@@ -35,16 +35,22 @@
     resetText('session-reset', resetEntity(cfg.session_entity, '_session_usage', '_session_reset_time'));
   }
   var hoursLeft = null, hoursKey = '';
-  function drawHours() { var k = hoursLeft === null ? '' : String(Math.round(hoursLeft * 240)); if (k === hoursKey && $('hours-gauge').firstChild) return; hoursKey = k; gauge('hours-gauge', 'Hours until under pace', hoursLeft, 0, 24, [[0,0.5,'good'],[0.5,1,'warning'],[1,24,'danger']]); }
+  // Scale of the hours gauge (Andrew 9 Dec 2026): 6 h by default, 24 h when more than 6 h is left, 1 h when under 1 h.
+  function hoursMax(h) { return h !== null && h > 6 ? 24 : (h !== null && h < 1 ? 1 : 6); }
+  function drawHours() {
+    var max = hoursMax(hoursLeft), k = (hoursLeft === null ? '' : String(Math.round(hoursLeft * 240))) + '/' + max;
+    if (k === hoursKey && $('hours-gauge').firstChild) return; hoursKey = k;
+    gauge('hours-gauge', 'Hours until under pace', hoursLeft, 0, max, [[0, 0.5, 'good'], [0.5, 1, 'warning'], [1, max, 'danger']], 'h');
+  }
   window.addEventListener('ih-clock', function (e) { hoursLeft = e.detail.hours; drawHours(); });
   function svg(tag, attrs, txt) { var n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (txt !== undefined) n.textContent = txt; return n; }
-  function gauge(id, label, value, min, max, segments) {
+  function gauge(id, label, value, min, max, segments, unit) {
     var host = $(id); host.textContent = '';
     var chart = svg('svg', {viewBox:'0 0 200 112', role:'img', 'aria-label': label + (value === null ? ': no data' : ': ' + value + ', scale ' + min + ' to ' + max)});
     function point(v) { var angle = Math.PI + (v - min) / (max - min) * Math.PI; return [100 + 72 * Math.cos(angle), 92 + 72 * Math.sin(angle)]; }
-    segments.forEach(function (seg) { var a = point(seg[0]), b = point(seg[1]); chart.appendChild(svg('path', {'class':'u-gauge-segment ' + seg[2], d:'M ' + a[0] + ' ' + a[1] + ' A 72 72 0 0 1 ' + b[0] + ' ' + b[1]})); });
+    segments.forEach(function (seg) { if (seg[0] >= max) return; var a = point(seg[0]), b = point(Math.min(seg[1], max)); chart.appendChild(svg('path', {'class':'u-gauge-segment ' + seg[2], d:'M ' + a[0] + ' ' + a[1] + ' A 72 72 0 0 1 ' + b[0] + ' ' + b[1]})); });
     if (value !== null) { var tip = point(Math.max(min, Math.min(max, value))); chart.appendChild(svg('line', {'class':'u-gauge-needle',x1:100,y1:92,x2:tip[0],y2:tip[1]})); chart.appendChild(svg('circle', {'class':'u-gauge-hub',cx:100,cy:92,r:5})); }
-    chart.appendChild(svg('text',{x:18,y:108},String(min))); chart.appendChild(svg('text',{x:182,y:108,'text-anchor':'end'},String(max)));
+    chart.appendChild(svg('text',{x:18,y:108},String(min) + (unit || ''))); chart.appendChild(svg('text',{x:182,y:108,'text-anchor':'end'},String(max) + (unit || '')));
     host.appendChild(chart);
   }
   function hasHistory(key) { return history[key] && history[key].some(function (r) { return r.value !== null; }); }
