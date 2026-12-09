@@ -172,3 +172,6 @@ The tests check that every id in these fields exists, that no quest needs itself
 3. Implement `run(ctx, player)` accepting context and a player dict.
 4. Compare state using files in `/data/state_<name>_<player>.json` and append new events.
 5. Atomically write feed to `/data/feeds/<name>_<player>.json` keeping the last 50 events. Register the provider in `app/main.py`.
+
+### Total War: WARHAMMER III
+The game gives no player data, so campaign progress is ticked by hand. "Ticked by you" = the checklist `app/tools/total_war_wh3_checklist.json` (24 factions x campaign won, long victory, lord quests; hand-written, `verified: false`). "Automatic" = Steam achievement counts from the Steam provider state, shown only after the game was seen running. Commands: `done <faction> <won|long|quests|all>`, `undone <faction> <kind>`, `need [faction] [kind]`, `have [faction] [kind]`, `status`. Ticks are kept in `/data/total_war_wh3/state_<player>.json`.

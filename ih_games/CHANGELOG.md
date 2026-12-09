@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.0] - 2026-12-09
+- New game tool: Total War: WARHAMMER III (task #160). A hand-written faction checklist (campaign won, long victory, lord quests for 24 factions) ticked by chat: `done <faction> <won|long|quests|all>`, `undone`, `need`, `have`, `status`. Campaign progress is never automatic. Ticks live in `/data/total_war_wh3/state_<player>.json`, which the Steam achievement refresh never writes. Steam achievement counts (unlocked of total) show only once the Steam provider has seen the game running. The list is unverified; no lord, quest or achievement names are shown (spoilers).
+
 ## [0.19.0] - 2026-12-07
 - The PSN token now follows Home Assistant's PlayStation Network integration (task #547). New read-only map `homeassistant_config:ro`: every hour the add-on reads only the `playstation_network` entry of HA's config entries file and, when the token changed, stores it in its own database with an expiry of 60 days after the change was seen (the 12-hour expiry alert uses it). The `psn_npsso` option stays as a fallback. The token is never logged: the log says only "npsso synced from HA" or "npsso unchanged". Before the first sync `ih.db` is copied to `ih.db.before-npsso-sync`.
 
