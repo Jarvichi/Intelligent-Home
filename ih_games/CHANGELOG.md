@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.22.1] - 2026-12-09
+- The games summary text now names the latest earned trophies ("Latest: Name (bronze), ..."), not only the counts (task #540). Counts line unchanged when no names are known.
+
 ## [0.22.0] - 2026-12-09
 - New game tool: Total War: WARHAMMER III (task #160). A hand-written faction checklist (campaign won, long victory, lord quests for 24 factions) ticked by chat: `done <faction> <won|long|quests|all>`, `undone`, `need`, `have`, `status`. Campaign progress is never automatic. Ticks live in `/data/total_war_wh3/state_<player>.json`, which the Steam achievement refresh never writes. Steam achievement counts (unlocked of total) show only once the Steam provider has seen the game running. The list is unverified; no lord, quest or achievement names are shown (spoilers).
 
