@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-09
+- New game tool `monkey_island` (task #159): Steam achievements for The Secret of Monkey Island: Special Edition (read from the existing Steam cache, unearned names stay hidden) plus a four-part "where am I" checklist ticked in chat. No new options. Puzzle progress is not tracked automatically (the game has no API).
+
 ## [0.18.1] - 2026-12-07
 - Page standard (task #503): burger tools menu top right (Research, Operations console), player tabs use the shared `ihTabs` helper, no shadow on the selected tab. Shared UI copies refreshed.
 
