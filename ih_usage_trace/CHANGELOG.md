@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+- Big card numbers are a little smaller (32 to 26 px, the countdown 24 px) so "Time until under pace" no longer wraps on a phone, e.g. "1h 49m 30s".
+- "Time until under pace" gauge scale (Andrew 9 Dec 2026): 0 to 6 h by default, 0 to 24 h when more than 6 h is left, 0 to 1 h when under 1 h. The end labels show "h".
+
 ## 0.5.0
 - Refreshed the shared copies `ih-ui.js` and `ih-ui.css` from `ih_ui/`.
 - Weekly usage report (task #551): by kind, model, day and component, same field names as the old usage_weekly/latest.json. Stored in the add-on database (new table, schema 5), shown in a new "Weekly" tab, served by `GET /weekly`.
