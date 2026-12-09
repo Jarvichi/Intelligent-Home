@@ -53,12 +53,14 @@ MIGRATIONS = [
     (22, "CREATE TABLE backup_status(id INTEGER PRIMARY KEY CHECK(id=1), last_success TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '')"),
     # the pull request of a task (0.11.0): a GitHub PR link, '' = none. Existing rows get ''. A task cannot go to Verifying without one (see model.check_verify_gate)
     (23, "ALTER TABLE tasks ADD COLUMN pr TEXT NOT NULL DEFAULT ''"),
+    # 'Needs an interactive session' (0.16.0): a worker cannot finish this task (restart, hardware, live change); a daytime Claude session with the owner must
+    (24, 'ALTER TABLE tasks ADD COLUMN interactive INTEGER NOT NULL DEFAULT 0'),
 ]
 RELATION_KINDS = ('blocked_by', 'depends_on', 'relates_to')
 WAITS_ON = ('blocked_by', 'depends_on')      # both mean "src cannot finish before dst is done"
 INVERSE = {'blocked_by': 'blocks', 'depends_on': 'needed_by', 'relates_to': 'relates_to'}
 TASK_COLS = ('id', 'title', 'description', 'plan', 'stage', 'due', 'verify_by', 'revise', 'source', 'result', 'closed_reason', 'closed_detail',
-             'duplicate_of', 'created_by', 'created_at', 'updated_at', 'priority', 'labels', 'parent_id', 'remind_at', 'raised_by', 'run_now', 'pr')
+             'duplicate_of', 'created_by', 'created_at', 'updated_at', 'priority', 'labels', 'parent_id', 'remind_at', 'raised_by', 'run_now', 'pr', 'interactive')
 BOARD_OLD_LIMIT = 100          # newest Done and Closed tasks the board page draws by default
 OLD_STAGES = ('done', 'closed')
 # No hard cap on the list: it was 500 (oldest first), which hid every task above #500 (6 Dec 2026, task #565). A caller may still pass limit=N.
@@ -67,7 +69,7 @@ COMMENT_MAX = 4000
 
 
 def waiting_on(task):
-    """Who has to act next: 'owner', 'worker', 'check', 'children', 'tasks' (blocked by another task) or '' (finished)."""
+    """Who has to act next: 'owner', 'worker', 'check', 'children', 'interactive', 'tasks' (blocked by another task) or '' (finished)."""
     s = task['stage']
     if s in ('done', 'closed'):
         return ''
@@ -75,6 +77,8 @@ def waiting_on(task):
         return 'tasks'             # parked behind another open task: wins over an old question (6 Dec 2026, task #564)
     if task.get('needs_input'):
         return 'owner'
+    if task.get('interactive'):
+        return 'interactive'       # a worker cannot do this; it needs a daytime session with the owner (flag cleared by a move or close)
     if s in ('approved', 'implementing') and task.get('children_open'):
         return 'children'          # a parent waits for its child tasks; nothing to do until they are Done or Closed
     if s == 'planning':
@@ -152,6 +156,7 @@ class TaskStore:
         t['children_open'], t['children_total'] = k
         t['revise'] = bool(t['revise'])
         t['run_now'] = bool(t['run_now'])
+        t['interactive'] = bool(t['interactive'])
         t['raised_by'] = t.get('raised_by') or t.get('created_by') or ''
         t['labels'] = [x for x in (t.get('labels') or '').split(',') if x]
         t['needs_input'] = (t['id'] in open_ids) if open_ids is not None else self._open_question(con, t['id']) is not None
@@ -192,8 +197,8 @@ class TaskStore:
         for s in stages or ():
             if s not in M.STAGES:
                 raise M.RuleError('bad', 'stage must be from: ' + ', '.join(M.STAGES))
-        if waiting not in (None, '', 'owner', 'worker', 'check', 'children', 'tasks'):
-            raise M.RuleError('bad', 'waiting must be owner, worker, check, children or tasks')
+        if waiting not in (None, '', 'owner', 'worker', 'check', 'children', 'tasks', 'interactive'):
+            raise M.RuleError('bad', 'waiting must be owner, worker, check, children, interactive or tasks')
         sql, args = 'SELECT %s FROM tasks' % ', '.join(TASK_COLS), []
         if stages:
             sql += ' WHERE stage IN (%s)' % ', '.join('?' * len(stages))
@@ -272,7 +277,7 @@ class TaskStore:
     def _close(self, con, t, actor, c):
         if c['duplicate_of'] is not None:
             self._row(con, c['duplicate_of'])
-        con.execute('UPDATE tasks SET stage = ?, closed_reason = ?, closed_detail = ?, duplicate_of = ?, run_now = 0 WHERE id = ?',
+        con.execute('UPDATE tasks SET stage = ?, closed_reason = ?, closed_detail = ?, duplicate_of = ?, run_now = 0, interactive = 0 WHERE id = ?',
                     ('closed', c['reason_kind'], c['detail'], c['duplicate_of'], t['id']))
         open_q = self._open_question(con, t['id'])
         if open_q:
@@ -329,7 +334,7 @@ class TaskStore:
                     raise M.RuleError('bad', 'verify_by must be check or owner')
                 if actor not in ('worker', 'owner') or to not in ('planning', 'verifying'):
                     raise M.RuleError('bad', 'verify_by is set by the worker with the plan or when the work goes to Verifying')
-            sets, args = ['stage = ?', 'run_now = 0'], [to]
+            sets, args = ['stage = ?', 'run_now = 0', 'interactive = 0'], [to]
             if c['plan']:
                 if to != 'planning':
                     raise M.RuleError('bad', 'a plan is only sent with a move to Planning')
@@ -672,6 +677,29 @@ class TaskStore:
                                   % (M.STAGE_LABELS[t['stage']], ', waiting for an answer' if t['needs_input'] else ''))
             con.execute('UPDATE tasks SET run_now = ? WHERE id = ?', (1 if on else 0, task_id))
             self._event(con, task_id, actor, 'run_now', text='Work this now: %s.' % ('requested by the owner' if on else 'cleared' + (' by the owner' if actor == 'owner' else '')), data={'on': on})
+        return self.get(task_id)
+
+    def set_interactive(self, task_id, actor, on=True, reason=''):
+        """'Needs an interactive session': a worker (or the owner) says this task cannot be finished by a night worker (restart, hardware, live change).
+        Setting needs a reason (saved in the history). The owner or a worker may clear it. A move or close clears it too. A check cannot change it."""
+        M.check_actor(actor)
+        if not isinstance(on, bool):
+            raise M.RuleError('bad', 'on must be true or false')
+        if actor == 'check':
+            raise M.RuleError('forbidden', 'a check cannot change Needs an interactive session')
+        reason = (reason or '').strip() if isinstance(reason, str) else ''
+        if on and not reason:
+            raise M.RuleError('bad', 'a reason is required to flag a task as needing an interactive session')
+        if len(reason) > COMMENT_MAX:
+            raise M.RuleError('bad', 'reason is too long')
+        with self.db.tx() as con:
+            t = self._view(con, self._row(con, task_id))
+            if t['stage'] in OLD_STAGES:
+                raise M.RuleError('conflict', 'the task is %s' % M.STAGE_LABELS[t['stage']])
+            if bool(t['interactive']) == on:
+                return self.get(task_id)
+            con.execute('UPDATE tasks SET interactive = ? WHERE id = ?', (1 if on else 0, task_id))
+            self._event(con, task_id, actor, 'interactive', text=('Needs an interactive session: ' + reason) if on else 'Needs an interactive session: cleared by the %s.' % actor, data={'on': on})
         return self.get(task_id)
 
     def unrelate(self, task_id, actor, kind, other):
