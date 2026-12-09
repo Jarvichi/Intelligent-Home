@@ -35,6 +35,12 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `disk_used_entity` | No | Optional sensors for the Pi disk (see above) |
 | `disk_total_entity` | No | Optional sensors for the Pi disk (see above) |
 | `host_info` | No | Try the Supervisor `host/info` (default on) |
+| `skip_addons` | No | Add-ons left out of the backup list, comma separated (slug with or without the repository prefix). Default: `playwright-browser,ytuner`. |
+| `write_enabled` | No | `false` (default): the add-on list job only reports what it would add or remove (sensor `sensor.backup_addons_list`). `true`: it writes the list to the Home Assistant backup settings, but only when `mode` is `live` too. Switch it on after the report looks right. |
+
+## Backup add-on list
+
+Home Assistant backs up either all add-ons or a fixed list, so a new add-on can be left out silently. After each storage run the add-on compares the installed add-ons (Supervisor) with the backup settings and reports the difference. If the log shows `backupaddons error`, the Supervisor role may not allow listing add-ons.
 
 ## Troubleshooting
 

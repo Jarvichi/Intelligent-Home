@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-12-09
+- New job backupaddons (port of the old backup_addons.py script): compares the installed add-ons with the Home Assistant backup add-on list and publishes sensor.backup_addons_list (ok / would_change / changed) with what it would add or remove. It runs after the storage job on every run.
+- New option skip_addons (comma list, default playwright-browser,ytuner; matches the slug with or without the repository prefix). Empty falls back to the default.
+- New option write_enabled (default false): report only. When true AND the add-on is live, it writes the list (backup/config/update) when it differs. Needs a Supervisor role that may list add-ons: check the log line "backupaddons error" after the first run. (task #535)
+
 ## [0.2.6] - 2026-12-07
 - Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
 
