@@ -1,0 +1,7 @@
+{
+ "requires": [],
+ "ui": {
+  "title": "Data",
+  "purpose": "Read-only data hub: weather, rail, bus, car, fires, news, showtimes, places and route for assistants, jobs and displays. Answers only."
+ }
+}

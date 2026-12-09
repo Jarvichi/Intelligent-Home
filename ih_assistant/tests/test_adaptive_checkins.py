@@ -106,6 +106,18 @@ class ShadowTests(unittest.TestCase):
         self.assertEqual(a.stores['aa'].read_inbox(0, 50), [])   # no event queued
         self.assertTrue(any('SHADOW' in m for m in a.logs))
 
+    def test_held_by_messages(self):
+        h = Assistant.held_by_messages
+        self.assertEqual(h(['10:00', '11:30', '13:00'], [600], 2.0), ['10:00', '11:30'])   # a message at 10:00 holds slots up to 2 h later
+        self.assertEqual(h(['09:00'], [600], 2.0), [])   # a later message does not hold an earlier slot
+        self.assertEqual(h(['10:00'], [], 2.0), [])
+
+    def test_shadow_held_empty_without_messages(self):
+        a = self.make(); a.cfg['aa']['quiet_if_messaged_h'] = 2.0
+        day = datetime.date(2026, 11, 6)
+        a.shadow_adaptive('aa', day, [], 0, (540, 1290), [])
+        self.assertEqual(a.shadow_report('aa')[day.isoformat()]['held'], [])
+
     def test_level_zero_means_none(self):
         a = self.make(); a.checkin_cap = lambda k: 0
         day = datetime.date(2026, 11, 6)

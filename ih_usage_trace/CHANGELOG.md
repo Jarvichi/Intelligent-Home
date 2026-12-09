@@ -4,6 +4,9 @@
 - Weekly usage report (task #551): by kind, model, day and component, same field names as the old usage_weekly/latest.json. Stored in the add-on database (new table, schema 5), shown in a new "Weekly" tab, served by `GET /weekly`.
 - A Sunday 06:00 job scans the Claude session files when this add-on can see them (`IHU_TRANSCRIPTS`, default /root/.claude/projects). If it cannot, it only logs, and the old collector posts its finished report to `POST /weekly`. `POST /weekly/run` scans on demand.
 
+## 0.4.4
+- Docs only: removed leftover mentions of the Message Clara view (it was removed in 0.4.2).
+
 ## 0.4.3
 - Under-pace clock: "Under pace" in a smaller size, and a short "Assuming no further usage" caption under its gauge. Weekly pace shows "pts" so it stays on one line.
 
