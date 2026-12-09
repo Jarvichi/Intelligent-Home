@@ -117,6 +117,21 @@ FACT_RE = re.compile(r'^[a-z0-9_.-]{1,64}/[a-z0-9_.-]{1,64}$')
 FACT_TIMEOUT_S = 5
 WEATHER_TIMEOUT_S = 5
 NEWS_TIMEOUT_S = 5
+DATA_TIMEOUT_S = 5
+DATA_TOPIC_RE = re.compile(r'[a-z0-9_-]{1,32}(/[A-Za-z0-9_.-]{1,32}){0,2}')
+
+
+def parse_data_tokens(v):
+    """data_tokens = list of 'persona:token' lines (0.45.0): each assistant's own client token in ih_data `clients`. Bad lines are skipped."""
+    out = {}
+    for line in (v if isinstance(v, list) else []):
+        k, _, t = str(line).partition(':')
+        k, t = k.strip().lower(), t.strip()
+        if k and len(t) >= 16 and re.fullmatch(r'[a-z0-9_-]{1,32}', k):
+            out[k] = t
+    return out
+
+
 WEATHER_DEFAULT_URL = 'http://172.30.32.1:8870'   # ih_data host port (the house's one data interface)
 NEWS_DEFAULT_URL = 'http://172.30.32.1:8860'   # ih_news host port
 WHERE_TIMEOUT_S = 5
@@ -273,6 +288,7 @@ def load_options(path):
             'discord_push': o.get('discord_push') is not False,
             'presence_entities': parse_presence_entities(o.get('presence_entities')),
             'weather_url': str(o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'weather_token': str(o.get('weather_token') or '').strip(),
+            'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
             'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
@@ -299,6 +315,7 @@ class Assistant:
         self._caldav = None
         self.caldav_factory = caldav_factory
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
+        self.data_opener = None      # urlopen-like for the generic data lookup (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
         self.diary_opener = None     # urlopen-like for the shared diary call to ih_brain (tests inject a fake)
@@ -2614,6 +2631,36 @@ class Assistant:
             out['stale'] = True
         return 200, out
 
+    def data_view(self, key, topic, query=None):
+        """Generic read-only lookup in the Data hub: GET <data_url>/data/<topic>[?query], bearer = THIS persona's token from data_tokens
+        (one token per assistant, so a leak is traceable and revocable alone). A topic the hub does not serve yet gives a plain 'not available yet'.
+        The token is never logged. -> (code, body)"""
+        topic = (topic or '').strip('/')
+        if not DATA_TOPIC_RE.fullmatch(topic) or '..' in topic:
+            return 400, {'ok': False, 'available': False, 'text': 'That is not a valid data topic.'}
+        token, url = (self.opts.get('data_tokens') or {}).get(key), self.opts.get('data_url')
+        if not (token and url):
+            return 200, {'ok': False, 'available': False, 'text': 'Data lookup is not set up for you yet.'}
+        qs = urllib.parse.urlencode([(k, v) for k, v in (query or {}).items() if re.fullmatch(r'[a-z_]{1,24}', k) and len(str(v)) <= 64][:8])
+        req = urllib.request.Request('%s/data/%s%s' % (url, topic, '?' + qs if qs else ''), headers={'Authorization': 'Bearer ' + token})
+        try:
+            with (self.data_opener or urllib.request.urlopen)(req, timeout=DATA_TIMEOUT_S) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            self.log('persona %s: data lookup %s refused (HTTP %s)' % (key, topic.split('/')[0], e.code))
+            if e.code == 404:
+                return 200, {'ok': False, 'available': False, 'text': 'That information is not available yet.'}
+            return 200, {'ok': False, 'available': False, 'text': 'The data service refused the lookup.'}
+        except Exception as e:
+            self.log('persona %s: data lookup %s failed (%s)' % (key, topic.split('/')[0], type(e).__name__))
+            return 200, {'ok': False, 'available': False, 'text': 'I could not reach the data service just now.'}
+        if not isinstance(data, dict):
+            return 200, {'ok': False, 'available': False, 'text': 'The data service gave an answer I could not read.'}
+        out = {'ok': True, 'available': True, 'data': data.get('data', data)}
+        if data.get('stale'):
+            out['stale'] = True
+        return 200, out
+
     def news_view(self, key, limit='5', unseen='0'):
         """Headlines from the ih_news add-on (GET <news_url>/stories, bearer news_token, read only: never calls /seen, so the Kindle unseen count is unchanged).
         Plain-sentence answers when off or failing; the token is never logged. -> (code, body)"""
@@ -3183,6 +3230,8 @@ def make_handler(app):
                 return self._send(*app.calendar_view(key, (q.get('days') or ['14'])[0], (q.get('start') or [None])[0]))
             if method == 'GET' and act == 'weather' and len(parts) == 3:
                 return self._send(*app.weather_view(key, (parse_qs(u.query).get('days') or ['3'])[0]))
+            if method == 'GET' and act == 'data' and len(parts) >= 4:
+                return self._send(*app.data_view(key, '/'.join(parts[3:]), {k: v[0] for k, v in parse_qs(u.query).items()}))
             if method == 'GET' and act == 'news' and len(parts) == 3:
                 q = parse_qs(u.query)
                 return self._send(*app.news_view(key, (q.get('limit') or ['5'])[0], (q.get('unseen') or ['0'])[0]))
@@ -3306,7 +3355,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], opts['news_token'], opts['where_token'], opts['brain_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), opts['news_token'], opts['where_token'], opts['brain_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])

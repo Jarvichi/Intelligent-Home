@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.45.0] - 2026-12-08
+- Generic read-only lookup in the Data hub (task #587): `GET /persona/<key>/data/<topic>` (for example `weather`, `rail`, `bus`, `car/<id>`) and `assistant_bridge.py data <key> <topic> [name=value ...]`. Each assistant uses its own token: new option `data_tokens` is a list of `persona:token` lines (one line per assistant, same token as that assistant's line in ih_data `clients`); `data_url` defaults to `weather_url`. A topic the hub does not serve yet answers "not available yet". Tokens are never logged and are masked in logs. The existing `weather` route is unchanged.
+
 ## [0.44.1] - 2026-12-08
 - Shadow record (task #489): each day's `state.shadow` entry now has `held`, the adaptive slot times that `quiet_if_messaged_h` would hold given the person's messages that day so far (times only). Empty for the 00:00 plan. Nothing is sent. The gap part was already fixed in 0.37.0 (planner uses the persona's `min_gap_h`).
 
