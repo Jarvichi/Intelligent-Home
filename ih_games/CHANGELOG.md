@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.1] - 2026-12-09
+- New game tool: Warhammer 40,000: Dawn of War - Anniversary Edition (task #165). A short hand-written checklist (four campaigns finished, won a game as each of nine factions) ticked by chat: `done <name>`, `undone`, `need`, `have`, `status`. Progress is never automatic. Ticks live in `/data/dow/state_<player>.json`, which the Steam achievement refresh never writes. Steam achievement counts (app 4570) show only once the Steam provider has seen the game running; achievement names are never shown. The list is unverified and has no story text.
+
 ## [0.19.0] - 2026-12-07
 - The PSN token now follows Home Assistant's PlayStation Network integration (task #547). New read-only map `homeassistant_config:ro`: every hour the add-on reads only the `playstation_network` entry of HA's config entries file and, when the token changed, stores it in its own database with an expiry of 60 days after the change was seen (the 12-hour expiry alert uses it). The `psn_npsso` option stays as a fallback. The token is never logged: the log says only "npsso synced from HA" or "npsso unchanged". Before the first sync `ih.db` is copied to `ih.db.before-npsso-sync`.
 
