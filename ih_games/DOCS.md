@@ -173,5 +173,8 @@ The tests check that every id in these fields exists, that no quest needs itself
 4. Compare state using files in `/data/state_<name>_<player>.json` and append new events.
 5. Atomically write feed to `/data/feeds/<name>_<player>.json` keeping the last 50 events. Register the provider in `app/main.py`.
 
+### Warhammer 40,000: Dawn of War - Anniversary Edition
+No player data exists, so progress is ticked by hand. "Ticked by you" = `app/tools/dawn_of_war_checklist.json` (4 campaigns + 9 factions, hand-written, `verified: false`, names only). "Automatic" = Steam achievement counts (app id 4570, from web search, not yet checked live) from the Steam provider state, shown only after the game was seen running and the profile game details are public. Commands: `done <campaign or faction>`, `undone <name>`, `need [name]`, `have [name]`, `status`. Ticks are kept in `/data/dow/state_<player>.json`; copy it before changing the checklist ids.
+
 ### Total War: WARHAMMER III
 The game gives no player data, so campaign progress is ticked by hand. "Ticked by you" = the checklist `app/tools/total_war_wh3_checklist.json` (24 factions x campaign won, long victory, lord quests; hand-written, `verified: false`). "Automatic" = Steam achievement counts from the Steam provider state, shown only after the game was seen running. Commands: `done <faction> <won|long|quests|all>`, `undone <faction> <kind>`, `need [faction] [kind]`, `have [faction] [kind]`, `status`. Ticks are kept in `/data/total_war_wh3/state_<player>.json`.
