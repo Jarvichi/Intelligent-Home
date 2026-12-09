@@ -4,6 +4,8 @@
 API on IHU_PORT (bearer api_token; an empty token refuses everything except /healthz):
   GET  /healthz (open)   GET /status
   POST /events {source, label, start?, end?, ref?}   start defaults to now. Same source+ref with an end closes the open one. No message text is ever accepted or stored.
+  GET  /weekly?date=   newest (or one date's) weekly report + the stored dates.  POST /weekly {report}: store a report posted by the old collector.  POST /weekly/run: scan the transcripts now (409 if not visible).
+  A scan runs by itself on Sunday from 06:00 (local) when the transcripts are visible. Fields: date total by_kind_pct by_model by_day by_component files units.
   GET  /events?since=&until=&source=   GET /countdown (hours until the week pace is under target, with an absolute target time)   GET /series?since=&until=   (times: ISO 8601 or epoch seconds; series also returns the unattributed jumps)
 mode shadow: the series is recorded, POST /events logs 'would store' and stores nothing. mode live: events are stored.
 The ingress page (IHU_UI_PORT, Home Assistant sign-in, admin only) serves the same GET routes under /api/. Threaded servers. stdlib only."""
@@ -22,8 +24,10 @@ from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import store as S
+import weekly as W
 
-VERSION = '0.4.3'
+VERSION = '0.5.0'
+TRANSCRIPTS = os.environ.get('IHU_TRANSCRIPTS', '/root/.claude/projects')
 DATA = os.environ.get('IHU_DATA', '/data')
 PORT = int(os.environ.get('IHU_PORT', '8848'))
 UI_PORT = int(os.environ.get('IHU_UI_PORT', '8849'))
@@ -34,7 +38,7 @@ DEFAULTS = {'session_entity': 'sensor.claude_usage_session_usage', 'week_entity'
             'pace_entity': 'sensor.claude_usage_week_usage_pace'}
 UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css',
-          '/ih-patterns.css': 'ih-patterns.css', '/dashboard.js': 'dashboard.js', '/ui.json': 'ui.json'}
+          '/ih-patterns.css': 'ih-patterns.css', '/dashboard.js': 'dashboard.js', '/weekly.js': 'weekly.js', '/ui.json': 'ui.json'}
 EVENT_FIELDS = {'source', 'label', 'start', 'end', 'ref'}
 log = logging.getLogger('ihusage')
 # ihlib keeps one connection per thread and never closes the ones of ended threads, so ALL database work runs on this one long-lived thread.
@@ -96,7 +100,22 @@ def dispatch(store, opts, method, path, query, body):
             if path == '/events':
                 return {'events': store.events(S.parse_time(one('since'), 0), S.parse_time(one('until')) if one('until') else None, one('source').lower() or None),
                         'mode': opts['mode']}
+            if path == '/weekly':
+                rep = store.weekly(one('date') or None)
+                return {'report': rep, 'dates': store.weekly_dates(), 'transcripts_readable': W.readable(TRANSCRIPTS)}
             raise HttpError(404, 'not found')
+        if method == 'POST' and path == '/weekly':
+            # The add-on cannot see /root/.claude unless the folder is mounted, so the old collector may post its finished report here.
+            try:
+                rep = W.clean_report(body)
+            except W.BadReport as e:
+                raise HttpError(400, str(e))
+            store.save_weekly(rep, 'push')
+            return {'stored': True, 'date': rep['date']}
+        if method == 'POST' and path == '/weekly/run':
+            if not W.readable(TRANSCRIPTS):
+                raise HttpError(409, 'the Claude transcripts are not visible to this add-on; post a report to /weekly instead')
+            return {'stored': True, 'report': weekly_scan(store)}
         if method == 'POST' and path == '/events':
             if not isinstance(body, dict):
                 raise HttpError(400, 'body must be a JSON object')
@@ -215,6 +234,31 @@ def serve(make_server, name):
     return t
 
 
+def weekly_scan(store, now=None):
+    """Read the transcripts, store the weekly report. -> the report."""
+    rep = W.build_report(TRANSCRIPTS, now)
+    store.save_weekly(rep, 'scan')
+    return rep
+
+
+def weekly_tick(store, now=None):
+    """Sunday from 06:00: scan once for the day. Without readable transcripts it only logs (the old collector pushes instead). Never raises."""
+    now = time.time() if now is None else now
+    try:
+        last = store.weekly()
+        if not W.due(now, last['date'] if last else None):
+            return False
+        if not W.readable(TRANSCRIPTS):
+            log.info('weekly report: transcripts not visible here, waiting for a pushed report')
+            return False
+        rep = weekly_scan(store, now)
+        log.info('weekly report stored: %s, %d files', rep['date'], rep['files'])
+        return True
+    except Exception as e:
+        log.info('weekly report failed (%s)', type(e).__name__)
+        return False
+
+
 def sample_once(store, ha, opts):
     """Read the three sensors once and store them. -> True if stored. Never raises."""
     try:
@@ -274,6 +318,7 @@ def main():
     ha, day = HA(), None
     while True:
         sample_once(main_store, ha, opts)
+        on_db(weekly_tick, main_store)
         try:
             today = time.strftime('%Y-%m-%d')
             if today != day:
