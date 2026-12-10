@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import store as S
 import weekly as W
 
-VERSION = '0.5.1'
+VERSION = '0.6.0'
 TRANSCRIPTS = os.environ.get('IHU_TRANSCRIPTS', '/root/.claude/projects')
 DATA = os.environ.get('IHU_DATA', '/data')
 PORT = int(os.environ.get('IHU_PORT', '8848'))
@@ -38,7 +38,7 @@ DEFAULTS = {'session_entity': 'sensor.claude_usage_session_usage', 'week_entity'
             'pace_entity': 'sensor.claude_usage_week_usage_pace'}
 UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css',
-          '/ih-patterns.css': 'ih-patterns.css', '/dashboard.js': 'dashboard.js', '/weekly.js': 'weekly.js', '/ui.json': 'ui.json'}
+          '/ih-patterns.css': 'ih-patterns.css', '/dashboard.js': 'dashboard.js', '/weekly.js': 'weekly.js', '/zoomlib.js': 'zoomlib.js', '/ui.json': 'ui.json'}
 EVENT_FIELDS = {'source', 'label', 'start', 'end', 'ref'}
 log = logging.getLogger('ihusage')
 # ihlib keeps one connection per thread and never closes the ones of ended threads, so ALL database work runs on this one long-lived thread.
