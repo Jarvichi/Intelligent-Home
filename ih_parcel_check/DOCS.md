@@ -28,7 +28,7 @@ Looks at saved doorstep pictures through the **Intelligent Home - AI Layer** (ca
 | `api_token` | Yes | The AI layer's API token. |
 | `poll_seconds` | No | How often to look for new pictures (10 to 600). |
 | `recheck_after_seconds` | No | A picture is checked only after it is this old, so the courier has left (0 to 900). |
-| `timeout_seconds` | No | Longest wait for one answer (30 to 900). |
+| `timeout_seconds` | No | Longest wait for one answer (5 to 900, default 300). The page shows how long answers really take. |
 
 ## Troubleshooting
 

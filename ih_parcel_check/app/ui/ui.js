@@ -56,6 +56,11 @@
       vb.appendChild(tr);
     }
     $('verdicts-empty').hidden = vs.length > 0;
+    const t = j.timing;
+    if (t && t.calls) {
+      const f = (x) => (x === null || x === undefined ? '-' : num(x) + ' s');
+      $('timing').textContent = t.calls + ' calls: answered ' + t.ok + ' (fastest ' + f(t.min) + ', average ' + f(t.avg) + ', 95% under ' + f(t.p95) + ', slowest ' + f(t.max) + '), timed out ' + t.timeouts + ', other errors ' + t.errors + '.';
+    }
     const eb = $('errors');
     eb.replaceChildren();
     const es = Array.isArray(j.errors) ? j.errors : [];
