@@ -1,0 +1,12 @@
+{
+  "api_token": "",
+  "shopping_list_entity": "todo.shopping_list",
+  "list_writes_enabled": false,
+  "cooking_url": "",
+  "cooking_api_token": "",
+  "groceries_url": "",
+  "groceries_api_token": "",
+  "shop_log_path": "",
+  "tick_log_enabled": false,
+  "aisles_path": ""
+}

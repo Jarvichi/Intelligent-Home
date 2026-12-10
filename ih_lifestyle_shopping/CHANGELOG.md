@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.1] - 2026-12-10
+- Add icon, logo and `options.example.json` (clean-install check). No code change.
+
 ## [0.2.0] - 2026-12-07
 - Add `POST /receipts/apply`: takes a receipt result, ticks the matching OPEN items by uid (duplicate names and a completed twin are safe), returns the summary, writes the shop log and posts the ledger to Groceries `/receipts`. `dry: true` changes nothing. Real runs need `list_writes_enabled`.
 - Add an optional tick log (`tick_log_enabled`): notes each newly ticked item and relearns the aisle order and item ranks into the layouts document (and `aisles_path` if set). Replaces the host `tick_order.py` and `learn_order.py`.

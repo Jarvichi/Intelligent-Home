@@ -1,0 +1,18 @@
+{
+  "source_url": "",
+  "cooking_url": "",
+  "cooking_token": "",
+  "displays_url": "",
+  "displays_token": "",
+  "render_shared_messages": false,
+  "render_shared_alerts": false,
+  "renderer": "svg",
+  "news_url": "http://32c8114c-ih-news:8860",
+  "news_token": "",
+  "speaker_url": "",
+  "speaker_token": "",
+  "news_voice": "en_gb-jarvis-high",
+  "news_persona": "hearth",
+  "device_enabled": false,
+  "device_token": ""
+}

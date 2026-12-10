@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.7] - 2026-12-10
+- Add icon, logo and `options.example.json` (clean-install check). No code change.
+
 ## [0.12.6] - 2026-12-01
 - Show display apps, profile previews and screen links in a simpler display hub.
 

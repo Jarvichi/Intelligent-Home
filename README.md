@@ -65,6 +65,8 @@ Nothing is copied by hand between add-ons.
 | **Intelligent Home - AI Layer** (`ih_ai_layer`) | Intelligent Home - AI Layer: routes AI requests to AI providers (built in) and agent add-ons. | nothing else | [DOCS](ih_ai_layer/DOCS.md) |
 | **Intelligent Home - AI Layer - Claude CLI Agent** (`ih_ai_layer_claude_cli`) | Agent of Intelligent Home - AI Layer: general questions and summaries via the Claude Code CLI (text scrubbed first). | `ih_ai_layer` | [DOCS](ih_ai_layer_claude_cli/DOCS.md) |
 | **Intelligent Home - AI Layer - Ollama Agent** (`ih_ai_layer_ollama`) | Agent of Intelligent Home - AI Layer: general questions, summaries and picture questions through an Ollama server on another machine (never on the Pi; empty address = off). | `ih_ai_layer` | [DOCS](ih_ai_layer_ollama/DOCS.md) |
+| **Intelligent Home - Kokoro** (`ih_kokoro`) | A natural-sounding local voice (Kokoro) for Home Assistant speech, served over the Wyoming protocol. | nothing else | [DOCS](ih_kokoro/DOCS.md) |
+| **Intelligent Home - Ollama** (`ih_ollama`) | A small local AI engine (Ollama) for the other Intelligent Home add-ons: pictures, private text and search without sending anything off the home network. | nothing else | [DOCS](ih_ollama/DOCS.md) |
 
 ### Games
 
@@ -80,6 +82,9 @@ Nothing is copied by hand between add-ons.
 | **Intelligent Home - News** (`ih_news`) | UK headlines from the BBC News UK feed (Guardian fallback) every 15 minutes, with a black-and-white dithered picture for the Kindle; own database, token API, page. Dry by default. | nothing else | [DOCS](ih_news/DOCS.md) |
 | **Intelligent Home - Themed Events** (`ih_themed_events`) | Halloween, New Year's Eve and future events as data: date, lights, speakers, checklist, a review after each run, and a generator for the standard Home Assistant pieces (text only; own database, token API, page). | nothing else | [DOCS](ih_themed_events/DOCS.md) |
 | **Intelligent Home - Assets** (`ih_assets`) | Things you own with a low and high resale value each, totals, and a low/high value-over-time chart (own database, token API, page). Publishes `sensor.assets_low` and `sensor.assets_high` only in live mode. | nothing else | [DOCS](ih_assets/DOCS.md) |
+| **Intelligent Home - Usage Trace** (`ih_usage_trace`) | Shows what used your Claude allowance. | nothing else | [DOCS](ih_usage_trace/DOCS.md) |
+| **Intelligent Home - Work** (`ih_work`) | The work queue for Claude: one line of jobs (first in, first out) with leases, the pace gate (day and night levels) and a task view. | nothing else | [DOCS](ih_work/DOCS.md) |
+| **Intelligent Home - Work Runner** (`ih_work_runner`) | Runs the Claude work for the Work add-on: claims a job, runs it with the Claude CLI, reports the result on the task. | nothing else | [DOCS](ih_work_runner/DOCS.md) |
 
 ### Cooking
 
@@ -98,6 +103,41 @@ Nothing is copied by hand between add-ons.
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
 | **Intelligent Home - Assistant - Personas** (`ih_assistant`) | Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins and sends replies written elsewhere. | nothing else | [DOCS](ih_assistant/DOCS.md) |
+
+### House tools
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Add-on Watchdog** (`ih_addon_watchdog`) | Watches every add-on: finds stopped or hung ones, restarts them safely (cool-down, hourly limit, never-restart list), saves the log lines and files one high-priority task. | nothing else | [DOCS](ih_addon_watchdog/DOCS.md) |
+| **Intelligent Home - Email** (`ih_email`) | Lets the AI Layer assistant look through the house mailbox, pull facts out of an email, and reply or send. | nothing else | [DOCS](ih_email/DOCS.md) |
+| **Intelligent Home - Files** (`ih_files`) | Per-person Samba logins, family and guest folders, Andrew-only brain share | nothing else | [DOCS](ih_files/DOCS.md) |
+| **Intelligent Home - Parcel check** (`ih_parcel_check`) | Looks at saved doorstep pictures through the Intelligent Home AI layer (capability vision) and says whether a parcel was left. | nothing else | [DOCS](ih_parcel_check/DOCS.md) |
+| **Intelligent Home - Speaker** (`ih_speaker`) | Text-to-speech tool for the house speakers with a clip cache and an admin page (can also send the clip as a Discord voice message). | nothing else | [DOCS](ih_speaker/DOCS.md) |
+
+### Data
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Data** (`ih_data`) | Read-only data hub: one interface for weather, rail, bus, car, fires, news, showtimes, places and route (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. | nothing else | [DOCS](ih_data/DOCS.md) |
+| **Intelligent Home - Room Insights** (`ih_room_insights`) | Read-only room insights from Home Assistant history: learned warm-up minutes per room, frozen-valve check, mould risk from humidity, heating race, Nest schedule, heating days, gas per degree-day. | nothing else | [DOCS](ih_room_insights/DOCS.md) |
+| **Intelligent Home - Transport** (`ih_transport`) | Buses, trains, cars and selected flight information in one place. | nothing else | [DOCS](ih_transport/DOCS.md) |
+| **Intelligent Home - Where** (`ih_where`) | Read-only room finder: says whether each person is home and, when the evidence allows, which room. | nothing else | [DOCS](ih_where/DOCS.md) |
+
+### Displays
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Kindle Display** (`ih_display_kindle`) | Preview an existing Kindle display picture. | nothing else | [DOCS](ih_display_kindle/DOCS.md) |
+| **Intelligent Home - Wall Display** (`ih_display_wall`) | Preview and manage a wall display. | nothing else | [DOCS](ih_display_wall/DOCS.md) |
+| **Intelligent Home - Displays** (`ih_displays`) | Shared display profiles for Intelligent Home display adapters. | nothing else | [DOCS](ih_displays/DOCS.md) |
+
+### Lifestyle
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Lifestyle - Groceries** (`ih_lifestyle_groceries`) | Everything the house buys: item library plus the receipts ledger (whole receipts, price changes, due-again). | nothing else | [DOCS](ih_lifestyle_groceries/DOCS.md) |
+| **Intelligent Home - Lifestyle - Money** (`ih_lifestyle_money`) | Private contracts, leases and loan records with calculated balances. | nothing else | [DOCS](ih_lifestyle_money/DOCS.md) |
+| **Intelligent Home - Lifestyle - Shopping** (`ih_lifestyle_shopping`) | Shopping list, store layouts, staples and spending. | nothing else | [DOCS](ih_lifestyle_shopping/DOCS.md) |
 
 "Needs" lists the add-ons and services a module depends on. `mqtt` is an MQTT broker you run yourself (for example the Mosquitto add-on).
 

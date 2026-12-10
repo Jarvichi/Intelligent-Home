@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.4] - 2026-12-10
+- Add icon, logo and `options.example.json` (clean-install check). No code change.
+
 ## [0.5.3] - 2026-11-27
 - Add five themes with shared colours and visual details.
 

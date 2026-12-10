@@ -1,0 +1,11 @@
+{
+  "allow_hosts": ["192.168.0.0/16"],
+  "guest_cap_gb": 5,
+  "guest_days": 30,
+  "users": [
+    {"name": "andrew", "password": "REPLACE_ME"},
+    {"name": "claire", "password": "REPLACE_ME"},
+    {"name": "rob", "password": "REPLACE_ME"}
+  ],
+  "guest_password": "REPLACE_ME"
+}

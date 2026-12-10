@@ -1,0 +1,8 @@
+{
+  "api_token": "",
+  "publish_sensor": false,
+  "reminders_enabled": false,
+  "assistant_url": "",
+  "assistant_token": "",
+  "recipient_personas": []
+}
