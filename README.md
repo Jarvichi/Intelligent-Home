@@ -26,8 +26,9 @@ Intelligent Home (IH) is a set of small Home Assistant add-ons. Each one does on
 11. Wait for the settings hub to fill the empty options of the new add-ons. This runs every 10 minutes and once after each install.
 12. Start each new add-on. They start in dry-run or shadow mode and post nothing.
 13. Read the add-on's DOCS page, then turn dry-run or shadow off when you are ready to go live.
+14. For add-ons that need another add-on's token, set up the broker (the IH pattern): in the Intelligent Home options turn on `enable_broker_api`, add one `module_keys` entry (`{module, key}`) for each asking add-on, and add one `broker_secrets` line (`{name, from, allow}`) for each secret it may have. Put the same key in the asking add-on's `module_key` option. An add-on gets only the secrets it declares in its manifest (`declares_secrets`) AND that you allow.
 
-Nothing is copied by hand between add-ons.
+Nothing is copied by hand between add-ons. Add-ons register with the Intelligent Home add-on (the Orchestrator) and get secrets, settings and add-on lookups from its broker. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ADDON_AUTHOR_GUIDE.md](docs/ADDON_AUTHOR_GUIDE.md).
 
 ## Add-ons
 
