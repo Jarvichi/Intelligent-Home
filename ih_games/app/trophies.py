@@ -33,13 +33,21 @@ def for_game(data_dir, player, title):
 
 
 def line(t):
-    """'Trophies: 12 bronze, 3 silver, 1 gold, 0 platinum, 34% complete' (None without totals)."""
-    if not t or not t.get("earned"):
+    """'Trophies: 12 bronze, 3 silver, 1 gold, 0 platinum, 34% complete. Latest: Name (bronze), ...'
+    The counts part needs totals; the Latest part needs named trophies. None when neither is known."""
+    if not t:
         return None
-    bits = ", ".join("%d %s" % (int(t["earned"].get(k) or 0), k) for k in TIERS)
-    if t.get("progress") is not None:
-        bits += ", %d%% complete" % int(t["progress"])
-    return "Trophies: " + bits
+    text = None
+    if t.get("earned"):
+        bits = ", ".join("%d %s" % (int(t["earned"].get(k) or 0), k) for k in TIERS)
+        if t.get("progress") is not None:
+            bits += ", %d%% complete" % int(t["progress"])
+        text = "Trophies: " + bits
+    names = ", ".join("%s (%s)" % (e["name"], e["tier"]) if e.get("tier") else e["name"]
+                      for e in (t.get("latest") or [])[:LATEST_NAMED_MAX] if e.get("name"))
+    if names:
+        text = (text + ". " if text else "Trophies: ") + "Latest: " + names
+    return text
 
 
 # ---- card summary: earned / total per game ----
