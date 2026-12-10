@@ -29,6 +29,10 @@ Intelligent Home (IH) is a set of small Home Assistant add-ons. Each one does on
 
 Nothing is copied by hand between add-ons.
 
+## Set-up guide
+
+For a full walk-through of a clean install, read [docs/clean-install-walkthrough.md](docs/clean-install-walkthrough.md). It follows the steps above in order and says what you should see after each one.
+
 ## Add-ons
 
 ### Orchestrator
@@ -41,63 +45,103 @@ Nothing is copied by hand between add-ons.
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - Discord** (`ih_discord`) | Discord transport: one bot token, one poller per channel, signed MQTT bus for feature modules (ih_discord_house, ih_discord_shopping). | `mqtt` | [DOCS](ih_discord/DOCS.md) |
-| **Intelligent Home - Discord - AI Bot** (`ih_discord_ai_bot`) | Discord AI bot: answers messages from allow-listed users on chosen channel keys (bus module of ih_discord) by asking the AI layer API and posting the reply. | `ih_discord`, `ih_ai_layer`, `mqtt` | [DOCS](ih_discord_ai_bot/DOCS.md) |
-| **Intelligent Home - Discord - Codex** (`ih_discord_codex`) | Private Codex coding conversations through the signed Discord transport, isolated from Home Assistant configuration. | `ih_discord`, `mqtt` | [DOCS](ih_discord_codex/DOCS.md) |
-| **Intelligent Home - Discord - House** (`ih_discord_house`) | House status commands for Discord as a bus module of ih_discord (who is home, alarm, bins, heating, one device). | `ih_discord`, `mqtt` | [DOCS](ih_discord_house/DOCS.md) |
-| **Intelligent Home - Discord - Shopping** (`ih_discord_shopping`) | Shopping list commands for Discord as a bus module of ih_discord (add items, shop checklist by aisle with tick reactions, got ...). | `ih_discord`, `mqtt` | [DOCS](ih_discord_shopping/DOCS.md) |
-| **Intelligent Home - Discord - Task channels** (`ih_discord_taskchannels`) | Task channels for Discord as a bus module of ih_discord (one private channel per task, Work in Progress and Done categories, goal as topic, daily cleanup of old done channels). | `ih_discord`, `mqtt` | [DOCS](ih_discord_taskchannels/DOCS.md) |
-| **Intelligent Home - Orchestration - Inbox** (`ih_orchestration_inbox`) | Orchestration inbox: durable queue of messages on chosen Discord channel keys (bus module of ih_discord), eye-emoji acknowledgement, token-protected read API. Never answers in the channel. | `ih_discord`, `mqtt` | [DOCS](ih_orchestration_inbox/DOCS.md) |
+| **Intelligent Home - Discord** (`ih_discord`) | Discord transport: holds the one bot token, reads each channel once (cursor + journal) and lets separate feature add-ons (ih_discord_house, ih_discord_shopping, ...) answer through a signed MQTT bus. | nothing else | [DOCS](ih_discord/DOCS.md) |
+| **Intelligent Home - Discord - AI Bot** (`ih_discord_ai_bot`) | Answers messages on chosen Discord channel keys with the Intelligent Home AI layer, as a module of the ih_discord transport. | nothing else | [DOCS](ih_discord_ai_bot/DOCS.md) |
+| **Intelligent Home - Discord - Codex** (`ih_discord_codex`) | A private Codex worker with filtered Home Assistant tools and a private IH code review branch, connected through the signed Discord transport. | nothing else | [DOCS](ih_discord_codex/DOCS.md) |
+| **Intelligent Home - Discord - House** (`ih_discord_house`) | House status commands (who is home, alarm, bins, heating, status of one device) as a module of the ih_discord transport. | nothing else | [DOCS](ih_discord_house/DOCS.md) |
+| **Intelligent Home - Discord - Shopping** (`ih_discord_shopping`) | Shopping list commands (add items, shop checklist by aisle with tick reactions, got ...) as a module of the ih_discord transport. | nothing else | [DOCS](ih_discord_shopping/DOCS.md) |
+| **Intelligent Home - Discord - Task channels** (`ih_discord_taskchannels`) | One private Discord channel per task, as a module of the ih_discord transport: commands new / done / reopen / list in a commands channel, goal as channel topic, Work in Progress and Done categories, daily cleanup of old done channels. | nothing else | [DOCS](ih_discord_taskchannels/DOCS.md) |
+| **Intelligent Home - Orchestration - Inbox** (`ih_orchestration_inbox`) | Durable inbox for messages on chosen Discord channel keys, as a module of the ih_discord transport. | nothing else | [DOCS](ih_orchestration_inbox/DOCS.md) |
 
 ### Jobs
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - Jobs** (`ih_jobs`) | Parent of the Jobs family; lists and triggers the child job add-ons. | `mqtt` | [DOCS](ih_jobs/DOCS.md) |
-| **Intelligent Home - Jobs - Backup** (`ih_jobs_backup`) | Child of Intelligent Home - Jobs: backup storage sensors. | `ih_jobs` | [DOCS](ih_jobs_backup/DOCS.md) |
-| **Intelligent Home - Jobs - Met Office** (`ih_jobs_metoffice`) | Child of Intelligent Home - Jobs: Met Office forecast sensors. | `ih_jobs` | [DOCS](ih_jobs_metoffice/DOCS.md) |
-| **Intelligent Home - Jobs - AI Trust Test** (`ih_jobs_trust`) | Child of Intelligent Home - Jobs: monthly trust test of the outside AIs via the AI layer, adds a review to-do. | `ih_jobs`, `ih_ai_layer` | [DOCS](ih_jobs_trust/DOCS.md) |
+| **Intelligent Home - Jobs** (`ih_jobs`) | PARENT of the Jobs family. | nothing else | [DOCS](ih_jobs/DOCS.md) |
+| **Intelligent Home - Jobs - Backup** (`ih_jobs_backup`) | Child of Intelligent Home - Jobs. | nothing else | [DOCS](ih_jobs_backup/DOCS.md) |
+| **Intelligent Home - Jobs - Met Office** (`ih_jobs_metoffice`) | Child of Intelligent Home - Jobs. | nothing else | [DOCS](ih_jobs_metoffice/DOCS.md) |
+| **Intelligent Home - Jobs - AI Trust Test** (`ih_jobs_trust`) | Child of Intelligent Home - Jobs. | nothing else | [DOCS](ih_jobs_trust/DOCS.md) |
 
 ### AI layer
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - AI Layer** (`ih_ai_layer`) | Intelligent Home - AI Layer: routes AI requests to AI providers (built in) and agent add-ons. | nothing else | [DOCS](ih_ai_layer/DOCS.md) |
-| **Intelligent Home - AI Layer - Claude CLI Agent** (`ih_ai_layer_claude_cli`) | Agent of Intelligent Home - AI Layer: general questions and summaries via the Claude Code CLI (text scrubbed first). | `ih_ai_layer` | [DOCS](ih_ai_layer_claude_cli/DOCS.md) |
-| **Intelligent Home - AI Layer - Ollama Agent** (`ih_ai_layer_ollama`) | Agent of Intelligent Home - AI Layer: general questions, summaries and picture questions through an Ollama server on another machine (never on the Pi; empty address = off). | `ih_ai_layer` | [DOCS](ih_ai_layer_ollama/DOCS.md) |
+| **Intelligent Home - Ollama** (`ih_ollama`) | A small local AI engine (Ollama) for the other Intelligent Home add-ons: pictures, private text and search without sending anything off the home network. | nothing else | [DOCS](ih_ollama/DOCS.md) |
+| **Intelligent Home - AI Layer** (`ih_ai_layer`) | Routes an AI request (text + optional capability) to an AI provider and returns the answer. | nothing else | [DOCS](ih_ai_layer/DOCS.md) |
+| **Intelligent Home - AI Layer - Claude CLI Agent** (`ih_ai_layer_claude_cli`) | Agent of Intelligent Home - AI Layer. | nothing else | [DOCS](ih_ai_layer_claude_cli/DOCS.md) |
+| **Intelligent Home - AI Layer - Ollama Agent** (`ih_ai_layer_ollama`) | Agent of Intelligent Home - AI Layer. | nothing else | [DOCS](ih_ai_layer_ollama/DOCS.md) |
+| **Intelligent Home - Kokoro** (`ih_kokoro`) | A natural-sounding local voice (Kokoro) for Home Assistant speech, served over the Wyoming protocol. | nothing else | [DOCS](ih_kokoro/DOCS.md) |
 
 ### Games
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - Games** (`ih_games`) | Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) into friendly chat: decides what is worth saying and queues messages for the chat bots. | `ih_discord`, `mqtt` | [DOCS](ih_games/DOCS.md) |
-
-### Tasks
-
-| Add-on | What it does | Needs | Docs |
-|---|---|---|---|
-| **Intelligent Home - Tasks** (`ih_tasks`) | One list of tasks with stages, one approval step by the owner, questions as a flag on the task, and a full history (board page, token API, own database). | nothing else | [DOCS](ih_tasks/DOCS.md) |
-| **Intelligent Home - News** (`ih_news`) | UK headlines from the BBC News UK feed (Guardian fallback) every 15 minutes, with a black-and-white dithered picture for the Kindle; own database, token API, page. Dry by default. | nothing else | [DOCS](ih_news/DOCS.md) |
-| **Intelligent Home - Themed Events** (`ih_themed_events`) | Halloween, New Year's Eve and future events as data: date, lights, speakers, checklist, a review after each run, and a generator for the standard Home Assistant pieces (text only; own database, token API, page). | nothing else | [DOCS](ih_themed_events/DOCS.md) |
-| **Intelligent Home - Assets** (`ih_assets`) | Things you own with a low and high resale value each, totals, and a low/high value-over-time chart (own database, token API, page). Publishes `sensor.assets_low` and `sensor.assets_high` only in live mode. | nothing else | [DOCS](ih_assets/DOCS.md) |
+| **Intelligent Home - Games** (`ih_games`) | Game activity facts feeds and chat message orchestrator. | nothing else | [DOCS](ih_games/DOCS.md) |
 
 ### Cooking
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - Cooking** (`ih_cooking`) | Data owner for recipes and the meal plan, plus the meal-vs-calendar check (dry cook control, recipes page). | nothing else | [DOCS](ih_cooking/DOCS.md) |
+| **Intelligent Home - Cooking** (`ih_cooking`) | Data owner for recipes and the meal plan, the recipes page (ingress), the weekly meal-vs-calendar check and the cook engine (oven steps, Discord, wall display row, HomePod). | nothing else | [DOCS](ih_cooking/DOCS.md) |
 
 ### Brain
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - Brain** (`ih_brain`) | Serves House Brain notes to Claude over MCP and provides an admin-only ingress UI for browsing, searching and mapping notes. | nothing else | [DOCS](ih_brain/DOCS.md) |
+| **Intelligent Home - Brain** (`ih_brain`) | Serves House Brain notes to Claude over MCP and provides an admin-only ingress UI to browse, search and read notes. | nothing else | [DOCS](ih_brain/DOCS.md) |
 
 ### Assistant
 
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
-| **Intelligent Home - Assistant - Personas** (`ih_assistant`) | Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins and sends replies written elsewhere. | nothing else | [DOCS](ih_assistant/DOCS.md) |
+| **Intelligent Home - Assistant - Personas** (`ih_assistant`) | Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins, and sends replies written elsewhere. | nothing else | [DOCS](ih_assistant/DOCS.md) |
+
+### Data
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Data** (`ih_data`) | Read-only data hub: one interface for weather, rail, bus, car, fires, news, showtimes, places and route (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. | nothing else | [DOCS](ih_data/DOCS.md) |
+| **Intelligent Home - News** (`ih_news`) | Fetches UK headlines (BBC News UK feed, Guardian UK as fallback) every 15 minutes, keeps them in its own database with a black-and-white dithered picture sized for the Kindle, and also fetches the full article text, and serves them on a token API and a page. | nothing else | [DOCS](ih_news/DOCS.md) |
+| **Intelligent Home - Room Insights** (`ih_room_insights`) | Read-only room insights from Home Assistant history: learned warm-up minutes per room, frozen-valve check, mould risk from humidity, heating race, Nest schedule, heating days, gas per degree-day. | nothing else | [DOCS](ih_room_insights/DOCS.md) |
+| **Intelligent Home - Transport** (`ih_transport`) | Buses, trains, cars and selected flight information in one place. | nothing else | [DOCS](ih_transport/DOCS.md) |
+| **Intelligent Home - Where** (`ih_where`) | Read-only room finder: says whether each person is home and, when the evidence allows, which room. | nothing else | [DOCS](ih_where/DOCS.md) |
+
+### Work and tasks
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Work** (`ih_work`) | The work queue for Claude: one line of jobs (first in, first out) with leases, the pace gate (day and night levels) and a task view. | nothing else | [DOCS](ih_work/DOCS.md) |
+| **Intelligent Home - Tasks** (`ih_tasks`) | One list of tasks with clear stages (To do, Planning, Approved, Implementing, Verifying, Done, Closed with a reason). | nothing else | [DOCS](ih_tasks/DOCS.md) |
+| **Intelligent Home - Usage Trace** (`ih_usage_trace`) | Shows what used your Claude allowance. | nothing else | [DOCS](ih_usage_trace/DOCS.md) |
+| **Intelligent Home - Work Runner** (`ih_work_runner`) | Runs the Claude work for the Work add-on: claims a job, runs it with the Claude CLI, reports the result on the task. | nothing else | [DOCS](ih_work_runner/DOCS.md) |
+
+### Displays
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Displays** (`ih_displays`) | Shared display profiles for Intelligent Home display adapters. | nothing else | [DOCS](ih_displays/DOCS.md) |
+| **Intelligent Home - Kindle Display** (`ih_display_kindle`) | Preview an existing Kindle display picture. | nothing else | [DOCS](ih_display_kindle/DOCS.md) |
+| **Intelligent Home - Wall Display** (`ih_display_wall`) | Preview and manage a wall display. | nothing else | [DOCS](ih_display_wall/DOCS.md) |
+
+### Lifestyle
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Assets** (`ih_assets`) | Things you own (games, DVDs, toys, devices, books) with a low and high resale value each, total tiles and a low/high value-over-time chart. | nothing else | [DOCS](ih_assets/DOCS.md) |
+| **Intelligent Home - Lifestyle - Groceries** (`ih_lifestyle_groceries`) | Everything the house buys: item library plus the receipts ledger (whole receipts, price changes, due-again). | nothing else | [DOCS](ih_lifestyle_groceries/DOCS.md) |
+| **Intelligent Home - Lifestyle - Money** (`ih_lifestyle_money`) | Private contracts, leases and loan records with calculated balances. | nothing else | [DOCS](ih_lifestyle_money/DOCS.md) |
+| **Intelligent Home - Lifestyle - Shopping** (`ih_lifestyle_shopping`) | Shopping list, store layouts, staples and spending. | nothing else | [DOCS](ih_lifestyle_shopping/DOCS.md) |
+
+### House tools
+
+| Add-on | What it does | Needs | Docs |
+|---|---|---|---|
+| **Intelligent Home - Email** (`ih_email`) | Lets the AI Layer assistant look through the house mailbox, pull facts out of an email, and reply or send. | nothing else | [DOCS](ih_email/DOCS.md) |
+| **Intelligent Home - Add-on Watchdog** (`ih_addon_watchdog`) | Watches every add-on: finds stopped or hung ones, restarts them safely (cool-down, hourly limit, never-restart list), saves the log lines and files one high-priority task. | nothing else | [DOCS](ih_addon_watchdog/DOCS.md) |
+| **Intelligent Home - Files** (`ih_files`) | Per-person Samba logins, family and guest folders, owner-only brain share | nothing else | [DOCS](ih_files/DOCS.md) |
+| **Intelligent Home - Parcel check** (`ih_parcel_check`) | Looks at saved doorstep pictures through the Intelligent Home AI layer (capability vision) and says whether a parcel was left. | nothing else | [DOCS](ih_parcel_check/DOCS.md) |
+| **Intelligent Home - Speaker** (`ih_speaker`) | Text-to-speech tool for the house speakers with a clip cache and an admin page (can also send the clip as a Discord voice message). | nothing else | [DOCS](ih_speaker/DOCS.md) |
+| **Intelligent Home - Themed Events** (`ih_themed_events`) | Themed events (Halloween, New Year's Eve, birthdays, ...) kept as data: date, lights, speakers, sounds folder, automations to pause, effects, auto-off time, a checklist and a review after each run. | nothing else | [DOCS](ih_themed_events/DOCS.md) |
 
 "Needs" lists the add-ons and services a module depends on. `mqtt` is an MQTT broker you run yourself (for example the Mosquitto add-on).
 
