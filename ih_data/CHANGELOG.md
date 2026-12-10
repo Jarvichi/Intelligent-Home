@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-12-10
+- Bus rows get `deck` (`single`, `double` or null while unknown), from the fleet number. Looked up in a background thread from bustimes.org HTML pages (vehicle page, then the operator fleet list `bus_fleet_url`; at most 1 request a second; never waits in a bus answer; a failed lookup retries after 6 h) and kept in /data/bus_types.json. Ported from rob_bus. New options `bus_deck` (default true), `bus_fleet_url` (https://bustimes.org/... only), `bus_deck_types` (lines `<fleet no>:<double|single|type text>` to seed or pin).
+
 ## [0.12.0] - 2026-12-10
 - New topic `costs`: running energy costs in pounds (Octopus electricity and gas, heating) for today, this week, this month and the last N days (`days`, 1 to 366, default 30). A collector reads the Home Assistant cost sensors every 15 minutes (read only; the meter ids are found by pattern) and keeps one row per day in a new table `costs_daily` in the hub's own database, because the sensors reset every day. A sensor that is missing or unavailable never overwrites an earlier value; yesterday's row is finished from the "previous" sensors. Served only to clients named in the new option `costs_clients` (default empty = nobody; the ingress page can always look). Numbers only. New Costs card on the ingress page. Nothing existing changes.
 

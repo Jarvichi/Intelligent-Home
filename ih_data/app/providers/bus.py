@@ -20,6 +20,7 @@ bus_routes entries: "<stop code>:<inbound|outbound>:<point>;<point>;..." points 
 equals the stop code (else the point within 0.1 km of the stop's bus_stops position) is the stop, later points are beyond it. Bad lines are ignored.
 """
 import math
+import os
 import re
 import threading
 import time
@@ -276,6 +277,9 @@ class Bus:
                 pass
         self.routes = parse_routes(opts.get('bus_routes'), self.stops)
         self.policy = make_policy(opts)
+        lookup = opts.get('bus_deck') is True      # off when the option is absent (tests): no outside requests
+        from providers.bus_deck import Decks
+        self.decks = Decks(opts.get('bus_deck_types'), str(opts.get('bus_fleet_url') or ''), os.path.join(os.environ.get('IHDATA_DATA', '/data'), 'bus_types.json') if lookup else None, background=lookup)
         self.clock = clock
         self.opener = opener or urllib.request.build_opener(NoRedirect())
         self.lock = threading.Lock()
@@ -337,7 +341,7 @@ class Bus:
             age = (now - b['rec'].timestamp()) / 60 if b['rec'].tzinfo else 0.0
             row = {'vehicle': str(b['veh'] or '')[:40], 'direction': b['dir'], 'origin': str(b['origin'] or '')[:80], 'destination': str(b['dest'] or '')[:80],
                    'lat': round(b['lat'], 5), 'lon': round(b['lon'], 5), 'recorded_at': b['rec'].isoformat(), 'age_min': round(age, 1), 'stale': age > STALE_BUS_MIN,
-                   'journey_code': str(b.get('code') or '')[:60]}
+                   'journey_code': str(b.get('code') or '')[:60], 'deck': self.decks.deck(b['veh'])}
             if pos:
                 d = km(pos, (b['lat'], b['lon']))
                 row['distance_km'] = round(d, 2)
