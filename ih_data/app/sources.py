@@ -5,6 +5,9 @@ SOURCES = {
     'weather': dict(title='Weather', source='Home Assistant weather entity (the Met Office job, then weather.forecast_home)', safe=True,
                     holds='Conditions now, then high/low, condition and rain chance per day, up to 7 days.',
                     params=[('days', 'optional, 1 to 7, default 3')], example='/data/weather?days=3', preview={'days': '2'}, option='weather_entity'),
+    'costs': dict(title='Running costs', source='Home Assistant cost sensors (Octopus electricity and gas, heating); kept day by day in the hub database', safe=True,
+                  holds='Pounds for electricity, gas and heating: today, this week, this month and the last N days. Numbers only. Only the clients named in costs_clients may ask.',
+                  params=[('days', 'optional, 1 to 366, default 30')], example='/data/costs?days=7', preview={'days': '7'}, option='costs_clients'),
     'fires': dict(title='Log-burner fires', source='Fire Advisor plugin of IH Jobs (the owner keeps the history; this only reads it)', safe=True,
                   holds='Every fire lit: start, end, room, room temperature before and after, outside temperature. Not who was at home.',
                   params=[('days', 'optional, only fires from the last N days'), ('limit', 'optional, newest N, up to 500')], example='/data/fires?days=30',
@@ -45,6 +48,8 @@ def ready(topic, hub):
         return bool(hub.fires.url and hub.fires.token)
     if topic == 'car':
         return bool(hub.cars)
+    if topic == 'costs':
+        return bool(hub.costs.allowed)
     if topic == 'rail':
         return hub.rail is not None and bool(o.get('rtt_api_token'))
     if topic == 'bus':
