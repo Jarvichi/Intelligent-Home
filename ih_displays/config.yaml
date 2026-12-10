@@ -1,5 +1,5 @@
 name: "Intelligent Home - Displays"
-version: "0.12.7"
+version: "0.12.8"
 slug: ih_displays
 image: "ghcr.io/jarvichi/{arch}-ih_displays"
 description: "Shared display profiles for Intelligent Home display adapters."
@@ -38,6 +38,10 @@ options:
   alert_co_entity: ""
   alert_saving_calendar: ""
   alert_dismissed_entity: ""
+  alert_bus_url: ""
+  alert_bus_token: ""
+  alert_bus_route: ""
+  alert_bus_stops: []
   robots: []
   robot_weather_entity: ""
   robot_forecast_entity: ""
@@ -84,6 +88,11 @@ schema:
   alert_co_entity: str?
   alert_saving_calendar: str?
   alert_dismissed_entity: str?
+  alert_bus_url: str?
+  alert_bus_token: password?
+  alert_bus_route: str?
+  alert_bus_stops:
+    - str
   robots:
     - name: str
       kind: list(vacuum|mower)
