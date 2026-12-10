@@ -9,15 +9,16 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 import hmac, json, time
 
 from sources import SOURCES, ready
-from providers import bus, car, fires, news, places, rail, route, showtimes, weather
+from providers import bus, car, costs, fires, news, places, rail, route, showtimes, weather
 
-PROVIDERS = {weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route}
+PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route}
 PARAMS = ('all', 'cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
     (1, 'CREATE TABLE last_good(key TEXT PRIMARY KEY, at REAL NOT NULL, body TEXT NOT NULL)'),
     (2, 'CREATE TABLE usage(client TEXT NOT NULL, topic TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, last REAL, PRIMARY KEY(client, topic, day))'),
+    (3, costs.MIGRATION),
 ]
 
 
@@ -39,6 +40,7 @@ class Hub:
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self.cars = car.parse_cars(opts.get('cars'))
+        self.costs = costs.Costs(db, opts, clock=clock)
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
         self._cache = {}
         self.news = news.News(opts, clock=clock, opener=news_opener)
@@ -75,6 +77,8 @@ class Hub:
         if p is None or (sub and topic != 'car'):
             return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
         now = self.clock()
+        if topic == 'costs' and not self.costs.allows(client):
+            return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # money numbers only reach the clients named in costs_clients
         if count:
             self._count(client, topic, now)
         clean = {k: v for k, v in sorted(params.items()) if k in PARAMS}
@@ -103,6 +107,8 @@ class Hub:
                 data = p.get(self.ha, self.cars, clean, now)
             elif topic == 'fires':
                 data = p.get(self.fires, clean, now)
+            elif topic == 'costs':
+                data = p.get(self.costs, clean, now)
             else:
                 data = p.get(self.ha, clean, now)
             stale = bool(isinstance(data, dict) and data.get('stale'))     # a provider may serve its own last answer, flagged
@@ -116,7 +122,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'fires', 'news', 'showtimes', 'places', 'route'):
+            if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:

@@ -191,7 +191,7 @@ class Degraded(Base):
         self.assertEqual(s2.corrupt, [])
 
     def test_too_new_schema_runs_degraded_and_file_untouched(self):
-        d = ihdb.open_db(self.p('ih.db'), workdb.MIGRATIONS + [(2, 'CREATE TABLE future(x)')])
+        d = ihdb.open_db(self.p('ih.db'), workdb.MIGRATIONS + [(3, 'CREATE TABLE future(x)')])
         d.close()
         digest = self.digest()
         s = self.store()
@@ -304,7 +304,7 @@ class Nightly(Base):
         self.stores.append(svc.store)
         st = svc.status()
         self.assertFalse(st['db_degraded'])
-        self.assertEqual(st['db']['schema_version'], 1)
+        self.assertEqual(st['db']['schema_version'], workdb.EXPECTED_SCHEMA)
 
 
 class Reader(Base):

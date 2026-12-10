@@ -1,7 +1,10 @@
 # Changelog
 
-## [0.10.1] - 2026-12-10
+## [0.11.1] - 2026-12-10
 - Add icon, logo and `options.example.json`; changelog headings now use the `## [version]` form. No code change.
+
+## [0.11.0]
+- The Buses tab no longer depends on a Home Assistant dashboard (task #603). It draws live status, the weekly timetable (Monday to Sunday), a filterable journey history and the bus-type controls itself, from the entities the bus job publishes (new read-only `GET api/bus/page`; bus types use the existing `api/bus/types`). The "Could not find a unique Transport dashboard" error is gone. The IH Jobs transport_page plugin is retired separately.
 
 ## [0.10.0]
 - Car tab (task #615, Andrew 9 Dec 2026): when a car reports a location, a map sits beside the car picture, with a red dot on the car, "Open in Apple Maps" and the OpenStreetMap credit. The Pi fetches the map tiles (`GET api/map/tile/<z>/<x>/<y>`) and caches them on disk for 30 days, so the tile service sees only the Pi (never the phone) and a parked car costs no requests. Only a tile number (about a 1 km square, 3 x 3 tiles around the car at zoom 15) is ever asked for, never the exact coordinates. At most one tile fetch at a time, with a short delay. New options `map_enabled` (default true) and `map_tile_url` (https only, `{z}/{x}/{y}`; default OpenStreetMap).

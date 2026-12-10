@@ -6,7 +6,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var KNOWN = { 'assistant': 'var(--u-src-assistant)', 'worker': 'var(--u-src-worker)', 'task-channel': 'var(--u-src-task-channel)', 'inbox-sort': 'var(--u-src-inbox-sort)' };
   var SPARE = ['var(--u-src-other)', 'var(--u-src-other2)', 'var(--ih-muted)'];
-  var st = { series: [], jumps: [], events: [], sources: [], threshold: 2, mode: '' };
+  var st = { series: [], jumps: [], events: [], sources: [], threshold: 2, mode: '', view: null, geo: null, since: 0 };
+  var Z = window.UsageZoom;
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag), k;
@@ -38,6 +39,21 @@
     return SPARE[Math.min(others.indexOf(source), SPARE.length - 1)] || SPARE[0];
   }
   function period() { return parseInt($('f-period').value, 10) || 0; }
+  function nowTs() { return Math.floor(Date.now() / 1000); }
+  // Limits of the loaded data. Pan and zoom stay inside them.
+  function bounds() {
+    var now = nowTs(), min = st.since;
+    if (!min) min = st.series.length ? st.series[0].ts : now - 86400;
+    st.events.forEach(function (e) { if (!st.since && e.start < min) min = e.start; });
+    return { min: Math.min(min, now - Z.MIN_SPAN), max: now };
+  }
+  // The visible window: the user's pan/zoom view, else the Period preset ending now.
+  function win() {
+    var b = bounds();
+    if (st.view) return Z.clamp(st.view, b.min, b.max);
+    return { from: period() ? Math.max(b.min, b.max - period()) : b.min, to: b.max };
+  }
+  function overlaps(e, w) { return e.shown_end >= w.from && e.start <= w.to; }
   function matches(e) {
     var q = $('f-search').value.trim().toLowerCase(), s = $('f-source').value;
     if (s && e.source !== s) return false;
@@ -70,14 +86,14 @@
   }
 
   function draw() {
-    var host = $('plot'), now = Math.floor(Date.now() / 1000);
+    var host = $('plot'), w = win();
     var evs = st.events.filter(matches);
     var lanes = st.sources.filter(function (s) { return !$('f-source').value || s === $('f-source').value; });
-    var from = period() ? now - period() : (st.series.length ? st.series[0].ts : now - 86400);
-    var to = now;
+    var from = w.from, to = w.to;
     var W = Math.max(320, host.clientWidth || 640), small = W < 520;
     var m = { l: 36, r: 10, t: 10, b: 22 }, ph = small ? 170 : 220, lane = 22, H = m.t + ph + m.b + 8 + lanes.length * lane;
     var pw = W - m.l - m.r;
+    st.geo = { W: W, l: m.l, pw: pw };
     var maxv = 10;
     st.series.forEach(function (p) { maxv = Math.max(maxv, p.session || 0, p.week || 0); });
     maxv = Math.min(100, Math.ceil(maxv / 10) * 10);
@@ -92,7 +108,10 @@
     }
     for (g = 0; g <= (small ? 3 : 5); g++) {
       var t = from + (to - from) / (small ? 3 : 5) * g;
-      s.appendChild(svg('text', { x: Math.min(W - m.r - 30, Math.max(m.l, X(t) - 30)), y: m.t + ph + 15 }, new Date(t * 1000).toLocaleString(undefined, period() && period() <= 259200 ? { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' })));
+      var span = to - from, opt = span < 259200 ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' };
+      if (span < 1200) opt.second = '2-digit';
+      if (span >= 21600 && span < 259200) { opt.day = 'numeric'; opt.month = 'short'; }
+      s.appendChild(svg('text', { x: Math.min(W - m.r - 30, Math.max(m.l, X(t) - 30)), y: m.t + ph + 15 }, new Date(t * 1000).toLocaleString(undefined, opt)));
     }
     // faint full-height shading so a band can be matched to the line; identity comes from the lane and the label
     evs.forEach(function (e) {
@@ -102,17 +121,22 @@
       r.style.fill = colour(e.source);
       s.appendChild(r);
     });
+    var clipId = 'u-clip';
+    var defs = svg('defs', {}), cp = svg('clipPath', { id: clipId });
+    cp.appendChild(svg('rect', { x: m.l, y: m.t, width: pw, height: ph }));
+    defs.appendChild(cp);
+    s.appendChild(defs);
     ['week', 'session'].forEach(function (k) {
       var d = '', pen = false;
       st.series.forEach(function (p) {
-        if (p[k] === null || p.ts < from) return;
+        if (p[k] === null || p.ts < from - (to - from) || p.ts > to + (to - from)) return;
         d += (pen ? 'L' : 'M') + X(p.ts).toFixed(1) + ' ' + Y(p[k]).toFixed(1);
         pen = true;
       });
-      if (d) s.appendChild(svg('path', { 'class': 'u-line', 'data-k': k, d: d }));
+      if (d) s.appendChild(svg('path', { 'class': 'u-line', 'data-k': k, d: d, 'clip-path': 'url(#' + clipId + ')' }));
     });
     st.jumps.forEach(function (j) {
-      if (j.ts < from) return;
+      if (j.ts < from || j.ts > to) return;
       var yv = (st.series.filter(function (p) { return p.ts === j.ts; })[0] || {})[j.metric];
       var c = svg('circle', { 'class': 'u-jump', cx: X(j.ts), cy: Y(yv === undefined || yv === null ? 0 : yv), r: 6 });
       c.appendChild(svg('title', {}, 'Unattributed ' + j.metric + ' rise of ' + j.rise + ' points at ' + fmt(j.ts)));
@@ -142,7 +166,7 @@
     hit.addEventListener('mousemove', function (ev) {
       var box = s.getBoundingClientRect(), px = (ev.clientX - box.left) / box.width * W, t = from + (px - m.l) / pw * (to - from);
       var near = null;
-      st.series.forEach(function (p) { if (p.ts >= from && (!near || Math.abs(p.ts - t) < Math.abs(near.ts - t))) near = p; });
+      st.series.forEach(function (p) { if (p.ts >= from && p.ts <= to && (!near || Math.abs(p.ts - t) < Math.abs(near.ts - t))) near = p; });
       if (!near) return;
       cross.setAttribute('x1', X(near.ts)); cross.setAttribute('x2', X(near.ts)); cross.setAttribute('visibility', 'visible');
       showTip([fmt(near.ts), 'Session ' + (near.session === null ? 'n/a' : near.session + '%'), 'Week ' + (near.week === null ? 'n/a' : near.week + '%')], ev.clientX, ev.clientY);
@@ -152,12 +176,12 @@
     clear(host);
     host.appendChild(s);
     legend(lanes);
-    $('chart-note').textContent = st.series.length ? 'Usage is sampled about every 5 minutes, so an event is matched to a rise by time window. Hover or focus a band for its label.' : 'No usage samples yet. The first one arrives within 5 minutes of the add-on starting.';
+    $('chart-note').textContent = st.series.length ? 'Drag to pan, pinch or scroll to zoom (down to 10 minutes). Usage is sampled about every 5 minutes, so an event is matched to a rise by time window. Hover or focus a band for its label.' : 'No usage samples yet. The first one arrives within 5 minutes of the add-on starting.';
   }
 
   function fillTables() {
-    var from = period() ? Math.floor(Date.now() / 1000) - period() : 0;
-    var evs = st.events.filter(matches), tb = $('events').tBodies[0];
+    var w = win(), from = w.from;
+    var evs = st.events.filter(matches).filter(function (e) { return overlaps(e, w); }), tb = $('events').tBodies[0];
     clear(tb);
     evs.forEach(function (e) {
       tb.appendChild(el('tr', {}, [el('td', { text: fmt(e.start) }), el('td', { text: e.source }), el('td', { text: e.label }), el('td', { text: e.ref }),
@@ -166,7 +190,7 @@
     $('events').hidden = !evs.length;
     $('events-empty').hidden = !!evs.length;
     $('f-count').textContent = evs.length + (evs.length === 1 ? ' event' : ' events');
-    var js = st.jumps.filter(function (j) { return j.ts >= from; }).reverse(), jb = $('jumps').tBodies[0];
+    var js = st.jumps.filter(function (j) { return j.ts >= from && j.ts <= w.to; }).reverse(), jb = $('jumps').tBodies[0];
     clear(jb);
     js.forEach(function (j) {
       jb.appendChild(el('tr', {}, [el('td', { text: fmt(j.ts) }), el('td', { text: j.metric === 'session' ? 'Session' : 'Week' }), el('td', { text: '+' + j.rise })]));
@@ -200,7 +224,8 @@
   }
 
   function load() {
-    var since = period() ? Math.floor(Date.now() / 1000) - period() : 0;
+    var since = period() ? nowTs() - Math.max(period(), 86400) : 0;
+    st.since = since;
     return Promise.all([api('/series?since=' + since), api('/events?since=' + since), api('/status')]).then(function (r) {
       st.series = r[0].series; st.jumps = r[0].jumps; st.threshold = r[0].jump_threshold; st.events = r[1].events; st.mode = r[2].mode;
       var set = {};
@@ -223,12 +248,72 @@
     });
   }
 
+  // Pan and zoom. Pointer events on the plot box (it survives redraws): one pointer drags, two pointers pinch, the wheel zooms.
+  var raf = 0, tbl = 0;
+  function setView(v) {
+    st.view = v;
+    if (!raf) raf = requestAnimationFrame(function () { raf = 0; draw(); });
+    clearTimeout(tbl); tbl = setTimeout(fillTables, 150);
+  }
+  function fracOf(clientX) {
+    var host = $('plot'), box = host.getBoundingClientRect(), g = st.geo || { W: box.width, l: 0, pw: box.width };
+    return Math.min(1, Math.max(0, ((clientX - box.left) / box.width * g.W - g.l) / g.pw));
+  }
+  function zoomBy(factor, frac, base) {
+    var b = bounds(), v = base || win();
+    setView(Z.zoomAnchor(v, factor, v.from + frac * (v.to - v.from), frac, b.min, b.max));
+  }
+  function initGestures() {
+    var host = $('plot'), ptrs = {}, g = null;
+    function ids() { return Object.keys(ptrs); }
+    function begin() {
+      var k = ids(), v = win();
+      if (k.length === 1) g = { kind: 'pan', x: ptrs[k[0]].x, v: v };
+      else if (k.length >= 2) {
+        var a = ptrs[k[0]], c = ptrs[k[1]], mid = (a.x + c.x) / 2;
+        g = { kind: 'pinch', d: Math.max(10, Math.abs(a.x - c.x)), v: v, frac: fracOf(mid) };
+        g.t = v.from + g.frac * (v.to - v.from);
+      } else g = null;
+    }
+    host.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      ptrs[ev.pointerId] = { x: ev.clientX };
+      try { host.setPointerCapture(ev.pointerId); } catch (e) {}
+      begin();
+    });
+    host.addEventListener('pointermove', function (ev) {
+      if (!ptrs[ev.pointerId] || !g) return;
+      ptrs[ev.pointerId].x = ev.clientX;
+      var b = bounds(), box = host.getBoundingClientRect(), gg = st.geo;
+      if (g.kind === 'pan') {
+        var dt = -(ev.clientX - g.x) / box.width * gg.W / gg.pw * (g.v.to - g.v.from);
+        if (dt) { hideTip(); setView(Z.pan(g.v, dt, b.min, b.max)); }
+      } else {
+        var k = ids(), a = ptrs[k[0]], c = ptrs[k[1]];
+        if (!c) return;
+        var f = g.d / Math.max(10, Math.abs(a.x - c.x)), mid = fracOf((a.x + c.x) / 2);
+        setView(Z.zoomAnchor(g.v, f, g.t, mid, b.min, b.max));
+      }
+    });
+    function end(ev) { delete ptrs[ev.pointerId]; begin(); }
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
+    host.addEventListener('wheel', function (ev) {
+      ev.preventDefault();
+      zoomBy(Math.exp(Math.max(-300, Math.min(300, ev.deltaY)) * 0.003), fracOf(ev.clientX));
+    }, { passive: false });
+    $('z-in').addEventListener('click', function () { zoomBy(0.5, 0.5); });
+    $('z-out').addEventListener('click', function () { zoomBy(2, 0.5); });
+    $('z-reset').addEventListener('click', function () { st.view = null; render(); });
+  }
+
   function init() {
+    initGestures();
     fetch('ui.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (i) { $('purpose').textContent = i.purpose || ''; }).catch(function () {});
     $('f-search').addEventListener('input', render);
     $('f-source').addEventListener('change', render);
-    $('f-period').addEventListener('change', load);
-    $('f-clear').addEventListener('click', function () { $('f-search').value = ''; $('f-source').value = ''; $('f-period').value = '86400'; load(); });
+    $('f-period').addEventListener('change', function () { st.view = null; load(); });
+    $('f-clear').addEventListener('click', function () { $('f-search').value = ''; $('f-source').value = ''; $('f-period').value = '86400'; st.view = null; load(); });
     var tm;
     window.addEventListener('resize', function () { clearTimeout(tm); tm = setTimeout(draw, 120); });
     load();

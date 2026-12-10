@@ -261,6 +261,17 @@ class Files(unittest.TestCase):
         self.assertIn('/countdown', js)
         for bad in ('innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'confirm(', 'alert('): self.assertNotIn(bad, js)
 
+    def test_zoom_page_wiring_and_node_maths(self):
+        page = (self.UI / 'index.html').read_text(); js = (self.UI / 'ui.js').read_text()
+        for hook in ('id="z-in"', 'id="z-out"', 'id="z-reset"', 'value="3600"', 'value="21600"', 'src="zoomlib.js"'): self.assertIn(hook, page)
+        self.assertLess(page.index('zoomlib.js'), page.index('src="ui.js"'))
+        self.assertIn('pointermove', js); self.assertIn('wheel', js)
+        import shutil, subprocess
+        node = shutil.which('node')
+        if not node: self.skipTest('node not installed')
+        r = subprocess.run([node, str(ADDON / 'tests' / 'zoomlib.test.js')], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_versions_in_step_and_meta(self):
         cfg = (ADDON / 'config.yaml').read_text()
         ver = [l.split('"')[1] for l in cfg.splitlines() if l.startswith('version:')][0]

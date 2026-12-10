@@ -117,6 +117,8 @@ Jobs may relay up to 20 child reports from its signed registration channel. Chil
 
 ## How an add-on gets secrets, settings and other add-ons (the IH pattern)
 
+**This is the pattern for every IH add-on:** it registers with the orchestrator (manifest push to `/ingest`) and gets its secrets, shared settings and add-on lookups from this broker. See [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) and [docs/ADDON_AUTHOR_GUIDE.md](../docs/ADDON_AUTHOR_GUIDE.md) (includes a 5-step example).
+
 An add-on cannot read another add-on's options from the Supervisor. Ask the orchestrator instead. It is off until `enable_broker_api` is true, and it answers only what you allowed.
 
 **Set-up (once, in the orchestrator options):**

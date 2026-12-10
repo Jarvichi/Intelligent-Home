@@ -19,6 +19,7 @@ API on IHT_PORT (bearer token; an empty token refuses everything except /healthz
   POST /tasks/<n>/children {title, description?}   a child task under an Approved/Implementing parent (inherits the approval; the parent waits for all children)
   POST /tasks/<n>/remind {date, note?}   set a reminder for a future date and close the task ('Reminder set'); it returns to To do (high) that day and the Claude inbox is told   GET /reminders
   POST /tasks/<n>/relate {kind: blocked_by|depends_on|relates_to, task: m}   POST /tasks/<n>/unrelate {kind, task}   (GET /tasks/<n> shows relations + blocked)
+  POST /tasks/<n>/interactive {on?, reason}   a worker or the owner flags a task a night worker cannot finish (reason required to set); owner or worker may clear it; a move or close clears it
   POST /tasks/<n>/run_now {on?: true|false}   'Work this now': the owner asks for it (on, the default) or cancels it; a worker may only clear it (on: false)
   POST /tasks/merge {keep, merge: [n, ...]}   GET /tasks/duplicates   POST /tasks/duplicates/dismiss {ids: [n, ...]}
 The ingress page (IHT_UI_PORT, Home Assistant sign-in, admin only) uses the same routes under /api/ and always acts as the owner.
@@ -43,7 +44,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.15.4'
+VERSION = '0.16.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -70,6 +71,7 @@ TASK_POSTS = {   # action -> (allowed fields, required fields)
     'relate': ({'kind', 'task'}, {'kind', 'task'}),
     'unrelate': ({'kind', 'task'}, {'kind', 'task'}),
     'run_now': ({'on'}, set()),
+    'interactive': ({'on', 'reason'}, set()),
 }
 CREATE_FIELDS = (set(M.field_ids('create')) | set(M.API_ONLY_CREATE), {f['id'] for f in M.TASK_FIELDS if f.get('required')})
 TASK_PATH = re.compile(r'/tasks/(\d{1,9})(?:/([a-z_]+))?')
@@ -236,6 +238,8 @@ def dispatch(store, status, method, path, query, body, role, user=''):
         return store.withdraw_question(tid, actor, b('reason'))
     if action == 'run_now':
         return store.set_run_now(tid, actor, b('on', True))
+    if action == 'interactive':
+        return store.set_interactive(tid, actor, b('on', True), b('reason', ''))
     if action == 'remind':
         return store.set_reminder(tid, actor, b('date'), b('note', ''))
     if action == 'children':

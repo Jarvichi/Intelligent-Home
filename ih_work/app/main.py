@@ -5,7 +5,7 @@ API (bearer api_token; an empty token refuses everything except /healthz):
   POST /claim {consumer, lease_s?}   POST /heartbeat {id, consumer, lease_s?}   POST /complete {id, consumer, summary?}   POST /fail {id, consumer, error?}   POST /wait {id, consumer, kind, summary?}   POST /requeue {id}
   POST /cancel {id}   POST /retry {id}   GET /status
   POST /jobnotes {id, note?, flagged?, closed?}   GET /jobnotes/<job id>   (Agents dashboard: Andrew's note on an outside-AI job)
-  POST /workers/status {worker, stage, title?, ref?, started_at?, detail?, progress?, updated_at?}   GET /workers
+  POST /workers/status {worker, stage, title?, ref?, started_at?, detail?, progress?, updated_at?}   GET /workers   GET /log[?run=<run id>] (run and gate log, read only)
   GET /runs   POST /runs/settings {night?, day?}   POST /runs/start {pace_target, max_items|null, block_size?}   POST /runs/stop   GET /healthz (open)
 Unknown fields are refused. Nothing secret is logged or returned. stdlib only."""
 import hmac, json, logging, os, re, sys, threading, time
@@ -182,6 +182,8 @@ def make_handler(svc, token_of):
                 return self._run(svc.runs_view)
             if p == '/workers':
                 return self._run(svc.workers.view)
+            if p == '/log':
+                return self._run(lambda: svc.store.log_view((parse_qs(u.query).get('run') or [''])[0] or None))
             if p.startswith('/jobnotes/'):
                 return self._run(lambda: svc.jobnotes.get(p[10:][:40]))
             if p == '/list':

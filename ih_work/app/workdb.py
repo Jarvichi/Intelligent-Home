@@ -69,7 +69,21 @@ MIGRATIONS = [
         CREATE TABLE work_claims(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, at TEXT NOT NULL);
         CREATE INDEX work_claims_kind ON work_claims(kind, at);
         CREATE TABLE work_fed(mode TEXT NOT NULL, uid TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(mode, uid))""" % STATUS_SQL),
+    # 0.18.0: the run and gate log. Numbers and short reason texts only: no titles, no instructions (the status rule is "counts only").
+    (2, """CREATE TABLE work_runs(
+        run_id TEXT PRIMARY KEY, kind TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, pace_target REAL, dry INTEGER NOT NULL DEFAULT 0, band TEXT,
+        start_pace REAL, start_session REAL, start_week REAL, end_pace REAL, end_session REAL, end_week REAL,
+        items_picked INTEGER NOT NULL DEFAULT 0, end_reason TEXT, sprint_stop INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX work_runs_start ON work_runs(started_at);
+        CREATE TABLE work_gate_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, event TEXT NOT NULL, run_id TEXT, item TEXT, ref TEXT, cls TEXT,
+        band TEXT, pace REAL, session REAL, week REAL, reason TEXT);
+        CREATE INDEX work_gate_log_at ON work_gate_log(at);
+        CREATE INDEX work_gate_log_run ON work_gate_log(run_id, event)"""),
 ]
+LOG_KEEP_DAYS = 90                   # run and gate log retention (cleared once a day by maintain)
+LOG_EVENTS = ('gate', 'sprint', 'pick', 'finish')
+LOG_REASON_MAX = 160
 EXPECTED_SCHEMA = MIGRATIONS[-1][0]
 
 _LOG = logging.getLogger('ihwork')
@@ -212,6 +226,7 @@ class WorkStore:
         self.last_check = None
         self.last_purge_day = None
         self.last_maintenance_error = None
+        self.last_log_purge_day = None
         self._ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix='workdb')
         self._health = None
         self._stop = threading.Event()
@@ -622,6 +637,101 @@ class WorkStore:
             return it
         return self._tx(fn)
 
+    # ---- run and gate log (0.18.0). Every call is best effort: a log problem never stops the queue.
+    def log_event(self, event, reason, run_id=None, item=None, ref=None, cls=None, band=None, pace=None, session=None, week=None):
+        if self.db is None or event not in LOG_EVENTS:
+            return
+        at = iso(self.clock())
+        def work():
+            with self.db.tx() as con:
+                con.execute('INSERT INTO work_gate_log(at, event, run_id, item, ref, cls, band, pace, session, week, reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                            (at, event, run_id, item, ref, cls, band, pace, session, week, str(reason)[:LOG_REASON_MAX]))
+        try:
+            self._call(work)
+        except Exception as e:
+            self.log('work: log write failed (%s)' % _short(e))
+
+    def last_gate_key(self):
+        """(event, cls) of the newest gate or sprint line, or None. The gate log only gets a new line when this changes."""
+        if self.db is None:
+            return None
+        def work():
+            r = self.db.con.execute("SELECT event, cls FROM work_gate_log WHERE event IN ('gate','sprint') ORDER BY id DESC LIMIT 1").fetchone()
+            return tuple(r) if r else None
+        try:
+            return self._call(work)
+        except Exception:
+            return None
+
+    def item_run(self, item_id):
+        """The run id recorded when this queue item was picked (None if it was picked outside a run)."""
+        if self.db is None:
+            return None
+        def work():
+            r = self.db.con.execute("SELECT run_id FROM work_gate_log WHERE event='pick' AND item=? ORDER BY id DESC LIMIT 1", (item_id,)).fetchone()
+            return r[0] if r else None
+        try:
+            return self._call(work)
+        except Exception:
+            return None
+
+    def run_open(self, run, band, pace, session, week, sprint):
+        if self.db is None:
+            return
+        def work():
+            with self.db.tx() as con:
+                con.execute('INSERT OR REPLACE INTO work_runs(run_id, kind, started_at, pace_target, dry, band, start_pace, start_session, start_week, sprint_stop) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                            (run['id'], run['kind'], run['started_at'], run.get('pace_target'), 1 if run.get('dry') else 0, band, pace, session, week, 1 if sprint else 0))
+        try:
+            self._call(work)
+        except Exception as e:
+            self.log('work: log write failed (%s)' % _short(e))
+
+    def run_close(self, run_id, ended_at, reason, picked, pace, session, week, sprint):
+        if self.db is None:
+            return
+        def work():
+            with self.db.tx() as con:
+                con.execute('UPDATE work_runs SET ended_at=?, end_reason=?, items_picked=?, end_pace=?, end_session=?, end_week=?, sprint_stop=MAX(sprint_stop, ?) WHERE run_id=?',
+                            (ended_at, str(reason)[:LOG_REASON_MAX], picked, pace, session, week, 1 if sprint else 0, run_id))
+        try:
+            self._call(work)
+        except Exception as e:
+            self.log('work: log write failed (%s)' % _short(e))
+
+    def _purge_log_rows(self, days):
+        """Runs on the database thread (maintain() already does)."""
+        cut = iso(self.clock() - timedelta(days=days))
+        with self.db.tx() as con:
+            a = con.execute('DELETE FROM work_gate_log WHERE at < ?', (cut,)).rowcount
+            b = con.execute('DELETE FROM work_runs WHERE started_at < ?', (cut,)).rowcount
+        if a + b:
+            self.log('work: log purge removed %d old row(s)' % (a + b))
+        return a + b
+
+    def purge_log(self, days=LOG_KEEP_DAYS):
+        if self.db is None:
+            return 0
+        return self._call(lambda: self._purge_log_rows(days))
+
+    def log_view(self, run_id=None, runs_limit=100, events_limit=300):
+        """{runs: [...newest first, with items_finished], events: [...newest first]}; counts and short reasons only."""
+        if self.db is None:
+            return {'runs': [], 'events': [], 'degraded': True}
+        def work():
+            c = self.db.con
+            runs = [dict(zip(('run_id', 'kind', 'started_at', 'ended_at', 'pace_target', 'dry', 'band', 'start_pace', 'start_session', 'start_week', 'end_pace', 'end_session',
+                              'end_week', 'items_picked', 'end_reason', 'sprint_stop', 'items_finished'), r)) for r in c.execute(
+                "SELECT run_id, kind, started_at, ended_at, pace_target, dry, band, start_pace, start_session, start_week, end_pace, end_session, end_week, items_picked, end_reason, sprint_stop,"
+                " (SELECT COUNT(*) FROM work_gate_log g WHERE g.run_id = work_runs.run_id AND g.event='finish' AND g.cls='done') FROM work_runs ORDER BY started_at DESC LIMIT ?", (int(runs_limit),))]
+            q, args = 'SELECT at, event, run_id, item, ref, band, pace, session, week, reason FROM work_gate_log', []
+            if run_id:
+                q += ' WHERE run_id = ?'; args.append(str(run_id)[:40])
+            q += ' ORDER BY id DESC LIMIT ?'; args.append(int(events_limit))
+            events = [dict(zip(('at', 'event', 'run_id', 'item', 'ref', 'band', 'pace', 'session', 'week', 'reason'), r)) for r in c.execute(q, args)]
+            return {'runs': runs, 'events': events, 'keep_days': LOG_KEEP_DAYS}
+        return self._call(work)
+
     # ---- nightly work: trash purge, snapshot, restore check
     def _snapshot_dir_names(self):
         return ihdb._snapshot_names(self.backup_dir, os.path.splitext(DB_NAME)[0])
@@ -644,6 +754,9 @@ class WorkStore:
                 self.last_purge_day = day
                 if gone:
                     self.log('work: trash purge removed %d old file(s)' % len(gone))
+            if self.last_log_purge_day != day:
+                self._purge_log_rows(LOG_KEEP_DAYS)
+                self.last_log_purge_day = day
             age = self._snapshot_age_s()
             if local_hour is not None and local_hour >= SNAPSHOT_HOUR and (age is None or age > SNAPSHOT_MIN_AGE_S):
                 self._snapshot_and_check()

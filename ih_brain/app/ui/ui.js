@@ -198,7 +198,7 @@
     if (n.private || row.private) chips.append(h('span', 'chip private', 'private'));
     reader.append(chips);
     if (noteHistory.length) { const back = h('button', 'previous-note', '‹ Previous note'); back.type = 'button'; back.dataset.previousNote = 'true'; reader.append(back); }
-    reader.append(window.IHBrainMarkdown.render(n.content, {title:n.title, resolveNote:target => resolveNote(target, n.path)}));
+    reader.append(window.IHBrainMarkdown.render(n.content, {title:n.title, resolveNote:target => resolveNote(target, n.path), imageURL:p => `api/image?path=${encodeURIComponent(p)}`, fileURL:(p, open) => `api/file?path=${encodeURIComponent(p)}${open ? '&open=1' : ''}`}));
     const source = h('details', 'note-source'); source.append(h('summary', '', 'Exact source (Markdown)'));
     const pre = h('pre'); pre.textContent = n.content; source.append(pre); reader.append(source);
     results.querySelectorAll('.note-row').forEach((b) => b.setAttribute('aria-current', String(b.dataset.path === selected)));

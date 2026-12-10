@@ -1,7 +1,13 @@
 # Changelog
 
-## [0.5.2] - 2026-12-10
+## [0.6.1] - 2026-12-10
 - Changelog headings now use the `## [version]` form so the top entry matches the version. No code change.
+
+## [0.6.0]
+- Usage and events chart: pan and zoom (task #546). Drag to pan, pinch or mouse wheel to zoom around the finger or cursor, and +, -, Reset buttons. Smallest span 10 minutes; the window stays inside the loaded data.
+- New Period presets "Last hour" and "Last 6 hours" so short worker runs are visible. The page still loads at least 24 hours of data so you can pan back from them.
+- Time labels show the clock time (with seconds when zoomed in far) when the span is under 3 days. The Events and Unattributed jumps tables follow the visible window.
+- Page code only (new `zoomlib.js` with the window maths, tested with node). No server change. Usage is still sampled about every 5 minutes.
 
 ## [0.5.1]
 - Big card numbers are a little smaller (32 to 26 px, the countdown 24 px) so "Time until under pace" no longer wraps on a phone, e.g. "1h 49m 30s".
