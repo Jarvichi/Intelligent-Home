@@ -1,92 +1,95 @@
 # Changelog
 
-## 0.11.0
+## [0.11.1] - 2026-12-10
+- Add icon, logo and `options.example.json`; changelog headings now use the `## [version]` form. No code change.
+
+## [0.11.0]
 - The Buses tab no longer depends on a Home Assistant dashboard (task #603). It draws live status, the weekly timetable (Monday to Sunday), a filterable journey history and the bus-type controls itself, from the entities the bus job publishes (new read-only `GET api/bus/page`; bus types use the existing `api/bus/types`). The "Could not find a unique Transport dashboard" error is gone. The IH Jobs transport_page plugin is retired separately.
 
-## 0.10.0
+## [0.10.0]
 - Car tab (task #615, Andrew 9 Dec 2026): when a car reports a location, a map sits beside the car picture, with a red dot on the car, "Open in Apple Maps" and the OpenStreetMap credit. The Pi fetches the map tiles (`GET api/map/tile/<z>/<x>/<y>`) and caches them on disk for 30 days, so the tile service sees only the Pi (never the phone) and a parked car costs no requests. Only a tile number (about a 1 km square, 3 x 3 tiles around the car at zoom 15) is ever asked for, never the exact coordinates. At most one tile fetch at a time, with a short delay. New options `map_enabled` (default true) and `map_tile_url` (https only, `{z}/{x}/{y}`; default OpenStreetMap).
 - Car tabs can be reordered (Reorder, then the arrows) and each device can mark "This is my car": that tab opens first. Both are saved in the browser on that device, so no login is needed.
 
-## 0.9.0
+## [0.9.0]
 - Train departures can come from the ih_data hub. With `data_url` and `data_token` set (the same options as the car state) `GET rail/departures` asks the hub (`GET /data/rail?from=..&to=..`, Realtime Trains with the hub's own token, cache and limits) and returns the same fields (`services`, `updated_at`, `stale`, `cached`, `notice`). If the hub is not set, is down, or cannot answer, the add-on asks Realtime Trains itself with `rtt_api_token` exactly as before. With the hub set the Rail tab no longer needs `rtt_api_token` here. The station directory and bus/flight handling are unchanged. Hub answers are cached for 30 seconds.
 
-## 0.8.0
+## [0.8.0]
 - Car state can come from the ih_data hub. New optional settings `data_url` (the hub, for example its host port 8870) and `data_token` (this add-on's entry in the hub's `clients`). When both are set, a car whose name matches a car in the hub's `cars` option (lower case, spaces as `_`) takes the fields the hub supplies (level, range, odometer, locks, doors, windows, service and so on) from `GET /data/car/<id>`; tyres, pictures, location, charge history, lease and controls still come from Home Assistant, and fill-ups stay in this add-on. If the hub is not set, is down, or does not know the car, the car is built from Home Assistant entities exactly as before. Answers are cached for 30 seconds.
 
-## 0.7.0
+## [0.7.0]
 - A car can link to a Money car lease. New optional car setting `lease_id` and a "Lease" dropdown in the car settings (lists Money contracts of kind car lease, read from `sensor.lifestyle_money_contracts`; new admin route `GET api/cars/leases`). When linked, the lease's miles a year, start date, collection date and excess mile rate fill the lease mileage bar, and the panel shows "N mi over = £X" when the car is over (miles over only when the lease has no rate). Allowed miles follow Money's rule: miles a year x days since start / 365, stopping at the collection date. The linked lease wins over the allowance sensor and the manual fields; a missing or deleted lease, or one without miles a year or a start date, shows the old display with no error. Money itself is unchanged.
 
-## 0.6.0
+## [0.6.0]
 - New optional car settings `annual_allowance` (lease miles a year) and `lease_end_allowance` (total lease miles), shown in the car settings form beside the allowed mileage entity. They fill the lease footer ("8,000 miles a year · 24,000 total lease allowance") when the allowed mileage sensor has no such attribute; a sensor attribute always wins. Each must be a positive number up to 200,000 or empty. Saved cars keep working without them.
 
-## 0.5.0
+## [0.5.0]
 - Cars tab: a petrol car now shows what the old petrol card showed. New fuel log in the add-on's own database (`/data/ih.db`, table `fuel_fillups`, schema step 2): the Information block gets `miles per gallon`, `cost per mile` and `this month` rows beside the tyres, a small bar graph (bars = cost of each fill-up, line = price per litre) where the charge graph goes, and the last fill-up box (litres, cost, price per litre, odometer, part fill, date). Each part stays hidden while the log is empty.
 - `last fill` now counts days from the date of the last fill-up (today / yesterday / N days ago); without a log it still shows the distance since refuelling.
 - New routes: `GET api/cars/<id>/fuel` (read token allowed; same numbers as the old `fuel_log.stats`), and for the admin token `POST api/cars/<id>/fuel` (add a fill-up), `DELETE api/cars/<id>/fuel/<number>`, and `POST api/cars/<id>/fuel/import` (body `{"rows":[...]}`: the rows of the old `fuel_log.json`; repeats are skipped, one bad row stores nothing).
 - Phone layout: status lines, range and odometer, and the gauge stay in one row of three columns on a narrow screen (smaller gauge, long text wraps); information and tyres stay side by side.
 - Lease mileage bar: the allowance sensor's attributes are often text (`"24000"`); they are now read, so `24,000 total lease allowance` shows under the bar. Lighter blue bar like the old card. The yearly figure is only shown when the sensor itself has `annual_allowance`.
 
-## 0.4.0
+## [0.4.0]
 - Cars tab closer to the old car card: compact top block (grey car name left, yellow UK number plate right, photo, then status lines | range and odometer | gauge); odometer shows one decimal (8069.1 mi); the Information block has label-left / value-right rows (time to full, limit, 12V battery) beside the tyres, with the 48 h charge graph (0 / 50 / 100 grid, dashed charge-limit line, `48h ago` / `now`).
 - New read-only route `GET api/cars/<id>/history?hours=48` (battery, else fuel, history from Home Assistant; cached 10 minutes; the read token may use it).
 - New optional car field `allowed_mileage` (settings form, source hints for bmw_cardata and vag_connect): draws the lease mileage bar (driven against allowed today, under / over, "miles a year" and total allowance when the sensor has those attributes).
 - Charge and fuel history is now a table with a filter box, sortable date and expandable rows (up to 50 sessions).
 
-## 0.3.0
+## [0.3.0]
 - The Cars tab now looks and behaves like the old Home Assistant car card: photo, status lines in words (doors, windows, boot, bonnet: open / closed / locked; cable in / out; last fill), range and odometer in rounded miles, round gauge with red / amber / green bands and a tick at the charge limit, time to full (`2h 15m`, charged, paused, waiting), limit, 12V battery as good / low / very low, tyre pressures in PSI at each wheel over the top-down picture (amber under 90% and red under 80% of target, "target N PSI"), a maintenance box (service, oil change, oil level) and a last charge or fill-up box. Controls and the sample / unavailable badges are unchanged.
 - Car format (still contract version 1, all new fields optional, saved cars keep working): `door_fl`, `door_fr`, `door_rl`, `door_rr`, `window_fl`, `window_fr`, `window_rl`, `window_rr`, `doors_secured`, `tyre_target_fl`, `tyre_target_fr`, `tyre_target_rl`, `tyre_target_rr`, `since_refuel`, `oil_change_in`, `service_in`, `status`. The `history` field also passes on its `last` attribute. The car settings form lists every field, including the tyres, which could not be chosen before.
 - Source patterns: `bmw_cardata` and `vag_connect` suggest the new fields (doors, windows, tyres and targets, tailgate, bonnet, since refuel, oil change, service, all-closures-secured); `bmw_cardata` now prefers the HV state of charge, range and vehicle mileage entities; `polestar_api` suggests cable and tyres (guesses).
 
-## 0.2.1
+## [0.2.1]
 - New option `api_admin_token` (empty = off). A client that sends it as a bearer token on port 8864 may use every `api/` route the admin page uses (add, change and remove cars and saved items, bus settings, entity list), so the add-on can be set up without the page. `api_token` stays read-only.
 
-## 0.2.0
+## [0.2.0]
 - Cars are now set up inside Transport (Settings > Cars): add a car, choose a source, suggest and check its entities, turn it on or off. Several cars may share a source. Sources are small files in `app/car_sources/` (vag_connect, bmw_cardata, polestar_api, ha_entities); DOCS.md explains how to add a car or a source and what to change when an integration changes.
 - The separate vehicle add-ons (ih_car_*, ih_vehicle_common) and ih_polestar are removed. The Cars page no longer discovers add-ons; it reads the car list in Transport.
 - New tables: `cars` in `transport.sqlite`. New API: `GET api/cars/config`, `GET api/cars/suggest`, `POST/PUT/DELETE api/cars/config`.
 
-## 0.1.14
+## [0.1.14]
 - Restore the page styles. The previous release replaced `ui.css` with the vehicle panel script, so the whole page lost its styling (white on white). The old stylesheet is back, with new styles for the vehicle panel (tabs, card, gauge, tyres, history) that use the shared theme colours.
 
-## 0.1.13
+## [0.1.13]
 - Discover vehicle adapters and render a shared car panel with supported controls.
 
-## 0.1.12
+## [0.1.12]
 - Sort weekly bus days in calendar order.
 
-## 0.1.11
+## [0.1.11]
 - Improve mobile layouts for bus and train information, show train destinations, remove the redundant heading and make navigation tabs span the page.
 - Fix bus import after an empty database is created, and explain why a handover is blocked.
 
-## 0.1.10
+## [0.1.10]
 - Show the existing Transport dashboard bus views and controls in the Buses tab.
 
-## 0.1.9
+## [0.1.9]
 - Fix Cars dashboard card rendering and add charging-period totals.
 
-## 0.1.8
+## [0.1.8]
 - Remove the separate Other cars view and use the existing Cars dashboard.
 
-## 0.1.7
+## [0.1.7]
 - Reuse the Overview Cars dashboard in the Transport Cars tab.
 
-## 0.1.6
+## [0.1.6]
 - Add a searchable Home Assistant entity picker for transport settings.
 
-## 0.1.5
+## [0.1.5]
 - Try exchanging a refresh token when the default access setting is rejected.
 
-## 0.1.4
+## [0.1.4]
 - Cache a public station directory and clarify train authentication errors.
 
-## 0.1.3
+## [0.1.3]
 - Move transport setup and editing into a dedicated Settings tab.
 
-## 0.1.2
+## [0.1.2]
 - Show selectable station results and lookup errors in the route editor.
 
-## 0.1.1
+## [0.1.1]
 - Find train stations by name in searches and saved routes.
 
-## 0.1.0
+## [0.1.0]
 - Introduce IH Transport with bus migration, Realtime Trains, vehicle and flight views.

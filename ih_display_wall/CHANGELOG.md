@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.1] - 2026-12-10
+- Add icon, logo and `options.example.json` (clean-install check). No code change.
+
 ## [0.15.0] - 2026-12-04
 - Add an optional hourly scenic wallpaper job (off by default): one 1920x1080 JPEG plus JSON in the config www folder, same file names and JSON as the old host script; the last good image is kept on any failure. Maps the config folder.
 

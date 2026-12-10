@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.2] - 2026-12-10
+- Add icon, logo and `options.example.json` (clean-install check). No code change.
+
 ## [0.8.1] - 2026-12-07
 - Page standard (task #503): heading with a burger tools menu (planner backup), section tabs use the shared `ihTabs` helper. Shared UI copies refreshed.
 

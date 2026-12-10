@@ -1,0 +1,18 @@
+{
+  "api_token": "",
+  "api_admin_token": "",
+  "rtt_api_token": "",
+  "rtt_token_type": "access",
+  "rail_cache_seconds": 300,
+  "jobs_url": "",
+  "jobs_token": "",
+  "bus_mode": "disabled",
+  "timezone": "Europe/London",
+  "bods_api_key": "",
+  "ai_layer_url": "",
+  "ai_layer_token": "",
+  "data_url": "",
+  "data_token": "",
+  "map_enabled": true,
+  "map_tile_url": ""
+}

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.6] - 2026-12-10
+- Add icon, logo and `options.example.json` (clean-install check). No code change.
+
 ## [0.17.5] - 2026-12-05
 - To-do rows are split evenly across the Kindle pages and shown once each (6 rows with a maximum of 5 per page now shows 3 and 3, in the order messages, tasks, collections). Before, messages and collections were repeated on every page.
 
