@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.0] - 2026-12-09
+- Run and gate log (task #598): a permanent record in ih.db (migration 2, new tables `work_runs` and `work_gate_log`; old data untouched). Each run keeps its kind, start and end, band, pace target, dry or live, session %, week % and pace at start and end, items picked and finished, why it ended, and whether the end-of-week sprint stop applied. The gate writes one line each time its decision changes (not every 30 s), with band, pace, session %, week % and the reason. When the end-of-week sprint is active and no run is on because the day or night run switch is off, it writes "sprint active but no run: day-run switch off" (21:00-23:00 on 7 Dec was lost this way). Each item the worker picks and finishes is logged with its task number and result. Only numbers and short reasons are stored: no titles, no instructions. Lines older than 90 days are removed by the nightly maintenance. New read-only page `log.html` (link on the main page) with runs and decisions tables, filter selects and a click-a-run view; new `GET /log` API.
+
 ## [0.17.3] - 2026-12-07
 - Today rows: new Filters button with search and a State field, with a count (UI standard slice 3, task #504).
 
