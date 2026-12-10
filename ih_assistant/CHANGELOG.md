@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.45.1] - 2026-12-10
+- Bridge `handoff`: the daily cap of 20 is gone (Andrew, 10 Dec 2026: never cap). Replaced by a rate limit of 6 handoffs per 10 minutes per assistant. Shopping keeps its 40 a day.
+
 ## [0.45.0] - 2026-12-08
 - Generic read-only lookup in the Data hub (task #587): `GET /persona/<key>/data/<topic>` (for example `weather`, `rail`, `bus`, `car/<id>`) and `assistant_bridge.py data <key> <topic> [name=value ...]`. Each assistant uses its own token: new option `data_tokens` is a list of `persona:token` lines (one line per assistant, same token as that assistant's line in ih_data `clients`); `data_url` defaults to `weather_url`. A topic the hub does not serve yet answers "not available yet". Tokens are never logged and are masked in logs. The existing `weather` route is unchanged.
 

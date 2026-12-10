@@ -29,7 +29,7 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py remind <key> --when-home [person] "text" [expires_hours]   remind when a person arrives home (presence switch off -> on); person = a name from presence_entities (default: this persona's own person); expires after 24 h unless given
        assistant_bridge.py reminders <key>                      list pending reminders (id, time, repeat, text)
        assistant_bridge.py unremind <key> <id>                  cancel a reminder
-       assistant_bridge.py handoff <key> "one line"             pass a request to the house Claude (appends to persona_handoff.txt; no private details; max 300 chars, 20 a day)
+       assistant_bridge.py handoff <key> "one line"             pass a request to the house Claude (appends to persona_handoff.txt; no private details; max 300 chars, rate limited: 6 per 10 minutes, no daily cap)
        assistant_bridge.py handoff-done <key> "the request" "how it was resolved"   the chat ended in a resolution: closes the matching open handoff task (same topic, still To do/Planning)
        assistant_bridge.py shop-add <key> "item" ["item" ...]   add item(s) to the house shopping list ONLY (todo.shopping_list; max 15 per call, 40 a day, duplicates skipped; logged in persona_actions.log)
        assistant_bridge.py weather <key> [now|today|week]       the house weather (weather.forecast_home + Met Office sensor): now, today by hour, or the next 3 days (read only)
@@ -651,7 +651,22 @@ def main():
         used = 0
         if os.path.exists(alog):
             used = sum(1 for l in open(alog) if l.startswith(today) and (' %s %s ' % (key, cmd)) in l)
-        limit = 20 if cmd == 'handoff' else 40
+        limit = 40   # shopping: 40 a day. Handoffs have NO daily cap (Andrew 10 Dec 2026), only a rate limit below.
+        if cmd == 'handoff':
+            now = datetime.datetime.now()
+            recent = 0
+            if os.path.exists(alog):
+                for l in open(alog):
+                    parts = l.split(' ', 4)
+                    if len(parts) > 3 and parts[0] == today and parts[1] == key and parts[2] == 'handoff':
+                        try:
+                            at = datetime.datetime.strptime(today + ' ' + parts[3], '%Y-%m-%d %H:%M')
+                        except ValueError:
+                            continue
+                        if 0 <= (now - at).total_seconds() < 600:
+                            recent += 1
+            if recent >= 6:
+                sys.exit('slow down: max 6 handoffs per 10 minutes, try again in a few minutes')
         if cmd == 'handoff':
             items = items[:1]
             if len(items[0]) > 300:
@@ -661,7 +676,7 @@ def main():
                 sys.exit('too many items: max 15 per call')
             if any(len(i) > 80 for i in items):
                 sys.exit('item too long: max 80 characters')
-        if used + len(items) > limit:
+        if cmd != 'handoff' and used + len(items) > limit:
             sys.exit('daily limit reached (%d)' % limit)
         if cmd == 'handoff':
             with open(os.path.join(D, 'persona_handoff.txt'), 'a') as f:
