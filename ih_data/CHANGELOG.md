@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.1] - 2026-12-10
+- Fix: the bus feed asked BODS with `Accept: application/xml`, which BODS answers with 406, so every bus answer was 503 (found on install). Now `Accept: */*`. The version shown at start-up was still 0.12.0; now correct.
+
 ## [0.13.0] - 2026-12-10
 - Bus rows get `deck` (`single`, `double` or null while unknown), from the fleet number. Looked up in a background thread from bustimes.org HTML pages (vehicle page, then the operator fleet list `bus_fleet_url`; at most 1 request a second; never waits in a bus answer; a failed lookup retries after 6 h) and kept in /data/bus_types.json. Ported from rob_bus. New options `bus_deck` (default true), `bus_fleet_url` (https://bustimes.org/... only), `bus_deck_types` (lines `<fleet no>:<double|single|type text>` to seed or pin).
 
