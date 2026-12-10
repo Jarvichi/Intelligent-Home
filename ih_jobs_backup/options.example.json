@@ -10,5 +10,7 @@
   "drive_total_entity": "sensor.drive_total",
   "disk_used_entity": "sensor.disk_use",
   "disk_total_entity": "sensor.disk_size",
-  "host_info": true
+  "host_info": true,
+  "skip_addons": "playwright-browser,ytuner",
+  "write_enabled": false
 }

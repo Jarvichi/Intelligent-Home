@@ -23,10 +23,10 @@
     });
   }
   var REL_TEXT = { blocked_by: 'Blocked by', depends_on: 'Depends on', relates_to: 'Relates to', blocks: 'Blocks', needed_by: 'Needed by' };
-  var WAIT_TEXT = { owner: 'Waiting for you', worker: 'With the worker', check: 'Being checked', children: 'Waiting for its child tasks', tasks: 'Waiting for other tasks' };
+  var WAIT_TEXT = { owner: 'Waiting for you', worker: 'With the worker', check: 'Being checked', children: 'Waiting for its child tasks', tasks: 'Waiting for other tasks', interactive: 'Needs a daytime session' };
   var KIND_TEXT = { created: 'Created', moved: 'Moved', closed: 'Closed', comment: 'Comment', asked: 'Question asked', answered: 'Answered',
     rejected: 'Plan rejected', link: 'Link added', plan: 'Plan', edited: 'Edited', imported: 'Carried over', question_withdrawn: 'Question withdrawn',
-    reminder_set: 'Reminder set', reminder_fired: 'Reminder fired', child_added: 'Child task', children_finished: 'Child tasks finished', duplicate_linked: 'Duplicate', merged: 'Merged', merged_into: 'Merged', not_duplicate: 'Not a duplicate', related: 'Link added', unrelated: 'Link removed', run_now: 'Work this now' };
+    reminder_set: 'Reminder set', reminder_fired: 'Reminder fired', child_added: 'Child task', children_finished: 'Child tasks finished', duplicate_linked: 'Duplicate', merged: 'Merged', merged_into: 'Merged', not_duplicate: 'Not a duplicate', related: 'Link added', unrelated: 'Link removed', run_now: 'Work this now', interactive: 'Needs an interactive session' };
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag), k;
@@ -70,6 +70,7 @@
     else if (t.needs_input) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: 'Needs your input' }));
     else if (t.waiting_on === 'owner') flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: t.stage === 'planning' ? 'Plan ready for you' : 'Waiting for you' }));
     if (t.run_now) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'ok', text: 'Work now' }));
+    if (t.interactive) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: 'Needs a daytime session' }));
     if (t.blocked && t.blocked_by) flags.push(el('span', { 'class': 't-flag', 'data-tone': 'warn', text: 'Blocked by #' + t.blocked_by }));
     if (t.stage === 'planning' && t.revise) flags.push(el('span', { 'class': 't-flag', text: 'Plan being revised' }));
     var sub = [];
@@ -452,6 +453,16 @@
   }
   function buildDetailSections(t) {
     var root = el('div');
+    if (isOpen(t)) {
+      /* Needs an interactive session: a worker cannot finish this task; set it (with a reason) or clear it */
+      var mi = msgLine();
+      var why = el('input', { type: 'text', 'aria-label': 'Why a worker cannot do this', placeholder: 'Why (for example: needs a restart)' });
+      root.appendChild(el('ih-card', {}, [el('h3', { text: 'Needs an interactive session' }),
+        el('p', { 'class': 'ih-metadata', text: t.interactive ? 'Workers skip this task. Start a daytime Claude session to finish it. A move or close clears the flag.' : 'Use this when a night worker cannot finish the task (a restart, hardware, a live change). Workers then skip it and it shows under "A daytime session".' }),
+        el('div', { 'class': 't-actions' }, t.interactive
+          ? [confirmButton('Clear the flag', '', function () { act(mi, api('POST', '/tasks/' + t.id + '/interactive', { on: false })); }), mi]
+          : [why, confirmButton('Needs a daytime session', '', function () { act(mi, api('POST', '/tasks/' + t.id + '/interactive', { on: true, reason: why.value })); }), mi])]));
+    }
     if (isOpen(t) && (t.run_now || canRunNow(t))) {
       /* Work this now: asks a worker to take this task next, ignoring pace and caps (the worker side runs on the host); two taps, no dialog */
       var mw = msgLine();

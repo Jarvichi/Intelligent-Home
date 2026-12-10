@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.0] - 2026-12-10
+- New topic `costs`: running energy costs in pounds (Octopus electricity and gas, heating) for today, this week, this month and the last N days (`days`, 1 to 366, default 30). A collector reads the Home Assistant cost sensors every 15 minutes (read only; the meter ids are found by pattern) and keeps one row per day in a new table `costs_daily` in the hub's own database, because the sensors reset every day. A sensor that is missing or unavailable never overwrites an earlier value; yesterday's row is finished from the "previous" sensors. Served only to clients named in the new option `costs_clients` (default empty = nobody; the ingress page can always look). Numbers only. New Costs card on the ingress page. Nothing existing changes.
+
 ## [0.11.0] - 2026-12-08
 - The ingress page now lists every data source. Each opens to show where it comes from, what it holds, what it needs set up, which clients used it today, how to ask for it (parameters, example call) and the current data. Free sources (weather, fires, car, news) load their current data when opened; paid or rate-limited ones (rail, bus, showtimes, places, route) load only when you type parameters and press Load. Looking at the page does not count as use. Read only; no tokens or options are sent to the page.
 

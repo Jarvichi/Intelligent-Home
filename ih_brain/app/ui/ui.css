@@ -122,6 +122,8 @@ body[data-reading="true"][data-view="map"] .page-head, body[data-reading="true"]
 .note-markdown pre code { background:transparent; padding:0; white-space:pre-wrap; }
 .note-markdown hr { border:0; border-top:1px solid var(--ih-line); margin:var(--ih-space-6) 0; }
 .note-task { list-style:none; position:relative; }.note-task>input { position:absolute; left:-22px; top:6px; accent-color:var(--ih-link); }
+.note-image { display:block; max-width:100%; height:auto; margin:var(--ih-space-2) 0; border-radius:var(--ih-radius-control); }
+.note-file { display:inline-flex; flex-wrap:wrap; gap:var(--ih-space-2); align-items:center; padding:var(--ih-space-1) var(--ih-space-2); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); overflow-wrap:anywhere; }
 .note-attachment { display:inline-block; padding:var(--ih-space-1) var(--ih-space-2); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); overflow-wrap:anywhere; }
 .unresolved-note { text-decoration:underline dotted; text-underline-offset:3px; }
 .note-source { margin:var(--ih-space-3) 0 var(--ih-space-5); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); }

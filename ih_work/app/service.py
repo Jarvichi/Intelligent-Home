@@ -1,6 +1,6 @@
 """The work service: queue store + pace gate + persisted state. Used by the API (main.py) and the ticker.
 The gate override is a Python argument of claim() only. It is not read from any request, so no consumer can bypass the gate."""
-import json, os, threading
+import json, os, re, threading
 from datetime import datetime, timedelta, timezone
 
 import feed
@@ -12,11 +12,12 @@ from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
 
-VERSION = '0.17.3'
+VERSION = '0.18.0'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
 RUN_FEED_CHECK_S = 30
+NUM_RE = re.compile(r'[-+]?\d+(?:\.\d+)?')
 
 
 def brief(i):
@@ -33,6 +34,7 @@ class Service:
         self.jobnotes = JobNotes(data_dir)
         self.lock = threading.RLock()
         self._reading = (0.0, None, '')
+        self._last_gate_key = None
         self.tasks_problem = '' if tasks else 'IH Tasks is not configured (address or token missing)'
 
     def close(self):
@@ -69,6 +71,40 @@ class Service:
         cut = now - timedelta(hours=1)
         keep = [t for t in st.get(key, []) if (parse(t) or cut) > cut]
         return key, keep
+
+    # ---- run and gate log (0.18.0): best effort, never stops the queue ----
+    def _safe(self, fn):
+        try:
+            return fn()
+        except Exception as e:
+            self.log('run log: write failed (%s)' % type(e).__name__)
+
+    def _safe_reading(self, now):
+        try:
+            return self.reading(now)[0]
+        except Exception:
+            return None
+
+    SPRINT_OFF = 'sprint active but no run: %s-run switch off (week %g%%, %.1f h to reset)'
+
+    def log_gate(self, st, d, r, now):
+        """One line each time the gate decision CHANGES (ok/stop or a different reason once numbers are ignored). Called by tick with the final decision d.
+        The end-of-week sprint with the run switch off is its own line (21:00-23:00 on 7 Dec 2026 was lost this way)."""
+        if self.stopped():
+            return
+        event, ok, reason = 'gate', d.ok, d.reason
+        if (r is not None and not st.get('run') and self.runs_off(st, d.band) and G.in_sprint(r['pace'], r['week'])
+                and r['week'] is not None and r['week'] < G.SPRINT_STOP):
+            event, ok = 'sprint', False
+            reason = self.SPRINT_OFF % (d.band, r['week'], G.hours_to_reset(r['pace'], r['week']))
+        cls = ('ok ' if ok else 'stop ') + NUM_RE.sub('#', reason)
+        if self._last_gate_key is None:
+            self._last_gate_key = self.store.last_gate_key() or ('', '')
+        if (event, cls) == self._last_gate_key:
+            return
+        self._last_gate_key = (event, cls)
+        self.store.log_event(event, reason, run_id=(st.get('run') or {}).get('id'), cls=cls, band=d.band,
+                             pace=r and r['pace'], session=r and r['session'], week=r and r['week'])
 
     def decide(self, st, now):
         r, err = self.reading(now)
@@ -162,6 +198,8 @@ class Service:
             self._cancel_unstarted(run)
             st['run_last'] = dict(kind=run['kind'], started_at=run['started_at'], ended_at=iso(now), reason=reason, started=R.effective_started(run), dry=run.get('dry', False))
             self.log('run ended (%s run, %d items): %s' % (run['kind'], R.effective_started(run), reason))
+            r = self._safe_reading(now)
+            self._safe(lambda: self.store.run_close(run['id'], iso(now), reason, R.effective_started(run), r and r['pace'], r and r['session'], r and r['week'], bool(r and G.in_sprint(r['pace'], r['week']))))
 
     def _cancel_unstarted(self, run):
         """A run that ends leaves nothing behind: queued jobs it fed itself (tracked by id: block items and the plan job) are cancelled. Started ones finish."""
@@ -178,6 +216,8 @@ class Service:
     def _begin_run(self, st, kind, pace_target, max_items, now, stop_by=None, block_size=R.BLOCK_DEFAULT, review_batch_size=R.REVIEW_DEFAULT):
         run = R.new_run(kind, pace_target, max_items, now, stop_by, dry=self.opts.get('mode') != 'live', block_size=block_size, review_batch_size=review_batch_size)
         st['run'] = run
+        r = self._safe_reading(now)
+        self._safe(lambda: self.store.run_open(run, G.band_of(self.local(now), self.opts['bands']), r and r['pace'], r and r['session'], r and r['week'], bool(r and G.in_sprint(r['pace'], r['week']))))
         self.log('%srun started (%s): pace target %g, items %s, blocks of %d, %d answers to check%s' % ('[DRY] ' if run['dry'] else '', kind, pace_target, 'unlimited' if max_items is None else max_items, block_size, review_batch_size,
                                                               ', stop by ' + stop_by.astimezone(self.opts.get('tz') or timezone.utc).strftime('%H:%M') if stop_by else ''))
         return run
@@ -324,7 +364,7 @@ class Service:
                     self.log('[DRY] would hand out urgent item %s: %s' % (urgent['id'], urgent['title']))
                     return dict(claimed=False, dry=True, would_claim=brief(urgent), reason='test mode: would hand out urgent item %s' % urgent['id'], gate=self.gate_line(d, r))
                 it = self.store.claim(consumer, lease, iid=urgent['id'])
-                self.started(it)
+                self.started(it, run and run['id'])
                 ukey = 'runnow_claims' if self.is_runnow(urgent) else 'urgent_claims'
                 st[ukey] = [t for t in st.get(ukey, []) if (parse(t) or now) > now - timedelta(hours=24)] + [iso(now)]
                 self.save_state(st)
@@ -345,7 +385,7 @@ class Service:
                 self.log('[DRY] would hand out item %s: %s' % (head['id'], head['title']))
                 return dict(claimed=False, dry=True, would_claim=brief(head), reason='test mode: would hand out item %s' % head['id'], gate=self.gate_line(d, r))
             it = self.store.claim(consumer, lease)
-            self.started(it)
+            self.started(it, run and run['id'])
             if run and st.get('run') and it.get('kind') == 'todo' and it['id'] in (st['run'].get('ids') or []):   # only the to-dos the run fed count (not the plan job, not other jobs)
                 st['run']['started'] += 1
             st[key] = recent + [iso(now)]
@@ -391,6 +431,7 @@ class Service:
             if run:
                 ok_r, why_r = self.run_decide(st, r)
                 d = d._replace(ok=ok_r, reason=why_r)
+            self._safe(lambda: self.log_gate(st, d, r, now))
             w = self.worker_view(items, d, r, st, now)
             st['snapshot'] = dict(worker=dict(w, updated=iso(now)), gate=self.gate_line(d, r), pace=r and r['pace'], at=iso(now), tasks_warning=self.tasks_problem)
             self.save_state(st)
@@ -425,11 +466,16 @@ class Service:
         if why:
             self.log('IH Tasks: could not move task %s to %s (%s)' % (it['ref'], to, why))
 
-    def started(self, it):
+    def _item_ref(self, it):
+        return str(it['ref']) if it.get('kind') == 'todo' and str(it.get('ref', '')).isdigit() else ''
+
+    def started(self, it, run_id=None):
+        self._safe(lambda: self.store.log_event('pick', 'picked (%s)' % it.get('kind'), run_id=run_id, item=it.get('id'), ref=self._item_ref(it)))
         self._task_move(it, 'implementing')
 
     def finished(self, it, ok, text=''):
         """A queue item ended. Done -> Verifying with the worker's result; a failure goes back to Planning so the owner decides (never silently retried)."""
+        self._safe(lambda: self.store.log_event('finish', 'done' if ok else 'failed', run_id=self.store.item_run(it.get('id')), item=it.get('id'), ref=self._item_ref(it), cls='done' if ok else 'failed'))
         if ok:
             self._task_move(it, 'verifying', result=text or 'The worker finished this task.')
         else:
@@ -437,6 +483,7 @@ class Service:
 
     def waiting(self, it, kind, text=''):
         """The worker stopped without finishing (needs an OK, needs the owner, progress, cannot): back to Planning with the reason, so the owner sees it."""
+        self._safe(lambda: self.store.log_event('finish', 'waiting (%s)' % kind, run_id=self.store.item_run(it.get('id')), item=it.get('id'), ref=self._item_ref(it), cls='waiting'))
         self._task_move(it, 'planning', reason='The worker stopped (%s): %s' % (kind, text or 'no details'))
 
     def feed_once(self, st, items, d, now):

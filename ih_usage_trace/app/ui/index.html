@@ -54,7 +54,9 @@
           <span aria-hidden="true"></span>
           <select id="f-source"><option value="">All</option></select>
           <select id="f-period">
-            <option value="86400">Last 24 hours</option>
+            <option value="3600">Last hour</option>
+            <option value="21600">Last 6 hours</option>
+            <option value="86400" selected>Last 24 hours</option>
             <option value="259200">Last 3 days</option>
             <option value="604800">Last 7 days</option>
             <option value="2592000">Last 30 days</option>
@@ -67,6 +69,7 @@
       <section class="u-chart" aria-labelledby="chart-h">
         <h2 id="chart-h">Usage and events</h2>
         <ul id="legend" class="u-legend" aria-label="Legend"></ul>
+        <div class="u-zoom" role="group" aria-label="Zoom the chart"><button id="z-in" class="t-button" type="button" aria-label="Zoom in">+</button><button id="z-out" class="t-button" type="button" aria-label="Zoom out">&minus;</button><button id="z-reset" class="t-button" type="button">Reset</button></div>
         <div id="plot" class="u-plot"></div>
         <div id="tip" class="u-tip" role="status" hidden></div>
         <p id="chart-note" class="ih-metadata"></p>
@@ -108,6 +111,7 @@
   </ih-app>
   <script src="ih-ui.js"></script>
   <script src="ih-section-tabs.js"></script>
+  <script src="zoomlib.js"></script>
   <script src="ui.js"></script>
   <script src="dashboard.js"></script>
   <script src="weekly.js"></script>

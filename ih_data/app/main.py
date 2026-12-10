@@ -8,7 +8,7 @@ from ihlib.ha import HA
 import hub as H
 import ui_server
 
-VERSION = '0.11.0'
+VERSION = '0.12.0'
 DATA = os.environ.get('IHDATA_DATA', '/data')
 PORT = int(os.environ.get('IHDATA_PORT', '8870'))
 UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
@@ -84,6 +84,15 @@ def main():
                 lg.info('snapshot failed (%s)', type(e).__name__)
             time.sleep(86400)
     threading.Thread(target=nightly, daemon=True).start()
+
+    def collect_costs():
+        while True:     # reads the cost sensors (read only) and keeps the day's row; the sensors reset every day
+            try:
+                hub.costs.collect(hub.ha)
+            except Exception as e:
+                lg.info('costs collect failed (%s)', type(e).__name__)
+            time.sleep(900)
+    threading.Thread(target=collect_costs, daemon=True).start()
     threading.Thread(target=ui_server.make_server(hub, VERSION, UI_PORT, PORT).serve_forever, daemon=True).start()
     Server(('0.0.0.0', PORT), make_handler(hub)).serve_forever()
 

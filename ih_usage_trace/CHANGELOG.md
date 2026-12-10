@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- Usage and events chart: pan and zoom (task #546). Drag to pan, pinch or mouse wheel to zoom around the finger or cursor, and +, -, Reset buttons. Smallest span 10 minutes; the window stays inside the loaded data.
+- New Period presets "Last hour" and "Last 6 hours" so short worker runs are visible. The page still loads at least 24 hours of data so you can pan back from them.
+- Time labels show the clock time (with seconds when zoomed in far) when the span is under 3 days. The Events and Unattributed jumps tables follow the visible window.
+- Page code only (new `zoomlib.js` with the window maths, tested with node). No server change. Usage is still sampled about every 5 minutes.
+
 ## 0.5.1
 - Big card numbers are a little smaller (32 to 26 px, the countdown 24 px) so "Time until under pace" no longer wraps on a phone, e.g. "1h 49m 30s".
 - "Time until under pace" gauge scale (Andrew 9 Dec 2026): 0 to 6 h by default, 0 to 24 h when more than 6 h is left, 0 to 1 h when under 1 h. The end labels show "h".

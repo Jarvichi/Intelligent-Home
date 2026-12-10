@@ -36,10 +36,37 @@
       if (resolved) { const a = element('a', label); a.href = '#'; a.dataset.notePath = resolved; if (fragment) a.dataset.noteHeading = slug(fragment); return a; }
       const span = element('span', label); span.className = 'unresolved-note'; span.title = 'Note reference: ' + target; return span;
     }
+    // Attachments: relative paths only (no scheme, no '..'), types as the server allows. The server checks again.
+    function attachmentPath(target) {
+      let raw = target.trim().replace(/^<|>$/g, '').split('#')[0].split('|')[0];
+      try { raw = decodeURI(raw); } catch (_) { return null; }
+      raw = raw.replace(/^\.?\//, '').replace(/^\/+/, '');
+      if (!raw || /^[a-z][a-z\d+.-]*:/i.test(raw) || raw.split('/').some(part => part === '..' || part.startsWith('.')) || /[\u0000-\u001f\\]/.test(raw)) return null;
+      return raw;
+    }
+    function attachmentKind(path) {
+      const ext = (path.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
+      if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return 'image';
+      return ['pdf', 'zip', 'xlsx', 'docx', 'pptx'].includes(ext) ? 'file' : null;
+    }
+    function fileRow(path, label) {
+      const row = element('span'); row.className = 'note-file';
+      row.append(element('span', (label && label !== path ? label : path.split('/').pop())));
+      if (/\.pdf$/i.test(path)) { const open = element('a', 'Open'); open.href = options.fileURL(path, true); open.target = '_blank'; open.rel = 'noopener noreferrer'; row.append(open); }
+      const dl = element('a', 'Download'); dl.href = options.fileURL(path, false); dl.setAttribute('download', ''); row.append(dl);
+      return row;
+    }
     function link(target, label, image) {
-      if (image) { const span = element('span', 'Image: ' + (label || target)); span.className = 'note-attachment'; span.title = target; return span; }
+      if (image) {
+        const clean = attachmentPath(target), kind = clean && attachmentKind(clean);
+        if (kind === 'image' && options.imageURL) { const img = element('img'); img.src = options.imageURL(clean); img.alt = label && label !== target ? label : clean.split('/').pop(); img.loading = 'lazy'; img.className = 'note-image'; img.title = clean; return img; }
+        if (kind && options.fileURL) return fileRow(clean);
+        const span = element('span', 'Image: ' + (label || target)); span.className = 'note-attachment'; span.title = target; return span;
+      }
       if (/^#/.test(target)) { const a = element('a', label); a.href = '#' + slug(target.slice(1)); return a; }
       if (!/^[a-z][a-z\d+.-]*:/i.test(target) && /\.md(?:#|$)/i.test(target)) return noteLink(target, label);
+      const attached = options.fileURL && attachmentPath(target);
+      if (attached && attachmentKind(attached)) return fileRow(attached, label);
       const href = safeURL(target);
       if (!href) { const span = element('span', label); span.title = target; return span; }
       const a = element('a', label); a.href = href; a.rel = 'noopener noreferrer'; a.target = '_blank'; a.title = href; return a;

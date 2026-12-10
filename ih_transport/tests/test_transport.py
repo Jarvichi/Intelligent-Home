@@ -250,6 +250,21 @@ class BusTests(unittest.TestCase):
             self.assertEqual(runner.settings()['line_ref'],'x')
             with self.assertRaises(bus.BusError): runner.migrate({})
 
+class BusPageTests(unittest.TestCase):
+    def test_bus_page_reads_published_entities(self):
+        import main
+        class HA:
+            def get(self, path, timeout=30):
+                if path=='states/sensor.missing': raise RuntimeError('404')
+                return {'state':'On time','attributes':{'stop':'A'}}
+        with tempfile.TemporaryDirectory() as d:
+            svc=main.Services(d,{'bus_mode':'disabled'},ha=HA())
+            svc.save_bus_settings({'morning_entity':'sensor.bus','promise_entity':'sensor.missing'})
+            page=svc.bus_page()
+            self.assertEqual(page['morning']['state'],'On time'); self.assertEqual(page['morning']['attributes']['stop'],'A')
+            self.assertIsNone(page['promise']['state']); self.assertEqual(page['home'],{'entity':'','state':None,'attributes':{}})
+            self.assertEqual(set(page),{'morning','home','promise','schedule'})
+
 class CarHistoryTests(unittest.TestCase):
     def test_points_drop_bad_values_and_clamp_to_the_window(self):
         rows=[{'state':'50','last_changed':'2026-12-01T10:00:00+00:00'},{'state':'unavailable','last_changed':'2026-12-01T11:00:00+00:00'},{'state':'60','last_updated':'2026-12-01T12:00:00Z'},'x']

@@ -4,34 +4,47 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 class Element {
-  constructor(tag){this.tag=tag;this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.dataset={};this.hidden=false;this.textContent='';}
-  setAttribute(k,v){this.attributes[k]=v;} append(...children){this.children.push(...children);} replaceChildren(...children){this.children=[...children];}
-  click(){if(this.onclick)this.onclick();} setConfig(config){this.config=config;}
+  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.textContent='';this.className='';}
+  setAttribute(k,v){this.attributes[k]=v;} append(...c){this.children.push(...c);} replaceChildren(...c){this.children=[...c];}
+  contains(){return false;}
+  all(){return [this,...this.children.flatMap(c=>c.all?c.all():[])];}
+  text(){return this.all().map(e=>e.textContent).join('|');}
 }
-const document={activeElement:null,createElement:tag=>new Element(tag),createTextNode:value=>({tag:'#text',textContent:value})};
+const document={activeElement:null,createElement:tag=>new Element(tag)};
+const window={};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','bus-dashboard.js'),'utf8'),{window,document,Promise,Date,Array,String,Error});
+const B=window.IHBusDashboard;
+const page={
+ morning:{entity:'sensor.bus',state:'On time',attributes:{stop:'High St',eta_min:4,deck:'double',late_min:0}},
+ home:{entity:'',state:null,attributes:{}},
+ promise:{entity:'sensor.p',state:'3',attributes:{summary:'Promised journey, 3 day(s).',rows:[
+  {date:'2026-12-01',journey:'morning',scheduled:'07:40',stop:'A (x)',verdict:'kept',label:'Kept',bus:'123'},
+  {date:'2026-12-02',journey:'return',scheduled:'16:10',stop:'B',verdict:'broken',label:'Broken',bus:'-'},
+  {date:'2026-12-02',journey:'morning',scheduled:'07:40',stop:'A',verdict:'unknown',label:'Unknown',bus:'-'}]}},
+ schedule:{entity:'sensor.s',state:'2',attributes:{rows:{sun:[['S','09:00']],mon:[['A','07:40']],fri:[['A','07:40'],['Bus home: B','16:10']]},closed:[['2026-12-20','2027-01-03','Holiday']]}}};
+assert.deepStrictEqual(Array.from(B.weeklyRows(page.schedule)).map(r=>r.day),['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
+assert.equal(B.weeklyRows(page.schedule)[4].times.length,2);assert.equal(B.weeklyRows(page.schedule)[1].times.length,0);
+assert.equal(B.weeklyRows(null).length,7);
+assert.equal(B.closedRows(page.schedule).length,1);
+assert.deepStrictEqual(Array.from(B.statusFields(page.morning)).map(f=>f[0]),['Stop','Minutes away','Minutes late','Deck']);
+assert.equal(B.historyRows(page.promise,{journey:'all',verdict:'all'}).length,3);
+assert.equal(B.historyRows(page.promise,{journey:'return',verdict:'all'}).length,1);
+assert.equal(B.historyRows(page.promise,{journey:'morning',verdict:'kept'})[0].bus,'123');
+assert.equal(B.historyRows(page.promise,{journey:'all',verdict:'all'})[0].scheduled,'16:10');
+assert.equal(B.historyRows(page.promise,{journey:'all',verdict:'all'})[0].date,'2026-12-02');
+assert.equal(B.historyRows(null).length,0);
 const calls=[];
-const config={views:[{title:'Outbound',sections:[{heading:'Journey',cards:[{type:'tile',entity:'sensor.bus',name:'Bus status',visibility:[{condition:'state',entity:'sensor.bus',state_not:'Off'}]},{type:'markdown',content:'template'},{type:'custom:house-table-card',title:'Schedule',rows:[{day:'Mon'}],columns:[{key:'day'}]}]},{heading:'Hidden section',cards:[{type:'tile',entity:'sensor.bus',visibility:[{condition:'state',entity:'sensor.bus',state_not:'Off'}]}]}]},{title:'History',sections:[{heading:'History',cards:[{type:'entities',entities:[{entity:'input_select.kind',name:'Type'},{type:'button',entity:'script.save',name:'Save',action_name:'Save'}]}]}]}]};
-const hass={states:{'sensor.bus':{state:'5 min'},'input_select.kind':{state:'single',attributes:{options:['single','double']}}},callWS:async msg=>msg.type==='lovelace/dashboards/list'?[{title:'Transport',url_path:'dashboard-example'}]:config,callApi:async()=> '**Live** summary',callService:async(...args)=>{calls.push(args);}};
-const host={hass,dispatchEvent(){}};
-const window={top:{document:{querySelector:()=>host},CustomEvent:class{}}};
-const IHCarsDashboard={ensureCardContainer:async()=>{},ensureResource:async()=>{}};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','bus-dashboard.js'),'utf8'),{window,document,IHCarsDashboard,Promise,Date,Array,String,Error});
+const api=async(p,o)=>{calls.push([p,o&&o.method||'GET']);if(p==='bus/page')return page;if(p==='bus/types'&&!o)return {unknown:[{code:'999'}]};return {};};
 (async()=>{
- const raw={rows:[{day:'Fri'},{day:'Mon'},{day:'Sun'},{day:'Wed'}],columns:[{key:'day',label:'Day'}],sort:{key:'day',dir:'asc'}};
- const sorted=window.IHBusDashboard.weekdaySortConfig(raw);
- assert.equal(sorted.columns[0].sort_by,'_ih_weekday_order');
- assert.deepEqual(Array.from(sorted.rows).sort((a,b)=>a._ih_weekday_order-b._ih_weekday_order).map(row=>row.day),['Mon','Wed','Fri','Sun']);
- assert.equal(raw.columns[0].sort_by,undefined); assert.equal(JSON.stringify(sorted.rows),JSON.stringify(raw.rows));
- const root=new Element('main');await window.IHBusDashboard.start(root);
- assert.equal(root.children.length,3); const tabs=root.children[0], first=root.children[1], second=root.children[2];
- assert.equal(tabs.children.length,2);assert.equal(first.hidden,false);assert.equal(second.hidden,true);
- const group=first.children[0];assert.equal(group.children[1].children[1].textContent,'5 min');
- assert.equal(group.children[2].children[1].textContent,'Live');assert.equal(group.children[3].config.title,'Schedule');
- hass.states['sensor.bus'].state='Off';window.IHBusDashboard.refresh();assert.equal(group.children[1].hidden,true);assert.equal(first.children[1].hidden,true);
- hass.states['sensor.bus'].state='5 min';window.IHBusDashboard.refresh();assert.equal(first.children[1].hidden,false);
- tabs.children[1].click();assert.equal(second.hidden,false);assert.equal(first.hidden,true);
- const card=second.children[0].children[1], select=card.children[0].children[1], save=card.children[1].children[1];
- select.value='double';select.onchange();await save.onclick();
- assert.equal(calls[0][0],'input_select');assert.equal(calls[0][2].option,'double');assert.equal(calls[1][0],'script');
- console.log('Bus dashboard renders views, visibility and bus-type actions.');
-})().catch(error=>{console.error(error);process.exitCode=1;});
+ const root=new Element('main');
+ await B.start(root,{api,json:(m,b)=>({method:m,body:JSON.stringify(b)})});
+ const t=root.text();
+ assert(t.includes('On time')&&t.includes('Not set up')&&t.includes('Weekly timetable')&&t.includes('Journey history'));
+ assert(!t.includes('Transport dashboard'));
+ assert(t.includes('999'));
+ const select=root.all().find(e=>e.tag==='select'&&e.attributes['aria-label']==='Type of 999');
+ select.onchange.call(null);
+ select.value='double';await select.onchange();
+ assert.deepStrictEqual(calls.find(c=>c[1]==='POST'),['bus/types','POST']);
+ console.log('Native Buses tab renders status, timetable, history and bus types.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

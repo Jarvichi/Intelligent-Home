@@ -110,8 +110,76 @@ def _graph_summary(brain):
     return json.loads(brain.t_brain_graph({}))
 
 
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+               ".webp": "image/webp", ".svg": "image/svg+xml"}
+FILE_TYPES = {".pdf": "application/pdf", ".zip": "application/zip",
+              ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+              **IMAGE_TYPES}
+MAX_IMAGE = 6 * 1024 * 1024
+MAX_FILE = 20 * 1024 * 1024
+
+
+def find_attachment(base, raw, types, limit):
+    """Find one attachment under the brain folder. Returns (path, content_type); raises ValueError (message is safe to show).
+    Rules (same as the old Wiki page): listed types only, no '..', no hidden folders, must stay inside the brain folder,
+    size capped. A bare file name is searched for in the whole folder."""
+    raw = (raw or "").strip().lstrip("/")
+    ext = Path(raw).suffix.lower()
+    if (not raw or len(raw) > 300 or "\x00" in raw or "\\" in raw or ext not in types
+            or any(p in ("..", ".") or p.startswith(".") for p in raw.split("/"))):
+        raise ValueError("not an allowed attachment path")
+    root = Path(base).resolve()
+    found = (root / raw).resolve()
+    if not (found.is_file() and root in found.parents):
+        found = None
+        for c in sorted(root.rglob(Path(raw).name)):
+            rel = c.relative_to(root).as_posix()
+            real = c.resolve()
+            if c.is_file() and not any(p.startswith(".") for p in rel.split("/")) and root in real.parents:
+                found = real
+                break
+    if found is None or any(p.startswith(".") for p in found.relative_to(root).parts):
+        raise LookupError("no such attachment")
+    if found.stat().st_size > limit:
+        raise OverflowError("attachment is too big")
+    return found, types[ext]
+
+
 def make_handler(brain, editor=None, data_dir=None, pocket=None, shadow=None):
     class Handler(BaseHTTPRequestHandler):
+        def _attachment(self, query, types, limit, inline):
+            try:
+                found, ctype = find_attachment(brain.base, (query.get("path") or [""])[0], types, limit)
+                data = found.read_bytes()
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except LookupError as e:
+                return self._send(404, {"error": str(e)})
+            except OverflowError as e:
+                return self._send(413, {"error": str(e)})
+            except OSError:
+                return self._send(404, {"error": "no such attachment"})
+            # SVG can hold scripts: it is only ever an image (CSP sandbox, no scripts), and /api/file always downloads it.
+            # /api/image shows images inline. /api/file opens only PDFs and raster images inline (when asked with open=1);
+            # SVG, zip and office files always download.
+            show = inline or ((query.get("open") or [""])[0] == "1" and ctype != "image/svg+xml"
+                              and ctype in ("application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp"))
+            name = re.sub(r"[^\w.\- ]", "_", found.name)
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            if ctype == "image/svg+xml":
+                self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+            if not show:
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+            self.end_headers()
+            self.wfile.write(data)
+
         def _send(self, code, body, content_type="application/json; charset=utf-8"):
             data = body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
             self.send_response(code)
@@ -176,6 +244,10 @@ def make_handler(brain, editor=None, data_dir=None, pocket=None, shadow=None):
                     return self._send(200, {"notes": rows})
                 if path == "/api/summary":
                     return self._send(200, _summary(brain))
+                if path == "/api/image":
+                    return self._attachment(query, IMAGE_TYPES, MAX_IMAGE, True)
+                if path == "/api/file":
+                    return self._attachment(query, FILE_TYPES, MAX_FILE, False)
                 if path == "/api/links":
                     note_path = (query.get("path") or [""])[0]
                     note = brain._safe(note_path)

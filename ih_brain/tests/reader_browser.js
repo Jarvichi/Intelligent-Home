@@ -14,7 +14,8 @@ const source = ['---','title: "Example note"','type: guide','share: false','---'
   '## Code sample','```text','<example> is text, not HTML','a very long value: '+ 'x'.repeat(240),'```','',
   '## Links','[Help](https://example.invalid/help) and [reference][ref].',
   '[unsafe](javascript:alert(1)) and [encoded](data:text/html,example) stay inert.',
-  '![Preview](https://example.invalid/private-image.png) and ![[files/image.png]] are not loaded.',
+  '![Preview](https://example.invalid/private-image.png) is not loaded; ![[files/image.png]] is shown from the brain.',
+  'Read [the manual](files/manual.pdf) and [escape](../secret.pdf).',
   '<img src="https://example.invalid/tracker.png" onerror="window.readerUnsafe=true">',
   '<script>window.readerUnsafe=true</script>','',
   '### Final section','All content is also retained in the exact source view.','',
@@ -57,8 +58,10 @@ const assert = (value, message) => { if (!value) throw Error(message); };
     check(article.querySelector('ul ul')&&article.querySelector('ol').start===3,'Nested or ordered lists missing');
     check(article.querySelector('table').textContent.includes('Extra retained'),'Extra table data dropped');
     check([...article.querySelectorAll('td')].some(n=>n.textContent==='a | b')&&[...article.querySelectorAll('td code')].some(n=>n.textContent==='code|value'),'Escaped/code pipe split');
-    check(!article.querySelector('script,img,iframe,object,embed')&&!readerUnsafe,'Unsafe HTML executed');
-    check([...article.querySelectorAll('a')].every(a=>a.getAttribute('href').startsWith('#')||['http:','https:','mailto:'].includes(a.protocol)),'Unsafe link');
+    check(!article.querySelector('script,iframe,object,embed')&&!readerUnsafe,'Unsafe HTML executed');
+    check([...article.querySelectorAll('img')].length===1&&article.querySelector('img').getAttribute('src').startsWith('api/image?path=')&&!article.innerHTML.includes('example.invalid/private-image')&&!article.innerHTML.includes('tracker'),'Only the brain attachment image may load');
+    check(article.querySelector('.note-file a[download]')&&article.querySelector('.note-file a[href*="open=1"]'),'File row missing');
+    check([...article.querySelectorAll('a')].every(a=>a.getAttribute('href').startsWith('#')||a.getAttribute('href').startsWith('api/file?path=')||['http:','https:','mailto:'].includes(a.protocol)),'Unsafe link');
     check(article.textContent.includes('Image: Preview'),'Image reference lost');
     check(article.querySelector('pre code').textContent.includes('<example>'),'Fenced code lost');
     const extra=IHBrainMarkdown.render('Setext heading\\n===\\n\\n    indented code',{title:'Other'});check(extra.querySelector('h3')&&extra.querySelector('pre code').textContent==='indented code','Setext/indented code missing');

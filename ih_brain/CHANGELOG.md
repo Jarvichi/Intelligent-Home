@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.0] - 2026-12-09
+- Reader parity, slice 1 (task #588): the reader now shows pictures and files stored in the brain, as the old Wiki page did. New read-only routes `GET /api/image?path=` (png, jpg, gif, webp, svg, max 6 MB) and `GET /api/file?path=` (pdf, zip, xlsx, docx, pptx and images, max 20 MB), Home Assistant ingress only. A path or a bare file name is accepted; `..`, hidden folders, links out of the brain folder and other file types are refused. SVG is served with a sandbox policy (no scripts) and never opens inline from `/api/file`. `![](attachments/..)` and `![[file.png]]` show as images; links to PDF/zip/office files show an Open (PDF only) and Download row. Remote images are still never loaded. The JSX/TSX Render button is not ported (runs untrusted code, needs a CDN). Aliases and extended Markdown follow in later slices.
+
 ## [0.8.0] - 2026-12-07
 - Diary topics are linked to the rest of the brain (Andrew 7 Dec 2026). `POST /diary/add` takes `related` (existing note paths, a list or comma text, at most 5; unknown paths and diary notes are ignored). They go into the topic note's `related:` list and a "See also" section, and each linked note gets a back line `Diary topic: [[diary/topics/<topic>]]`. Works on a new topic and on an existing one, never twice. A NEW topic also gets best-effort suggestions: notes whose title or path hold at least two of the topic's words (one word for a one-word topic), never diary, inbox, process or done-project notes. No match leaves the plain stub.
 
