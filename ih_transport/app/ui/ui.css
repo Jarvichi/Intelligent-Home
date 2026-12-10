@@ -72,3 +72,4 @@ ih-app{width:100%;padding:0}.transport{width:100%;padding:12px 20px 48px;box-siz
 .vp-reorder,.vp-mine{min-height:32px;padding:4px 10px;border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);background:var(--card);color:var(--foreground);font:inherit;font-size:13px;cursor:pointer}
 .vp-reorder[aria-pressed=true],.vp-mine-on{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
 .vp-mine{min-height:28px;font-size:12px}
+.bus-status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.bus-table{width:100%;border-collapse:collapse}.bus-table th,.bus-table td{text-align:left;padding:8px;border-top:1px solid var(--border);white-space:pre-line;vertical-align:top}.bus-section select{width:auto;max-width:100%;margin:0 8px 8px 0}.bus-section.card{padding:16px}

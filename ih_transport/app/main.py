@@ -86,6 +86,18 @@ class Services:
     def bus_settings(self):
         settings=self.bus.settings()
         return {k:settings.get(k,'') for k in BUS_FIELDS}
+    def bus_page(self):
+        """Read-only: the four entities bus_watch publishes (morning, home, promise, schedule) for the native Buses tab. A missing entity gives state None."""
+        settings=self.bus.settings(); page={}
+        for key,field in (('morning','morning_entity'),('home','publish_entity'),('promise','promise_entity'),('schedule','schedule_entity')):
+            entity=str(settings.get(field) or '').strip(); item={'entity':entity,'state':None,'attributes':{}}
+            if entity:
+                try:
+                    row=self.ha.get('states/'+entity) or {}
+                    item['state']=row.get('state'); item['attributes']=row.get('attributes') or {}
+                except Exception: pass
+            page[key]=item
+        return page
     def save_bus_settings(self, value):
         if not isinstance(value,dict) or set(value) - set(BUS_FIELDS): raise bus.BusError('Check the bus settings.')
         if any(not isinstance(v,str) or len(v)>200 or any(ord(c)<32 for c in v) for v in value.values()): raise bus.BusError('Check the bus settings.')
@@ -162,6 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             if method=='GET' and path=='/rail/departures':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.departures((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
             if method=='GET' and path=='/bus/settings' and admin: return self.reply(200,self.svc.bus_settings())
+            if method=='GET' and path=='/bus/page' and admin: return self.reply(200,self.svc.bus_page())
             if method=='PUT' and path=='/bus/settings' and admin: return self.reply(200,self.svc.save_bus_settings(self.body()))
             if method=='POST' and path=='/bus/import' and admin: return self.reply(200,self.svc.bus.migrate(self.body().get('settings',{})))
             if path=='/bus/types' and admin:

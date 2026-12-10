@@ -1,146 +1,102 @@
-/* Present the existing Transport dashboard using the signed-in HA session. */
+/* Native Buses tab: reads GET api/bus/page (the entities bus_watch publishes) and draws status, weekly timetable, journey history and bus-type controls itself. */
 (() => {
   'use strict';
-  let loading = null, mounted = false, updates = [], templates = [], lastTemplate = 0, pending = [];
-  function home() { return window.top.document.querySelector('home-assistant'); }
+  const DAYS = [['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
+  const STATUS_FIELDS = [['stop','Stop'],['usual','Usual bus'],['arrives','Arrives'],['eta_min','Minutes away'],['late_min','Minutes late'],['deck','Deck'],['vehicle','Vehicle'],['note','Note'],['updated','Updated']];
+  let mounted = false, loading = null, rootEl = null, tools = null, lastLoad = 0, filter = {journey:'all', verdict:'all'}, data = null;
   function text(tag, value, cls) { const el = document.createElement(tag); if (value != null) el.textContent = String(value); if (cls) el.className = cls; return el; }
-  function visible(config, hass) {
-    return (config.visibility || []).every(rule => {
-      if (rule.condition !== 'state') return true;
-      const state = hass.states?.[rule.entity]?.state;
-      if ('state' in rule && state !== rule.state) return false;
-      if ('state_not' in rule && state === rule.state_not) return false;
-      return true;
-    });
+  function shown(v) { return v == null || v === '' ? '—' : String(v); }
+  function statusFields(item) {
+    const a = (item && item.attributes) || {};
+    return STATUS_FIELDS.filter(([k]) => a[k] != null && a[k] !== '').map(([k, label]) => [label, String(a[k])]);
   }
-  function moreInfo(id) {
-    try { home()?.dispatchEvent(new window.top.CustomEvent('hass-more-info', {bubbles:true,composed:true,detail:{entityId:id}})); } catch (_) {}
-  }
-  function bindVisibility(element, config) { updates.push(hass => { element.hidden = !visible(config,hass); }); }
-  function addMarkdown(element, value) {
-    element.replaceChildren();
-    String(value).split(/\*\*(.*?)\*\*/gs).forEach((part, i) => { if (i % 2) element.append(text('strong',part)); else element.append(document.createTextNode(part)); });
-  }
-  async function updateTemplates(hass, force = false) {
-    if (!force && Date.now()-lastTemplate < 60000) return;
-    lastTemplate = Date.now();
-    await Promise.all(templates.map(async item => {
-      try { addMarkdown(item.element, await hass.callApi('POST','template',{template:item.template})); }
-      catch (_) { item.element.textContent = 'This information is temporarily unavailable.'; }
-    }));
-  }
-  function tile(config) {
-    const button = text('button',null,'card bus-tile'); button.type='button';
-    const heading = text('span', config.name || 'Bus status','muted'), state=text('strong','—');
-    button.append(heading,state); button.onclick=()=>moreInfo(config.entity); bindVisibility(button,config);
-    updates.push(hass => { state.textContent = hass.states?.[config.entity]?.state || 'Unavailable'; });
-    return button;
-  }
-  function entitiesCard(config) {
-    const card = text('section',null,'card bus-entities');
-    if (config.title) card.append(text('h4',config.title));
-    bindVisibility(card,config);
-    for (const item of config.entities || []) {
-      const field = typeof item === 'string' ? {entity:item} : item;
-      if (!field || !field.entity) continue;
-      const row = text('div',null,'bus-entity-row');
-      const name = text('span',field.name || field.entity,'bus-entity-label'); row.append(name);
-      const domain = field.entity.split('.')[0];
-      if (field.type === 'button' || domain === 'script') {
-        const button=text('button',field.action_name || 'Run','btn btn-outline'); button.type='button';
-        button.onclick=async()=>{ button.disabled=true; try { await Promise.all(pending); await home().hass.callService('script','turn_on',{entity_id:field.entity}); } catch (_) { note.textContent='Could not run this action.'; } finally { button.disabled=false; } };
-        const note=text('span','','muted'); row.append(button,note);
-      } else if (domain === 'input_select' && field.type !== 'attribute') {
-        const select=document.createElement('select'); select.setAttribute('aria-label',field.name || field.entity);
-        select.onchange=()=>{const request=Promise.resolve(home().hass.callService('input_select','select_option',{entity_id:field.entity,option:select.value})); pending.push(request); request.catch(()=>{note.textContent='Could not save this selection.';}).finally(()=>{pending=pending.filter(p=>p!==request);});};
-        const note=text('span','','muted'); row.append(select,note);
-        updates.push(hass=>{ const state=hass.states?.[field.entity], opts=state?.attributes?.options || []; const signature=JSON.stringify(opts); if(select.dataset.options!==signature){select.replaceChildren(); for(const value of opts){const option=text('option',value);option.value=value;select.append(option);}select.dataset.options=signature;} if(document.activeElement!==select && state) select.value=state.state; select.disabled=!state; });
-      } else if (domain === 'input_text' && field.type !== 'attribute') {
-        const input=document.createElement('input'); input.setAttribute('aria-label',field.name || field.entity);
-        input.onchange=()=>{const request=Promise.resolve(home().hass.callService('input_text','set_value',{entity_id:field.entity,value:input.value})); pending.push(request); request.catch(()=>{note.textContent='Could not save this value.';}).finally(()=>{pending=pending.filter(p=>p!==request);});};
-        const note=text('span','','muted'); row.append(input,note);
-        updates.push(hass=>{const state=hass.states?.[field.entity];if(document.activeElement!==input && state) input.value=state.state;input.disabled=!state;});
-      } else {
-        const value=text('span','—','bus-entity-value'); row.append(value);
-        updates.push(hass=>{const state=hass.states?.[field.entity];const v=field.type === 'attribute' ? state?.attributes?.[field.attribute] : state?.state;value.textContent=v == null || v === '' ? '—' : String(v);if (!field.name && state?.attributes?.friendly_name) name.textContent=state.attributes.friendly_name;});
-      }
-      card.append(row);
-    }
+  function statusCard(title, item) {
+    const card = text('section', null, 'card bus-tile'); card.append(text('span', title, 'muted'));
+    const state = item && item.state;
+    card.append(text('strong', !item || !item.entity ? 'Not set up' : (state == null ? 'Unavailable' : state)));
+    for (const [label, value] of statusFields(item)) { const row = text('div', null, 'bus-entity-row'); row.append(text('span', label, 'bus-entity-label'), text('span', value, 'bus-entity-value')); card.append(row); }
     return card;
   }
-  function markdown(config) {
-    const element=text('div','Loading…','card bus-markdown'); bindVisibility(element,config);
-    templates.push({element,template:config.content || ''}); return element;
+  function weeklyRows(schedule) {
+    const rows = (schedule && schedule.attributes && schedule.attributes.rows) || {};
+    return DAYS.map(([key, label]) => ({day: label, times: (Array.isArray(rows[key]) ? rows[key] : []).filter(x => Array.isArray(x)).map(x => ({stop: String(x[0]), time: String(x[1])}))}));
   }
-  function weekdaySortConfig(config) {
-    if (!Array.isArray(config.rows) || !Array.isArray(config.columns)) return config;
-    const days = {mon:1, monday:1, tue:2, tuesday:2, wed:3, wednesday:3, thu:4, thursday:4, fri:5, friday:5, sat:6, saturday:6, sun:7, sunday:7};
-    const column = config.columns.find(c => c.key === 'day');
-    if (!column || column.sort_by || !config.rows.some(row => days[String(row?.day || '').trim().toLowerCase()])) return config;
-    const rows = config.rows.map(row => {
-      if (!row || typeof row !== 'object') return row;
-      const copy = {...row};
-      Object.defineProperty(copy, '_ih_weekday_order', {value:days[String(row.day || '').trim().toLowerCase()] || 99, enumerable:false});
-      return copy;
-    });
-    return {...config, rows, columns:config.columns.map(c => c === column ? {...c, sort_by:'_ih_weekday_order'} : c)};
+  function closedRows(schedule) { const c = schedule && schedule.attributes && schedule.attributes.closed; return Array.isArray(c) ? c.filter(Array.isArray) : []; }
+  function historyRows(promise, f) {
+    const rows = (promise && promise.attributes && promise.attributes.rows) || [];
+    return (Array.isArray(rows) ? rows : []).filter(r => r && (!f || f.journey === 'all' || r.journey === f.journey) && (!f || f.verdict === 'all' || r.verdict === f.verdict))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.scheduled).localeCompare(String(a.scheduled)));
   }
-  async function table(config,hass) {
-    await IHCarsDashboard.ensureCardContainer();
-    await IHCarsDashboard.ensureResource({tag:'house-table-card',url:'/local/house-cards/house-table-card.js'});
-    const card=document.createElement('house-table-card'); card.setConfig(weekdaySortConfig(config)); card.hass=hass;
-    bindVisibility(card,config); updates.push(current=>{card.hass=current;}); return card;
+  function table(headers, rows) {
+    const t = text('table', null, 'bus-table'); const head = text('tr'); headers.forEach(h => head.append(text('th', h)));
+    t.append(head); rows.forEach(cells => { const tr = text('tr'); cells.forEach(c => tr.append(text('td', c))); t.append(tr); }); return t;
   }
-  async function renderView(view,hass) {
-    const panel=text('div',null,'bus-view'); panel.setAttribute('role','tabpanel');
-    for (const section of view.sections || [{cards:view.cards || []}]) {
-      const group=text('section',null,'bus-section');
-      if (section.heading) group.append(text('h3',section.heading));
-      for (const config of section.cards || []) {
-        if (config.type === 'tile') group.append(tile(config));
-        else if (config.type === 'markdown') group.append(markdown(config));
-        else if (config.type === 'entities') group.append(entitiesCard(config));
-        else if (config.type === 'custom:house-table-card') group.append(await table(config,hass));
-        else { const note=text('p','A dashboard card is not yet supported here. Open the Transport dashboard to view it.','muted'); group.append(note); }
+  function weeklyTable(schedule) {
+    const rows = weeklyRows(schedule);
+    return table(['Day', 'Buses'], rows.map(r => [r.day, r.times.length ? r.times.map(x => x.time + ' ' + x.stop).join('\n') : '—']));
+  }
+  function historyTable(promise, f) {
+    const rows = historyRows(promise, f);
+    if (!rows.length) return text('p', 'No journeys match.', 'muted');
+    return table(['Date', 'Journey', 'Scheduled', 'Stop', 'Result', 'Bus'], rows.map(r => [shown(r.date), r.journey === 'return' ? 'Home' : 'Morning', shown(r.scheduled), shown(String(r.stop_name || r.stop || '').split(' (')[0]), shown(r.label || r.verdict), shown(r.bus)]));
+  }
+  function select(label, options, value, onchange) {
+    const s = document.createElement('select'); s.setAttribute('aria-label', label);
+    options.forEach(([v, l]) => { const o = text('option', l); o.value = v; s.append(o); }); s.value = value; s.onchange = () => onchange(s.value); return s;
+  }
+  function render() {
+    const root = rootEl, p = data;
+    const status = text('div', null, 'bus-section'); status.append(text('h3', 'Live status'));
+    const grid = text('div', null, 'bus-status-grid'); grid.append(statusCard('Morning bus', p.morning), statusCard('Bus home', p.home)); status.append(grid);
+    const summary = p.promise && p.promise.attributes && p.promise.attributes.summary; if (summary) status.append(text('p', summary, 'muted'));
+    const week = text('div', null, 'bus-section card'); week.append(text('h3', 'Weekly timetable'), weeklyTable(p.schedule));
+    const closed = closedRows(p.schedule); if (closed.length) week.append(text('p', 'Closed: ' + closed.map(c => c.join(' · ')).join('; '), 'muted'));
+    const hist = text('div', null, 'bus-section card'); hist.append(text('h3', 'Journey history'));
+    const body = text('div'); const redraw = () => body.replaceChildren(historyTable(p.promise, filter));
+    hist.append(select('Journey', [['all','All journeys'],['morning','Morning'],['return','Home']], filter.journey, v => { filter.journey = v; redraw(); }),
+      select('Result', [['all','All results'],['kept','Double-decker kept'],['broken','Single-decker'],['unknown','Unknown'],['no_bus','No bus seen']], filter.verdict, v => { filter.verdict = v; redraw(); }), body);
+    redraw();
+    const types = text('div', null, 'bus-section card'); types.append(text('h3', 'Bus types'), text('div', null, 'bus-types-body'));
+    root.replaceChildren(status, week, hist, types);
+    loadTypes(types.children[1]);
+  }
+  async function loadTypes(target) {
+    target.replaceChildren();
+    try {
+      const d = await tools.api('bus/types'); const unknown = d.unknown || d.unknown_codes || [];
+      if (!Array.isArray(unknown) || !unknown.length) { target.append(text('p', 'No unclassified buses to show.', 'muted')); return; }
+      target.append(text('p', 'Choose the type of a bus that has not been classified yet.', 'muted'));
+      for (const entry of unknown) {
+        const code = String(entry && typeof entry === 'object' ? (entry.code || entry.vehicle || '') : entry); if (!code) continue;
+        const row = text('div', null, 'bus-entity-row'); row.append(text('span', code, 'bus-entity-label'));
+        const note = text('span', '', 'muted');
+        row.append(select('Type of ' + code, [['','Choose type'],['single','Single-decker'],['double','Double-decker']], '', async v => {
+          if (!v) return;
+          try { await tools.api('bus/types', tools.json('POST', {code, deck: v})); await loadTypes(target); } catch (e) { note.textContent = e.message || 'Could not save this answer.'; }
+        }), note); target.append(row);
       }
-      updates.push(() => { group.hidden = !Array.from(group.children).some(child => child.tagName !== 'H3' && !child.hidden); });
-      panel.append(group);
-    }
-    return panel;
+    } catch (e) { target.append(text('p', e.message || 'Bus types are unavailable.', 'muted')); }
   }
-  async function start(root) {
-    if (mounted) return;
-    if (loading) return loading;
-    loading=Promise.resolve().then(async()=>{
-      root.textContent='Loading the Transport dashboard…';
-      try {
-        const hass=home()?.hass; if (!hass) throw new Error('Open Transport inside Home Assistant to display the bus dashboard.');
-        const dashboards=await hass.callWS({type:'lovelace/dashboards/list'});
-        const matches=(Array.isArray(dashboards)?dashboards:[]).filter(d=>String(d.title || '').toLowerCase()==='transport' && d.url_path);
-        if(matches.length!==1) throw new Error('Could not find a unique Transport dashboard in Home Assistant.');
-        const config=await hass.callWS({type:'lovelace/config',url_path:matches[0].url_path});
-        if(!Array.isArray(config.views) || !config.views.length) throw new Error('The Transport dashboard has no views.');
-        updates=[];templates=[];pending=[];
-        const tabs=text('div',null,'bus-view-tabs'); tabs.setAttribute('role','tablist');
-        const panels=[];
-        for(const [index,view] of config.views.entries()) {
-          const button=text('button',view.title || 'Bus '+(index+1)); button.type='button'; button.setAttribute('role','tab');
-          const panel=await renderView(view,hass); panel.id='bus-view-'+index; button.id='bus-view-tab-'+index; button.setAttribute('aria-controls',panel.id); panel.setAttribute('aria-labelledby',button.id);
-          button.onclick=()=>{panels.forEach((p,i)=>{p.panel.hidden=i!==index;p.button.setAttribute('aria-selected',String(i===index));});};
-          tabs.append(button);panels.push({button,panel});
-        }
-        root.replaceChildren(tabs,...panels.map(p=>p.panel)); panels[0].button.click(); mounted=true;
-        updates.forEach(update=>update(hass)); await updateTemplates(hass,true);
-      } catch(error) {
-        root.replaceChildren(text('p',error.message || 'The bus dashboard is unavailable.','muted'));
-        const retry=text('button','Try again','btn btn-outline');retry.type='button';retry.onclick=()=>start(root);root.append(retry);
-      } finally {loading=null;}
-    });
+  async function load(force) {
+    if (!force && Date.now() - lastLoad < 30000) return;
+    lastLoad = Date.now(); data = await tools.api('bus/page');
+  }
+  async function start(root, helpers) {
+    if (mounted) return; if (loading) return loading;
+    tools = helpers; rootEl = root;
+    loading = (async () => {
+      root.textContent = 'Loading the bus information…';
+      try { await load(true); render(); mounted = true; }
+      catch (error) {
+        root.replaceChildren(text('p', error.message || 'The bus information is unavailable.', 'muted'));
+        const retry = text('button', 'Try again', 'btn btn-outline'); retry.type = 'button'; retry.onclick = () => start(root, helpers); root.append(retry);
+      } finally { loading = null; }
+    })();
     return loading;
   }
-  function refresh() {
-    if(!mounted)return;
-    try {const hass=home()?.hass;if(!hass)return;updates.forEach(update=>update(hass));updateTemplates(hass);}catch(_){}
+  async function refresh() {
+    if (!mounted || Date.now() - lastLoad < 30000) return;
+    try { await load(true); const active = document.activeElement; if (!active || !rootEl.contains || !rootEl.contains(active)) render(); } catch (_) {}
   }
-  window.IHBusDashboard={start,refresh,visible,weekdaySortConfig};
+  window.IHBusDashboard = {start, refresh, statusFields, weeklyRows, closedRows, historyRows};
 })();

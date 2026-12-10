@@ -88,7 +88,7 @@
   }
   function showTab(name) {
     active = name;
-    if (name === 'buses') IHBusDashboard.start($('#bus-dashboard'));
+    if (name === 'buses') IHBusDashboard.start($('#bus-dashboard'),{api,json});
     if (name === 'trains') loadStations().catch(() => {});
     if (name === 'cars') { vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel')).then(() => { if (IHVehiclePanel.hasLiveCars() && !$('#legacy-cars').dataset.initialized) $('#legacy-cars').open=false; $('#legacy-cars').dataset.initialized='true'; }); IHCarsDashboard.start($('#cars-dashboard')); }
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
