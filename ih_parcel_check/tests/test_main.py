@@ -169,6 +169,16 @@ class ParcelCheck(unittest.TestCase):
             main.urllib.request.urlopen = orig
         self.assertEqual(seen["b"]["text"], "Bins out?")
 
+    def test_verdicts_endpoint_on_plain_api(self):
+        import threading, urllib.request
+        srv = main.QuietServer(("127.0.0.1", 0), main.make_handler(False))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            body = urllib.request.urlopen("http://127.0.0.1:%d/verdicts" % srv.server_address[1], timeout=5).read()
+        finally:
+            srv.shutdown()
+        self.assertIsInstance(json.loads(body), list)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 ASK_LIMIT = 20          # seconds: a slower AI answer is dropped (the picture is already on Discord)
 CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
@@ -320,7 +320,9 @@ def make_handler(ui):
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
-            if not ui:  # the original API on 8816, unchanged
+            if not ui and path == "/verdicts":  # recent verdicts (newest first) for tools that cannot reach the ingress page
+                return self._send(200, json.dumps(data_snapshot().get("verdicts", [])).encode(), "application/json")
+            if not ui:  # the original API on 8816
                 return self._send(200, b"ok" if path == "/healthz" else json.dumps(STATE).encode(), "text/plain" if path == "/healthz" else "application/json")
             if INGRESS_PEER and self.client_address[0] != INGRESS_PEER:
                 return self.send_error(403)

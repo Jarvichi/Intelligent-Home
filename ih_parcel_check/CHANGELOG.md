@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.1] - 2026-12-10
+- New `GET /verdicts` on port 8816: the 20 most recent verdicts, newest first (same list as the page data). Nothing else changes.
+
 ## [0.5.0] - 2026-12-02
 - One quick try per new picture. A picture older than `max_age_seconds` (default 30) is marked done with no AI call (ends the start-up burst through old pictures). Any error, including a cap error, marks the picture done: no retry. The AI call is limited to 20 s. After a cap error no calls are made until the next day. `max_calls_per_day` (default 30) is a last ceiling, counted in the database (new table `calls`). The page data shows `calls_today`. Defaults: `poll_seconds` 5, `recheck_after_seconds` 0, `timeout_seconds` 20 (saved older values still apply, but the call is capped at 20 s).
 
