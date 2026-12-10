@@ -62,7 +62,7 @@ class ProfileClient:
             value=json.loads(raw)
             if not isinstance(value,dict) or type(value.get('configured')) is not bool or type(value.get('complete')) is not bool or not isinstance(value.get('alerts'),list) or len(value['alerts'])>100:return None
             for item in value['alerts']:
-                if not isinstance(item,dict) or item.get('kind') not in ('smoke','co','robot','free','saving') or not isinstance(item.get('title'),str) or not item['title'].strip() or not isinstance(item.get('short'),str) or type(item.get('dismissible')) is not bool:return None
+                if not isinstance(item,dict) or item.get('kind') not in ('smoke','co','robot','free','saving','bus') or not isinstance(item.get('title'),str) or not item['title'].strip() or not isinstance(item.get('short'),str) or type(item.get('dismissible')) is not bool:return None
                 if item['dismissible'] != (item['kind'] in ('free','saving')):return None
             off=value.get('offline');value['offline']=[n.strip() for n in off[:4] if isinstance(n,str) and re.fullmatch(r"[A-Za-z0-9 ._'()-]{1,40}",n.strip())] if isinstance(off,list) else []
             return value

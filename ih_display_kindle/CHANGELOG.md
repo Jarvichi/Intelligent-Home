@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.7] - 2026-12-10
+- Accept the new `bus` kind in the shared alert feed from IH Displays (the bus line comes from IH Data).
+
 ## [0.17.6] - 2026-12-10
 - Add icon, logo and `options.example.json` (clean-install check). No code change.
 

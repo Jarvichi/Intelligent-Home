@@ -27,12 +27,12 @@ def describe(code,description):
     return encoded[:42].decode('utf-16-le',errors='ignore')+'…' if len(encoded)>44 else text.lower()
 
 class Alerts:
-    def __init__(self,enabled,smoke,co,robots,stored,saving,power,dismissed,get,clock=None,localtime=None):
+    def __init__(self,enabled,smoke,co,robots,stored,saving,power,dismissed,get,clock=None,localtime=None,bus=None):
         self.enabled=enabled is True;self.smoke=smoke if isinstance(smoke,list) else []
         self.co=co if isinstance(co,str) else '';self.robots=robots if isinstance(robots,list) else []
         self.stored=stored if isinstance(stored,str) else '';self.saving=saving if isinstance(saving,str) else ''
         self.power=power if isinstance(power,str) else '';self.dismissed=dismissed if isinstance(dismissed,str) else ''
-        self.get=get;self.clock=clock or time.time;self.localtime=localtime or time.localtime
+        self.bus=bus;self.get=get;self.clock=clock or time.time;self.localtime=localtime or time.localtime
     def read(self):
         if not self.enabled:return {'configured':False,'complete':False,'alerts':[]}
         robot_validator=robot_tasks.Robots(self.robots,'','','','',self.get)
@@ -152,4 +152,5 @@ class Alerts:
                 raw=value.get('state');dismissed=iso(raw)
                 if not isinstance(raw,str) or (raw and dismissed is None):complete=False;energy=[]
                 elif dismissed is not None and 0<=now-dismissed<5400:energy=[]
-        return {'configured':True,'complete':complete,'alerts':energy+life+robot_alerts,'offline':offline}
+        bus_line=self.bus.read() if self.bus else None
+        return {'configured':True,'complete':complete,'alerts':([bus_line] if bus_line else [])+energy+life+robot_alerts,'offline':offline}

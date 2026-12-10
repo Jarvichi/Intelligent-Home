@@ -17,6 +17,7 @@ import registry_snapshot
 import battery_tasks
 import household_tasks
 import alerts
+import bus_alert
 
 ROOT = Path(__file__).parent / 'ui'
 ASSETS = {'/': ('index.html','text/html'), '/ih-ui.css': ('ih-ui.css','text/css'), '/ih-ui.js': ('ih-ui.js','text/javascript'), '/ui.css': ('ui.css','text/css'), '/ui.js': ('ui.js','text/javascript'), '/ui.json': ('ui.json','application/json')}
@@ -93,7 +94,7 @@ def main():
     energy=household_tasks.EnergyReminders(opts.get('booking_status_entity',''),opts.get('wheel_result_entity',''),opts.get('oven_clean_entity',''),opts.get('free_power_event',''),dish._get,provider=opts.get('energy_provider_name','Energy'))
     tomorrow=household_tasks.Tomorrow(opts.get('tomorrow_event_entity',''),dish._get)
     tasks=dishwasher.Combined(feed,dish,power,energy,robots,health,battery,tomorrow,bins,groups=('message','task','task','task','task','task','task','task','collection'))
-    warning=alerts.Alerts(opts.get('alerts_enabled',False),opts.get('alert_smoke_entities',[]),opts.get('alert_co_entity',''),opts.get('robots',[]),opts.get('robot_mower_stored_entity',''),opts.get('alert_saving_calendar',''),opts.get('free_power_event',''),opts.get('alert_dismissed_entity',''),dish._get)
+    warning=alerts.Alerts(opts.get('alerts_enabled',False),opts.get('alert_smoke_entities',[]),opts.get('alert_co_entity',''),opts.get('robots',[]),opts.get('robot_mower_stored_entity',''),opts.get('alert_saving_calendar',''),opts.get('free_power_event',''),opts.get('alert_dismissed_entity',''),dish._get,bus=bus_alert.Bus(opts.get('alert_bus_url',''),opts.get('alert_bus_token',''),opts.get('alert_bus_route',''),opts.get('alert_bus_stops',[])))
     ingress=ThreadingHTTPServer(('0.0.0.0',8827),make_handler(db_path,opts.get('api_token') or '',True,message_feed=feed,task_feed=tasks,alert_feed=warning))
     threading.Thread(target=ingress.serve_forever,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8805),make_handler(db_path,opts.get('api_token') or '',message_feed=feed,task_feed=tasks,alert_feed=warning)).serve_forever()
