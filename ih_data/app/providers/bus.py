@@ -297,7 +297,7 @@ class Bus:
         q = {'api_key': self.key, 'lineRef': line}
         if self.operator:
             q['operatorRef'] = self.operator
-        req = urllib.request.Request(BASE + '?' + urllib.parse.urlencode(q), headers={'User-Agent': USER_AGENT, 'Accept': 'application/xml'})
+        req = urllib.request.Request(BASE + '?' + urllib.parse.urlencode(q), headers={'User-Agent': USER_AGENT, 'Accept': '*/*'})   # BODS answers 406 to Accept: application/xml
         try:
             with self.opener.open(req, timeout=20) as r:
                 body = r.read(MAX_BODY + 1)
