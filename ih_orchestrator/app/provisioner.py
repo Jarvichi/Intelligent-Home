@@ -9,6 +9,7 @@ STR_TYPES = ("str", "string", "password", "url", "email")
 PER_ADDON_ONLY = frozenset(("module_name", "signing_key", "model", "agent_id", "callback_url", "channel_key",
                             "command_channel_key", "house_channel_key", "mqtt_user", "mqtt_password",
                             "api_token", "outbox_token", "parent_url"))   # own inbound tokens and per-login values never spread (28 Oct review)
+GENERATED_OPTS = ("api_token", "outbox_token", "signing_key")   # empty on a fresh install: a random value per add-on is made
 FAMILY_OPTS = ("register_key",)   # a child add-on takes its parent's value before any global one
 WAIT_POLLS, WAIT_STEP = 30, 2   # restarted add-on must be 'started' within 60 s
 
@@ -249,12 +250,15 @@ class Provisioner:
         cur = dict(d.get("options") if isinstance(d.get("options"), dict) else {})
         types = schema_types(d.get("schema"))
         optional = optional_names(d.get("schema"))
-        filled, missing, opt_empty = [], [], []
+        filled, missing, opt_empty, new_vals = [], [], [], {}
         for opt, t in types.items():
             if not is_text(t):
                 continue
             want = a.get(opt, None if opt in PER_ADDON_ONLY else g.get(opt))
             have = cur.get(opt)
+            if empty(want) and empty(have) and opt in GENERATED_OPTS and opt not in optional:
+                want = secrets.token_urlsafe(32)   # never logged; kept in hub.json only after the save succeeds
+                new_vals[opt] = want
             if not empty(want) and (empty(have) or (overwrite and have != want)):
                 cur[opt] = want
                 filled.append(opt)
@@ -273,6 +277,11 @@ class Provisioner:
                 res["missing"] = sorted(set(missing) | set(filled))
                 self.log("provision: %s options not saved (%s)" % (suf, e))
                 return res
+            if new_vals:
+                hub = self.load_hub()
+                for k, v in new_vals.items():
+                    hub["addon"].setdefault(suf, {}).setdefault(k, v)
+                self.save_hub(hub)
             self.log("provision: %s filled %s" % (suf, ",".join(res["filled"])))
             if d.get("state") == "started":
                 try:

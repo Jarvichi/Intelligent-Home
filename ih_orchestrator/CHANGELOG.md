@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.1] - 2026-12-10
+- Provisioner: when `api_token`, `outbox_token` or `signing_key` is empty in another ih_* add-on, it now makes a random value per add-on (not shared, never logged) and saves it in the hub store so it stays the same later. Existing values are never changed. Only runs when `provision` is true; the default of `provision` is unchanged (false).
+
 ## [0.18.0] - 2026-12-03
 - New IH status sensor (`status_sensor`: off | dry | live, default off): publishes `status_entity` (twin `sensor.ih_status_ih`) every `status_sensor_seconds` (60) from the orchestrator's own status data, same state and attributes as the old host script (summary, rows, stale, age_s, total). Needs the new `homeassistant_api` permission (Home Assistant REST). Nothing is published until set to live.
 
