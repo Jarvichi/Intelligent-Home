@@ -9,7 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 ASK_LIMIT = 20          # seconds: a slower AI answer is dropped (the picture is already on Discord)
 CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
@@ -269,9 +269,12 @@ def scan(opts, done, log_path):
                 continue  # optional settle wait (default 0)
             if age > max_age:
                 done.add(key)  # too old to be useful: no AI call, ever
+                if age <= 600:  # a recent miss, not the start-up pass through old pictures: show it on the page
+                    set_error("skipped %s: %d s old when found (limit %d s)" % (n, age, max_age))
                 continue
             if STATE.get("cap_day") == day_start():
                 done.add(key)
+                set_error("skipped %s: AI spend cap hit today" % n)
                 continue  # cap error today: no calls until tomorrow
             if calls_today() >= ceiling:
                 set_error("daily AI call ceiling reached (%d)" % ceiling)
@@ -322,6 +325,8 @@ def make_handler(ui):
             path = self.path.split("?", 1)[0]
             if not ui and path == "/verdicts":  # recent verdicts (newest first) for tools that cannot reach the ingress page
                 return self._send(200, json.dumps(data_snapshot().get("verdicts", [])).encode(), "application/json")
+            if not ui and path == "/errors":
+                return self._send(200, json.dumps(data_snapshot().get("errors", [])).encode(), "application/json")
             if not ui:  # the original API on 8816
                 return self._send(200, b"ok" if path == "/healthz" else json.dumps(STATE).encode(), "text/plain" if path == "/healthz" else "application/json")
             if INGRESS_PEER and self.client_address[0] != INGRESS_PEER:

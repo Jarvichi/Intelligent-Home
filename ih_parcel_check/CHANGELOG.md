@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.2] - 2026-12-10
+- A picture skipped because it was too old (found within 10 minutes of being saved) or because of the spend cap now shows under Recent errors, with its file name. New `GET /errors` on port 8816 lists the 10 newest errors.
+
 ## [0.5.1] - 2026-12-10
 - New `GET /verdicts` on port 8816: the 20 most recent verdicts, newest first (same list as the page data). Nothing else changes.
 
