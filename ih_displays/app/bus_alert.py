@@ -50,10 +50,10 @@ class Bus:
             for bus in data.get('buses') if isinstance(data.get('buses'),list) else []:
                 eta=bus.get('eta_min') if isinstance(bus,dict) else None
                 if isinstance(eta,bool) or not isinstance(eta,(int,float)) or eta<0 or eta>MAX_ETA or bus.get('stale') is True:continue
-                if best is None or eta<best[0]:best=(int(round(eta)),label)
+                if best is None or eta<best[0]:best=(int(round(eta)),label,bus.get('deck') if bus.get('deck') in ('single','double') else '')
         if best is None:return None
-        minutes,label=best
-        if minutes<=0:title='Today’s bus is due now';short='Bus: due'
-        else:title='Today’s bus is '+str(minutes)+(' minute' if minutes==1 else ' minutes')+' away';short='Bus: '+str(minutes)+' min'
+        minutes,label,deck=best
+        if minutes<=0:title='Today’s bus is due now';short='Bus: due'+(', '+deck+' deck' if deck else '')
+        else:title='Today’s bus is '+('a '+deck+' deck and is ' if deck else '')+str(minutes)+(' minute' if minutes==1 else ' minutes')+' away';short='Bus: '+(deck+' deck, ' if deck else '')+str(minutes)+' min'
         if label:title+=(' from ' if minutes>0 else ' at ')+label+('' if re.search('bus stop',label,re.I) else ' bus stop')
         return {'kind':'bus','title':title,'short':short,'dismissible':False}

@@ -47,6 +47,11 @@ class BusAlert(unittest.TestCase):
         self.assertIsNone(bus_alert.Bus('http://x','','30',['STOPA:inbound']).read())
     def test_bad_stop_lines_ignored(self):
         self.assertEqual(bus_alert.parse_stops(['bad','A!:inbound','STOPA:sideways','STOPA:outbound']),[('STOPA','outbound','')])
+    def test_deck(self):
+        r=answer([7]);r['data']['buses'][0]['deck']='double'
+        a=make([r]).read();self.assertEqual(a['title'],'Today’s bus is a double deck and is 7 minutes away from Example Road bus stop');self.assertEqual(a['short'],'Bus: double deck, 7 min')
+        r=answer([7]);r['data']['buses'][0]['deck']='weird'
+        self.assertEqual(make([r]).read()['short'],'Bus: 7 min')
     def test_query(self):
         b=make([answer([5])]);b.read()
         self.assertIn('route=30&stop=STOPA&direction=inbound',b.opener.urls[0])

@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.12.8] - 2026-12-10
-- Bus line in the urgent alerts: new options `alert_bus_url`, `alert_bus_token`, `alert_bus_route`, `alert_bus_stops` (lines `<stop code>:<inbound|outbound>:<label>`). When IH Data says a bus of the route is live inside its poll window, the feed gets one top alert `Today’s bus is N minutes away from <label> bus stop` (kind `bus`, not dismissible). Replaces the old `sensor.rob_bus_ih` rule in the HA Kindle dashboard. Nothing configured = no change.
+- Bus line in the urgent alerts: new options `alert_bus_url`, `alert_bus_token`, `alert_bus_route`, `alert_bus_stops` (lines `<stop code>:<inbound|outbound>:<label>`). When IH Data says a bus of the route is live inside its poll window, the feed gets one top alert `Today’s bus is N minutes away from <label> bus stop` (kind `bus`, not dismissible). Replaces the old `sensor.rob_bus_ih` rule in the HA Kindle dashboard. When IH Data (0.13+) knows the deck it says `a double deck and is N minutes away`. Nothing configured = no change.
 
 ## [0.12.7] - 2026-12-10
 - Add icon, logo and `options.example.json` (clean-install check). No code change.
