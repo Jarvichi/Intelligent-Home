@@ -1,5 +1,5 @@
 name: "Intelligent Home - Jobs - Backup"
-version: "0.2.6"
+version: "0.3.0"
 slug: ih_jobs_backup
 image: "ghcr.io/jarvichi/{arch}-ih_jobs_backup"
 description: "Child of Intelligent Home - Jobs. Publishes the backup storage sensors (local disk, optional Google Drive). DRY-RUN by default. Registers with the parent."
@@ -34,6 +34,8 @@ options:
   disk_used_entity: ""
   disk_total_entity: ""
   host_info: true
+  skip_addons: "playwright-browser,ytuner"
+  write_enabled: false
 schema:
   log_payloads: bool?
   mode: list(dry|live)
@@ -47,3 +49,5 @@ schema:
   disk_used_entity: str?
   disk_total_entity: str?
   host_info: bool
+  skip_addons: str?
+  write_enabled: bool?

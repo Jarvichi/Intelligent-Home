@@ -167,3 +167,6 @@ IH Work takes its tasks **only** from IH Tasks, and only tasks in the stage **Ap
 
 ## Next pickup
 `GET /status` has `next_pickup`: `{now, at, hours, reason}`. `at` is a local ISO time (null when `now`, stopped, unreadable or not reached in 14 days). It comes from `gate.next_pickup`, which steps forward in 10-minute steps: pace falls 100/168 points an hour, each moment uses its own band (day or night) and that band's start level, and the end-of-week sprint (pace ignored) counts. It assumes no more usage, so it is a "no earlier than" time, and the 5-hour session limit is not predicted. The page shows it as one line under the status.
+
+## Run and gate log (0.18.0)
+Open "Run and gate log" from the main page. It reads `ih.db` (tables `work_runs` and `work_gate_log`), survives restarts and keeps 90 days. Runs table: click a row to see only that run's lines. Decisions table: a line is written when the gate decision changes, when the end-of-week sprint is active but no run is on because the day or night run switch is off, and for each item picked or finished (task number and result only). The page and `GET /log` are read only.

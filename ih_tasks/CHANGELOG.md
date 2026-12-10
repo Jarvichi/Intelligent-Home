@@ -1,7 +1,10 @@
 # Changelog
 
-## [0.15.5] - 2026-12-10
+## [0.16.1] - 2026-12-10
 - New task action `POST /tasks/<n>/approve {instruction}`: a worker can move a task from Planning to Approved ONLY with the owner's instruction (`{via: discord|terminal, message_id}`); without it, or for any other stage, it is refused. The history reads "Approved by Claude on Andrew's instruction (discord message N)". Grants no other access (task #618).
+
+## [0.16.0] - 2026-12-09
+- New flag "Needs an interactive session" (task #538). A worker or the owner sets it, with a reason, on an open task a night worker cannot finish (a restart, hardware, a live change). The task keeps its stage; `waiting_on` becomes `interactive` (a question or a blocker still wins), so workers asking for `waiting=worker` no longer see it. `POST /tasks/<n>/interactive {on, reason}`; the owner or a worker may clear it; a move or close clears it. `GET /tasks?waiting=interactive` lists them. The Tasks page has a "A daytime session" filter, a flag on the card and a button on the detail page. Database migration 24 adds the column `interactive` (default 0).
 
 ## [0.15.4] - 2026-12-07
 - `GET /tasks?limit=N` now works and returns the NEWEST N tasks (still in number order); before, the parameter was ignored and a limit in code kept the oldest. A bad limit (not a whole number, or below 1) gives a 400 error (task #565).

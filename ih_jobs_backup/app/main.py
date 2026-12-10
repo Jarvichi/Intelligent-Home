@@ -5,13 +5,25 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import jobs_child
-from jobs import backupstore
+from jobs import backupstore, backupaddons
 
-VERSION = '0.2.3'
+VERSION = '0.3.0'
 DATA = os.environ.get('IHJ_DATA', '/data')
 LOCAL_TZ = 'Europe/London'      # for the nightly snapshot hour
 
-SPEC = dict(job='backupstore', source='ih_jobs_backup', slug='ih_jobs_backup', title='Intelligent Home - Jobs - Backup', version=VERSION, port=8798, runner=backupstore.run)
+def run_all(ctx):
+    """Storage sensors first, then the add-on list check. One failing never stops the other; the run fails if either failed."""
+    ok = True
+    for name, fn in (('backupstore', backupstore.run), ('backupaddons', backupaddons.run)):
+        try:
+            ok = fn(ctx) is not False and ok
+        except Exception as e:
+            ctx.log('%s error: %s: %s' % (name, type(e).__name__, str(e)[:150]))
+            ok = False
+    return ok
+
+
+SPEC = dict(job='backupstore', source='ih_jobs_backup', slug='ih_jobs_backup', title='Intelligent Home - Jobs - Backup', version=VERSION, port=8798, runner=run_all)
 
 
 def _with_db_status():
@@ -42,4 +54,4 @@ def _start_db():
 
 if __name__ == '__main__':
     _start_db()
-    jobs_child.main(SPEC, extra_str=[('drive_used_entity', ''), ('drive_total_entity', ''), ('disk_used_entity', ''), ('disk_total_entity', '')], extra_bool=[('host_info', True)])
+    jobs_child.main(SPEC, extra_str=[('drive_used_entity', ''), ('drive_total_entity', ''), ('disk_used_entity', ''), ('disk_total_entity', ''), ('skip_addons', backupaddons.DEFAULT_SKIP)], extra_bool=[('host_info', True), ('write_enabled', False)])
