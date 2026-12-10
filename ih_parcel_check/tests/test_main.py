@@ -141,7 +141,7 @@ class ParcelCheck(unittest.TestCase):
         self._run(opts, log, lambda *a: called.append(1) or "Yes", times=3)
         self.assertEqual(len(called), 1); self.assertEqual(len(open(log).readlines()), 1)
 
-    def test_ask_timeout_is_capped(self):
+    def test_ask_uses_the_configured_timeout(self):
         seen = {}
         class R:
             def __enter__(s): return s
@@ -153,7 +153,7 @@ class ParcelCheck(unittest.TestCase):
             main.ask({"ai_layer_url": "http://x", "api_token": "t", "timeout_seconds": 300}, b"x")
         finally:
             main.urllib.request.urlopen = orig
-        self.assertEqual(seen["t"], 20)
+        self.assertEqual(seen["t"], 300)
 
     def test_ask_uses_the_given_question(self):
         seen = {}
@@ -188,6 +188,16 @@ class ParcelCheck(unittest.TestCase):
         finally:
             srv.shutdown()
         self.assertIsInstance(json.loads(body), list)
+
+
+    def test_timing_stats(self):
+        import tempfile, os
+        main.open_db(os.path.join(tempfile.mkdtemp(), "t.db"))
+        for sec, out in ((4, "ok"), (8, "ok"), (20, "timeout"), (1, "error")):
+            main.db_add_timing(sec, out)
+        t = main.timing_stats()
+        self.assertEqual((t["calls"], t["ok"], t["timeouts"], t["errors"], t["min"], t["max"], t["avg"], t["slowest_timeout"]), (4, 2, 1, 1, 4.0, 8.0, 6.0, 20.0))
+        main.DBH["db"] = None
 
 
 if __name__ == "__main__":

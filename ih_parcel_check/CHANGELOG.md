@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.3] - 2026-12-10
+- The AI call may now take up to `timeout_seconds` (default 300; the old fixed 20 s cap is gone). `max_age_seconds` default 600 so pictures waiting behind a slow call are still checked. Every call is timed (new table `timings`; fastest, average, 95%, slowest, timeouts) and shown on the page ("AI answer times") and at `GET /timings` on 8816, to tune the timeout from real data.
+
 ## [0.5.2] - 2026-12-10
 - A picture skipped because it was too old (found within 10 minutes of being saved) or because of the spend cap now shows under Recent errors, with its file name. New `GET /errors` on port 8816 lists the 10 newest errors.
 

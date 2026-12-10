@@ -9,8 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.5.2"
-ASK_LIMIT = 20          # seconds: a slower AI answer is dropped (the picture is already on Discord)
+VERSION = "0.5.3"
 CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
 UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
@@ -29,6 +28,7 @@ MIGRATIONS = [
     (2, "CREATE INDEX verdicts_ts ON verdicts(ts)"),
     (3, "CREATE TABLE errors(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL)"),
     (4, "CREATE TABLE calls(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL)"),
+    (5, "CREATE TABLE timings(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, seconds REAL NOT NULL, outcome TEXT NOT NULL)"),
 ]
 
 
@@ -67,6 +67,42 @@ def db_add_verdict(rec, cams=(), ai=""):
                    ai or "", str(rec.get("raw", ""))[:200], float(rec.get("seconds") or 0)))
     except Exception:
         pass  # the page is a convenience: a database problem never stops the scan
+
+
+def db_add_timing(seconds, outcome):
+    """One row per AI call: how long it took and how it ended (ok / timeout / error). Used to tune timeout_seconds."""
+    d = DBH["db"]
+    if d is None:
+        return
+    try:
+        d.execute("INSERT INTO timings(ts, seconds, outcome) VALUES (?,?,?)", (int(time.time()), round(float(seconds), 1), outcome))
+        d.execute("DELETE FROM timings WHERE id NOT IN (SELECT id FROM timings ORDER BY id DESC LIMIT 2000)")
+    except Exception:
+        pass
+
+
+def timing_stats():
+    """Min / average / 95th percentile / max seconds of answered calls, plus how many timed out or failed (last 2000 calls)."""
+    out = {"calls": 0, "ok": 0, "timeouts": 0, "errors": 0, "min": None, "avg": None, "p95": None, "max": None, "slowest_timeout": None}
+    d = DBH["db"]
+    if d is None:
+        return out
+    try:
+        rows = d.query("SELECT seconds, outcome FROM timings")
+    except Exception:
+        return out
+    ok = sorted(r[0] for r in rows if r[1] == "ok")
+    out["calls"], out["ok"] = len(rows), len(ok)
+    out["timeouts"] = sum(1 for r in rows if r[1] == "timeout")
+    out["errors"] = sum(1 for r in rows if r[1] == "error")
+    if ok:
+        out["min"], out["max"] = ok[0], ok[-1]
+        out["avg"] = round(sum(ok) / len(ok), 1)
+        out["p95"] = ok[min(len(ok) - 1, int(len(ok) * 0.95))]
+    to = [r[0] for r in rows if r[1] == "timeout"]
+    if to:
+        out["slowest_timeout"] = max(to)
+    return out
 
 
 def db_add_error(text):
@@ -157,11 +193,12 @@ def data_snapshot(now=None):
     """Everything the page shows. No pictures, no file names, no tokens."""
     now = int(now or time.time())
     out = {"version": VERSION, "mode": "DRY" if STATE.get("dry", True) else "live", "ai_layer_ok": STATE.get("ai_layer_ok"),
-           "last_check": None, "calls_today": None, "today": None, "week": None, "verdicts": [], "errors": []}
+           "last_check": None, "timing": None, "calls_today": None, "today": None, "week": None, "verdicts": [], "errors": []}
     d = DBH["db"]
     if d is None:
         return out
     out["calls_today"] = calls_today(now)
+    out["timing"] = timing_stats()
     out["today"], out["week"] = _counts(day_start(now)), _counts(now - 7 * 86400)
     row = d.query("SELECT MAX(ts) FROM verdicts")[0][0]
     out["last_check"] = row
@@ -197,7 +234,7 @@ def ask(opts, image_bytes, name="x", question=PROMPT):
                        "image": base64.b64encode(image_bytes).decode()}).encode()
     req = urllib.request.Request(opts["ai_layer_url"].rstrip("/") + "/request", body,
                                  {"Content-Type": "application/json", "Authorization": "Bearer " + opts["api_token"]})
-    with urllib.request.urlopen(req, timeout=min(opts["timeout_seconds"], ASK_LIMIT)) as r:
+    with urllib.request.urlopen(req, timeout=opts["timeout_seconds"]) as r:
         obj = json.load(r)
     if not obj.get("ok"):
         raise RuntimeError(str(obj.get("answer") or obj.get("error") or "AI layer said no")[:150])
@@ -288,8 +325,10 @@ def scan(opts, done, log_path):
                 with open(p, "rb") as f:
                     ans = ask(opts, f.read(), n, chk["question"])
                 STATE["ai_layer_ok"] = True
+                db_add_timing(time.time() - t0, "ok")
             except Exception as e:  # AI layer down, slow, or a spend cap: not retried
                 STATE["ai_layer_ok"] = False
+                db_add_timing(time.time() - t0, "timeout" if "timed out" in str(e).lower() else "error")
                 set_error(str(e)[:200])
                 if is_cap_error(e):
                     STATE["cap_day"] = day_start()
@@ -325,6 +364,8 @@ def make_handler(ui):
             path = self.path.split("?", 1)[0]
             if not ui and path == "/verdicts":  # recent verdicts (newest first) for tools that cannot reach the ingress page
                 return self._send(200, json.dumps(data_snapshot().get("verdicts", [])).encode(), "application/json")
+            if not ui and path == "/timings":
+                return self._send(200, json.dumps(timing_stats()).encode(), "application/json")
             if not ui and path == "/errors":
                 return self._send(200, json.dumps(data_snapshot().get("errors", [])).encode(), "application/json")
             if not ui:  # the original API on 8816
@@ -354,8 +395,8 @@ def main():
     opts = load_options()
     defaults = {"dry": True, "snapshot_dir": "/media/eufy_snapshots", "cameras": "front_door,side_door", "checks": [],
                 "ai_layer_url": "http://172.30.32.1:8801", "api_token": "",
-                "poll_seconds": 5, "recheck_after_seconds": 0, "timeout_seconds": 20,
-                "max_age_seconds": 30, "max_calls_per_day": 30}
+                "poll_seconds": 5, "recheck_after_seconds": 0, "timeout_seconds": 300,
+                "max_age_seconds": 600, "max_calls_per_day": 30}
     opts = {**defaults, **opts}
     STATE["dry"] = True  # 0.1.0 is dry whatever the option says
     log_path = "/data/verdicts.jsonl"
