@@ -133,6 +133,28 @@ class Life(Case):
 class QuestionsFlag(Case):
     Q = [{'text': 'Which wall?', 'type': 'choice', 'options': ['North', 'South']}, {'text': 'Paint it?', 'type': 'yesno'}]
 
+    def test_approve_on_instruction(self):
+        ins = {'via': 'discord', 'message_id': '123456789012345'}
+        a = self.new('Game: one'); b = self.new('Game: two')
+        self.to_planning(a)
+        self.refused('forbidden', self.s.approve_on_instruction, a, 'worker', None)          # no instruction
+        self.refused('forbidden', self.s.approve_on_instruction, a, 'check', ins)
+        self.refused('bad', self.s.approve_on_instruction, a, 'worker', {'via': 'discord', 'message_id': 'abc'})
+        self.refused('bad', self.s.approve_on_instruction, a, 'worker', {'via': 'discord'})
+        self.refused('conflict', self.s.approve_on_instruction, b, 'worker', ins)            # still To do: never skip the plan step
+        t = self.s.approve_on_instruction(a, 'worker', ins)
+        self.assertEqual(t['stage'], 'approved')
+        h = t['history'][-1]
+        self.assertEqual(h['actor'], 'worker')
+        self.assertIn("Approved by Claude on Andrew's instruction (discord message 123456789012345)", h['text'])
+        self.refused('conflict', self.s.approve_on_instruction, a, 'worker', ins)            # already approved
+        c = self.new('Game: three'); self.to_planning(c)
+        t = self.s.approve_on_instruction(c, 'worker', {'via': 'terminal'})
+        self.assertIn('(terminal)', t['history'][-1]['text'])
+        d = self.new('Game: four'); self.to_planning(d)
+        self.s.ask(d, 'worker', [{'id': 'q1', 'text': 'Colour?', 'type': 'text'}], 'then approve')
+        self.refused('conflict', self.s.approve_on_instruction, d, 'worker', ins)            # open question first
+
     def test_ask_answer_resumes_same_task(self):
         tid = self.new(); self.to_planning(tid)
         t = self.s.ask(tid, 'worker', self.Q, 'I update the plan with your answers, then you approve it.')

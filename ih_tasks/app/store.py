@@ -357,6 +357,22 @@ class TaskStore:
                 self._child_finished(con, t)
         return self.get(task_id)
 
+    def approve_on_instruction(self, task_id, actor, instruction):
+        """A worker approves a Planning task ONLY on the owner's instruction (Discord message id or terminal). Planning -> Approved only; the history says who and on whose word."""
+        M.check_actor(actor)
+        if actor != 'worker' or not instruction:
+            raise M.RuleError('forbidden', 'only the owner approves (a worker needs the owner\'s instruction)')
+        instruction = M.clean_instruction(instruction)
+        with self.db.tx() as con:
+            t = self._row(con, task_id)
+            if t['stage'] != 'planning':
+                raise M.RuleError('conflict', 'only a task in Planning can be approved on instruction (the task is in %s)' % M.STAGE_LABELS[t['stage']])
+            M.check_transition(t, 'approved', 'owner', '', '', '', self._open_question(con, task_id) is not None)
+            con.execute("UPDATE tasks SET stage = 'approved', run_now = 0 WHERE id = ?", (task_id,))
+            text = 'Approved by Claude on Andrew\'s instruction (%s%s).' % (instruction['via'], ' message ' + instruction['message_id'] if instruction['message_id'] else '')
+            self._event(con, task_id, actor, 'moved', 'planning', 'approved', text, {'on_instruction': instruction})
+        return self.get(task_id)
+
     def set_plan(self, task_id, actor, plan, verify_by=None):
         """A worker rewrites the plan while the task is in Planning (after a rejection or an answer). Clears the 'revise' flag. An approved plan cannot be changed: move the task back to Planning first."""
         M.check_actor(actor)

@@ -15,6 +15,7 @@ API on IHT_PORT (bearer token; an empty token refuses everything except /healthz
   POST /tasks/<n>/reject {comment}                                   POST /tasks/<n>/close {reason, detail?, duplicate_of?}
   POST /tasks/<n>/comment {text}                                     POST /tasks/<n>/edit {title?, description?, due?, priority?, labels?, pr?}
   POST /tasks/<n>/ask {questions, after}   POST /tasks/<n>/answer {answers, note?}   POST /tasks/<n>/withdraw {reason}
+  POST /tasks/<n>/approve {instruction: {via, message_id}}   a worker approves a Planning task ONLY on the owner's instruction (history records it)
   POST /tasks/<n>/link {kind, url?, text?}   POST /tasks/<n>/legacy {legacy}   POST /import {item} (owner token)
   POST /tasks/<n>/children {title, description?}   a child task under an Approved/Implementing parent (inherits the approval; the parent waits for all children)
   POST /tasks/<n>/remind {date, note?}   set a reminder for a future date and close the task ('Reminder set'); it returns to To do (high) that day and the Claude inbox is told   GET /reminders
@@ -44,7 +45,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.16.0'
+VERSION = '0.16.1'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -63,6 +64,7 @@ TASK_POSTS = {   # action -> (allowed fields, required fields)
     'edit': (set(M.field_ids('edit')), set()),
     'ask': ({'questions', 'after'}, {'questions', 'after'}),
     'answer': ({'answers', 'note', 'instruction'}, {'answers'}),
+    'approve': ({'instruction'}, {'instruction'}),
     'withdraw': ({'reason'}, {'reason'}),
     'link': ({'kind', 'url', 'text'}, {'kind'}),
     'legacy': ({'legacy'}, {'legacy'}),
@@ -234,6 +236,8 @@ def dispatch(store, status, method, path, query, body, role, user=''):
         return store.ask(tid, actor, b('questions'), b('after'))
     if action == 'answer':
         return store.answer(tid, actor, b('answers'), b('note', ''), b('instruction'))
+    if action == 'approve':
+        return store.approve_on_instruction(tid, actor, b('instruction'))
     if action == 'withdraw':
         return store.withdraw_question(tid, actor, b('reason'))
     if action == 'run_now':
