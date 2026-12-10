@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Tree effects</title>
+  <link rel="stylesheet" href="ih-ui.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Tree effects"></ih-nav>
+  <ih-app class="status-app">
+    <main class="status-main">
+      <div class="ih-page-heading">
+        <h1 id="page-title">Tree effects</h1>
+        <ih-status id="service-status" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      </div>
+      <p class="status-purpose">Make your own effects for the Christmas tree. The tree's on and off times are not changed here.</p>
+      <ih-card class="status-card">
+        <div class="status-line">
+          <div class="status-line-text"><b id="mode">Loading…</b><span id="note" class="ih-metadata"></span></div>
+          <button id="refresh" class="ih-button" type="button">Refresh</button>
+        </div>
+        <p id="msg" class="ih-metadata" role="status" aria-live="polite"></p>
+      </ih-card>
+      <ih-card class="status-card">
+        <h2>Build an effect</h2>
+        <form id="form" class="tw-form">
+          <label>Name <input id="name" maxlength="40" autocomplete="off"></label>
+          <label>Pattern <select id="pattern"></select></label>
+          <label>Colour 1 <input id="c1" type="color" value="#ff0000"></label>
+          <label>Colour 2 <input id="c2" type="color" value="#00aa00"></label>
+          <label>Colour 3 <input id="c3" type="color" value="#ffffff"></label>
+          <label><input id="use2" type="checkbox" checked> Use colour 2</label>
+          <label><input id="use3" type="checkbox"> Use colour 3</label>
+          <label>Speed <input id="speed" type="range" min="1" max="10" value="5"> <span id="speed-n">5</span></label>
+          <div class="tw-buttons">
+            <button id="preview" class="ih-button" type="button">Preview for 1 minute</button>
+            <button id="stop" class="ih-button" type="button">Stop preview</button>
+            <button id="save" class="ih-button" type="submit">Save</button>
+          </div>
+        </form>
+        <p class="ih-metadata">Preview turns the tree on, then goes back to what it was doing. The rainbow pattern ignores the colours.</p>
+      </ih-card>
+      <ih-card class="status-card">
+        <h2>Saved effects</h2>
+        <div class="tw-table-wrap">
+          <table class="tw-table">
+            <thead><tr><th scope="col">Name</th><th scope="col">Pattern</th><th scope="col">Colours</th><th scope="col">Speed</th><th scope="col"></th></tr></thead>
+            <tbody id="saved"></tbody>
+          </table>
+        </div>
+        <p id="saved-empty" class="ih-empty-inline" hidden>Nothing saved yet.</p>
+        <p class="ih-metadata">Apply sends the effect to the tree. If the tree is off it stays off and shows the effect when it next comes on.</p>
+      </ih-card>
+      <footer class="status-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

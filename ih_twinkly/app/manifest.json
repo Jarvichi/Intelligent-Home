@@ -1,0 +1,16 @@
+{
+ "name": "ih_twinkly",
+ "version": "0.1.0",
+ "kind": "addon",
+ "description": "Own effects for the Twinkly tree: build, save, preview for a minute, apply. Local tree API only; never changes the tree's timer.",
+ "owner": "local add-on ih_twinkly",
+ "start": "Supervisor add-on 32c8114c_ih_twinkly (boot auto)",
+ "health": [
+  {"type": "http", "url": "http://172.30.32.1:8825/healthz", "timeout": 3, "ok_status": [200]}
+ ],
+ "port": 8825,
+ "schedules": [],
+ "declares_secrets": [],
+ "restore": "Stop the add-on. To get a built-in effect back, pick it with light.twinkly or select.twinkly_mode in Home Assistant. Saved effects live in the add-on's own database (/data/ih.db) and are lost on uninstall. Nothing else depends on it.",
+ "requires": []
+}
