@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.35.1] - 2026-12-11
+- Removed the `transport_page` plugin (the HA Transport dashboard builder). The Buses tab in IH Transport (0.11.0) now draws live status, timetable, journey history and bus-type controls itself. If an old Transport dashboard exists in Home Assistant it stays as it is and is no longer updated; delete it by hand if not wanted. Bus-type answers still go through `POST /plugin/bus_watch/overrides`.
+
 ## [0.35.0] - 2026-12-10
 - bus_watch: after each poll it copies `/data/bus_watch/shadow.jsonl` to `/share/bus_watch/shadow.jsonl` (new option `share_dir`, default `/share/bus_watch`, empty = off; never in dry mode; a failed copy is logged and does not stop tracking). Why: the shadow rows could not be read from outside the add-on, so the ih_data rows could not be compared with the old poller's log before the own poller is retired.
 
