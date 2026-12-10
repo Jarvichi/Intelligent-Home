@@ -84,6 +84,21 @@ class TestHub(unittest.TestCase):
         p = os.path.join(self.dir, 'shadow.jsonl')
         return [json.loads(l) for l in open(p).read().splitlines()] if os.path.exists(p) else []
 
+    def test_shadow_copied_to_share_dir(self):
+        self.hub.doc = doc([hub_row()])
+        share = os.path.join(tempfile.mkdtemp(), 'bus_watch')
+        c = self.ctx(Http(), share_dir=share)
+        B.run(c)
+        self.assertTrue(self.shadow())
+        with open(os.path.join(share, 'shadow.jsonl')) as f:
+            self.assertEqual(f.read(), open(os.path.join(self.dir, 'shadow.jsonl')).read())
+
+    def test_no_share_copy_when_dir_empty_or_unwritable(self):
+        self.hub.doc = doc([hub_row()])
+        c = self.ctx(Http(), share_dir='/proc/nope/bus_watch')
+        B.run(c)   # failure to copy must not break tracking
+        self.assertTrue(self.shadow())
+
     def test_hub_used_first_no_bods_call(self):
         self.hub.doc = doc([hub_row(), hub_row('X-2', direction='inbound')])
         h = Http()
