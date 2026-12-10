@@ -1,5 +1,5 @@
 name: "Intelligent Home - Data"
-version: "0.12.0"
+version: "0.13.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
 description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, news, showtimes, places and route (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
@@ -37,6 +37,9 @@ options:
   bus_window_before_min: 25
   bus_window_after_min: 10
   bus_min_interval_s: 30
+  bus_deck: true
+  bus_fleet_url: ""
+  bus_deck_types: []
   cars: []
   costs_clients: []
   fires_url: ""
@@ -72,6 +75,10 @@ schema:
   bus_window_before_min: int(0,240)?
   bus_window_after_min: int(0,240)?
   bus_min_interval_s: int(15,600)?
+  bus_deck: bool?
+  bus_fleet_url: str?
+  bus_deck_types:
+    - str
   cars:
     - str
   costs_clients:
