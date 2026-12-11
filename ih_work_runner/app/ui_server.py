@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 UI_ROOT = Path(HERE) / "ui"
 INGRESS_PEER = "172.30.32.2"
-ASSETS = {"/": "index.html", "/index.html": "index.html", "/ui.css": "ui.css", "/ui.js": "ui.js", "/ih-ui.css": "ih-ui.css", "/ih-ui.js": "ih-ui.js", "/ih-section-tabs.js": "ih-section-tabs.js", "/ih-section-tabs.css": "ih-section-tabs.css",
+ASSETS = {"/": "index.html", "/index.html": "index.html", "/ui.js": "ui.js", "/ih-ui.css": "ih-ui.css", "/ih-ui.js": "ih-ui.js", "/ih-elements.css": "ih-elements.css", "/ih-elements.js": "ih-elements.js", "/ih-section-tabs.js": "ih-section-tabs.js", "/ih-section-tabs.css": "ih-section-tabs.css",
           "/ih-patterns.css": "ih-patterns.css", "/ui.json": "ui.json"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json"}
 WORK_URLS = ["http://172.30.32.1:8802", "http://127.0.0.1:8802", "http://32c8114c-ih-work:8802"]

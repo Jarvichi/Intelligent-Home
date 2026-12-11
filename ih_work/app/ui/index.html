@@ -4,94 +4,120 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Intelligent Home</title>
+  <title>Work · Intelligent Home</title>
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-section-tabs.css">
   <link rel="stylesheet" href="ih-patterns.css">
-  <link rel="stylesheet" href="ui.css">
-  <link rel="stylesheet" href="runs.css">
-  <link rel="stylesheet" href="workers.css">
+  <link rel="stylesheet" href="ih-elements.css">
+  <link rel="stylesheet" href="work.css">
 </head>
 <body>
-  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Work"></ih-nav>
   <ih-section-tabs data-current="work"></ih-section-tabs>
-  <ih-app class="status-app">
-    <main class="status-main">
-      <div class="ih-page-heading">
-        <h1 id="page-title">Intelligent Home</h1>
-        <ih-status id="service-status" class="livepill" status="unknown" role="status" aria-live="polite">Connecting…</ih-status>
-      </div>
-      <p id="purpose" class="status-purpose"></p>
-      <p class="status-purpose"><a href="dayplan.html">Today day plan</a> · <a href="log.html">Run and gate log</a></p>
-      <ih-card id="workers-card" class="status-card">
-        <h2>Working now</h2>
-        <p class="status-sub">What each Claude worker is doing right now. Stage is worked out from the tools the worker uses.</p>
-        <div id="workers-rows" aria-live="polite"></div>
-        <p id="workers-empty" class="ih-empty-inline">No worker is running.</p>
+  <ih-app>
+    <ih-stack>
+      <ih-page-heading id="heading" heading="Work" description="Keeps one line of jobs for Claude and starts each one when the weekly allowance has room.">
+        <span slot="status">
+          <ih-chip id="health" status="unknown" label="Checking…" hide-ok></ih-chip>
+          <ih-chip id="mode-chip" variant="mode" mode="live" normal="live" label="Test mode" explain=""></ih-chip>
+        </span>
+        <ih-tools-menu slot="tools">
+          <button data-action="check">Check again</button>
+          <button data-action="collapse">Collapse all details</button>
+        </ih-tools-menu>
+      </ih-page-heading>
+
+      <ih-card id="status" heading="Right now" description="Checking…">
+        <ih-stack>
+          <ih-stack id="workers" hidden></ih-stack>
+          <p id="run-status" class="ih-metadata" role="status"></p>
+          <p id="pickup-line" class="ih-metadata" hidden></p>
+          <div><ih-button id="check" variant="secondary">Check again</ih-button></div>
+        </ih-stack>
       </ih-card>
-      <ih-card class="status-card">
-        <div class="status-line">
-          <div class="status-line-text">
-            <b id="state" class="status-state">Checking…</b>
-            <span id="checked" class="ih-freshness" data-state="unknown">Checking now</span>
-          </div>
-          <button id="check" class="ih-button" type="button">Check</button>
-        </div>
-        <p id="detail" class="ih-metadata"></p>
-        <p id="pickup-line" class="ih-metadata" hidden></p>
-      </ih-card>
-      <ih-card id="today-card" class="status-card" hidden>
-        <h2 id="today-title">Today</h2>
-        <p id="today-sub" class="status-sub"></p>
-        <div id="today-filter"></div>
-        <div id="today-rows"></div>
-        <p id="today-foot" class="ih-metadata" hidden></p>
-      </ih-card>
-      <ih-card id="runs-card" class="status-card" hidden>
-        <h2>Runs</h2>
-        <p class="status-sub">While a run is active it works in phases: it lets the queue empty, asks the free AIs to plan, has Claude check a few outside-AI answers, then queues a block of open to-do items at once, and repeats until it reaches its pace target or item count.</p>
-        <p id="run-status" class="runs-status" role="status" aria-live="polite"></p>
-        <h3 class="runs-h">Run now</h3>
-        <div class="runs-grid">
-          <label>Pace target (-10 to 10) <input id="now-pace" type="number" min="-10" max="10" step="0.5" value="-2"></label>
-          <label>Max to-dos for this run <input id="now-max" type="number" min="1" max="1000" step="1" value="3"></label>
-          <label>Block size (1 to 20) <input id="now-block" type="number" min="1" max="20" step="1" value="5"></label>
-          <label>Answers to check per run (0 = skip) <input id="now-review" type="number" min="0" max="30" step="1" value="10"></label>
-          <label class="runs-check"><input id="now-unl" type="checkbox"> No limit (keep going through the to-do list until the pace target or stop time)</label>
-        </div>
-        <div class="runs-actions">
-          <button id="now-go" class="ih-button" type="button">Run now</button>
-          <button id="now-stop" class="ih-button" type="button">Stop run</button>
-          <button id="now-finish" class="ih-button" type="button">Stop after current items</button>
-        </div>
-        <p id="now-why" class="ih-metadata"></p>
-        <div id="run-forms"></div>
-        <p id="run-msg" class="ih-metadata" role="status" aria-live="polite"></p>
-      </ih-card>
-      <ih-card class="status-card">
-        <h2>What it does</h2>
-        <ul id="capabilities" class="status-bullets"></ul>
-        <p id="capabilities-empty" class="ih-empty-inline" hidden>Loading…</p>
-      </ih-card>
-      <ih-card class="about-card">
-        <div class="about-heading">
-          <h2 id="about-heading">About this add-on</h2>
-          <button id="about-toggle" class="ih-disclosure" type="button" aria-expanded="false" aria-controls="about-body" aria-labelledby="about-heading"></button>
-        </div>
-        <div id="about-body" class="ih-detail-stack" hidden>
-          <p id="description" class="status-description"></p>
-          <p class="ih-metadata">This page reports service availability only. Configure options and secrets in the Home Assistant add-on settings.</p>
-        </div>
-      </ih-card>
-      <p id="access" class="ih-metadata status-access"></p>
-      <footer class="status-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
-    </main>
+
+      <ih-segmented id="view" label="Work view" value="now">
+        <button data-value="now">Now</button>
+        <button data-value="today">Today</button>
+        <button data-value="history">History</button>
+      </ih-segmented>
+
+      <section id="view-now" aria-label="Now">
+        <ih-stack>
+          <ih-card id="runs-card" heading="Run now" description="Queue the to-do list straight away, up to a pace target and a number of items." hidden>
+            <ih-stack>
+              <div class="wk-grid">
+                <label>Pace target (-10 to 10)<input class="input" id="now-pace" type="number" min="-10" max="10" step="0.5" value="-2"></label>
+                <label>Max to-dos for this run<input class="input" id="now-max" type="number" min="1" max="1000" step="1" value="3"></label>
+                <label>Block size (1 to 20)<input class="input" id="now-block" type="number" min="1" max="20" step="1" value="5"></label>
+                <label>Answers to check per run (0 = skip)<input class="input" id="now-review" type="number" min="0" max="30" step="1" value="10"></label>
+                <label class="wk-check"><input id="now-unl" type="checkbox"> No limit (keep going until the pace target or stop time)</label>
+              </div>
+              <div class="wk-actions">
+                <ih-button id="now-go">Run now</ih-button>
+                <ih-button id="now-finish" variant="secondary">Stop after current items</ih-button>
+                <ih-button id="now-stop" variant="destructive">Stop run</ih-button>
+              </div>
+              <p id="now-why" class="ih-metadata"></p>
+              <p class="ih-metadata">A run works in phases: it lets the queue empty, asks the free AIs to plan, has Claude check a few outside-AI answers, then queues a block of open to-do items at once, and repeats until it reaches its pace target or item count.</p>
+            </ih-stack>
+          </ih-card>
+          <ih-card id="sched-card" heading="Scheduled runs" description="When the add-on queues the to-do list on its own." hidden>
+            <ih-stack id="run-forms"></ih-stack>
+            <p id="run-msg" class="ih-metadata" role="status" aria-live="polite"></p>
+          </ih-card>
+        </ih-stack>
+      </section>
+
+      <section id="view-today" aria-label="Today" hidden>
+        <ih-stack>
+          <ih-card id="today-card" heading="Today" hidden>
+            <ih-stack>
+              <ih-filter-panel id="today-filter" for="today-table" search-label="Search today"></ih-filter-panel>
+              <ih-table id="today-table" noun="rows" sort="name" dir="asc" empty="No rows match."></ih-table>
+              <p id="today-foot" class="ih-metadata" hidden></p>
+            </ih-stack>
+          </ih-card>
+          <ih-card heading="Day plan" description="What the house and Claude do today: timed automations, tasks due today, the overnight worker and the backup. A tick means it has happened today.">
+            <ih-stack>
+              <ih-error id="plan-error" heading="Could not load the plan." message="This is a failed read, not an empty day." retry="Try again" hidden></ih-error>
+              <ih-filter-panel id="plan-filter" for="plan-table" search-label="Search the day plan"></ih-filter-panel>
+              <ih-table id="plan-table" noun="items" sort="time" dir="asc" empty="Nothing matches."></ih-table>
+              <p id="plan-foot" class="ih-metadata"></p>
+            </ih-stack>
+          </ih-card>
+        </ih-stack>
+      </section>
+
+      <section id="view-history" aria-label="History" hidden>
+        <ih-stack>
+          <ih-error id="log-error" heading="Could not load the log." message="This is a failed read, not an empty log." retry="Try again" hidden></ih-error>
+          <ih-card heading="Runs" description="Each worker run, the items it picked and finished. Open a run to see its details. Kept for 90 days.">
+            <ih-stack>
+              <ih-filter-panel id="runs-filter" for="runs-table" search-label="Search runs"></ih-filter-panel>
+              <ih-table id="runs-table" noun="runs" sort="started" dir="desc" empty="No runs match."></ih-table>
+            </ih-stack>
+          </ih-card>
+          <ih-card id="events-card" heading="Decisions and items" description="Every time the gate changed its mind (with the reason), and each item picked or finished.">
+            <ih-stack>
+              <div id="events-run" class="wk-actions" hidden><span id="events-run-text" class="ih-metadata"></span><ih-button id="events-all" variant="secondary">Show all runs</ih-button></div>
+              <ih-filter-panel id="events-filter" for="events-table" search-label="Search decisions"></ih-filter-panel>
+              <ih-table id="events-table" noun="lines" sort="at" dir="desc" empty="No lines match."></ih-table>
+            </ih-stack>
+          </ih-card>
+        </ih-stack>
+      </section>
+
+      <ih-collapsible-row heading="About this add-on" summary="What Work does and what it can touch">
+        <ul id="capabilities" class="ih-metadata"></ul>
+        <p id="description" class="ih-metadata"></p>
+        <p class="ih-metadata">You change individual jobs on the Agents dashboard. Options and secrets are in the Home Assistant add-on settings. Access: Home Assistant sign-in only.</p>
+      </ih-collapsible-row>
+    </ih-stack>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ih-section-tabs.js"></script>
+  <script src="ih-elements.js"></script>
   <script src="ui.js"></script>
-  <script src="runs.js"></script>
-  <script src="workers.js"></script>
-  <script src="pickup.js"></script>
 </body>
 </html>
