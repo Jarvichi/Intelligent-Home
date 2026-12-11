@@ -1,7 +1,7 @@
 """ih_assets engine: items, history, totals, one-time import, barcode lookup. Standard library only."""
 import csv, datetime, json, math, os, re, urllib.request
 
-VERSION = '0.2.2'
+VERSION = '0.2.7'
 CATEGORIES = ('game', 'dvd', 'toy', 'device', 'book', 'other')
 
 MIGRATIONS = [
@@ -199,11 +199,38 @@ class Assets:
         return t
 
 
-def barcode_lookup(code, get=None):
-    """Sends ONLY the barcode number to Open Library / UPCitemdb."""
+def hub_lookup(url, token, code, get=None):
+    """Asks the ih_data hub (GET /data/lookup/barcode/<digits>). Returns the same dict as barcode_lookup, or None when the hub is not set up or fails
+    (the caller then uses the direct path). Only the barcode number is sent."""
+    url = str(url or '').strip().rstrip('/')
+    if not url or not token or not re.match(r'^https?://[A-Za-z0-9._:\-\[\]]+$', url):
+        return None
+    get = get or (lambda u: json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'Authorization': 'Bearer ' + token, 'User-Agent': 'ih-assets'}), timeout=12)))
+    try:
+        r = get(url + '/data/lookup/barcode/' + code)
+        d = r.get('data') if isinstance(r, dict) and r.get('ok') else None
+        if not isinstance(d, dict):
+            return None
+        v = d.get('value') or {}
+        if d.get('found') and v.get('name'):
+            return {'code': code, 'name': v['name'], 'source': 'ih_data/' + str(d.get('source') or '')}
+        if d.get('found') is False and not d.get('stale'):
+            return {'code': code, 'name': None, 'source': None, 'lookup_failed': False}
+    except Exception:
+        pass
+    return None
+
+
+def barcode_lookup(code, get=None, hub=None):
+    """Asks the hub first when `hub` (a function code -> result or None) is given; otherwise, or when the hub gives no answer, sends ONLY the
+    barcode number to Open Library / UPCitemdb directly (the old path, kept until the hub is proven)."""
     code = re.sub(r'\D', '', str(code))
     if not code:
         raise BadInput('barcode must contain digits')
+    if hub:
+        r = hub(code)
+        if r:
+            return r
     get = get or (lambda url: json.load(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'ih-assets'}), timeout=12)))
     failed = False
     if len(code) in (10, 13) and (len(code) == 10 or code.startswith(('978', '979'))):

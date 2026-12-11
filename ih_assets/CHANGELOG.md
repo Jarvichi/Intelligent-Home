@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.7] - 2026-12-11
+- Barcode lookup asks the IH Data hub first (`GET /data/lookup/barcode/<digits>`) when the new options `data_url` and `data_token` are set (empty = off, nothing changes). If the hub is off, down or has no answer, the old direct path to Open Library / UPCitemdb is used as before, so nothing breaks while the hub is being proven. Only the barcode number is sent. Task #642.
+
 ## [0.2.6] - 2026-12-07
 - Items list: search, Category and Priced now sit in the shared Filters button and hidden panel, with the "3 of 9" count (UI standard slice 3, task #504).
 

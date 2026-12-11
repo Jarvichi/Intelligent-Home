@@ -85,6 +85,18 @@ class Engine(unittest.TestCase):
         self.assertTrue(E.barcode_lookup('502', down)['lookup_failed'])
         self.assertFalse(E.barcode_lookup('502', lambda url: {})['lookup_failed'])
 
+    def test_barcode_hub_first_then_old_path(self):
+        direct = lambda url: {'items': [{'title': 'Direct Game'}]} if 'upcitemdb' in url else {}
+        ok = lambda u: {'ok': True, 'data': {'found': True, 'value': {'name': 'Hub Game'}, 'source': 'upcitemdb', 'stale': False}}
+        hub = lambda c: E.hub_lookup('http://hub.invalid:8870', 'tok', c, ok)
+        self.assertEqual(E.barcode_lookup('502', direct, hub)['name'], 'Hub Game')
+        down = lambda u: (_ for _ in ()).throw(OSError('down'))
+        hub2 = lambda c: E.hub_lookup('http://hub.invalid:8870', 'tok', c, down)
+        self.assertEqual(E.barcode_lookup('502', direct, hub2)['name'], 'Direct Game')      # hub down: old path
+        self.assertIsNone(E.hub_lookup('', 'tok', '502', ok))                                 # not set up
+        miss = lambda u: {'ok': True, 'data': {'found': False, 'value': None, 'stale': False}}
+        self.assertIsNone(E.barcode_lookup('502', direct, lambda c: E.hub_lookup('http://h.invalid:1', 't', c, miss))['name'])
+
     def test_publish_sensors(self):
         a, _ = mk()
         a.add({'name': 'X', 'low': 1, 'high': 2})
