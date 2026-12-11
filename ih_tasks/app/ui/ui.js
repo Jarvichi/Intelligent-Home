@@ -304,6 +304,67 @@
     });
     return b;
   }
+  /* ---- interactive plan review (0.17.0): comment per section, Revise with the comments, versions with a diff ---- */
+  function planSections(plan) {
+    var out = [], cur = { title: 'Introduction', lines: [] };
+    String(plan || '').split('\n').forEach(function (ln) {
+      var m = /^##\s+(.+?)\s*$/.exec(ln);
+      if (m) { if (cur.lines.join('').trim() || cur.title !== 'Introduction') out.push(cur); cur = { title: m[1], lines: [] }; } else cur.lines.push(ln);
+    });
+    if (cur.lines.join('').trim() || cur.title !== 'Introduction') out.push(cur);
+    return out.map(function (x) { return { title: x.title, body: x.lines.join('\n').trim() }; });
+  }
+  var planDrafts = {};   /* task id -> {section: text}: comments stay a draft until Revise is pressed */
+  function planReview(t) {
+    var drafts = planDrafts[t.id] = planDrafts[t.id] || {};
+    var msg = msgLine(), note = el('textarea', { rows: '2', placeholder: 'Optional general note for the worker' });
+    var box = el('details', { 'class': 't-inline-action t-plan-review' }, [el('summary', { text: 'Review the plan section by section' })]);
+    var list = el('div', { 'class': 't-plan-sections' });
+    planSections(t.plan).forEach(function (sec, i) {
+      var ta = el('textarea', { rows: '2', placeholder: 'Comment on "' + sec.title + '"' });
+      ta.value = drafts[sec.title] || '';
+      ta.addEventListener('input', function () { drafts[sec.title] = ta.value; });
+      list.appendChild(el('div', { 'class': 't-plan-section' }, [el('h4', { text: sec.title }), sec.body ? window.IHTasksMarkdown.render(sec.body) : el('p', { 'class': 't-empty', text: '(empty)' }), field('Your comment', ta, 'plan-c-' + i)]));
+    });
+    box.appendChild(list);
+    box.appendChild(field('General note', note, 'plan-note'));
+    box.appendChild(el('button', { 'class': 't-button', type: 'button', text: 'Revise with these comments', on: { click: function () {
+      var comments = Object.keys(drafts).filter(function (k) { return drafts[k].trim(); }).map(function (k) { return { section: k, text: drafts[k].trim() }; });
+      if (!comments.length && !note.value.trim()) { msg.setAttribute('data-tone', 'error'); msg.textContent = 'Write at least one comment.'; return; }
+      delete planDrafts[t.id];
+      act(msg, api('POST', '/tasks/' + t.id + '/revise', { comments: comments, note: note.value.trim() }));
+    } } }));
+    box.appendChild(msg);
+    var hist = el('div', { 'class': 't-plan-versions' }), picked = el('p', { 'class': 't-empty', text: 'Loading versions…' });
+    hist.appendChild(picked);
+    box.appendChild(el('h4', { text: 'Plan versions' }));
+    box.appendChild(hist);
+    box.addEventListener('toggle', function () {
+      if (!box.open || box.getAttribute('data-loaded')) return;
+      box.setAttribute('data-loaded', '1');
+      api('GET', '/tasks/' + t.id + '/plan_versions').then(function (d) {
+        var vs = d.versions || [];
+        hist.textContent = '';
+        if (vs.length < 2) { hist.appendChild(el('p', { 'class': 't-empty', text: vs.length ? 'This is version 1. Earlier versions appear after a revision.' : 'No saved versions yet.' })); return; }
+        var sel = el('select', { id: 'plan-diff-from' }), out = el('div', { 'class': 't-diff' }), last = vs[vs.length - 1].v;
+        vs.slice(0, -1).forEach(function (v) { sel.appendChild(el('option', { value: String(v.v), text: 'Version ' + v.v + ' (' + when(v.at) + ')' })); });
+        sel.value = String(vs[vs.length - 2].v);
+        function show() {
+          var from = vs.filter(function (v) { return String(v.v) === sel.value; })[0];
+          api('GET', '/tasks/' + t.id + '/plan_versions?a=' + sel.value + '&b=' + last).then(function (r) {
+            out.textContent = '';
+            if (from && from.comments.length) out.appendChild(el('ul', {}, from.comments.map(function (c) { return el('li', { text: 'Your comment on ' + c.section + ': ' + c.text }); })));
+            r.diff.forEach(function (ln) { out.appendChild(el('div', { 'class': 't-diff-line', 'data-op': ln.op, text: (ln.op === 'add' ? '+ ' : ln.op === 'del' ? '- ' : '  ') + ln.text })); });
+          }).catch(function (e) { out.textContent = e.message; });
+        }
+        sel.addEventListener('change', show);
+        hist.appendChild(field('Compare version', sel, 'plan-diff-from-f'));
+        hist.appendChild(el('p', { 'class': 'ih-metadata', text: 'Against the newest version (' + last + ').' }));
+        hist.appendChild(out); show();
+      }).catch(function (e) { hist.textContent = e.message; });
+    });
+    return box;
+  }
   function field(label, control, id) {
     control.id = id;
     return el('div', { 'class': 't-field' }, [el('label', { 'for': id, text: label }), control]);
@@ -566,6 +627,7 @@
             if (!reason.value.trim()) { decisionMsg.setAttribute('data-tone', 'error'); decisionMsg.textContent = 'Describe what should change.'; reason.focus(); return; }
             act(decisionMsg, api('POST', '/tasks/' + t.id + '/reject', { comment: reason.value.trim() }));
           } } })]);
+        if (t.plan && !t.revise) plan.appendChild(planReview(t));
         plan.appendChild(el('div', { 'class': 't-plan-actions' }, [confirmButton('Approve plan', 'primary', function () { act(decisionMsg, api('POST', '/tasks/' + t.id + '/move', { to: 'approved' })); }), request, decisionMsg]));
       }
       root.appendChild(plan);

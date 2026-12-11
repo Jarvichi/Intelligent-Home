@@ -1,6 +1,7 @@
 """ih_tasks storage: the add-on's own SQLite file (/data/ih.db) through ihlib.db. Rules live in model.py; this file stores what they allow.
 Every change writes one row to `events` in the same transaction, so the history of a task is complete.
 No secrets are stored. Use one long-lived thread per caller (ihlib keeps one connection per thread)."""
+import difflib
 import json
 import os
 import time
@@ -55,6 +56,9 @@ MIGRATIONS = [
     (23, "ALTER TABLE tasks ADD COLUMN pr TEXT NOT NULL DEFAULT ''"),
     # 'Needs an interactive session' (0.16.0): a worker cannot finish this task (restart, hardware, live change); a daytime Claude session with the owner must
     (24, 'ALTER TABLE tasks ADD COLUMN interactive INTEGER NOT NULL DEFAULT 0'),
+    # interactive plan review (0.17.0): every plan a worker writes is kept as a version; the owner's comments on sections of a version are kept too
+    (25, '''CREATE TABLE plan_versions(task_id INTEGER NOT NULL REFERENCES tasks(id), v INTEGER NOT NULL, plan TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(task_id, v))'''),
+    (26, '''CREATE TABLE plan_comments(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL REFERENCES tasks(id), v INTEGER NOT NULL, section TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL)'''),
 ]
 RELATION_KINDS = ('blocked_by', 'depends_on', 'relates_to')
 WAITS_ON = ('blocked_by', 'depends_on')      # both mean "src cannot finish before dst is done"
@@ -339,6 +343,7 @@ class TaskStore:
                 if to != 'planning':
                     raise M.RuleError('bad', 'a plan is only sent with a move to Planning')
                 sets.append('plan = ?'); args.append(c['plan'])
+                self._save_version(con, task_id, c['plan'], actor)
             if to == 'planning':
                 # back in Planning after approval: the plan must be looked at again, so flag it for the worker unless a new plan came with the move
                 sets.append('revise = ?'); args.append(0 if (t['stage'] == 'todo' or c['plan']) else 1)
@@ -386,6 +391,7 @@ class TaskStore:
             if t['stage'] != 'planning':
                 raise M.RuleError('conflict', 'the plan can only be changed in Planning (the task is in %s)' % M.STAGE_LABELS[t['stage']])
             con.execute('UPDATE tasks SET plan = ?, revise = 0, verify_by = COALESCE(?, verify_by) WHERE id = ?', (plan, verify_by, task_id))
+            self._save_version(con, task_id, plan, actor)
             self._event(con, task_id, actor, 'plan', text='Plan rewritten.')
         return self.get(task_id)
 
@@ -401,6 +407,73 @@ class TaskStore:
                 raise M.RuleError('conflict', 'only a task in Planning can be rejected (to stop another task, close it with a reason)')
             con.execute('UPDATE tasks SET revise = 1 WHERE id = ?', (task_id,))
             self._event(con, task_id, actor, 'rejected', 'planning', 'planning', comment)
+        return self.get(task_id)
+
+    def _save_version(self, con, task_id, plan, actor):
+        """Keep every plan as a numbered version (a plan identical to the latest one is not saved twice)."""
+        last = con.execute('SELECT v, plan FROM plan_versions WHERE task_id = ? ORDER BY v DESC LIMIT 1', (task_id,)).fetchone()
+        if last and last[1] == plan:
+            return last[0]
+        v = (last[0] if last else 0) + 1
+        con.execute('INSERT INTO plan_versions(task_id, v, plan, at, actor) VALUES(?,?,?,?,?)', (task_id, v, plan, self.now(), actor))
+        return v
+
+    def plan_versions(self, task_id):
+        """All saved versions of the plan, oldest first, with the owner's section comments on each. A task whose plan pre-dates 0.17.0 shows its current plan as version 1."""
+        con = self.db.con
+        t = self._row(con, task_id)
+        out = [{'v': r[0], 'plan': r[1], 'at': r[2], 'actor': r[3], 'comments': []}
+               for r in con.execute('SELECT v, plan, at, actor FROM plan_versions WHERE task_id = ? ORDER BY v', (task_id,))]
+        if not out and t['plan']:
+            out.append({'v': 1, 'plan': t['plan'], 'at': t['updated_at'], 'actor': 'worker', 'comments': []})
+        by = {x['v']: x for x in out}
+        for r in con.execute('SELECT v, section, text, at FROM plan_comments WHERE task_id = ? ORDER BY id', (task_id,)):
+            if r[0] in by:
+                by[r[0]]['comments'].append({'section': r[1], 'text': r[2], 'at': r[3]})
+        return out
+
+    def plan_diff(self, task_id, a, b):
+        """Line diff between two saved versions: a list of {op: same|add|del, text}."""
+        vs = {x['v']: x['plan'] for x in self.plan_versions(task_id)}
+        if a not in vs or b not in vs:
+            raise M.RuleError('missing', 'no such plan version')
+        out = []
+        for line in difflib.ndiff(vs[a].splitlines(), vs[b].splitlines()):
+            if line.startswith('?'):
+                continue
+            out.append({'op': {' ': 'same', '+': 'add', '-': 'del'}[line[0]], 'text': line[2:]})
+        return out
+
+    def revise(self, task_id, actor, comments, note=''):
+        """The owner sends a plan back with comments on sections. The comments are kept against the current version and sent through the normal rejection,
+        so the worker reads ONE 'rejected' event that lists them as 'Section: comment'."""
+        M.check_actor(actor)
+        if actor != 'owner':
+            raise M.RuleError('forbidden', 'only the owner revises a plan')
+        if not isinstance(comments, list) or len(comments) > 40:
+            raise M.RuleError('bad', 'comments must be a list of up to 40 items')
+        clean = []
+        for c in comments:
+            if not isinstance(c, dict) or set(c) - {'section', 'text'}:
+                raise M.RuleError('bad', 'each comment is {section, text}')
+            clean.append((M.clean_text(c.get('section'), 200, 'section', required=True), M.clean_text(c.get('text'), COMMENT_MAX, 'comment', required=True)))
+        note = M.clean_text(note, COMMENT_MAX, 'note') if note else ''
+        if not clean and not note:
+            raise M.RuleError('bad', 'add at least one comment or a note')
+        lines = ['%s: %s' % (sec, txt) for sec, txt in clean]
+        text = '\n'.join(lines + (['Note: ' + note] if note else []))
+        if len(text) > COMMENT_MAX:
+            raise M.RuleError('bad', 'the comments are too long together (%d characters at most)' % COMMENT_MAX)
+        with self.db.tx() as con:
+            t = self._row(con, task_id)
+            if t['stage'] != 'planning':
+                raise M.RuleError('conflict', 'only a task in Planning can be revised')
+            v = self._save_version(con, task_id, t['plan'], 'worker') if t['plan'] else 0
+            at = self.now()
+            for sec, txt in clean:
+                con.execute('INSERT INTO plan_comments(task_id, v, section, text, at) VALUES(?,?,?,?,?)', (task_id, v, sec, txt, at))
+            con.execute('UPDATE tasks SET revise = 1 WHERE id = ?', (task_id,))
+            self._event(con, task_id, actor, 'rejected', 'planning', 'planning', text, {'plan_version': v, 'sections': [c[0] for c in clean]})
         return self.get(task_id)
 
     def close_task(self, task_id, actor, reason_kind, detail='', duplicate_of=None):

@@ -185,3 +185,6 @@ python3 tools/migrate.py --live --api http://HOST:8818 --token-file FILE ...   #
 ## Day plan sensor (0.13.0)
 
 Replaces the host script `day_plan.py`. State = number of rows; attributes `rows` (`time`, `time_entity`, `what`, `who`, `kind`, `auto`, `done`) and `built`. Sources an add-on can reach: timed automations through the HA REST API (`GET states`, then `GET config/automation/config/<id>`, cached for an hour); the daily backup through the websocket `backup/info`; tasks due today from this add-on's own database (open and due today or overdue, plus done today). Gap: the 01:00 overnight-worker row has no source an add-on can see and is left out. Needs `homeassistant_api` (already on). Nothing is published until `dayplan` is `live` and `dayplan_entity` is set.
+
+## Interactive plan review (0.17.0)
+On a Planning task the owner can comment on each `##` section of the plan and press "Revise with these comments". The API call is `POST /tasks/<n>/revise {comments:[{section,text}], note?}` (owner token or the page). It stores the comments and writes one `rejected` event ("Section: comment" lines), so the worker replans exactly as after a rejection. Every plan is kept: `GET /tasks/<n>/plan_versions` lists them with the comments, `?a=1&b=2` returns a line diff.

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.0] - 2026-12-11
+- Interactive plan review (task #567). Every plan a worker writes is now kept as a numbered version (migration 25, table `plan_versions`); owner comments on plan sections are kept too (migration 26, table `plan_comments`). Old data is unchanged; a plan written before this version shows as version 1.
+- New `POST /tasks/<n>/revise {comments: [{section, text}], note?}` (owner only, Planning only). It keeps the comments against the current version and records ONE `rejected` event whose text lists them as "Section: comment", so the worker's replan reads them through the existing rejection path. `reject` is unchanged.
+- New `GET /tasks/<n>/plan_versions` (all versions with their comments) and `GET /tasks/<n>/plan_versions?a=1&b=2` (line diff between two versions).
+- Page: on a Planning task, "Review the plan section by section" shows the plan split at its `##` headings with a comment box per section (a draft until you press "Revise with these comments"), and a version picker with a highlighted diff against the newest version.
+
 ## [0.16.1] - 2026-12-10
 - New task action `POST /tasks/<n>/approve {instruction}`: a worker can move a task from Planning to Approved ONLY with the owner's instruction (`{via: discord|terminal, message_id}`); without it, or for any other stage, it is refused. The history reads "Approved by Claude on Andrew's instruction (discord message N)". Grants no other access (task #618).
 

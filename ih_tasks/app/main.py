@@ -12,6 +12,7 @@ API on IHT_PORT (bearer token; an empty token refuses everything except /healthz
   child tasks (not Closed) all have a pr and are in Verifying or Done. '' clears pr.
   The accepted fields come from model.TASK_FIELDS (the same list builds the New task panel and the task page).
   POST /tasks/<n>/move {to, reason?, plan?, result?, verify_by?, pr?}     POST /tasks/<n>/plan {plan, verify_by?}
+  POST /tasks/<n>/revise {comments:[{section,text}], note?} (owner)  GET /tasks/<n>/plan_versions[?a=1&b=2]
   POST /tasks/<n>/reject {comment}                                   POST /tasks/<n>/close {reason, detail?, duplicate_of?}
   POST /tasks/<n>/comment {text}                                     POST /tasks/<n>/edit {title?, description?, due?, priority?, labels?, pr?}
   POST /tasks/<n>/ask {questions, after}   POST /tasks/<n>/answer {answers, note?}   POST /tasks/<n>/withdraw {reason}
@@ -45,7 +46,7 @@ import reminders as RMD
 import model as M
 from store import TaskStore
 
-VERSION = '0.16.1'
+VERSION = '0.17.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -59,6 +60,7 @@ TASK_POSTS = {   # action -> (allowed fields, required fields)
     'move': ({'to', 'reason', 'plan', 'result', 'verify_by', 'pr'}, {'to'}),
     'plan': ({'plan', 'verify_by'}, {'plan'}),
     'reject': ({'comment'}, {'comment'}),
+    'revise': ({'comments', 'note'}, set()),
     'close': ({'reason', 'detail', 'duplicate_of'}, {'reason'}),
     'comment': ({'text'}, {'text'}),
     'edit': (set(M.field_ids('edit')), set()),
@@ -186,6 +188,16 @@ def dispatch(store, status, method, path, query, body, role, user=''):
             return store.get(int(m.group(1)))
         if m and m.group(2) == 'history':
             return {'history': store.history(int(m.group(1)))}
+        if m and m.group(2) == 'plan_versions':
+            n = int(m.group(1))
+            q = parse_qs(query)
+            if q.get('a') and q.get('b'):
+                try:
+                    a, b = int(q['a'][0]), int(q['b'][0])
+                except ValueError:
+                    raise M.RuleError('bad', 'a and b must be version numbers')
+                return {'diff': store.plan_diff(n, a, b)}
+            return {'versions': store.plan_versions(n)}
         if m and m.group(2) == 'detail':   # the Agents dashboard drill-down (port of todo_detail.py)
             n = int(m.group(1))
             return DASH.detail(store.get(n), store.history(n), M.STAGE_LABELS)
@@ -226,6 +238,8 @@ def dispatch(store, status, method, path, query, body, role, user=''):
         return store.set_plan(tid, actor, b('plan'), b('verify_by'))
     if action == 'reject':
         return store.reject(tid, actor, b('comment'))
+    if action == 'revise':
+        return store.revise(tid, actor, b('comments', []), b('note', ''))
     if action == 'close':
         return store.close_task(tid, actor, b('reason'), b('detail', ''), b('duplicate_of'))
     if action == 'comment':
