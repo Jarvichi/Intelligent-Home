@@ -210,7 +210,7 @@ class THttp(unittest.TestCase):
         code, body = self.call(p, '/data/weather?format=text', TOK_A)
         self.assertEqual(code, 200)
         self.assertTrue(body.startswith(b'Now:'))
-        self.assertEqual(json.loads(self.call(p, '/data', TOK_A)[1])['topics'][10]['topic'], 'weather')
+        self.assertEqual(json.loads(self.call(p, '/data', TOK_A)[1])['topics'][11]['topic'], 'weather')
         self.assertEqual(self.call(p, '/data/nope', TOK_A)[0], 404)
         self.assertEqual(self.call(p, '/other', TOK_A)[0], 404)
         self.assertNotIn(TOK_A.encode(), self.call(p, '/status')[1])
