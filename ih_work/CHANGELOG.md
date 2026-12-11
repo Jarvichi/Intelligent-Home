@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.1] - 2026-12-11
+- Refreshed the shared component copy: the filter panel reset button is now a fixed-width button, so the bar no longer jumps when a filter is set.
+
 ## [0.19.0] - 2026-12-11
 - Work page rebuilt on the shared IH components (task #647, Andrew's review of 11 Dec). One status card, "Right now", says what is running or, if nothing is, when the next job is picked up in plain words. A segmented control (Now / Today / History) replaces the separate Working now, Running, Today and Runs cards. Now holds Run now and the night and day run settings; Today holds the allowance table and the day plan; History holds the run and gate log. The day plan and log pages and their links are gone (they are views of this page). Filters and tables use the shared filter panel and sortable table (cards on a phone). The mode chip shows only in test mode. Stop run now asks for confirmation. No API change.
 

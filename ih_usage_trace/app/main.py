@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import store as S
 import weekly as W
 
-VERSION = '0.7.0'
+VERSION = '0.7.1'
 TRANSCRIPTS = os.environ.get('IHU_TRANSCRIPTS', '/root/.claude/projects')
 DATA = os.environ.get('IHU_DATA', '/data')
 PORT = int(os.environ.get('IHU_PORT', '8848'))

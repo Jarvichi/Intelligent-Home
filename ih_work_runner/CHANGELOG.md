@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.1] - 2026-12-11
+- Refreshed the shared component copy: the filter panel reset button is now a fixed-width button, so the bar no longer jumps when a filter is set.
+
 ## [0.7.0] - 2026-12-11
 - Work Runner page rebuilt on the shared IH components (task #647). The "Open Work page" text link is now a button; the mode chip shows only in dry mode; State and Last runs are a segmented control; Last runs is a sortable, filterable table; a branch waiting for a PR explains why nothing happened and what to change. No API change.
 
