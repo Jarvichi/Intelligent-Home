@@ -18,3 +18,8 @@ def test_floor_payload_places_rooms():
 
 def test_floor_payload_empty():
     assert house.floor_payload(None, None, None) == {'available': False, 'rooms': {}, 'people_home': 0, 'people_placed': 0}
+
+
+def test_snug_temperature_from_twinguard():
+    out = house.floor_payload(None, None, None, {'sensor.twinguard_temperature': {'state': '22.4', 'attributes': {}}})
+    assert out['rooms']['snug']['temp'] == 22.4 and out['rooms']['snug']['status'] is None

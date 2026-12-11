@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.1] - 2026-12-11
+- Floor plan: the Snug shows its temperature from the Twinguard sensor (the room has no thermostat).
+
 ## [0.5.0] - 2026-12-11
 - New Floor plan tab (task 656): the ground, first and second floor outlines from the old Floorplan dashboard, each room coloured by heating status with its temperature, people likely in the room (from Where) and a marker for batteries due soon. Read-only; the car is not shown.
 
