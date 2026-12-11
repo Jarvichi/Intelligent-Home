@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.0] - 2026-12-11
+- Jobs filter bar reworked after Andrew's review (shared ih-filter-panel / ih-table): a small x inside the search box clears only the search text; the Filters button shows how many filters are active and opens the selects; "Reset filters" sits next to it (only while something is active) and resets filters and search; the Clear button inside the collapsed area is gone. The count moved out of the filter box into the list header ("30 jobs", or "Showing 4 of 30 jobs" while filtered) with a compact Sort by control on the right on a phone.
+
 ## [0.40.0] - 2026-12-11
 - The Jobs page is now the exemplar for the shared IH page components (ih_ui/elements.js): ih-page-heading with an ih-tools-menu, ih-chip, ih-card, ih-metric, ih-collapsible-row, ih-filter-panel, ih-table, ih-button and the ih-loading / ih-error / ih-empty states. The page file is layout and data only and has no page CSS. The job list is now a sortable table (cards on a phone) with a filter panel (search, Status, Mode, Clear) and a visible count; the health chip hides while all is well. Every behaviour of 0.39.0 is kept. The Batteries page keeps its old styles in batteries.css.
 
