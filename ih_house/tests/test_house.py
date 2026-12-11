@@ -1,0 +1,154 @@
+"""House payload builders and the battery stock write. Fictional entities only."""
+import os
+import sys
+import unittest
+from datetime import date
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import house as H
+
+TODAY = date(2026, 12, 11)
+
+
+def st(eid, state, **a):
+    return {'entity_id': eid, 'state': state, 'attributes': a}
+
+
+class FakeHA:
+    def __init__(self, states):
+        self.states, self.calls = states, []
+
+    def get(self, path):
+        e = path.split('/', 1)[1]
+        if e not in self.states:
+            raise RuntimeError('404')
+        return self.states[e]
+
+    def call_service(self, d, s, data):
+        self.calls.append((d, s, data))
+
+
+class Heating(unittest.TestCase):
+    def test_rooms_and_status(self):
+        b = H.index_states([st('climate.lounge', 'heat', current_temperature=17.5, temperature=21, hvac_action='heating', friendly_name='Lounge'),
+                            st('climate.study', 'heat', current_temperature=21, temperature=21, hvac_action='idle'),
+                            st('climate.hall_nest', 'heat', current_temperature=20, temperature=20),
+                            st('climate.bed', 'unavailable'),
+                            st('sensor.ih_warmup_lounge', '40'), st('sensor.ih_mould_risk', 'watch')])
+        d = H.heating_payload(b, ['nest'])
+        by = {r['name']: r for r in d['rooms']}
+        self.assertNotIn('Hall Nest', by)
+        self.assertEqual(by['Lounge']['status'], 'heating')
+        self.assertEqual(by['Lounge']['warmup_min'], 40)
+        self.assertEqual(by['Study']['status'], 'ok')
+        self.assertEqual(by['Bed']['status'], 'unavailable')
+        self.assertEqual(d['mould'], 'watch')
+        self.assertEqual(d['summary']['coldest']['name'], 'Lounge')
+
+    def test_missing(self):
+        self.assertFalse(H.heating_payload({})['available'])
+        self.assertFalse(H.heating_payload(H.index_states(None))['available'])
+
+
+class Where(unittest.TestCase):
+    def test_where_answer(self):
+        w = H.where_payload({'people': {'a': {'person': 'a', 'home': True, 'room': 'kitchen', 'confidence': 'likely'}, 'b': {'person': 'b', 'home': False}}})
+        self.assertEqual(w['source'], 'where')
+        self.assertEqual(w['people'][0]['room'], 'kitchen')
+
+    def test_fallback_person_states(self):
+        w = H.where_payload(None, H.index_states([st('person.sam', 'home', friendly_name='Sam')]))
+        self.assertEqual(w['source'], 'person')
+        self.assertTrue(w['people'][0]['home'])
+
+    def test_nothing(self):
+        self.assertFalse(H.where_payload('junk', {})['available'])
+
+
+class Batteries(unittest.TestCase):
+    def test_forecast_and_audit(self):
+        fc = {'sensor.a': {'n': 'A', 'p': 80, 'c': '2026-12-20', 'a': 'Hall', 'k': 'door'}, 'sensor.b': {'n': 'B', 'p': 90, 'c': '2027-06-01'}, 'x': 5}
+        au = [{'entity': 'input_number.battery_stock_aa', 'type': 'AA', 'status': 'BUY', 'buy': '2'}, {'entity': 'sensor.evil', 'type': 'X'}]
+        d = H.battery_payload(fc, [{'line': ' swapped '}], TODAY, au)
+        self.assertTrue(d['forecast'][0]['due'])
+        self.assertFalse(d['forecast'][1]['due'])
+        self.assertEqual(len(d['audit']), 1)
+        self.assertEqual(d['swap_log'], ['swapped'])
+
+    def test_garbage(self):
+        self.assertFalse(H.battery_payload(None, 3, TODAY)['available'])
+
+
+class Stock(unittest.TestCase):
+    def ha(self, v='3', mx=10):
+        return FakeHA({'input_number.battery_stock_aa': st('input_number.battery_stock_aa', v, max=mx)})
+
+    def test_up_down_clamp(self):
+        h = self.ha()
+        self.assertEqual(H.stock_change({'type': 'aa', 'delta': 1}, h), (200, {'ok': True, 'type': 'aa', 'stock': 4}))
+        self.assertEqual(H.stock_change({'type': 'aa', 'delta': -50}, h)[1]['stock'], 0)
+        self.assertEqual(H.stock_change({'type': 'aa', 'delta': 50}, h)[1]['stock'], 10)
+        self.assertEqual(h.calls[0][2]['entity_id'], 'input_number.battery_stock_aa')
+
+    def test_rejects(self):
+        h = self.ha()
+        for body in ({'type': 'light.x', 'delta': 1}, {'type': 'aa', 'delta': 0}, {'type': 'aa', 'delta': 51}, {'type': 'aa', 'delta': True}, {'type': 'aa', 'delta': '1'}, None, {'type': '../x', 'delta': 1}):
+            self.assertEqual(H.stock_change(body, h)[0], 400)
+        self.assertEqual(h.calls, [])
+
+    def test_unknown_and_ha_down(self):
+        self.assertEqual(H.stock_change({'type': 'zz', 'delta': 1}, self.ha())[0], 502)
+        self.assertEqual(H.stock_change({'type': 'aa', 'delta': 1}, self.ha('unknown'))[0], 404)
+
+
+class SecurityEnergyNetworks(unittest.TestCase):
+    def test_security(self):
+        b = H.index_states([st('lock.front', 'unlocked'), st('binary_sensor.win', 'on', device_class='window'), st('binary_sensor.m', 'on', device_class='motion')])
+        d = H.security_payload(b)
+        self.assertEqual((d['summary']['unlocked'], d['summary']['open'], d['summary']['contacts']), (1, 1, 1))
+
+    def test_energy(self):
+        d = H.energy_payload(H.index_states([st('sensor.p', '350', device_class='power', unit_of_measurement='W'), st('sensor.e_today', '4.2', device_class='energy'), st('sensor.w', 'unknown', device_class='power')]))
+        self.assertTrue(d['placeholder'])
+        self.assertEqual(d['power'][0]['value'], 350)
+        self.assertEqual(len(d['energy_today']), 1)
+
+    def test_networks(self):
+        d = H.networks_payload(H.index_states([st('sensor.z1', '1', linkquality=120), st('sensor.z2', 'unavailable', linkquality=0)]))
+        self.assertEqual(d['zigbee']['count'], 2)
+        self.assertEqual(len(d['zigbee']['offline']), 1)
+        self.assertEqual(len(d['placeholders']), 3)
+        self.assertFalse(H.networks_payload({})['available'])
+
+
+class Registry(unittest.TestCase):
+    def test_build_all_and_isolation(self):
+        out = H.build_all({}, None, TODAY, [])
+        slugs = [t['slug'] for t in out['tabs']]
+        self.assertEqual(slugs[0], 'status')
+        for s in ('heating', 'where', 'batteries', 'security', 'energy', 'networks'):
+            self.assertIn(s, slugs)
+            self.assertFalse(out['data'][s]['available'])
+        self.assertTrue(out['data']['status']['issues'])
+
+    def test_one_entry_adds_a_tab_and_a_broken_one_is_contained(self):
+        tabs = H.TABS + [{'slug': 'boom', 'title': 'Boom', 'icon': 'mdi:x', 'build': lambda c: 1 / 0}]
+        out = H.build_all({}, None, TODAY, [], tabs)
+        self.assertIn('boom', [t['slug'] for t in out['tabs']])
+        self.assertFalse(out['data']['boom']['available'])
+        self.assertIn('data', out)
+
+
+class Server(unittest.TestCase):
+    def test_load_all_ha_down(self):
+        import ui_server
+
+        class Bad:
+            def get(self, p):
+                raise RuntimeError('down')
+        out = ui_server.load_all(Bad(), {}, TODAY, where={})
+        self.assertFalse(out['ha_ok'])
+
+
+if __name__ == '__main__':
+    unittest.main()

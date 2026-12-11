@@ -1,0 +1,32 @@
+# House (prototype)
+
+A single page in the Home Assistant side panel ("IH · House", admin only). It reads Home Assistant states through the add-on's own API access and shows them in one consistent layout. Missing entities show a "not available" state, never an error. A prototype banner is always shown.
+
+## Tabs (one registry)
+Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). Adding a tab = one entry there plus a drawing function in `app/ui/house.js` (`RENDER`). A builder that fails only blanks its own tab.
+
+| Tab | Shows | Source |
+|---|---|---|
+| Status | Needs-a-look list and one card per other tab (who is home, heating headline, batteries due, security, networks, energy). Cards open their tab. | the other tabs |
+| Heating | A card per room: temperature, target, heating / below target / check valve, minutes to target, mould and stuck-valve headline | `climate.*`, Room Insights sensors (`sensor.ih_warmup_*`, `ih_mould_risk`, `ih_frozen_valves`) |
+| Where | Who is home and in which room | Where add-on `/where` (options below); falls back to `person.*` (home or away only) |
+| Batteries | Forecast (search, Area, Kind, Clear), audit (tap a row), spare stock steppers, swap log | `sensor.battery_forecast`, `battery_audit`, `battery_swap_log`, `input_number.battery_stock_*` |
+| Security | Locks, door/window contacts, alarm panels | `lock.*`, `binary_sensor` door/window/garage_door/opening, `alarm_control_panel.*` |
+| Energy | PLACEHOLDER: power now, daily energy, cost, rates, found by sensor type and name words | `sensor.*` by device class |
+| Networks | Zigbee device count, offline devices, weakest signal; connectivity sensors. WiFi, Thread and Matter are placeholders | entities with `linkquality`/`lqi`; `binary_sensor` connectivity |
+
+## The one write
+`POST /api/battery/stock {type, delta}` moves `input_number.battery_stock_<type>` by an integer delta (not 0, within 50), never below 0 or above the helper's max. It touches no other entity and answers only the ingress peer.
+
+## Options
+- `exclude`: words; a climate whose entity id contains one is left out of Heating (for example the car climate).
+- `where_url` (default the Where add-on's internal address) and `where_token` (its `api_token`). Empty token = the Where tab shows home/away from `person.*` only.
+
+## After install (Andrew)
+Set `where_token`, turn on auto_update in the Supervisor page of the add-on. Boot auto and the watchdog are in config.yaml.
+
+## Not done
+Cars, Weather and Buses are out of scope. Heating has no controls and no history charts. Energy and the non-Zigbee networks are placeholders. The Jobs Batteries page stays until parity is proven.
+
+## Restore
+Nothing to restore: the add-on keeps no data. Uninstall to remove.

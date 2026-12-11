@@ -1,0 +1,9 @@
+{
+  "title": "House",
+  "purpose": "One page for the house: status overview, heating by room, who is where, and batteries.",
+  "description": "PROTOTYPE. Brings Heating, Status, Where and Batteries into one consistent read-mostly page. The only control is the spare battery stock stepper.",
+  "health_port": 8880,
+  "health_path": "/healthz",
+  "navigation": ["Status", "Heating", "Where", "Batteries"],
+  "access": "Home Assistant authenticated ingress only"
+}
