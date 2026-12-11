@@ -5,6 +5,7 @@
   const base = location.pathname.endsWith('/') ? location.pathname : location.pathname.replace(/[^/]*$/, '');
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; };
+  const tagIcon = (n) => { const m = /(?:^| )(ok|warn|bad)(?: |$)/.exec(n.className.replace('hs-tag', '')); if (m && n.classList.contains('hs-tag')) n.textContent = ({ ok: '\u2713 ', warn: '\u26A0 ', bad: '\u2715 ' })[m[1]] + n.textContent; return n; };
   const card = (title, sub) => { const c = el('div', 'hs-card'); if (title) c.append(el('h2', '', title)); if (sub) c.append(el('p', 'hs-sub', sub)); return c; };
   const unavailable = (what) => el('div', 'hs-placeholder', what + ' is not available yet. Nothing is wrong with this page; the data was not found in Home Assistant.');
   const fmt = (n, u) => (n === null || n === undefined ? '-' : (Math.round(n * 10) / 10) + (u || ''));
@@ -12,11 +13,12 @@
   const open = new Set();
   const view = $('view');
 
+  const ISSUE_TAB = (t) => /valve|heating room|mould/i.test(t) ? ['heating', 'Heating'] : /Zigbee/i.test(t) ? ['networks', 'Networks'] : /lock/i.test(t) ? ['security', 'Security'] : /batter/i.test(t) ? ['batteries', 'Batteries'] : /Where/i.test(t) ? ['where', 'Where'] : null;
   /* ---- Status ---- */
   function status(d) {
     const wrap = el('div', 'hs-view'), c = d.cards || {};
     const iss = card('Needs a look');
-    if ((d.issues || []).length) { const ul = el('ul', 'hs-issues'); d.issues.forEach((t) => ul.append(el('li', '', t))); iss.append(ul); }
+    if ((d.issues || []).length) { const ul = el('ul', 'hs-issues'); d.issues.forEach((t) => { const li = el('li', 'hs-issue'); li.append(el('span', '', t)); const slug = ISSUE_TAB(t); if (slug) { const b = el('button', 'hs-btn hs-btn-text', 'Open ' + slug[1]); b.type = 'button'; b.addEventListener('click', () => select(slug[0])); li.append(b); } ul.append(li); }); iss.append(ul); }
     else iss.append(el('p', 'hs-sub', 'Nothing is failing.'));
     wrap.append(iss);
     const grid = el('div', 'hs-grid');
@@ -49,7 +51,7 @@
       const c = el('div', 'hs-card hs-room ' + r.status); const tag = STATUS_TAG[r.status] || ['', ''];
       c.append(el('span', 'nm', r.name));
       const t = el('div', 'temps'); t.append(el('b', '', fmt(r.current, '°')), el('span', 'hs-muted', 'target ' + fmt(r.target, '°'))); c.append(t);
-      c.append(el('span', 'hs-tag ' + tag[1], tag[0]));
+      c.append(tagIcon(el('span', 'hs-tag ' + tag[1], tag[0])));
       if (r.warmup_min !== null && r.warmup_min !== undefined) c.append(el('span', 'hs-muted', r.warmup_min > 0 ? 'About ' + Math.round(r.warmup_min) + ' min to reach target' : 'Target reached'));
       grid.append(c);
     }
@@ -64,7 +66,7 @@
     for (const p of d.people) {
       const row = el('div', 'hs-row'), l = el('div'); l.append(el('b', '', p.person), el('div', 'hs-muted', p.text || (p.home === false ? 'Away' : '')));
       const tag = p.home === true ? (p.room ? p.room.replace(/_/g, ' ') + (p.confidence ? ' (' + p.confidence + ')' : '') : 'Home') : p.home === false ? 'Away' : 'Unknown';
-      row.append(l, el('span', 'hs-tag ' + (p.home ? 'ok' : ''), tag)); c.append(row);
+      row.append(l, tagIcon(el('span', 'hs-tag ' + (p.home ? 'ok' : ''), tag))); c.append(row);
     }
     return c;
   }
@@ -77,20 +79,29 @@
     const rows = d.forecast;
     const c1 = card('All batteries', 'Soonest change first. Highlighted: change by within 21 days, or 25% or less.');
     const host = el('div'); c1.append(host);
-    const state = el('p', 'hs-sub'), tbl = el('table', 'table bt-table'), body = el('tbody');
-    const th = el('tr'); ['Name', 'Area', 'Kind', 'Battery type', '% now', 'Change by', 'Empty on'].forEach((t) => th.append(el('th', '', t)));
+    const state = el('p', 'hs-sub'), tbl = el('table', 'table bt-table bt-cards'), body = el('tbody'), head = el('div', 'ih-list-head');
+    const cols = [['Name', 'name'], ['Area', 'area'], ['Kind', 'kind'], ['Battery type', 'type'], ['% now', 'pct'], ['Change by', 'change_ts'], ['Empty on', 'empty_ts']];
+    let sortKey = 'change_ts', sortDir = 1;
+    const th = el('tr'); cols.forEach(([t, k]) => { const h = el('th', '', t); h.tabIndex = 0; h.setAttribute('role', 'columnheader'); h.dataset.k = k;
+      const go = () => { if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = 1; } draw(); };
+      h.addEventListener('click', go); h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); th.append(h); });
     const thead = el('thead'); thead.append(th); tbl.append(thead, body);
-    const w = el('div', 'hs-wrap'); w.append(tbl); c1.append(state, w);
+    const w = el('div', 'hs-wrap'); w.append(tbl); c1.append(head, state, w);
     const uniq = (k) => Array.from(new Set(rows.map((r) => r[k]).filter(Boolean))).sort();
     const filter = window.IHUI.ihFilter(host, { search: 'Search batteries', fields: [{ key: 'area', label: 'Area', options: [] }, { key: 'kind', label: 'Kind', options: [] }], onChange: () => draw() });
+    const clearBtn = filter.panel.querySelector('.ih-filter-clear'); if (clearBtn) clearBtn.textContent = 'Reset filters';
     ['area', 'kind'].forEach((k, i) => { const sel = filter.panel.querySelectorAll('select')[i]; sel.replaceChildren(); const a = el('option', '', 'All'); a.value = ''; sel.append(a); uniq(k).forEach((v) => { const o = el('option', '', v); o.value = v; sel.append(o); }); });
+    const keyOf = (r, k) => k === 'pct' ? (r.pct === null ? Infinity : r.pct) : k === 'change_ts' ? (r.change ? Date.parse(r.change) || Infinity : Infinity) : k === 'empty_ts' ? (r.empty ? Date.parse(r.empty) || Infinity : Infinity) : String(r[k] || '').toLowerCase();
     function draw() {
       const fv = filter.values(), q = (fv.search || '').trim().toLowerCase();
       const shown = rows.filter((r) => (!fv.area || r.area === fv.area) && (!fv.kind || r.kind === fv.kind) && (!q || [r.name, r.area, r.kind, r.type].join(' ').toLowerCase().indexOf(q) >= 0));
+      shown.sort((a, b) => { const x = keyOf(a, sortKey), y = keyOf(b, sortKey); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+      th.querySelectorAll('th').forEach((h) => { h.setAttribute('aria-sort', h.dataset.k === sortKey ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'); });
       body.replaceChildren();
-      for (const r of shown) { const tr = el('tr', r.due ? 'bt-due' : ''); tr.append(el('td', '', r.name), el('td', '', r.area || '-'), el('td', '', r.kind || '-'), el('td', '', r.type || '-'), el('td', '', r.pct === null ? '-' : Math.round(r.pct) + '%'), el('td', '', (r.change || '-') + (r.due ? ' (due soon)' : '')), el('td', '', r.empty || '-')); body.append(tr); }
-      tbl.hidden = !shown.length; filter.setCount(shown.length + ' of ' + rows.length);
-      state.hidden = !!shown.length; if (!shown.length) state.textContent = rows.length ? 'No batteries match. Choose Clear.' : 'No battery forecast is published yet.';
+      for (const r of shown) { const tr = el('tr', r.due ? 'bt-due' : ''); const cells = [r.name, r.area || '-', r.kind || '-', r.type || '-', r.pct === null ? '-' : Math.round(r.pct) + '%', (r.change || '-') + (r.due ? ' (due soon)' : ''), r.empty || '-'];
+        cells.forEach((v, i) => { const td = el('td', '', v); td.dataset.label = cols[i][0]; tr.append(td); }); body.append(tr); }
+      tbl.hidden = !shown.length; head.textContent = shown.length === rows.length ? rows.length + ' batteries' : 'Showing ' + shown.length + ' of ' + rows.length + ' batteries';
+      state.hidden = !!shown.length; if (!shown.length) state.textContent = rows.length ? 'No batteries match. Choose Reset filters.' : 'No battery forecast is published yet.';
     }
     draw(); wrap.append(c1);
 
@@ -138,7 +149,7 @@
     if (!d.available) return unavailable('Security');
     const wrap = el('div', 'hs-view');
     const list = (title, items, good) => { if (!items.length) return; const c = card(title);
-      for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable')); c.append(row); } wrap.append(c); };
+      for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable'))); c.append(row); } wrap.append(c); };
     list('Alarm', d.alarms); list('Locks', d.locks); list('Doors and windows', d.contacts);
     wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors). Read-only.')); return wrap;
   }
@@ -158,11 +169,11 @@
     const c = card('Zigbee', z.found ? z.count + ' devices found by link quality.' : 'No Zigbee link-quality entities found.');
     if (z.found) {
       c.append(el('p', 'hs-sub', (z.offline.length ? z.offline.length + ' offline' : 'None offline')));
-      z.offline.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('span', 'hs-tag bad', 'offline')); c.append(row); });
+      z.offline.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag bad', 'offline'))); c.append(row); });
       if (z.weakest.length) { c.append(el('p', 'ih-metadata', 'Weakest signal')); z.weakest.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('b', '', fmt(x.quality))); c.append(row); }); }
     }
     wrap.append(c);
-    if ((d.connectivity || []).length) { const k = card('Connectivity'); d.connectivity.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('span', 'hs-tag ' + (!x.available ? 'bad' : x.online ? 'ok' : 'warn'), !x.available ? 'unavailable' : x.online ? 'online' : 'offline')); k.append(row); }); wrap.append(k); }
+    if ((d.connectivity || []).length) { const k = card('Connectivity'); d.connectivity.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.online ? 'ok' : 'warn'), !x.available ? 'unavailable' : x.online ? 'online' : 'offline'))); k.append(row); }); wrap.append(k); }
     (d.placeholders || []).forEach((p) => wrap.append(el('div', 'hs-placeholder', p.name + ': placeholder. ' + p.note)));
     return wrap;
   }
@@ -184,9 +195,9 @@
     let j = null;
     try { const r = await fetch(base + 'api/house', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { j = null; }
     const pill = $('pill');
-    if (!j || !Array.isArray(j.tabs)) { pill.setAttribute('status', 'error'); pill.textContent = 'Unavailable'; if (!model) view.append(unavailable('The house data')); return; }
+    if (!j || !Array.isArray(j.tabs)) { pill.hidden = false; pill.setAttribute('status', 'error'); pill.textContent = 'Unavailable'; if (!model) view.append(unavailable('The house data')); return; }
     const issues = ((j.data.status || {}).issues || []).length;
-    pill.setAttribute('status', !j.ha_ok ? 'error' : issues ? 'warn' : 'ok'); pill.textContent = !j.ha_ok ? 'Home Assistant not reachable' : issues ? issues + ' to check' : 'All fine';
+    pill.setAttribute('status', !j.ha_ok ? 'error' : issues ? 'warn' : 'ok'); pill.hidden = !!(j.ha_ok && !issues); pill.textContent = !j.ha_ok ? 'Home Assistant not reachable' : issues + ' to check';
     const first = !model; model = j; $('stamp').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (first) { const h = location.hash.slice(1); if (j.tabs.some((t) => t.slug === h)) current = h; }
     if (!j.tabs.some((t) => t.slug === current)) current = j.tabs[0].slug;
