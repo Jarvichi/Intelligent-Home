@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.1] - 2026-12-11
+- Heating: the car's climate control (climate.garage_volkswagen_*) is never shown as a room.
+
 ## [0.4.0] - 2026-12-11
 - Networks: Wi-Fi (mesh points online/offline, connected device counts from the TP-Link router sensors), Matter (devices and whether each is online, via the device registry) and Thread (network name, channel) replace the placeholders.
 
