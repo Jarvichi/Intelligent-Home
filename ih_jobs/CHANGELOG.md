@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.40.0] - 2026-12-11
+- The Jobs page is now the exemplar for the shared IH page components (ih_ui/elements.js): ih-page-heading with an ih-tools-menu, ih-chip, ih-card, ih-metric, ih-collapsible-row, ih-filter-panel, ih-table, ih-button and the ih-loading / ih-error / ih-empty states. The page file is layout and data only and has no page CSS. The job list is now a sortable table (cards on a phone) with a filter panel (search, Status, Mode, Clear) and a visible count; the health chip hides while all is well. Every behaviour of 0.39.0 is kept. The Batteries page keeps its old styles in batteries.css.
+
 ## [0.39.0] - 2026-12-11
 - Jobs page rewritten against Andrew's 11 Dec UI review. "N jobs failing" now names each job, its last error in plain words and a button (Open details; Open PR when a link is known). Family add-ons are rows in the same job list (a down add-on counts as failed). The AI trust test results moved into a collapsed "Latest test results" detail on the trust row (data kept; to be published to the AI layer later). The "PR guard ... commits but no PR" message is shown as a plain sentence with Open PR only when a link exists, otherwise what to do. "Live" chips are gone: a chip shows only for Test mode / Off / Paused, with a one-line explanation on tap. Removed the stale Bus types / Batteries footer note and the Batteries link (the batteries page itself still works).
 
