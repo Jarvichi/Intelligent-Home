@@ -8,6 +8,7 @@ import datetime
 import json
 import os
 
+import data_client
 from providers.psn_trophy_names import _atomic_write, _trophy_user, _value
 
 NAME = "psn_trophy_titles"
@@ -62,7 +63,7 @@ def _due(state, now):
 def run(ctx, player):
     token = str(ctx.opts.get("psn_npsso") or "").strip()
     online_id = str(player.get("psn_online_id") or "").strip()
-    if not token or not online_id:
+    if not online_id or not (token or data_client.enabled(ctx)):
         return
     pkey = player["key"]
     state_path = os.path.join(ctx.data_dir, f"state_{NAME}_{pkey}.json")
@@ -77,7 +78,13 @@ def run(ctx, player):
         return
     stamp = now.isoformat(timespec="seconds")
     try:
-        titles = fetch_titles(token, online_id)
+        hub = data_client.get(ctx, "psn", pkey)     # the ih_data hub first; the direct psnawp call is the fallback
+        if hub and isinstance(hub.get("titles"), list):
+            titles = hub["titles"]
+        elif token:
+            titles = fetch_titles(token, online_id)
+        else:
+            raise RuntimeError("no PSN data (hub unavailable, no token)")
     except Exception as exc:
         ctx.log(f"psn_trophy_titles: lookup failed for {pkey} ({type(exc).__name__})")
         # keep the feed (old totals) but remember when it was last good and why it failed (class name only, no secrets),

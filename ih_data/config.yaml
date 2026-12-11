@@ -1,8 +1,8 @@
 name: "Intelligent Home - Data"
-version: "0.14.0"
+version: "0.14.1"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
-description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, news, showtimes, places and route (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
 arch:
   - aarch64
   - amd64
@@ -44,6 +44,13 @@ options:
   costs_clients: []
   fires_url: ""
   fires_token: ""
+  games_clients: []
+  games_players: []
+  steam_api_key: ""
+  igdb_client_id: ""
+  igdb_client_secret: ""
+  bungie_api_key: ""
+  psn_npsso: ""
   news_feeds: []
   news_cache_s: 600
   serpapi_key: ""
@@ -86,6 +93,15 @@ schema:
     - str
   fires_url: str?
   fires_token: password?
+  games_clients:
+    - str
+  games_players:
+    - str
+  steam_api_key: password?
+  igdb_client_id: str?
+  igdb_client_secret: password?
+  bungie_api_key: password?
+  psn_npsso: password?
   news_feeds:
     - str
   news_cache_s: int(60,3600)?

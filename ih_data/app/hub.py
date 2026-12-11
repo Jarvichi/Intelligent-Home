@@ -9,10 +9,10 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 import hmac, json, time
 
 from sources import SOURCES, ready
-from providers import bus, car, costs, fires, lookup, news, places, rail, route, showtimes, weather
+from providers import bus, car, costs, fires, games, lookup, news, places, rail, route, showtimes, weather
 
-PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup}
-PARAMS = ('all', 'cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
+PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games}
+PARAMS = ('all', 'cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'player', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -34,7 +34,7 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, lookup_opener=None, lookup_cache=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
@@ -42,6 +42,7 @@ class Hub:
         self.cars = car.parse_cars(opts.get('cars'))
         self.costs = costs.Costs(db, opts, clock=clock)
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
+        self.games = games.Games(opts, clock=clock, opener=games_opener, psn_titles=games_psn)
         self._cache = {}
         self.news = news.News(opts, clock=clock, opener=news_opener)
         self.showtimes = showtimes.Showtimes(opts, clock=clock, opener=showtimes_opener, cache_path=showtimes_cache)
@@ -75,11 +76,13 @@ class Hub:
         """-> (status, body dict). Never raises."""
         topic, _, sub = topic.partition('/')     # /data/car/<id>: the part after the topic is the item id
         p = PROVIDERS.get(topic)
-        if p is None or (sub and topic not in ('car', 'lookup')):
+        if p is None or (sub and topic not in ('car', 'lookup', 'games')):
             return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
         now = self.clock()
         if topic == 'costs' and not self.costs.allows(client):
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # money numbers only reach the clients named in costs_clients
+        if topic == 'games' and not self.games.allows(client):
+            return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # personal game data only reaches the clients named in games_clients
         if count:
             self._count(client, topic, now)
         clean = {k: v for k, v in sorted(params.items()) if k in PARAMS}
@@ -112,6 +115,8 @@ class Hub:
                 data = p.get(self.fires, clean, now)
             elif topic == 'costs':
                 data = p.get(self.costs, clean, now)
+            elif topic == 'games':
+                data = p.get(self.games, clean, now)
             else:
                 data = p.get(self.ha, clean, now)
             stale = bool(isinstance(data, dict) and data.get('stale'))     # a provider may serve its own last answer, flagged
@@ -125,7 +130,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup'):
+            if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup', 'games'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:

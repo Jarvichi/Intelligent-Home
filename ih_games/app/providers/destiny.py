@@ -2,6 +2,7 @@
 A session = new activities; it ends after 30 minutes with no new activity, then one 'session' event is written.
 Polls Bungie at most every destiny_poll_s (default 900) however often it is called. Ids in the player dict are public Bungie ids."""
 import datetime, json, os, tempfile, urllib.request
+import data_client
 from zoneinfo import ZoneInfo
 
 NAME = "destiny"
@@ -106,17 +107,14 @@ def update_block(path, note):
     return True
 
 
-def run(ctx, player, now=None):
-    pkey, key = player["key"], (ctx.opts.get("bungie_api_key") or "").strip()
+def _fetch(ctx, key, st, player):
+    """(characters, activities): from the ih_data hub first, else straight from Bungie (the fallback; needs bungie_api_key)."""
+    hub = data_client.get(ctx, "bungie", player["key"])
+    if hub and isinstance(hub.get("characters"), list) and isinstance(hub.get("activities"), list):
+        return list(hub["characters"]), list(hub["activities"])
+    if not key:
+        raise RuntimeError("no Bungie data (hub unavailable, no key)")
     mtype, mid = player.get("destiny_type"), player.get("destiny_id")
-    if not (key and mtype and mid):
-        return
-    state_file = os.path.join(ctx.data_dir, f"state_{NAME}_{pkey}.json")
-    feed_file = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{pkey}.json")
-    st = _load(state_file, {})
-    now = now or datetime.datetime.now(datetime.timezone.utc)
-    if st.get("polled") and (now - datetime.datetime.fromisoformat(st["polled"])).total_seconds() < int(ctx.opts.get("destiny_poll_s", 900)):
-        return
     prof = _api(ctx, key, f"/Destiny2/{mtype}/Profile/{mid}/?components=200")
     chars, acts = [], []
     for cid, c in prof["characters"]["data"].items():
@@ -129,6 +127,21 @@ def run(ctx, player, now=None):
                          "name": _name(ctx, key, st, a["activityDetails"]["directorActivityHash"]),
                          "kills": int(v["kills"]["basic"]["value"]), "deaths": int(v["deaths"]["basic"]["value"]),
                          "secs": int(v["activityDurationSeconds"]["basic"]["value"])})
+    return chars, acts
+
+
+def run(ctx, player, now=None):
+    pkey, key = player["key"], (ctx.opts.get("bungie_api_key") or "").strip()
+    mtype, mid = player.get("destiny_type"), player.get("destiny_id")
+    if not (mtype and mid and (key or data_client.enabled(ctx))):
+        return
+    state_file = os.path.join(ctx.data_dir, f"state_{NAME}_{pkey}.json")
+    feed_file = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{pkey}.json")
+    st = _load(state_file, {})
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if st.get("polled") and (now - datetime.datetime.fromisoformat(st["polled"])).total_seconds() < int(ctx.opts.get("destiny_poll_s", 900)):
+        return
+    chars, acts = _fetch(ctx, key, st, player)
     acts.sort(key=lambda a: a["t"])
     chars.sort(key=lambda c: c["last"], reverse=True)
     newest = acts[-1]["t"] if acts else ""

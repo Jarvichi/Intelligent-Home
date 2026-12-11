@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 
+import data_client
 from providers.steam_achievements import _api_json, _steam_id
 
 NAME = "steam_library"
@@ -62,7 +63,7 @@ def _owned_games(ctx, api_key, steam_id):
 
 def run(ctx, player, now=None):
     api_key = str(ctx.opts.get("steam_api_key") or "").strip()
-    if not api_key:
+    if not api_key and not data_client.enabled(ctx):
         return
     now_dt = now or datetime.datetime.now().astimezone()
     now_iso = now_dt.isoformat(timespec="seconds")
@@ -70,6 +71,15 @@ def run(ctx, player, now=None):
     state_path = os.path.join(ctx.data_dir, f"state_{NAME}_{player['key']}.json")
     feed_path = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{player['key']}.json")
     state = _load(state_path, {})
+    if now_epoch - float(state.get("checked_at") or 0) < SYNC_SECONDS:
+        return
+    hub = data_client.get(ctx, "steam", player["key"])     # the ih_data hub first; the direct path below is the fallback
+    owned_games = hub.get("owned_games") if hub else None
+    if isinstance(owned_games, list):
+        _store(ctx, player, state, state_path, feed_path, owned_games, now_iso, now_epoch, "ih_data")
+        return
+    if not api_key:
+        return
     try:
         steam_id = _steam_id(ctx, api_key, player, state, now_epoch)
     except Exception as exc:
@@ -77,9 +87,6 @@ def run(ctx, player, now=None):
         return
     if not steam_id:
         return
-    if now_epoch - float(state.get("checked_at") or 0) < SYNC_SECONDS:
-        return
-
     try:
         games = _owned_games(ctx, api_key, steam_id)
     except Exception as exc:
@@ -106,6 +113,10 @@ def run(ctx, player, now=None):
             "playtime_min": playtime_min,
         })
 
+    _store(ctx, player, state, state_path, feed_path, owned_games, now_iso, now_epoch, "direct")
+
+
+def _store(ctx, player, state, state_path, feed_path, owned_games, now_iso, now_epoch, via):
     state.update({"checked_at": now_epoch, "game_count": len(owned_games), "updated": now_iso})
     _atomic_write(state_path, state)
     _atomic_write(feed_path, {
@@ -118,4 +129,4 @@ def run(ctx, player, now=None):
         "events": [],
         "owned_games": owned_games,
     })
-    ctx.log(f"steam_library: synced {len(owned_games)} owned games for {player['key']}")
+    ctx.log(f"steam_library: synced {len(owned_games)} owned games for {player['key']} (via {via})")
