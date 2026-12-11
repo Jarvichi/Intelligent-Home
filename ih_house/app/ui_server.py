@@ -53,7 +53,11 @@ def load_all(ha=None, opts=None, now=None, where=None):
         by_id = house.index_states((ha or get_ha()).get('states'))
     except Exception:
         by_id = {}
-    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [])
+    try:
+        zha = (ha or get_ha()).ws({'type': 'zha/devices'}) if by_id else None
+    except Exception:
+        zha = None
+    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha)
     out['ha_ok'] = bool(by_id)
     return out
 

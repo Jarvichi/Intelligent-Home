@@ -119,6 +119,10 @@ class SecurityEnergyNetworks(unittest.TestCase):
         d = H.security_payload(H.index_states([st('lock.t_roc', 'unlocked', friendly_name='T-Roc Central Locking'), st('lock.k', 'locked')]))
         self.assertEqual(d['summary']['locks'], 1)
 
+    def test_networks_zha(self):
+        d = H.networks_payload({}, [{'name': 'Coord', 'device_type': 'Coordinator', 'lqi': 255, 'available': True}, {'name': 'TRV', 'device_type': 'EndDevice', 'lqi': 60, 'available': True}, {'name': 'Gone', 'device_type': 'Router', 'lqi': 0, 'available': False, 'ieee': 'x'}])
+        self.assertEqual((d['zigbee']['count'], len(d['zigbee']['offline'])), (2, 1))
+
     def test_networks(self):
         d = H.networks_payload(H.index_states([st('sensor.z1', '1', linkquality=120), st('sensor.z2', 'unavailable', linkquality=0)]))
         self.assertEqual(d['zigbee']['count'], 2)

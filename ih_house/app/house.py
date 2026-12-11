@@ -346,7 +346,18 @@ def _b_energy(c):
 NET_PLACEHOLDERS = [('WiFi', 'No WiFi node source chosen yet.'), ('Thread', 'No Thread border router source chosen yet.'), ('Matter', 'No Matter source chosen yet.')]
 
 
-def networks_payload(by_id):
+def _zha_rows(zha):
+    out = []
+    for d in zha or []:
+        if not isinstance(d, dict) or str(d.get('device_type')) == 'Coordinator':
+            continue
+        name = str(d.get('user_given_name') or d.get('name') or 'Zigbee device')[:60]
+        lqi = _num(d.get('lqi'))
+        out.append({'id': str(d.get('ieee') or name)[:40], 'name': name, 'quality': lqi, 'available': bool(d.get('available', True))})
+    return out
+
+
+def networks_payload(by_id, zha=None):
     """Zigbee devices = entities that report a link quality attribute (linkquality / lqi); offline = those unavailable.
     Connectivity = binary_sensors with device_class connectivity. Other networks are labelled placeholders."""
     zig, conn = {}, []
@@ -359,6 +370,8 @@ def networks_payload(by_id):
         if 'linkquality' in a or 'lqi' in a:
             q = _num(a.get('linkquality') if 'linkquality' in a else a.get('lqi'))
             zig[eid] = {'id': eid[:80], 'name': name, 'quality': q, 'available': _state_ok(st)}
+    for r in _zha_rows(zha):
+        zig[r['id']] = r
     zrows = sorted(zig.values(), key=lambda r: (r['available'], r['quality'] if r['quality'] is not None else 999, r['name'].lower()))
     offline = [r for r in zrows if not r['available']]
     return {'available': bool(zrows or conn), 'zigbee': {'found': bool(zrows), 'count': len(zrows), 'offline': offline[:20], 'weakest': [r for r in zrows if r['available']][:5]},
@@ -366,7 +379,7 @@ def networks_payload(by_id):
 
 
 def _b_networks(c):
-    return networks_payload(c['by_id'])
+    return networks_payload(c['by_id'], c.get('zha'))
 
 
 def _b_status(c):
@@ -386,10 +399,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)
