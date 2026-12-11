@@ -31,6 +31,21 @@
         </table></div>
         <p class="ih-metadata jb-note">Highlighted: change by within 21 days, or 25% or less. Read-only. Source: sensor.battery_forecast.</p>
       </ih-card>
+      <ih-card class="jb-card" aria-labelledby="au-title">
+        <h2 id="au-title">Batteries in use, spares and needed soon</h2>
+        <p id="au-state" class="jb-sub" role="status">Loading…</p>
+        <div class="bt-wrap"><table class="table bt-table" id="au-table" hidden>
+          <thead><tr><th>Type</th><th>Devices</th><th>In use</th><th>Spares</th><th>Soon</th><th>Flag</th><th>Buy at least</th></tr></thead>
+          <tbody id="au-body"></tbody>
+        </table></div>
+        <p class="ih-metadata jb-note">Tap a row to see its devices (days or % left). Source: sensor.battery_audit.</p>
+      </ih-card>
+      <ih-card class="jb-card" aria-labelledby="st-title">
+        <h2 id="st-title">Spare stock</h2>
+        <p class="ih-metadata">Tap - or + to change the number of spares. A swap lowers it automatically; tap + to undo.</p>
+        <div id="st-grid" class="bt-stock"></div>
+        <p id="st-msg" class="ih-metadata" role="status"></p>
+      </ih-card>
       <ih-card class="jb-card" aria-labelledby="sw-title">
         <h2 id="sw-title">Recent battery swaps</h2>
         <ul id="sw-list" class="bt-log"></ul>

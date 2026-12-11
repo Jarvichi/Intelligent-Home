@@ -104,7 +104,7 @@ class PayloadTests(unittest.TestCase):
         js = open(os.path.join(ui_server.ROOT, 'ui.js')).read()
         self.assertNotIn('bus-card', html); self.assertNotIn('api/bus-types', js)
         self.assertIn('Bus types are now in IH Transport', html)
-        self.assertFalse(hasattr(ui_server, 'bus_call')); self.assertFalse(hasattr(ui_server.Handler, 'do_POST'))
+        self.assertFalse(hasattr(ui_server, 'bus_call')); self.assertTrue(hasattr(ui_server.Handler, 'do_POST'))  # battery stock only
 
 
 if __name__ == '__main__':
@@ -122,6 +122,26 @@ class BatteryPayloadTests(unittest.TestCase):
         self.assertEqual([r['due'] for r in out['forecast']], [True, False, True])
         self.assertEqual(out['swap_log'], ['two', 'one'])
         self.assertEqual(out['mode'], 'live')
+
+    def test_audit_rows(self):
+        rows = [{'type': 'AA', 'entity': 'input_number.battery_stock_aa', 'devices': 11, 'cells': 32, 'stock': 35, 'status': 'OK', 'list': 'x'},
+                {'type': 'bad', 'entity': 'light.x'}, 'junk']
+        a = ui_server.battery_audit_rows(rows)
+        self.assertEqual(len(a), 1); self.assertEqual((a[0]['type'], a[0]['cells'], a[0]['stock']), ('AA', 32, 35))
+        self.assertEqual(ui_server.battery_audit_rows(None), [])
+
+    def test_stock_change(self):
+        class FakeHA:
+            def __init__(s, v): s.v, s.calls = v, []
+            def get(s, p): return {'state': str(s.v), 'attributes': {'max': 500}}
+            def call_service(s, d, sv, data): s.calls.append((d, sv, data))
+        ha = FakeHA(1.0)
+        self.assertEqual(ui_server.stock_change({'type': 'AA', 'delta': -5}, ha), (200, {'ok': True, 'type': 'aa', 'stock': 0}))
+        self.assertEqual(ha.calls[0][2], {'entity_id': 'input_number.battery_stock_aa', 'value': 0})
+        self.assertEqual(ui_server.stock_change({'type': 'aa', 'delta': 1}, FakeHA(499.0))[1]['stock'], 500)
+        for bad in ({'type': 'light.x', 'delta': 1}, {'type': '../a', 'delta': 1}, {'type': 'aa', 'delta': 0}, {'type': 'aa', 'delta': 'x'}, {'type': 'aa', 'delta': True}, {'type': 'aa', 'delta': 99}, None):
+            self.assertEqual(ui_server.stock_change(bad, FakeHA(1))[0], 400)
+        self.assertEqual(ui_server.stock_change({'type': 'aa', 'delta': 1}, FakeHA('unavailable'))[0], 404)
 
     def test_empty_and_bad(self):
         from datetime import date

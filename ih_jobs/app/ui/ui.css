@@ -67,5 +67,10 @@
 .bt-table{min-width:560px}
 .bt-table tr.bt-due td{background:color-mix(in srgb,var(--ih-warn) 14%,transparent)}
 .bt-table tr.bt-due td:nth-child(6){color:var(--ih-warn);font-weight:600}
+.bt-click{cursor:pointer}.bt-detail td{font-size:14px;color:var(--ih-muted);overflow-wrap:anywhere}
+.bt-flag{font-weight:600}.bt-error{color:var(--ih-danger)}.bt-warn{color:var(--ih-warn)}.bt-ok{color:var(--ih-ok)}.bt-muted{color:var(--ih-muted)}
+.bt-stock{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.bt-step{display:flex;align-items:center;gap:8px;border:1px solid var(--ih-line);padding:6px 8px}.bt-step span{flex:1;font-weight:600}.bt-step strong{min-width:2ch;text-align:center}
+.bt-btn{min-width:44px;min-height:44px;border:1px solid var(--ih-line);background:var(--ih-surface);color:inherit;font-size:18px;cursor:pointer}.bt-btn:disabled{opacity:.5}
 .bt-log{margin:0;padding-left:18px;font-size:14px;display:grid;gap:4px;overflow-wrap:anywhere}
 @media(max-width:520px){.bt-table th:nth-child(3),.bt-table td:nth-child(3),.bt-table th:nth-child(4),.bt-table td:nth-child(4){display:none}.bt-table{min-width:0}}
