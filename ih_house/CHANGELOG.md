@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.0] - 2026-12-11
+- The floor plan is now a config file: `floorplan.default.json` holds each floor as SVG and, per room, the HA areas, Where names and extra sensors (temperature, fire, motion, doors/windows/locks, climate) that belong to it. Copy it to `/share/ih_house/floorplan.json` to change the drawing or the mapping; a valid copy replaces the shipped one, a broken copy is ignored. The add-on now maps `/share` read-only to read it.
+
 ## [0.5.1] - 2026-12-11
 - Floor plan: rooms are blue (cold), orange (warm) or red (hot); emoji for heating, a lit fire and motion; bigger people with profile pictures (served by the add-on from the HA person pictures); doors, windows and locks with a red circle when open or unlocked; a "To look at" list that says what is wrong (battery level and change date, open or unlocked, stuck valve).
 - Floor plan: thermostats are matched to rooms by their Home Assistant area (Rob's Room and the first-floor Bathroom were missing), short labels for the landings, WC and bathroom, labels no longer clipped, and the drawing is cropped to the house.

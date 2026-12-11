@@ -1,5 +1,6 @@
 """Pure payload builders for the House page. No network, no clock: callers pass states and `today`.
 Every builder accepts missing or odd data and returns an 'available: False' or empty result, never raises."""
+import json as _json
 import re
 from datetime import date, datetime, timezone
 
@@ -367,28 +368,47 @@ def _b_energy(c):
     return energy_payload(c['by_id'])
 
 
-# ---------------------------------------------------------------- floor plan (rooms drawn from ui/floorplan-data.js; keys must match)
-FLOOR_ROOMS = ('living_room', 'dining_room', 'kitchen', 'cloakroom', 'foyer', 'hallway', 'snug', 'utility_room',
-               'bedroom', 'office', 'first_floor_landing', 'toilet', 'bathroom', 'guest_bedroom',
-               'robs_room', 'bathroom_top_floor', 'top_floor_landing')
-ROOM_ALIASES = {'study': 'snug', 'utility': 'utility_room', 'wc': 'cloakroom', 'landing': 'first_floor_landing', 'staircase': 'first_floor_landing',
-                'rob_s_room': 'robs_room', 'robs_bedroom': 'robs_room'}
+# ---------------------------------------------------------------- floor plan (drawing and room mapping come from floorplan.json)
+def _norm(text):
+    return re.sub(r'[^a-z0-9]+', '_', str(text or '').lower()).strip('_')
 
 
-def _room_key(text):
-    """Free text (HA area, Where room, climate id) -> one of FLOOR_ROOMS, or None. Longest key wins."""
-    t = re.sub(r'[^a-z0-9]+', '_', str(text or '').lower()).strip('_')
+def valid_plan(plan):
+    """Return the plan if it has floors with an svg and a rooms map, else None. The svg is only parsed in the browser, never trusted as markup:
+    the page draws its polygons itself."""
+    if not isinstance(plan, dict) or not isinstance(plan.get('rooms'), dict) or not isinstance(plan.get('floors'), list) or not plan['floors']:
+        return None
+    for f in plan['floors']:
+        if not isinstance(f, dict) or not isinstance(f.get('svg'), str) or not f.get('slug') or not f.get('title'):
+            return None
+    return plan
+
+
+def load_plan(read_override, read_default):
+    """The override file if it parses and is valid, otherwise the shipped default. Each argument is a callable returning text (or raising)."""
+    for reader in (read_override, read_default):
+        try:
+            plan = valid_plan(_json.loads(reader()))
+        except Exception:
+            plan = None
+        if plan:
+            return plan
+    return None
+
+
+def _room_key(text, plan):
+    """Free text (HA area, Where room, climate id) -> a room key of the plan, or None. Names in the plan's `areas` win; then the key itself; then a key at the start or end."""
+    t = _norm(text)
+    rooms = (plan or {}).get('rooms') or {}
     if not t:
         return None
-    if t in FLOOR_ROOMS:
-        return t
-    if t in ROOM_ALIASES:
-        return ROOM_ALIASES[t]
-    hit = [k for k in FLOOR_ROOMS if t.startswith(k + '_') or t.endswith('_' + k)]
+    for k, r in rooms.items():
+        if t == k or t == _norm(r.get('name')) or t in [_norm(a) for a in (r.get('areas') or [])]:
+            return k
+    hit = [k for k in rooms if t.startswith(k + '_') or t.endswith('_' + k)]
     return max(hit, key=len) if hit else None
 
 
-SNUG_TEMP = 'sensor.twinguard_temperature'   # the snug has no thermostat; its temperature is the Bosch Twinguard
 # Entities that are never part of a room view: cars, outdoor cameras and appliance doors.
 FLOOR_SKIP = ('t_roc', 'troc', 'cooper', 'volkswagen', 'garage_', 'bsh_', 'doorstate', 'iphone', 'camera', 'person_detected', 'pet_detected',
               'utility_room_door', 'shed', 'back_garden', 'front_door_', 'side_door_', 'outdoors')
@@ -424,35 +444,49 @@ def avatar_path(by_id, object_id):
     return pic if pic.startswith('/api/image/serve/') and '..' not in pic else None
 
 
-def floor_payload(heating, where, batteries, by_id=None, areas=None, today=None):
+def _entity_room(eid, plan):
+    """Room whose `entities` in the plan lists this entity explicitly (climate, motion, openings), else None."""
+    for k, rc in ((plan or {}).get('rooms') or {}).items():
+        ent = rc.get('entities') or {}
+        listed = list(ent.get('climate') or []) + list(ent.get('motion') or []) + [o.get('entity') if isinstance(o, dict) else o for o in ent.get('openings') or []]
+        if eid in listed:
+            return k
+    return None
+
+
+def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
     """Per-room overlay for the Floor plan tab: heat class and temperature, heating and fire emoji flags, motion, people (with picture),
     door/window/lock states and a short list of things to look at. Rooms with nothing to show are left out."""
     by_id, areas = by_id or {}, areas or {}
+    plan_rooms = (plan or {}).get('rooms') or {}
     rooms, notes = {}, []
     get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'heat': None, 'heating': False, 'fire': False, 'motion': False,
                                          'people': [], 'batteries': [], 'openings': []})
     for r in (heating.get('rooms') if isinstance(heating, dict) else None) or []:
-        k = _room_key(areas.get(r.get('id'))) or _room_key(str(r.get('id') or '').replace('climate.', ''))
+        k = _entity_room(r.get('id'), plan) or _room_key(areas.get(r.get('id')), plan) or _room_key(str(r.get('id') or '').replace('climate.', ''), plan)
         if k and r.get('status') != 'unavailable':
             g = get(k)
             g['temp'], g['target'], g['status'] = r.get('current'), r.get('target'), r.get('status')
             g['heating'] = g['heating'] or bool(r.get('heating'))
             if r.get('status') == 'check':
                 notes.append({'room': k, 'kind': 'valve', 'text': '%s: the radiator valve may be stuck.' % r.get('name')})
-    tg = by_id.get(SNUG_TEMP)
-    if _state_ok(tg) and _num(tg.get('state')) is not None and get('snug')['temp'] is None:
-        rooms['snug']['temp'] = _num(tg.get('state'))
+    for k, rc in plan_rooms.items():
+        ent = rc.get('entities') or {}
+        tg = by_id.get(ent.get('temperature'))
+        if _state_ok(tg) and _num(tg.get('state')) is not None and get(k)['temp'] is None:
+            rooms[k]['temp'] = _num(tg.get('state'))
+        if ent.get('fire') and (by_id.get(ent['fire']) or {}).get('state') == 'on':
+            get(k)['fire'] = True
+        if any((by_id.get(m) or {}).get('state') == 'on' for m in ent.get('motion') or []):
+            get(k)['motion'] = True
     for k, g in list(rooms.items()):
         g['heat'] = _heat_class(g['temp'], g['target'])
-    for k in FLOOR_ROOMS:
-        if (by_id.get('input_boolean.%s_fire_lit' % k) or {}).get('state') == 'on':
-            get(k)['fire'] = True
     for p in (where.get('people') if isinstance(where, dict) else None) or []:
-        k = _room_key(p.get('room')) if p.get('home') else None
+        k = _room_key(p.get('room'), plan) if p.get('home') else None
         if k:
             get(k)['people'].append({'name': str(p.get('person') or '')[:40], 'confidence': str(p.get('confidence') or '')[:12], 'picture': _avatar(by_id, p.get('person'))})
     for b in (batteries.get('forecast') if isinstance(batteries, dict) else None) or []:
-        k = _room_key(b.get('area'))
+        k = _room_key(b.get('area'), plan)
         if k and b.get('due'):
             get(k)['batteries'].append({'name': str(b.get('name') or '')[:60], 'pct': b.get('pct')})
             why = '%s battery is %s%%' % (b.get('name'), round(b['pct'])) if b.get('pct') is not None else '%s battery needs changing' % b.get('name')
@@ -464,7 +498,7 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, today=None)
             tail = '; it is overdue.' if when is not None and when < 0 else ('; change it by %s.' % nice) if nice else '.'
             notes.append({'room': k, 'kind': 'battery', 'text': why + tail})
     for eid, st in sorted(by_id.items()):
-        k = _room_key(areas.get(eid))
+        k = _entity_room(eid, plan) or _room_key(areas.get(eid), plan)
         if not k or any(w in eid.lower() for w in FLOOR_SKIP) or not eid.startswith(('binary_sensor.', 'lock.')):
             continue
         a = _attrs(st)
@@ -485,12 +519,14 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, today=None)
                 notes.append({'room': k, 'kind': 'open', 'text': '%s is open.' % name})
     home = [p for p in ((where or {}).get('people') or []) if p.get('home')]
     placed = sum(len(v['people']) for v in rooms.values())
-    return {'available': bool(rooms), 'rooms': rooms, 'notes': notes[:30], 'people_home': len(home), 'people_placed': placed}
+    shown = {'floors': [{'slug': f['slug'], 'title': f['title'], 'svg': f['svg']} for f in (plan or {}).get('floors') or []],
+             'rooms': {k: {'name': str(rc.get('name') or k)[:40], 'label': rc.get('label')} for k, rc in plan_rooms.items()}}
+    return {'available': bool(rooms), 'rooms': rooms, 'notes': notes[:30], 'people_home': len(home), 'people_placed': placed, 'plan': shown}
 
 
 def _b_floor(c):
     d = c['done']
-    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'), c['by_id'], ((c.get('reg') or {}).get('areas')), c.get('today'))
+    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'), c['by_id'], ((c.get('reg') or {}).get('areas')), c.get('plan'))
 
 
 # ---------------------------------------------------------------- networks (PROTOTYPE: from entities only; no registry or integration calls)
@@ -579,10 +615,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)

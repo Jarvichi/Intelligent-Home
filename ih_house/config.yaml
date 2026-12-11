@@ -1,5 +1,5 @@
 name: "Intelligent Home - House"
-version: "0.5.1"
+version: "0.6.0"
 slug: ih_house
 image: "ghcr.io/jarvichi/{arch}-ih_house"
 description: "PROTOTYPE. One read-mostly page for the house: Status, Heating, Where and Batteries. Reads Home Assistant states and the Where add-on; the only write is the spare battery stock stepper (input_number.battery_stock_* only). No automations, no notifications."
@@ -17,6 +17,8 @@ panel_title: "IH · House"
 panel_icon: mdi:home-heart
 panel_admin: true
 homeassistant_api: true
+map:
+  - share:ro
 ports:
   8880/tcp: 8880
 ports_description:
