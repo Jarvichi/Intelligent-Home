@@ -168,7 +168,7 @@
     return wrap;
   }
 
-  /* ---- Networks (Zigbee and connectivity from entities; the rest are placeholders) ---- */
+  /* ---- Networks (Zigbee, Wi-Fi, Matter, Thread) ---- */
   function networks(d) {
     const wrap = el('div', 'hs-view'), z = d.zigbee || {};
     const c = card('Zigbee', z.found ? z.count + ' devices found by link quality.' : 'No Zigbee link-quality entities found.');
@@ -179,7 +179,18 @@
     }
     wrap.append(c);
     if ((d.connectivity || []).length) { const k = card('Connectivity'); d.connectivity.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.online ? 'ok' : 'warn'), !x.available ? 'unavailable' : x.online ? 'online' : 'offline'))); k.append(row); }); wrap.append(k); }
-    (d.placeholders || []).forEach((p) => wrap.append(el('div', 'hs-placeholder', p.name + ': placeholder. ' + p.note)));
+    const w = d.wifi || {}, wc = card('Wi-Fi', w.found ? (w.nodes.length + ' mesh points; ' + (w.clients.total !== undefined ? w.clients.total + ' devices connected' : 'client count not available')) : 'No Wi-Fi data found.');
+    if (w.found) {
+      w.nodes.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.online ? 'ok' : 'warn'), !x.available ? 'unavailable' : x.online ? 'online' : 'offline'))); wc.append(row); });
+      const parts = ['wifi', 'wired', 'iot', 'guest'].filter((k) => w.clients[k] !== undefined).map((k) => w.clients[k] + ' ' + k); if (parts.length) wc.append(el('p', 'ih-metadata', 'Connected: ' + parts.join(', ') + '.'));
+    }
+    wrap.append(wc);
+    const m = d.matter || {}, mc = card('Matter', m.found ? m.count + ' devices' + (m.offline.length ? ', ' + m.offline.length + ' offline' : ', all online') : 'No Matter devices found.');
+    (m.devices || []).forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (x.online ? 'ok' : 'warn'), x.online ? 'online' : 'offline'))); mc.append(row); });
+    wrap.append(mc);
+    const t = d.thread || {}, tc = card('Thread', t.found ? 'Thread network set up.' : 'No Thread network found.');
+    (t.networks || []).forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name || 'Thread network'), el('span', 'hs-muted', 'channel ' + (x.channel === undefined || x.channel === null ? '-' : x.channel) + (x.preferred ? ', preferred' : ''))); tc.append(row); });
+    wrap.append(tc);
     return wrap;
   }
 

@@ -129,6 +129,14 @@ class SecurityEnergyNetworks(unittest.TestCase):
         by['device_tracker.p']['last_reported'] = '2026-12-11T13:30:00+00:00'
         self.assertTrue(H.where_payload(None, by, now)['people'][0]['home'])
 
+    def test_wifi_matter_thread(self):
+        by = H.index_states([st('sensor.hall_internet_status', 'online', friendly_name='Hall Internet status'), st('sensor.k_internet_status', 'offline', friendly_name='Kitchen Internet status'),
+                             st('sensor.dining_room_tp_link_router_total_clients', '44')])
+        d = H.networks_payload(by, None, {'matter': [{'name': 'Button', 'online': True}, {'name': 'Dial', 'online': False}], 'thread': [{'network_name': 'Home', 'channel': 25, 'preferred': True}]})
+        self.assertEqual((len(d['wifi']['nodes']), d['wifi']['offline'], d['wifi']['clients']['total']), (2, ['Kitchen'], 44))
+        self.assertEqual((d['matter']['count'], d['matter']['offline']), (2, ['Dial']))
+        self.assertEqual(d['thread']['networks'][0]['channel'], 25)
+
     def test_networks_zha(self):
         d = H.networks_payload({}, [{'name': 'Coord', 'device_type': 'Coordinator', 'lqi': 255, 'available': True}, {'name': 'TRV', 'device_type': 'EndDevice', 'lqi': 60, 'available': True}, {'name': 'Gone', 'device_type': 'Router', 'lqi': 0, 'available': False, 'ieee': 'x'}])
         self.assertEqual((d['zigbee']['count'], len(d['zigbee']['offline'])), (2, 1))
@@ -137,7 +145,6 @@ class SecurityEnergyNetworks(unittest.TestCase):
         d = H.networks_payload(H.index_states([st('sensor.z1', '1', linkquality=120), st('sensor.z2', 'unavailable', linkquality=0)]))
         self.assertEqual(d['zigbee']['count'], 2)
         self.assertEqual(len(d['zigbee']['offline']), 1)
-        self.assertEqual(len(d['placeholders']), 3)
         self.assertFalse(H.networks_payload({})['available'])
 
 

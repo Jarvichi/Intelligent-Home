@@ -43,6 +43,31 @@ def fetch_where(opts):
         return None
 
 
+def fetch_registry(ha, by_id):
+    """Matter devices (online = any of their entities is not unavailable) and Thread datasets, over the websocket. Any failure gives {}."""
+    if not by_id:
+        return {}
+    out = {}
+    try:
+        h = ha or get_ha()
+        entries, devs, ents = h.ws_many([{'type': 'config_entries/get', 'domain': 'matter'}, {'type': 'config/device_registry/list'}, {'type': 'config/entity_registry/list'}])
+        ids = {e.get('entry_id') for e in entries or []}
+        rows = []
+        for d in devs or []:
+            if ids & set(d.get('config_entries') or []) and not d.get('disabled_by'):
+                es = [e['entity_id'] for e in ents or [] if e.get('device_id') == d.get('id')]
+                online = any((by_id.get(e) or {}).get('state') not in (None, 'unavailable') for e in es)
+                rows.append({'name': d.get('name_by_user') or d.get('name'), 'online': online})
+        out['matter'] = rows
+    except Exception:
+        pass
+    try:
+        out['thread'] = (ha or get_ha()).ws({'type': 'thread/list_datasets'}).get('datasets') or []
+    except Exception:
+        pass
+    return out
+
+
 _cache = {'t': 0.0, 'v': None}
 
 
@@ -57,7 +82,8 @@ def load_all(ha=None, opts=None, now=None, where=None):
         zha = (ha or get_ha()).ws({'type': 'zha/devices'}) if by_id else None
     except Exception:
         zha = None
-    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha)
+    reg = fetch_registry(ha, by_id)
+    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg)
     out['ha_ok'] = bool(by_id)
     return out
 

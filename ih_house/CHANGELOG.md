@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.0] - 2026-12-11
+- Networks: Wi-Fi (mesh points online/offline, connected device counts from the TP-Link router sensors), Matter (devices and whether each is online, via the device registry) and Thread (network name, channel) replace the placeholders.
+
 ## [0.3.1] - 2026-12-11
 - Networks: Zigbee devices come from ZHA (zha/devices over the websocket: link quality, availability), so the tab and the Status tile have real data. Where fallback: a person whose phone tracker has not reported for 3 hours shows as Unknown, not Home (Andrew: respect the last update time).
 
