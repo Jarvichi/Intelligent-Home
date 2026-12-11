@@ -62,6 +62,13 @@ def fetch_registry(ha, by_id):
     except Exception:
         pass
     try:
+        areas, devs2, ents2 = h.ws_many([{'type': 'config/area_registry/list'}, {'type': 'config/device_registry/list'}, {'type': 'config/entity_registry/list'}])
+        names = {a.get('area_id'): a.get('name') for a in areas or []}
+        dev_area = {d.get('id'): d.get('area_id') for d in devs2 or []}
+        out['areas'] = {e['entity_id']: names.get(e.get('area_id') or dev_area.get(e.get('device_id'))) for e in ents2 or [] if str(e.get('entity_id')).startswith('climate.')}
+    except Exception:
+        pass
+    try:
         out['thread'] = (ha or get_ha()).ws({'type': 'thread/list_datasets'}).get('datasets') or []
     except Exception:
         pass

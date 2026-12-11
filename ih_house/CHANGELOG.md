@@ -1,6 +1,7 @@
 # Changelog
 
 ## [0.5.1] - 2026-12-11
+- Floor plan: thermostats are matched to rooms by their Home Assistant area (Rob's Room and the first-floor Bathroom were missing), short labels for the landings, WC and bathroom, labels no longer clipped, and the drawing is cropped to the house.
 - Floor plan: the Snug shows its temperature from the Twinguard sensor (the room has no thermostat).
 
 ## [0.5.0] - 2026-12-11

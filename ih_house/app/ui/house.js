@@ -161,13 +161,16 @@
       b.addEventListener('click', () => { floorSlug = f.slug; bar.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', plan[i].slug === floorSlug ? 'true' : 'false')); drawFloor(); }); bar.append(b); });
     function drawFloor() {
       const f = plan.find((x) => x.slug === floorSlug) || plan[0];
-      const s = svg('svg', { viewBox: f.viewBox, class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
+      const xs = [], ys = []; f.rooms.forEach((r) => r.points.split(' ').forEach((q) => { const a = q.split(','); xs.push(+a[0]); ys.push(+a[1]); }));
+      const vb = [Math.min.apply(null, xs) - 8, Math.min.apply(null, ys) - 8, Math.max.apply(null, xs) - Math.min.apply(null, xs) + 16, Math.max.apply(null, ys) - Math.min.apply(null, ys) + 16].join(' ');
+      const s = svg('svg', { viewBox: vb, class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
       f.stairs.forEach((st) => s.append(svg('rect', { class: 'fp-stairs', x: st[0], y: st[1], width: st[2], height: st[3] })));
       f.rooms.forEach((r) => {
         const o = rooms[r.key] || {}, g = svg('g', { class: 'fp-room ' + (o.status || 'none') });
         g.append(svg('polygon', { points: r.points }));
         const small = r.w < 110, lines = [];
-        g.append(svg('text', { class: 'fp-name', x: r.cx, y: r.cy - 14, 'text-anchor': 'middle' }, r.name));
+        const extra = (o.temp !== null && o.temp !== undefined) || (o.people || []).length || (o.batteries || []).length;
+        g.append(svg('text', { class: 'fp-name' + (small ? ' sm' : ''), x: r.cx, y: extra ? r.cy - 14 : r.cy + 6, 'text-anchor': 'middle' }, r.name));
         if (o.temp !== null && o.temp !== undefined) g.append(svg('text', { class: 'fp-temp', x: r.cx, y: r.cy + 14, 'text-anchor': 'middle' }, fmt(o.temp, '\u00B0')));
         (o.people || []).slice(0, 4).forEach((p, i, a) => { const x = r.cx + (i - (a.length - 1) / 2) * 30, y = r.cy + 40;
           const pg = svg('g', { class: 'fp-person' + (p.confidence && p.confidence !== 'high' ? ' likely' : '') }); pg.append(svg('circle', { cx: x, cy: y, r: 13 }), svg('text', { x: x, y: y + 4, 'text-anchor': 'middle' }, initials(p.name))); pg.append(svg('title', {}, p.name + (p.confidence ? ' (likely, ' + p.confidence + ')' : ' (likely)'))); g.append(pg); lines.push(p.name); });

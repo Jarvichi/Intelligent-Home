@@ -23,3 +23,9 @@ def test_floor_payload_empty():
 def test_snug_temperature_from_twinguard():
     out = house.floor_payload(None, None, None, {'sensor.twinguard_temperature': {'state': '22.4', 'attributes': {}}})
     assert out['rooms']['snug']['temp'] == 22.4 and out['rooms']['snug']['status'] is None
+
+
+def test_climate_matched_by_area():
+    heating = {'rooms': [{'id': 'climate.radiator_thermostat', 'current': 17.3, 'target': 21, 'status': 'heating'}]}
+    out = house.floor_payload(heating, None, None, None, {'climate.radiator_thermostat': 'Robs Room'})
+    assert out['rooms']['robs_room']['temp'] == 17.3

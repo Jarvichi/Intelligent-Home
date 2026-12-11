@@ -65,3 +65,4 @@
 .fp-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:13px;color:var(--ih-muted)}.fp-key{display:inline-flex;align-items:center;gap:6px}
 .fp-sw{width:14px;height:14px;border:1px solid var(--ih-line);display:inline-block}
 .fp-sw.heating{background:color-mix(in srgb,var(--ih-warn) 35%,var(--ih-surface))}.fp-sw.cold{background:color-mix(in srgb,var(--ih-link) 25%,var(--ih-surface))}.fp-sw.ok{background:color-mix(in srgb,var(--ih-ok) 22%,var(--ih-surface))}.fp-sw.check{background:color-mix(in srgb,var(--ih-danger) 30%,var(--ih-surface))}.fp-sw.none{background:var(--ih-surface-raised)}
+.fp-name.sm{font-size:16px}

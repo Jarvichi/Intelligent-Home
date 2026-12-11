@@ -391,12 +391,12 @@ def _room_key(text):
 SNUG_TEMP = 'sensor.twinguard_temperature'   # the snug has no thermostat; its temperature is the Bosch Twinguard
 
 
-def floor_payload(heating, where, batteries, by_id=None):
+def floor_payload(heating, where, batteries, by_id=None, areas=None):
     """Per-room overlay: temperature and heating status, people likely there, batteries due. Rooms with nothing to show are left out."""
     rooms = {}
     get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'people': [], 'batteries': []})
     for r in (heating.get('rooms') if isinstance(heating, dict) else None) or []:
-        k = _room_key(str(r.get('id') or '').replace('climate.', ''))
+        k = _room_key((areas or {}).get(r.get('id'))) or _room_key(str(r.get('id') or '').replace('climate.', ''))
         if k and r.get('status') != 'unavailable':
             g = get(k)
             g['temp'], g['target'], g['status'] = r.get('current'), r.get('target'), r.get('status')
@@ -418,7 +418,7 @@ def floor_payload(heating, where, batteries, by_id=None):
 
 def _b_floor(c):
     d = c['done']
-    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'), c['by_id'])
+    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'), c['by_id'], ((c.get('reg') or {}).get('areas')))
 
 
 # ---------------------------------------------------------------- networks (PROTOTYPE: from entities only; no registry or integration calls)
