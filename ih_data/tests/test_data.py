@@ -149,7 +149,7 @@ class THub(unittest.TestCase):
     def test_unknown_topic(self):
         code, b = self.hub(FakeHA()).get('nope', {}, 'assistant')
         self.assertEqual(code, 404)
-        self.assertEqual(b['topics'], ['bus', 'car', 'costs', 'fires', 'lookup', 'news', 'places', 'rail', 'route', 'showtimes', 'weather'])
+        self.assertEqual(b['topics'], ['bus', 'car', 'costs', 'fires', 'games', 'lookup', 'news', 'places', 'rail', 'route', 'showtimes', 'weather'])
 
     def test_stale_served_then_503(self):
         ha = FakeHA(best(), met(5), entity_days())

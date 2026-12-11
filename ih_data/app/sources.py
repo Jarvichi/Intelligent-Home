@@ -22,6 +22,10 @@ SOURCES = {
     'lookup': dict(title='Barcode and book lookup', source='Open Library (ISBNs) and UPCitemdb trial API (about 100 free calls a day); answers kept 30 days', safe=False,
                    holds='A product name (and for books authors and date) for a barcode or ISBN. Only the number leaves the house.',
                    params=[('path', '/data/lookup/barcode/<digits> or /data/lookup/book/<isbn>')], example='/data/lookup/book/<isbn>', preview=None, option='lookup_upc_daily_cap (optional)'),
+    'games': dict(title='Games', source='Steam Web API, IGDB (Twitch app), Bungie API and PlayStation Network (own keys held in this add-on); last good answer kept 48 h', safe=False,
+                  holds='Steam owned games and playtime, game facts, Destiny 2 characters and recent activities, PSN games with earned trophies. Only the clients named in games_clients may ask.',
+                  params=[('player', 'player key from games_players (default the first)'), ('q', 'game name (igdb only)'), ('limit', 'igdb only, 1 to 20, default 5')],
+                  example='/data/games/steam?player=<key>   (also igdb, bungie, psn)', preview=None, option='games_players, games_clients, steam_api_key, igdb_client_id, igdb_client_secret, bungie_api_key, psn_npsso'),
     'rail': dict(title='Train departures', source='Realtime Trains', safe=False,
                  holds='Departures from a station, optionally to a destination, with times and platforms.',
                  params=[('from', 'station code (required)'), ('to', 'station code, optional'), ('when', 'ISO date-time, optional')],
@@ -53,6 +57,8 @@ def ready(topic, hub):
         return bool(hub.cars)
     if topic == 'costs':
         return bool(hub.costs.allowed)
+    if topic == 'games':
+        return hub.games.ready()
     if topic == 'rail':
         return hub.rail is not None and bool(o.get('rtt_api_token'))
     if topic == 'bus':

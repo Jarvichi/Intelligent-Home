@@ -1,6 +1,6 @@
 
 name: "Intelligent Home - Games"
-version: "0.23.0"
+version: "0.23.1"
 slug: ih_games
 image: "ghcr.io/jarvichi/{arch}-ih_games"
 description: "Game activity facts feeds and chat message orchestrator. DRY-RUN by default."
@@ -60,6 +60,8 @@ options:
   ai_layer_art_token: ""
   bungie_api_key: ""
   psn_npsso: ""
+  data_url: ""
+  data_token: ""
   psn_npsso_expires: "2027-01-22T10:30:00Z"
   steam_api_key: ""
   discord_presence_token: ""
@@ -117,6 +119,8 @@ schema:
   ai_layer_art_token: password?
   bungie_api_key: password
   psn_npsso: password?
+  data_url: str?
+  data_token: password?
   psn_npsso_expires: str?
   steam_api_key: password?
   discord_presence_token: password?

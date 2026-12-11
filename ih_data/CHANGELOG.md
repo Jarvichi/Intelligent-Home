@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.1] - 2026-12-11
+- New topic `games` (task #640, part of #579): `GET /data/games/<steam|igdb|bungie|psn>` moves the Steam, IGDB, Bungie and PSN fetching out of ih_games. `steam` = owned games and playtime, `igdb` = game facts (`q`, `limit`), `bungie` = Destiny 2 characters and recent activities (activity names looked up once and remembered), `psn` = PSN games with earned trophies (psnawp, imported only when asked). Every answer has `source`, `age_s`, `stale`; when an upstream is down the last good answer is served stale for up to 48 h. New options: `games_players` (lines `<key>|<steam id>|<bungie type>|<bungie id>|<psn online id>`), `games_clients` (only these clients may ask; default nobody), `steam_api_key`, `igdb_client_id`, `igdb_client_secret`, `bungie_api_key`, `psn_npsso`. Give ih_games its own token as a `clients` line (`ih_games:<token>`). Keys stay in this add-on and are never returned or logged. The Dockerfile now installs psnawp (not build-tested here). Nothing existing changes. ih_games keeps its own fetch path as a fallback; its old keys are removed only in #583.
+
 ## [0.14.0] - 2026-12-11
 - New topic `lookup`: `GET /data/lookup/barcode/<digits>` and `GET /data/lookup/book/<isbn>`. Ported from ih_assets: ISBNs go to Open Library first, other barcodes to the UPCitemdb trial API. Same contract as the other topics (`value`, `source`, `age_s`, `stale`, hub cache and last good answer). Found answers are kept 30 days and misses 6 h in /data/lookup.json; if every upstream fails the kept answer is served flagged stale. New option `lookup_upc_daily_cap` (default 80, max 100) protects the free UPCitemdb limit. Only the number is sent out. Nothing existing changes.
 

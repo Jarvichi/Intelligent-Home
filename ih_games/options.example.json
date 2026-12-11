@@ -46,6 +46,8 @@
   "ai_layer_url": "http://172.30.32.1:8801",
   "ai_layer_art_token": "",
   "bungie_api_key": "REPLACE_ME",
+  "data_url": "",
+  "data_token": "",
   "psn_npsso": "",
   "steam_api_key": "",
   "destiny_poll_s": 900,
