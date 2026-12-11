@@ -157,8 +157,9 @@
       const doc = new DOMParser().parseFromString(f.svg, 'image/svg+xml'), names = d.plan.rooms || {};
       const rooms = Array.from(doc.querySelectorAll('polygon[data-room]')).map((p) => { const key = p.getAttribute('data-room'), pts = p.getAttribute('points') || '', b = bbox(pts), cfg = names[key] || {};
         return { key: key, name: cfg.name || key, points: pts, cx: cfg.label ? cfg.label[0] : Math.round((b[0] + b[2]) / 2), cy: cfg.label ? cfg.label[1] : Math.round((b[1] + b[3]) / 2), w: b[2] - b[0] }; });
+      const marks = Array.from(doc.querySelectorAll('g[data-door], line[data-window]')).map((n) => ({ id: n.getAttribute('data-door') || n.getAttribute('data-window'), win: n.localName === 'line', node: n }));
       const stairs = Array.from(doc.querySelectorAll('rect.stairs')).map((r) => ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)));
-      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs };
+      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks };
     }).filter((f) => f.rooms.length);
     if (!plan.length) return unavailable('The floor plan');
     const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows how warm each room is. Pictures show who is likely in the room.');
@@ -191,6 +192,16 @@
         ops.forEach((op, i, a) => { const x = r.cx + (i - (a.length - 1) / 2) * 26, y = bb[3] - 14, bad = op.open || op.unlocked;
           const og = svg('g', { class: 'fp-open' + (bad ? ' bad' : '') }); if (bad) og.append(svg('circle', { cx: x, cy: y - 5, r: 13 }));
           og.append(svg('text', { x: x, y: y, 'text-anchor': 'middle' }, op.kind === 'lock' ? (op.unlocked ? '🔓' : '🔒') : OPEN_ICON[op.kind] || '🚪'), svg('title', {}, op.name + (op.open ? ' (open)' : op.unlocked ? ' (unlocked)' : ' (closed)'))); g.append(og); });
+        s.append(g);
+      });
+      (f.marks || []).forEach((m) => {
+        const st = (d.openings || {})[m.id] || {}, bad = st.open || st.unlocked, g = svg('g', { class: 'fp-mark ' + (m.win ? 'win' : 'door') + (st.known ? ' sensed' : '') + (bad ? ' bad' : '') });
+        if (m.win) { g.append(svg('line', { x1: m.node.getAttribute('x1'), y1: m.node.getAttribute('y1'), x2: m.node.getAttribute('x2'), y2: m.node.getAttribute('y2'), class: 'wl' })); }
+        else { const ln = (sel) => m.node.querySelector(sel);
+          const leaf = ln('.dleaf'), arc = ln('.darc'), closed = ln('.dclosed');
+          if (bad) { if (leaf) g.append(svg('line', { x1: leaf.getAttribute('x1'), y1: leaf.getAttribute('y1'), x2: leaf.getAttribute('x2'), y2: leaf.getAttribute('y2'), class: 'dl' })); if (arc) g.append(svg('path', { d: arc.getAttribute('d'), class: 'da' })); }
+          else if (closed) g.append(svg('line', { x1: closed.getAttribute('x1'), y1: closed.getAttribute('y1'), x2: closed.getAttribute('x2'), y2: closed.getAttribute('y2'), class: 'dc' })); }
+        g.append(svg('title', {}, m.id.replace(/^door_/, '').replace(/_/g, ' ') + (bad ? (st.open ? ' (open)' : ' (unlocked)') : '')));
         s.append(g);
       });
       holder.replaceChildren(s);

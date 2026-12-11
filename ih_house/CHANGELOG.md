@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.2] - 2026-12-11
+- Floor plan: doors and windows are drawn from the plan file (`<g data-door="id">` with leaf, swing arc and closed line; `<line data-window="id">`). A door listed under the floor's `openings` with a contact sensor and/or lock turns green when shut and shows its open swing in red when open or unlocked, and is listed under "To look at".
+
 ## [0.6.1] - 2026-12-11
 - The shipped floor plan is a generic example house (two floors, seven rooms, no sensors). Copy it to `/share/ih_house/floorplan.json` and change it to match your home.
 

@@ -1,10 +1,19 @@
 {
- "_help": "GENERIC EXAMPLE HOUSE. Copy this file to /share/ih_house/floorplan.json and change it to match your home; a valid copy replaces this one. floors[].svg draws each floor: one <polygon data-room=\"KEY\"> per room (stairs: <rect class=\"stairs\">). rooms.KEY: name, label [x,y], areas = Home Assistant area names (or Where room names) that belong to the room, entities = optional extra sensors by id: climate [ids], temperature id, fire id, motion [ids], openings [{entity, kind: door|window}]. Sensors that sit in an HA area are found without listing them.",
+ "_help": "GENERIC EXAMPLE HOUSE. Copy this file to /share/ih_house/floorplan.json and change it to match your home; a valid copy replaces this one. floors[].svg draws each floor: one <polygon data-room=\"KEY\"> per room (stairs: <rect class=\"stairs\">). rooms.KEY: name, label [x,y], areas = Home Assistant area names (or Where room names) that belong to the room, entities = optional extra sensors by id: climate [ids], temperature id, fire id, motion [ids], openings [{entity, kind: door|window}]. Sensors that sit in an HA area are found without listing them. floors[].openings: [{id, name, room, entity (door contact), lock}] colours a <g data-door=\"id\"> (leaf, swing arc, closed line); <line data-window=\"id\"> draws a window.",
  "floors": [
   {
    "slug": "ground",
    "title": "Ground floor",
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"living_room\" points=\"0,110 0,230 200,230 200,110\"/><polygon data-room=\"kitchen\" points=\"0,0 0,110 200,110 200,0\"/><polygon data-room=\"hallway\" points=\"200,0 200,230 270,230 270,0\"/></svg>"
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"living_room\" points=\"0,110 0,230 200,230 200,110\"/><polygon data-room=\"kitchen\" points=\"0,0 0,110 200,110 200,0\"/><polygon data-room=\"hallway\" points=\"200,0 200,230 270,230 270,0\"/><g data-door=\"front\"><line class=\"dleaf\" x1=\"215\" y1=\"230\" x2=\"215\" y2=\"190\"/><path class=\"darc\" d=\"M215,190 A40,40 0 0,0 255,230\"/><line class=\"dclosed\" x1=\"215\" y1=\"230\" x2=\"255\" y2=\"230\"/></g><line data-window=\"living_window\" x1=\"40\" y1=\"230\" x2=\"160\" y2=\"230\"/><line data-window=\"kitchen_window\" x1=\"40\" y1=\"0\" x2=\"160\" y2=\"0\"/></svg>",
+   "openings": [
+    {
+     "id": "front",
+     "name": "Front door",
+     "room": "hallway",
+     "entity": "",
+     "lock": ""
+    }
+   ]
   },
   {
    "slug": "first",

@@ -519,9 +519,20 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
                 notes.append({'room': k, 'kind': 'open', 'text': '%s is open.' % name})
     home = [p for p in ((where or {}).get('people') or []) if p.get('home')]
     placed = sum(len(v['people']) for v in rooms.values())
+    opens = {}
+    for f in (plan or {}).get('floors') or []:
+        for o in f.get('openings') or []:
+            if not isinstance(o, dict) or not o.get('id'):
+                continue
+            st, lk = by_id.get(o.get('entity')), by_id.get(o.get('lock'))
+            known = _state_ok(st) or _state_ok(lk)
+            opens[str(o['id'])] = {'open': (st or {}).get('state') == 'on', 'unlocked': _state_ok(lk) and lk.get('state') != 'locked', 'known': bool(known)}
+            if opens[str(o['id'])]['open'] or opens[str(o['id'])]['unlocked']:
+                what = 'open' if opens[str(o['id'])]['open'] else 'unlocked'
+                notes.append({'room': o.get('room'), 'kind': what if what == 'unlocked' else 'open', 'text': '%s is %s.' % (str(o.get('name') or o['id'])[:50], what)})
     shown = {'floors': [{'slug': f['slug'], 'title': f['title'], 'svg': f['svg']} for f in (plan or {}).get('floors') or []],
              'rooms': {k: {'name': str(rc.get('name') or k)[:40], 'label': rc.get('label')} for k, rc in plan_rooms.items()}}
-    return {'available': bool(rooms), 'rooms': rooms, 'notes': notes[:30], 'people_home': len(home), 'people_placed': placed, 'plan': shown}
+    return {'available': bool(rooms), 'rooms': rooms, 'notes': notes[:30], 'people_home': len(home), 'people_placed': placed, 'plan': shown, 'openings': opens}
 
 
 def _b_floor(c):
