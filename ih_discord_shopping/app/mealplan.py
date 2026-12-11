@@ -7,7 +7,14 @@ import urllib.request
 
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 SKIP = {'-', 'Freestyle', 'Eating out', 'Takeaway', 'Leftovers', 'unknown', 'unavailable', ''}
-GROUPS = ['breakfast', 'breakfast_rob', 'lunch_andrew', 'lunch_rob', 'lunch_claire', 'fruit', 'snacks', 'picky_tea', 'cats', 'sometimes']
+# Default staple groups; each one is the input_boolean.staples_<group> switch. Set the option staple_groups (comma separated) for your own household.
+GROUPS = ['breakfast', 'lunch', 'fruit', 'snacks', 'cats', 'sometimes']
+
+
+def parse_groups(text):
+    """Comma separated option text to a list of group names (empty text = the default list)."""
+    g = [x.strip() for x in str(text or '').split(',') if x.strip()]
+    return g or list(GROUPS)
 
 
 def _state(ha, entity):
@@ -15,7 +22,7 @@ def _state(ha, entity):
     return (s or {}).get('state'), ((s or {}).get('attributes') or {})
 
 
-def week(ha):
+def week(ha, group_names=None):
     """(recipe slugs picked for the week, staple groups switched on)."""
     slugs = _state(ha, 'sensor.recipe_meta')[1].get('slugs') or {}
     picks = []
@@ -26,7 +33,7 @@ def week(ha):
         v = slugs.get(v, v)
         if v not in picks:
             picks.append(v)
-    groups = [g for g in GROUPS if _state(ha, 'input_boolean.staples_' + g)[0] == 'on']
+    groups = [g for g in (group_names or GROUPS) if _state(ha, 'input_boolean.staples_' + g)[0] == 'on']
     return picks, groups
 
 
@@ -37,12 +44,12 @@ def ask_cooking(url, token, body, opener=None, timeout=30):
         return json.loads(r.read().decode())
 
 
-def add_from_cooking(ha, list_entity, url, token, quiet=True, opener=None):
+def add_from_cooking(ha, list_entity, url, token, quiet=True, opener=None, group_names=None):
     """Add the week's missing lines to the list. Returns the cooking reply (with 'added'), or None when there is nothing to do.
     Raises when the cooking add-on cannot be reached or answers badly: the caller then falls back to the script."""
     if not url or not token:
         raise RuntimeError('cooking_url / cooking_token not set')
-    picks, groups = week(ha)
+    picks, groups = week(ha, group_names)
     if not picks and not groups:
         return None
     status = ['needs_action', 'completed'] if quiet else ['needs_action']

@@ -126,6 +126,13 @@ class Flow(unittest.TestCase):
         feature(ha, meal_plan_script='plan').add_meal_plan()
         self.assertEqual(ha.calls, [('script', 'plan', {'quiet': True})])
 
+    def test_parse_groups(self):
+        self.assertEqual(MP.parse_groups(' a, b ,,c'), ['a', 'b', 'c'])
+        self.assertEqual(MP.parse_groups(''), MP.GROUPS)
+
+    def test_week_custom_groups(self):
+        self.assertEqual(MP.week(FakeHA([], STATES), ['fruit'])[1], ['fruit'])
+
     def test_options_mapping(self):
         import main as M
         c = M.settings_from_options({'meal_plan_source': 'cooking', 'cooking_url': ' http://h ', 'cooking_token': 't'})

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.7] - 2026-12-10
+- The staple groups for the cooking meal plan are now an option (staple_groups, comma separated). The built-in list no longer holds household first names. Existing installs that used named groups must set the option to keep them.
+
 ## [0.5.6] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

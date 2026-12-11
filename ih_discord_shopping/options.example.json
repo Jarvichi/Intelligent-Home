@@ -17,6 +17,7 @@
   "shortcut_dry": true,
   "meal_plan_script": "",
   "meal_plan_source": "script",
+  "staple_groups": "",
   "cooking_url": "",
   "cooking_token": "",
   "shop_names": "corner shop|acme",

@@ -182,7 +182,8 @@ class Feature:
     def add_meal_plan(self):
         if self.cfg.get('meal_plan_source') == 'cooking':
             try:
-                mealplan.add_from_cooking(self.c.ha, self.list, self.cfg['cooking_url'], self.cfg['cooking_token'], quiet=True)
+                mealplan.add_from_cooking(self.c.ha, self.list, self.cfg['cooking_url'], self.cfg['cooking_token'], quiet=True,
+                                          group_names=mealplan.parse_groups(self.cfg.get('staple_groups')))
                 return
             except Exception as e:   # cooking add-on unreachable or bad answer: use the old script below (rollback path)
                 print('cooking meal plan failed, using the script:', e)
