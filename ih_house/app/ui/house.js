@@ -8,6 +8,7 @@
   const tagIcon = (n) => { const m = /(?:^| )(ok|warn|bad)(?: |$)/.exec(n.className.replace('hs-tag', '')); if (m && n.classList.contains('hs-tag')) n.textContent = ({ ok: '\u2713 ', warn: '\u26A0 ', bad: '\u2715 ' })[m[1]] + n.textContent; return n; };
   const card = (title, sub) => { const c = el('div', 'hs-card'); if (title) c.append(el('h2', '', title)); if (sub) c.append(el('p', 'hs-sub', sub)); return c; };
   const unavailable = (what) => el('div', 'hs-placeholder', what + ' is not available yet. Nothing is wrong with this page; the data was not found in Home Assistant.');
+  const day = (iso) => { const t = Date.parse(iso + 'T12:00:00'); return isNaN(t) ? iso : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
   const fmt = (n, u) => (n === null || n === undefined ? '-' : (Math.round(n * 10) / 10) + (u || ''));
   let model = null, current = 'status';
   const open = new Set();
@@ -29,13 +30,13 @@
     const h = c.heating;
     if (h) tile('heating', 'Heating', h.available ? h.heating + ' heating' : 'n/a', h.available && h.cold ? 'warn' : '', h.available ? (h.cold + ' room(s) below target' + (h.coldest ? '; coldest ' + h.coldest.name + ' ' + fmt(h.coldest.temp, '°') : '') + (h.mould ? '; mould ' + h.mould : '')) : 'Not available');
     const b = c.batteries;
-    if (b) tile('batteries', 'Batteries due soon', b.available ? String(b.due) : 'n/a', b.available && b.due ? 'warn' : '', b.available ? (b.next ? 'Next: ' + b.next.name + ' by ' + b.next.change : 'None due') + (b.buy.length ? '; buy ' + b.buy.join(', ') : '') : 'Not available');
+    if (b) tile('batteries', 'Batteries due soon', b.available ? String(b.due) : 'n/a', b.available && b.due ? 'warn' : '', b.available ? (b.next ? 'Next: ' + b.next.name + ' by ' + day(b.next.change) : 'None due') + (b.buy.length ? '; buy ' + b.buy.join(', ') : '') : 'Not available');
     const s = c.security;
     if (s) tile('security', 'Security', s.available ? (s.unlocked + s.open === 0 ? 'All secure' : (s.unlocked + ' unlocked, ' + s.open + ' open')) : 'n/a', s.available ? (s.unlocked + s.open ? 'warn' : 'ok') : '', s.available ? s.locks + ' locks, ' + s.contacts + ' contacts' : 'Not available');
     const n = c.networks;
-    if (n) tile('networks', 'Networks', n.available ? (n.offline ? n.offline + ' offline' : 'All up') : 'n/a', n.available ? (n.offline ? 'warn' : 'ok') : '', n.available ? n.zigbee + ' Zigbee devices' : 'Not available');
+    if (n) tile('networks', 'Networks', n.available && n.zigbee ? (n.offline ? n.offline + ' offline' : 'All up') : 'No data', n.available && n.zigbee ? (n.offline ? 'warn' : 'ok') : '', n.zigbee ? n.zigbee + ' Zigbee devices' : 'No Zigbee devices found');
     const e = c.energy;
-    if (e) tile('energy', 'Energy', e.available && e.power ? fmt(e.power.value, ' ' + e.power.unit) : 'n/a', '', e.available ? (e.power ? e.power.name : '') : 'Not available (placeholder)');
+    if (e) tile('energy', 'Energy', e.available && e.power ? Math.round(e.power.value) + ' W' : 'n/a', '', e.available ? 'Electricity using now' : 'Not available');
     wrap.append(grid); return wrap;
   }
 
@@ -61,7 +62,7 @@
   /* ---- Where ---- */
   function where(d) {
     if (!d.available) return unavailable('Where');
-    const c = card('Who is home', d.source === 'where' ? 'From the Where add-on. Never certain.' : 'Home or away only (the Where add-on is not connected, so no rooms).');
+    const c = card('Who is home', d.source === 'where' ? 'Best guess from the house sensors; never certain.' : 'Home or away only. Rooms are not known yet.');
     if (d.stale) c.append(el('p', 'ih-metadata', 'The Where answer is stale.'));
     for (const p of d.people) {
       const row = el('div', 'hs-row'), l = el('div'); l.append(el('b', '', p.person), el('div', 'hs-muted', p.text || (p.home === false ? 'Away' : '')));
@@ -98,7 +99,7 @@
       shown.sort((a, b) => { const x = keyOf(a, sortKey), y = keyOf(b, sortKey); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
       th.querySelectorAll('th').forEach((h) => { h.setAttribute('aria-sort', h.dataset.k === sortKey ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'); });
       body.replaceChildren();
-      for (const r of shown) { const tr = el('tr', r.due ? 'bt-due' : ''); const cells = [r.name, r.area || '-', r.kind || '-', r.type || '-', r.pct === null ? '-' : Math.round(r.pct) + '%', (r.change || '-') + (r.due ? ' (due soon)' : ''), r.empty || '-'];
+      for (const r of shown) { const tr = el('tr', r.due ? 'bt-due' : ''); const cells = [r.name, r.area || '-', r.kind || '-', r.type || '-', r.pct === null ? '-' : Math.round(r.pct) + '%', (r.change ? day(r.change) : '-') + (r.due ? ' (due soon)' : ''), r.empty ? day(r.empty) : '-'];
         cells.forEach((v, i) => { const td = el('td', '', v); td.dataset.label = cols[i][0]; tr.append(td); }); body.append(tr); }
       tbl.hidden = !shown.length; head.textContent = shown.length === rows.length ? rows.length + ' batteries' : 'Showing ' + shown.length + ' of ' + rows.length + ' batteries';
       state.hidden = !!shown.length; if (!shown.length) state.textContent = rows.length ? 'No batteries match. Choose Reset filters.' : 'No battery forecast is published yet.';
@@ -154,13 +155,17 @@
     wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors). Read-only.')); return wrap;
   }
 
-  /* ---- Energy (placeholder: entities found by device class and name words) ---- */
+  /* ---- Energy (named Octopus sources, see ENERGY_GROUPS in house.py) ---- */
+  const EF = { w: (v) => Math.round(v) + ' W', kwh: (v) => fmt(v, ' kWh'), gbp: (v) => '\u00A3' + v.toFixed(2), rate: (v) => fmt(v * 100, 'p/kWh') };
   function energy(d) {
+    if (!d.available) return unavailable('Energy');
     const wrap = el('div', 'hs-view');
-    wrap.append(el('p', 'hs-placeholder', 'Placeholder. Sources are guessed from sensor type (power, daily energy, cost, rate) until the real energy entities are chosen.'));
-    if (!d.available) { wrap.append(unavailable('Energy')); return wrap; }
-    const sec = (title, items) => { if (!items.length) return; const c = card(title); items.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('b', '', fmt(x.value, ' ' + x.unit))); c.append(row); }); wrap.append(c); };
-    sec('Power now', d.power); sec('Energy today', d.energy_today); sec('Cost', d.cost); sec('Rates and tariff', d.rates); return wrap;
+    for (const g of d.groups) {
+      const c = card(g.title);
+      g.rows.forEach((r) => { const row = el('div', 'hs-row'); row.append(el('span', '', r.name), el('b', '', r.value === null ? '-' : EF[r.fmt](r.value))); c.append(row); });
+      wrap.append(c);
+    }
+    return wrap;
   }
 
   /* ---- Networks (Zigbee and connectivity from entities; the rest are placeholders) ---- */
