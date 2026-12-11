@@ -8,9 +8,11 @@ import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urlparse
 
 import bus
+import busplan
 import cars
 import datahub
 import entities
@@ -98,6 +100,40 @@ class Services:
                 except Exception: pass
             page[key]=item
         return page
+    def bus_watch_state(self):
+        """Read-only: the saved watches, the stops they can use and the settings entities (for the Watches form)."""
+        cfg=self.bus.config()
+        return {'watches':busplan.watches(cfg),'stops':busplan.stop_options(cfg),'days':[[d,busplan.DAY_LABELS[d]] for d in busplan.DAYS]}
+    def save_bus_watch(self, value, ident=None):
+        self.bus.save_local(busplan.apply_watch(self.bus.config(),value,ident))
+        return self.bus_watch_state()
+    def delete_bus_watch(self, ident):
+        self.bus.save_local(busplan.delete_watch(self.bus.config(),ident))
+        return self.bus_watch_state()
+    def bus_lookup(self, stop='', route='', journey='', now=None):
+        """Read-only: usual buses from the saved schedule (else the published schedule sensor) and, when the ih_data hub answers, live buses on the line. Never calls BODS itself."""
+        cfg=self.bus.config(); settings=self.bus.settings(); now=now or datetime.now(ZoneInfo(str(self.opts.get('timezone') or 'Europe/London')))
+        fallback=[]
+        if not busplan.rule_rows(cfg):
+            try: fallback=busplan.entity_rows({'attributes':(self.ha.get('states/'+settings['schedule_entity']) or {}).get('attributes') or {}})
+            except Exception: fallback=[]
+        rows=busplan.rule_rows(cfg,fallback)
+        names=sorted({(r['stop'] if 'stop' in r else r['stop_name'],r['stop_name']) for r in rows})
+        stops=[{'key':k,'name':n} for k,n in names]
+        stop_row=next((r for r in rows if stop and (r.get('stop')==stop or r['stop_name']==stop)),None)
+        out={'stops':stops,'next':busplan.next_buses(rows,now,stop,journey,8,cfg.get('closed') or []),'live':None,'live_note':''}
+        line=re.sub(r'[^A-Za-z0-9]','',str(route or settings.get('line_ref') or ''))[:12]
+        if not self.hub.enabled: out['live_note']='Live buses need the ih_data hub (data_url and data_token in the Transport settings).'
+        elif not line: out['live_note']='Enter a route number to see the live buses.'
+        else:
+            code=''
+            for leg_stops in (cfg.get('stops') or {},(cfg.get('return_leg') or {}).get('stops') or {}):
+                for k,v in leg_stops.items():
+                    if stop_row and k==stop_row.get('stop') and isinstance(v,dict): code=str(v.get('code') or '')
+            out['live']=self.hub.bus(line,code)
+            if out['live'] is None: out['live_note']='The ih_data hub could not give live buses (is the Bus Open Data key set there?).'
+            else: out['live']['route']=line
+        return out
     def save_bus_settings(self, value):
         if not isinstance(value,dict) or set(value) - set(BUS_FIELDS): raise bus.BusError('Check the bus settings.')
         if any(not isinstance(v,str) or len(v)>200 or any(ord(c)<32 for c in v) for v in value.values()): raise bus.BusError('Check the bus settings.')
@@ -175,6 +211,14 @@ class Handler(BaseHTTPRequestHandler):
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.departures((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
             if method=='GET' and path=='/bus/settings' and admin: return self.reply(200,self.svc.bus_settings())
             if method=='GET' and path=='/bus/page' and admin: return self.reply(200,self.svc.bus_page())
+            if method=='GET' and path=='/bus/watch' and admin: return self.reply(200,self.svc.bus_watch_state())
+            if method=='POST' and path=='/bus/watch' and admin: return self.reply(201,self.svc.save_bus_watch(self.body()))
+            match=re.fullmatch(r'/bus/watch/([a-f0-9]{16})',path)
+            if match and admin and method=='PUT': return self.reply(200,self.svc.save_bus_watch(self.body(),match.group(1)))
+            if match and admin and method=='DELETE': return self.reply(200,self.svc.delete_bus_watch(match.group(1)))
+            if method=='GET' and path=='/bus/lookup' and admin:
+                q=parse_qs(parsed.query); g=lambda k:(q.get(k) or [''])[0][:80]
+                return self.reply(200,self.svc.bus_lookup(g('stop'),g('route'),g('journey') if g('journey') in busplan.JOURNEYS else ''))
             if method=='PUT' and path=='/bus/settings' and admin: return self.reply(200,self.svc.save_bus_settings(self.body()))
             if method=='POST' and path=='/bus/import' and admin: return self.reply(200,self.svc.bus.migrate(self.body().get('settings',{})))
             if path=='/bus/types' and admin:
@@ -187,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
                         code,value=bus.bus_watch.http_overrides(str(self.svc.bus.folder),method,self.body() if method=='POST' else None)
                     return self.reply(code,value)
             return self.reply(404,{'error':'Not found.'})
-        except (ValueError,store.Invalid,cars.Invalid,fuel.Invalid,rail.RailError,bus.BusError) as e:
+        except (ValueError,busplan.Invalid,store.Invalid,cars.Invalid,fuel.Invalid,rail.RailError,bus.BusError) as e:
             return self.reply(400,{'error':str(e)})
         except Exception:
             return self.reply(503,{'error':'Transport data is temporarily unavailable.'})

@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import bus
+import busplan
 import cars
 import datahub
 import entities
@@ -262,8 +263,90 @@ class BusPageTests(unittest.TestCase):
             svc.save_bus_settings({'morning_entity':'sensor.bus','promise_entity':'sensor.missing'})
             page=svc.bus_page()
             self.assertEqual(page['morning']['state'],'On time'); self.assertEqual(page['morning']['attributes']['stop'],'A')
-            self.assertIsNone(page['promise']['state']); self.assertEqual(page['home'],{'entity':'','state':None,'attributes':{}})
+            self.assertIsNone(page['promise']['state']); self.assertEqual(page['home']['entity'],'sensor.rob_bus_home_ih')   # blank settings fall back to the defaults
             self.assertEqual(set(page),{'morning','home','promise','schedule'})
+
+class BusWatchTests(unittest.TestCase):
+    CFG={'stops':{'lh':{'name':'Listers Hill','code':'3800A','lat':51.0,'lon':-3.1}},'schedule':{'mon':[{'stop':'lh','time':'07:29'}]},'closed':[['2026-12-20','2027-01-03','Holiday']],
+         'return_leg':{'direction':'outbound','stops':{'hs':{'name':'High Street','code':'3800B','lat':51.1,'lon':-3.0}},'stop':'hs','departures':['15:20'],'lesson_end':{'tue':'15:00'}}}
+    def make(self,d,ha=None,opts=None):
+        import main
+        svc=main.Services(d,dict({'bus_mode':'disabled'},**(opts or {})),ha=ha or type('HA',(),{'get':lambda self,p,timeout=30:{'state':'1','attributes':{}}})())
+        svc.bus.save_local({k:v for k,v in self.CFG.items()})
+        return svc
+    def test_entity_defaults_when_blank_and_override_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc=self.make(d)
+            self.assertEqual(svc.bus.settings()['morning_entity'],'sensor.rob_bus_ih'); self.assertEqual(svc.bus_settings()['schedule_entity'],'sensor.rob_bus_schedule_ih')
+            svc.save_bus_settings({'morning_entity':'sensor.mine','promise_entity':''})
+            self.assertEqual(svc.bus.settings()['morning_entity'],'sensor.mine'); self.assertEqual(svc.bus.settings()['promise_entity'],'sensor.rob_bus_promise_ih')
+    def test_add_watch_groups_days_and_lists_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc=self.make(d)
+            out=svc.save_bus_watch({'name':'Wednesday lesson','days':['wed','tue'],'time':'08:10','journey':'morning','stop':'lh'})
+            w=[x for x in out['watches'] if x['name']=='Wednesday lesson'][0]
+            self.assertEqual(w['days'],['tue','wed']); self.assertEqual(w['journey_label'],'To college'); self.assertEqual(w['stop_name'],'Listers Hill')
+            saved=svc.bus.config()['schedule']; self.assertEqual(saved['mon'],[{'stop':'lh','time':'07:29'}]); self.assertEqual(saved['wed'][0]['name'],'Wednesday lesson')
+            with self.assertRaisesRegex(busplan.Invalid,'already a bus'): svc.save_bus_watch({'name':'x','days':['wed'],'time':'08:10','journey':'morning','stop':'lh'})
+    def test_return_watch_with_new_stop_writes_the_return_leg_and_keeps_lesson_rules(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc=self.make(d)
+            out=svc.save_bus_watch({'name':'Bus home Fri','days':['fri'],'time':'16:05','journey':'return','stop':'','new_stop':{'name':'Town Centre','code':'3800C','lat':'51.02','lon':'-3.10'}})
+            leg=svc.bus.config()['return_leg']
+            self.assertEqual(leg['schedule']['fri'][0]['time'],'16:05'); self.assertEqual(leg['stops']['town_centre']['code'],'3800C'); self.assertEqual(leg['lesson_end'],{'tue':'15:00'})
+            self.assertEqual(svc.bus.config()['schedule']['mon'][0]['time'],'07:29')   # morning untouched
+            self.assertIn('To home',[w['journey_label'] for w in out['watches']])
+    def test_edit_and_delete_by_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc=self.make(d)
+            ident=[w for w in svc.bus_watch_state()['watches'] if w['time']=='07:29'][0]['id']
+            out=svc.save_bus_watch({'name':'Early','days':['mon','thu'],'time':'07:35','journey':'morning','stop':'lh'},ident)
+            self.assertEqual([(w['time'],w['days']) for w in out['watches'] if w['journey']=='morning'],[('07:35',['mon','thu'])])
+            out=svc.delete_bus_watch(out['watches'][0]['id']); self.assertEqual([w for w in out['watches'] if w['journey']=='morning'],[])
+            with self.assertRaises(busplan.Invalid): svc.delete_bus_watch(ident)
+    def test_validation(self):
+        base={'name':'n','days':['mon'],'time':'07:00','journey':'morning','stop':'lh'}
+        for bad in ({'name':''},{'days':[]},{'days':['xyz']},{'time':'7:00'},{'time':'25:00'},{'journey':'sideways'},{'stop':'nope'},{'extra':1},{'name':'x'*61}):
+            with self.assertRaises(busplan.Invalid,msg=str(bad)): busplan.apply_watch(self.CFG,dict(base,**bad))
+        with self.assertRaises(busplan.Invalid): busplan.apply_watch(self.CFG,dict(base,new_stop={'name':'A','code':'!!','lat':1,'lon':1}))
+        with self.assertRaises(busplan.Invalid): busplan.apply_watch(self.CFG,dict(base,new_stop={'name':'A','code':'ABC123','lat':99,'lon':1}))
+    def test_next_buses_skip_past_and_flag_closed_days(self):
+        from zoneinfo import ZoneInfo
+        rows=busplan.rule_rows(self.CFG)
+        now=datetime(2026,12,14,8,0,tzinfo=ZoneInfo('Europe/London'))   # a Monday, after the 07:29 bus
+        nxt=busplan.next_buses(rows,now,'',  '',8,self.CFG['closed'])
+        self.assertEqual([(n['when'],n['time']) for n in nxt][:2],[('Tomorrow','15:20'),('Monday 21 Dec','07:29')])   # computed return rule on Tuesday
+        self.assertEqual(nxt[1]['closed'],'Holiday')
+        self.assertEqual(busplan.next_buses(rows,now,'lh','morning',3)[0]['date'],'2026-12-21')
+    def test_lookup_uses_hub_for_live_and_published_rows_as_fallback(self):
+        import main
+        class HA:
+            def get(self,path,timeout=30): return {'state':'2','attributes':{'rows':{'mon':[['Listers Hill','07:29'],['Bus home: High Street','15:20']]}}}
+        class Hub:
+            enabled=True
+            def bus(self,route,stop='',direction='',limit=10): self.args=(route,stop); return {'route':route,'buses':[{'vehicle':'V1','eta_min':4}],'live':True}
+        with tempfile.TemporaryDirectory() as d:
+            svc=main.Services(d,{'bus_mode':'disabled'},ha=HA()); svc.hub=Hub()
+            out=svc.bus_lookup('','30','',now=datetime(2026,12,14,8,0).astimezone())
+            self.assertEqual(out['live']['buses'][0]['vehicle'],'V1'); self.assertEqual(svc.hub.args,('30',''))
+            self.assertEqual({s['name'] for s in out['stops']},{'Listers Hill','High Street'}); self.assertEqual(out['next'][0]['stop_name'],'High Street')
+            svc.hub=datahub.Hub('',''); out=svc.bus_lookup('','30','')
+            self.assertIsNone(out['live']); self.assertIn('hub',out['live_note'])
+    def test_hub_bus_retries_without_unknown_stop_and_caches(self):
+        urls=[]
+        class R:
+            def __init__(s,b): s.b=b
+            def __enter__(s): return s
+            def __exit__(s,*a): pass
+            def read(s,n): return s.b
+        def opener(req,timeout=0):
+            urls.append(req.full_url)
+            if 'stop=' in req.full_url: raise urllib.error.HTTPError(req.full_url,400,'x',{},None)
+            return R(json.dumps({'ok':True,'data':{'route':'30','buses':[{'vehicle':'V','secret':'x','eta_min':3}],'live':True,'window_open':True}}).encode())
+        hub=datahub.Hub('http://hub','tok',opener=opener)
+        out=hub.bus('30','3800A','inbound'); self.assertEqual(out['buses'],[{'vehicle':'V','eta_min':3}]); self.assertEqual(len(urls),2)
+        hub.bus('30','3800A','inbound'); self.assertEqual(len(urls),2)
+        self.assertIsNone(hub.bus('bad route!')); self.assertIsNone(datahub.Hub('','').bus('30'))
 
 class CarHistoryTests(unittest.TestCase):
     def test_points_drop_bad_values_and_clamp_to_the_window(self):

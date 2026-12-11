@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.0] - 2026-12-11
+- Buses tab redesign (task #646, Andrew 11 Dec 2026). The tab is split into four views: **College bus** (live status for the morning bus and the bus home with the same plain sentence the old Transport dashboard showed, a Details fold-out, and the usual weekly buses with search, Journey and Day filters and Clear), **Double-decker** (promise summary, filterable journey history with coloured results, and the record-a-bus-type controls), **Look up** and **Watches**.
+- Look up: choose a stop to see the next usual buses there (marking closed days), and/or enter a route number to see the buses on the road now (through the ih_data hub topic `bus`; shows why when the hub is not set). New `GET api/bus/lookup`; new `Hub.bus()`. Transport never calls the Bus Open Data service for this.
+- Watches: a form (name, direction, days, stop or a new stop, usual time) that adds, edits and removes scheduled watches in the Transport bus settings (new `GET/POST api/bus/watch`, `PUT/DELETE api/bus/watch/<id>`). To college writes the morning schedule; To home writes the return leg's fixed schedule.
+- The four output entities now default to `sensor.rob_bus_ih`, `sensor.rob_bus_home_ih`, `sensor.rob_bus_promise_ih` and `sensor.rob_bus_schedule_ih` when blank (a value you set still wins). What the IH Jobs bus job publishes is unchanged and the Transport bus runner stays off.
+
 ## [0.11.1] - 2026-12-10
 - Add icon, logo and `options.example.json`; changelog headings now use the `## [version]` form. No code change.
 
