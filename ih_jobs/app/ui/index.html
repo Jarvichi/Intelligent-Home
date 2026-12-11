@@ -8,73 +8,55 @@
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-section-tabs.css">
   <link rel="stylesheet" href="ih-patterns.css">
-  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="ih-elements.css">
 </head>
 <body>
   <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Jobs"></ih-nav>
   <ih-section-tabs data-current="jobs"></ih-section-tabs>
-  <ih-app class="jb-app">
-    <main class="jb-main">
-      <div class="ih-page-heading">
-        <h1>Jobs</h1>
-        <span class="jb-head-chips">
-          <ih-status id="health" class="jb-pill" status="unknown" role="status" aria-live="polite">Checking…</ih-status>
-          <button id="mode-chip" class="jb-tag jb-chip" type="button" hidden aria-expanded="false" aria-controls="mode-chip-text"></button>
+  <ih-app>
+    <ih-stack>
+      <ih-page-heading id="heading" heading="Jobs" description="Runs the house's scheduled jobs and watches over the Jobs family.">
+        <span slot="status">
+          <ih-chip id="health" status="unknown" label="Checking…" hide-ok></ih-chip>
+          <ih-chip id="mode-chip" variant="mode" mode="live" normal="live" explain=""></ih-chip>
         </span>
-      </div>
-      <p id="lede" class="jb-lede">Runs the house's scheduled jobs and watches over the Jobs family.</p>
+        <ih-tools-menu slot="tools">
+          <button data-action="check">Check again</button>
+          <button data-action="collapse">Collapse all details</button>
+        </ih-tools-menu>
+      </ih-page-heading>
 
-      <p id="mode-chip-text" class="ih-metadata" hidden></p>
-      <ih-card class="jb-card" aria-labelledby="now-title">
-        <h2 id="now-title">What matters now</h2>
-        <p id="now-sub" class="jb-sub" role="status">Loading job results…</p>
-        <div id="attention" class="jb-attention" hidden></div>
-        <div id="tiles" class="jb-tiles" hidden></div>
-        <p class="ih-metadata jb-note">Results count from when Jobs last started. A success can be a skip or a test run, so it does not prove anything was delivered.</p>
-        <div class="jb-actions"><button id="check" class="jb-btn primary" type="button">Check again</button></div>
+      <ih-card id="now" heading="What matters now" description="Loading job results…">
+        <ih-stack id="attention" hidden></ih-stack>
+        <ih-grid id="metrics" hidden></ih-grid>
+        <p class="ih-metadata">Results count from when Jobs last started. A success can be a skip or a test run, so it does not prove anything was delivered.</p>
+        <div><ih-button id="check" variant="primary">Check again</ih-button></div>
       </ih-card>
 
-      <ih-card id="gh-card" class="jb-card" aria-labelledby="gh-title" hidden>
-        <h2 id="gh-title">GitHub issues to tasks</h2>
-        <p id="gh-sub" class="jb-sub" role="status"></p>
-        <div id="gh-rows"></div>
-        <p class="ih-metadata jb-note">Each open issue on the public repository becomes one IH Task. Only issue and task numbers are shown.</p>
+      <ih-card id="gh-card" heading="GitHub issues to tasks" hidden>
+        <p id="gh-rows" class="ih-metadata"></p>
+        <p class="ih-metadata">Each open issue on the public repository becomes one IH Task. Only issue and task numbers are shown.</p>
       </ih-card>
 
-      <section aria-labelledby="jobs-title">
-        <h2 id="jobs-title" class="jb-sr">All jobs</h2>
-        <div id="filter-host"></div>
-        <p id="count" class="jb-count" role="status" aria-live="polite"></p>
-        <div id="state" class="jb-state" hidden></div>
-        <div id="list" class="jb-list" aria-busy="true"></div>
-        <div id="off-box" class="jb-item" hidden>
-          <button id="off-toggle" class="jb-disc" type="button" aria-expanded="false" aria-controls="off-body">
-            <span class="jb-dot off" aria-hidden="true"></span>
-            <span class="t" id="off-title">Switched off</span>
-            <span class="s">Not in the task list. They never run.</span>
-            <span class="chev" aria-hidden="true"></span>
-          </button>
-          <div id="off-body" class="jb-body" hidden></div>
-        </div>
+      <ih-loading id="loading" message="Loading job results… This takes a few seconds."></ih-loading>
+      <ih-error id="unreadable" heading="Job results could not be read." message="This is a failed read, not an empty list. Check that the Jobs service is running, then choose Check again." retry="Check again" hidden></ih-error>
+      <ih-error id="stale" heading="Could not refresh job results." message="The list below is from the last good read." retry="Check again" hidden></ih-error>
+      <ih-empty id="none" heading="No jobs reported." message="Jobs is running but lists nothing. Review the add-on configuration." hidden></ih-empty>
+
+      <section id="jobs-section" aria-label="All jobs" hidden>
+        <ih-filter-panel for="jobs" search-label="Search jobs" noun="jobs"></ih-filter-panel>
+        <ih-table id="jobs" noun="jobs" sort="next" dir="asc"></ih-table>
       </section>
 
-      <ih-card class="jb-about">
-        <button id="about-toggle" class="jb-disc" type="button" aria-expanded="false" aria-controls="about-body">
-          <span class="jb-dot off" aria-hidden="true"></span>
-          <span class="t">About this add-on</span>
-          <span class="s">What Jobs does and what it can touch</span>
-          <span class="chev" aria-hidden="true"></span>
-        </button>
-        <div id="about-body" class="jb-body" hidden>
-          <p class="ih-metadata">Parent of the Jobs family. Lists and starts the child add-ons (Backup, Met Office, Trust), runs the background tasks, and still runs the two built-in jobs itself until you turn that off. Local details are add-on options. Jobs start in test mode and go live one at a time, after any older loop is switched off. It can read and write the media and share folders for the photo, receipt and inbox tasks; the brain statistics task only reads the brain folder.</p>
-          <p class="ih-metadata">This page shows availability and read-only results. Change options and secrets in the Home Assistant add-on settings. Access: Home Assistant sign-in only.</p>
-        </div>
-      </ih-card>
-      <footer class="jb-footer"><span>INTELLIGENT HOME</span><span>Local add-on page</span></footer>
-    </main>
+      <ih-collapsible-row heading="About this add-on" summary="What Jobs does and what it can touch">
+        <p class="ih-metadata">Parent of the Jobs family. Lists and starts the child add-ons (Backup, Met Office, Trust), runs the background tasks, and still runs the two built-in jobs itself until you turn that off. Local details are add-on options. Jobs start in test mode and go live one at a time, after any older loop is switched off. It can read and write the media and share folders for the photo, receipt and inbox tasks; the brain statistics task only reads the brain folder.</p>
+        <p class="ih-metadata">This page shows availability and read-only results. Change options and secrets in the Home Assistant add-on settings. Access: Home Assistant sign-in only.</p>
+      </ih-collapsible-row>
+    </ih-stack>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ih-section-tabs.js"></script>
+  <script src="ih-elements.js"></script>
   <script src="jobs-logic.js"></script>
   <script src="ui.js"></script>
 </body>
