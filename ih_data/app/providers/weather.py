@@ -122,14 +122,25 @@ def read_states(ha, entity=DEFAULT_ENTITY, want_entity_forecast=True):
     return st(BEST), st(MET), daily, st(entity)
 
 
-def get(ha, params, now, entity=DEFAULT_ENTITY):
-    """-> weather dict; raises LookupError when there is no forecast at all. params['days'] = 1..7."""
+def get(ha, params, now, entity=DEFAULT_ENTITY, mo=None):
+    """-> weather dict; raises LookupError when there is no forecast at all. params['days'] = 1..7.
+    mo = providers.metoffice.MetOffice or None. shadow: serve the old answer, compare the direct one. live: serve the direct one only while it matches."""
     try:
         days = int(params.get('days', 3))
     except (TypeError, ValueError):
         days = 3
     best, met, ent_daily, ent_state = read_states(ha, entity, want_entity_forecast=True)
     s = build(best, met, ent_daily, ent_state, now, days)
+    if mo is not None and mo.enabled():
+        try:
+            nb, nm = mo.states(ha)
+            new = build(nb, nm, ent_daily, ent_state, now, days) if nb else None
+            if new is not None:
+                mo.record(s, new)
+                if mo.mode == 'live' and mo.matching():
+                    s = new
+        except Exception as e:
+            mo.log('metoffice shadow failed (%s)' % type(e).__name__)
     if s is None:
         raise LookupError('no forecast')
     return s

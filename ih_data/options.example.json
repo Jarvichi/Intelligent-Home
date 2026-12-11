@@ -4,6 +4,9 @@
     "jobs:REPLACE_ME_16_OR_MORE_CHARS"
   ],
   "weather_entity": "weather.forecast_home",
+  "weather_direct": "off",
+  "met_office_key": "",
+  "zone_entity": "zone.home",
   "rtt_api_token": "",
   "rtt_token_type": "access",
   "bods_api_key": "",
