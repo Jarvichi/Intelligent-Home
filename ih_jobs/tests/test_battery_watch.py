@@ -208,6 +208,25 @@ class Ctx:
         return self.ha.call_service(d, s, data)
 
 
+class Alerts(unittest.TestCase):
+    TODAY = dt.date(2026, 12, 11)
+    FC = {'sensor.kitchen_battery': {'p': '39', 'c': '2026-12-29', 'n': 'Kitchen', 'k': 'door lock', 'a': 'Kitchen', 'b': 'recharge the battery pack'},
+          'sensor.far': {'p': '80', 'c': '2027-06-01', 'n': 'Far'}, 'sensor.low': {'p': '20', 'c': None, 'n': 'Low'},
+          'sensor.bad': {'p': 'unavailable', 'c': '2026-12-12'}}
+
+    def test_due_by_date_or_percent(self):
+        rows, keep = B.due_alerts(self.FC, [], self.TODAY, 21, 25.0)
+        self.assertEqual(sorted(keep), ['sensor.kitchen_battery', 'sensor.low'])
+        self.assertIn('Kitchen** (door lock in the Kitchen) is at 39%; change it by Tue 29 Dec. Recharge the battery pack.', dict(rows)['sensor.kitchen_battery'])
+
+    def test_sent_once_then_rearmed(self):
+        rows, keep = B.due_alerts(self.FC, ['sensor.kitchen_battery', 'sensor.low'], self.TODAY, 21, 25.0)
+        self.assertEqual(rows, [])
+        fc = dict(self.FC, **{'sensor.low': {'p': '100', 'c': None, 'n': 'Low'}})
+        rows, keep = B.due_alerts(fc, keep, self.TODAY, 21, 25.0)
+        self.assertEqual(keep, ['sensor.kitchen_battery'])
+
+
 class RunIt(unittest.TestCase):
     def setUp(self):
         B._LAST.update(ts=0, fc=None)

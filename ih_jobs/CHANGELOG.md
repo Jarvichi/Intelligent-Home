@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.36.0] - 2026-12-11
+- battery_watch: optional Discord DM alert (Andrew 11 Dec 2026: the kitchen lock emailed him but IH said nothing). New settings `alert_user_id` (empty = off), `alert_token_option` (`discord_token`), `alert_days` (21), `alert_pct` (25). One DM per battery when its change-by date is within `alert_days` days or it is at or under `alert_pct` %; sent once, and armed again when the battery is no longer due (replaced). Dry mode logs the DM and saves nothing. Nothing changes with `alert_user_id` empty.
+
 ## [0.35.1] - 2026-12-11
 - Removed the `transport_page` plugin (the HA Transport dashboard builder). The Buses tab in IH Transport (0.11.0) now draws live status, timetable, journey history and bus-type controls itself. If an old Transport dashboard exists in Home Assistant it stays as it is and is no longer updated; delete it by hand if not wanted. Bus-type answers still go through `POST /plugin/bus_watch/overrides`.
 
