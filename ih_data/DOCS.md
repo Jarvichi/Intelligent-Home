@@ -59,6 +59,10 @@ Nominatim policy is obeyed: all outside calls go one at a time, at least 1.1 s a
 
 ## Adding a topic
 
+# Health and stale alerts
+
+`GET /health` (client token) lists every topic: `last_good`, `age_s`, `limit_s`, `status` (`ok`, `failing`, `stale`, `no data yet`), `stale`, `last_error_kind` (the error type only) and `errors_total`. The same list is the Topic health card on the ingress page. Stale = it had a good answer, the newest outcome is a failure and the last good answer is older than the limit (`stale_limit_h`, default 6; `stale_limits` lines `topic:hours`). Alerts are OFF: set `stale_alerts` true plus `alert_bot_token` and `alert_channel_id` to get one Discord message per topic per stale episode (reminder at most every 24 h).
+
 Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now)`, optional `text(data)`, optional `window(client, params, now)` (poll policy: `{open, next_open}`), register it in `hub.PROVIDERS`, add tests, bump the version. Providers only read.
 
 # Data and backups

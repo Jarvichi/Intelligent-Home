@@ -8,6 +8,7 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 """
 import hmac, json, time
 
+import health
 from sources import SOURCES, ready
 from providers import bus, car, costs, fires, games, lookup, news, places, rail, route, showtimes, weather, metoffice
 
@@ -19,6 +20,7 @@ MIGRATIONS = [
     (1, 'CREATE TABLE last_good(key TEXT PRIMARY KEY, at REAL NOT NULL, body TEXT NOT NULL)'),
     (2, 'CREATE TABLE usage(client TEXT NOT NULL, topic TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, last REAL, PRIMARY KEY(client, topic, day))'),
     (3, costs.MIGRATION),
+    (4, health.MIGRATION),
 ]
 
 
@@ -45,6 +47,7 @@ class Hub:
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
         self.games = games.Games(opts, clock=clock, opener=games_opener, psn_titles=games_psn)
         self._cache = {}
+        self.health = health.Health(db, opts, lambda: list(PROVIDERS), clock=clock, log=log)
         self.news = news.News(opts, clock=clock, opener=news_opener)
         self.showtimes = showtimes.Showtimes(opts, clock=clock, opener=showtimes_opener, cache_path=showtimes_cache)
         self.geo = places.Geo(opts, clock=clock, opener=places_opener, cache_path=places_cache, sleep=places_sleep)
@@ -124,7 +127,9 @@ class Hub:
             body = {'topic': topic, 'ok': True, 'data': data, 'fetched_at': now, 'age_s': 0, 'cached': False, 'stale': stale}
             self._cache[key] = (now, body)
             if stale:
+                self.health.error(topic, 'served stale')
                 return 200, body
+            self.health.ok(topic)
             try:
                 self.db.execute('INSERT INTO last_good(key,at,body) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET at=excluded.at,body=excluded.body', (key, now, json.dumps(data)))
             except Exception as e:
@@ -134,8 +139,10 @@ class Hub:
             if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup', 'games'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
+            self.health.error(topic, e)
         except Exception as e:
             self.log('%s failed (%s)' % (topic, type(e).__name__))
+            self.health.error(topic, e)
         rows = []
         try:
             rows = self.db.query('SELECT at, body FROM last_good WHERE key=?', (key,))
