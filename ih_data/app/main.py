@@ -8,7 +8,7 @@ from ihlib.ha import HA
 import hub as H
 import ui_server
 
-VERSION = '0.14.2'
+VERSION = '0.14.3'
 DATA = os.environ.get('IHDATA_DATA', '/data')
 PORT = int(os.environ.get('IHDATA_PORT', '8870'))
 UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
@@ -49,6 +49,8 @@ def make_handler(hub):
             if client is None:
                 return self._send(401, {'ok': False, 'error': 'unauthorised'})
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if u.path == '/health':
+                return self._send(200, hub.health.summary())     # every topic: last good time, age, stale flag, last error type (no secrets)
             if u.path in ('/data', '/data/'):
                 return self._send(200, {'ok': True, 'topics': hub.topics()})
             if u.path.startswith('/data/'):
@@ -90,10 +92,22 @@ def main():
         while True:     # reads the cost sensors (read only) and keeps the day's row; the sensors reset every day
             try:
                 hub.costs.collect(hub.ha)
+                hub.health.ok('costs')
             except Exception as e:
+                hub.health.error('costs', e)
                 lg.info('costs collect failed (%s)', type(e).__name__)
             time.sleep(900)
     threading.Thread(target=collect_costs, daemon=True).start()
+
+    def watch_stale():
+        while True:     # quiet stale alerts: does nothing unless stale_alerts is on and the bot token and channel are set
+            time.sleep(600)
+            try:
+                for t in hub.health.check_alerts():
+                    lg.info('stale alert sent for %s', t)
+            except Exception as e:
+                lg.info('stale check failed (%s)', type(e).__name__)
+    threading.Thread(target=watch_stale, daemon=True).start()
     threading.Thread(target=ui_server.make_server(hub, VERSION, UI_PORT, PORT).serve_forever, daemon=True).start()
     Server(('0.0.0.0', PORT), make_handler(hub)).serve_forever()
 

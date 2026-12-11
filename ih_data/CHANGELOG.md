@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.3] - 2026-12-11
+- Health page: `GET /health` (client token needed) and a new Topic health card on the ingress page list every topic with the last good time, age, limit, stale flag, status (`ok`, `failing`, `stale`, `no data yet`) and the last provider problem (the error TYPE only, never a URL or token). The topic list is read from the provider list, so new providers appear by themselves. Outcomes are kept in a new table `health` (migration 4); the costs collector reports too. A topic is stale when it had a good answer, its newest outcome is a failure and the last good answer is older than its limit (`stale_limit_h`, default 6; per topic `stale_limits` lines `topic:hours`). A topic nobody asks for is never stale.
+- Stale alerts, OFF by default (`stale_alerts: false`): when on, with `alert_bot_token` and `alert_channel_id` set, one Discord message per topic per stale episode (reminder at most every 24 h, nothing on recovery). The check runs every 10 minutes. Nothing else changes.
+
 ## [0.14.2] - 2026-12-11
 - Weather can now fetch the Met Office forecast itself (ported from the Jobs metoffice job: same DataHub API, same maths), so it no longer has to read the Jobs sensors. New options: `weather_direct` (`off` default, `shadow`, `live`), `met_office_key` (empty by default, never logged, returned or cached) and `zone_entity` (default zone.home, gives the place). `shadow`: the old answer is still served; the direct answer is built too and compared (highs and lows within 1 C for the next 3 days); results kept in `/data/metoffice_shadow.json` (last 50). `live`: the direct answer is served only while the last 3 comparisons matched; otherwise the old answer (fallback). The /data/weather answer shape is unchanged (value, source, age, stale rule). The API is called at most once every 55 minutes. Default `off` = nothing changes.
 
