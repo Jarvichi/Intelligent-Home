@@ -12,6 +12,8 @@ Settings (JSON in plugins[].settings), defaults in brackets:
   forecast_entity (sensor.battery_forecast)  swap_log_entity (sensor.battery_swap_log)  forecast_hours (6)  lookback_days (150)
   jump (30)  hold_s (540)  stock_prefix (input_number.battery_stock_)  skip_entities (sensor.kindle_battery, sensor.glanceclock_battery)
   device_battery_types ({}: HA device id -> battery text for one device, e.g. {"<device id>": "recharge the battery pack"}; the old script had one)
+ALERT: with `alert_user_id` set, one Discord DM per battery when its change-by date is within `alert_days` (21) days or it is at or under `alert_pct` (25) %.
+It is sent once; the battery is armed again when it is no longer due (a new battery). Settings alert_user_id (''= off), alert_token_option (discord_token).
 Dry (default): reads everything, logs what it would publish and set; publishes nothing, sets no helper, saves no state.
 SWAP: set the plugin live only after the old shell_command / automation 'battery_swap_watch' / 'battery_forecast_refresh' are switched off (never both)."""
 import json
@@ -22,7 +24,8 @@ NAME = 'battery_watch'
 SCHEDULE = {'kind': 'every', 'minutes': 5}
 DEFAULTS = {'forecast_entity': 'sensor.battery_forecast', 'swap_log_entity': 'sensor.battery_swap_log', 'forecast_hours': 6, 'lookback_days': 150,
             'jump': 30.0, 'hold_s': 540, 'stock_prefix': 'input_number.battery_stock_',
-            'skip_entities': ['sensor.kindle_battery', 'sensor.glanceclock_battery'], 'device_battery_types': {}}
+            'skip_entities': ['sensor.kindle_battery', 'sensor.glanceclock_battery'], 'device_battery_types': {},
+            'alert_user_id': '', 'alert_token_option': 'discord_token', 'alert_days': 21, 'alert_pct': 25.0}
 
 _LAST = {'ts': 0, 'fc': None}   # when the forecast last ran in this process, and its result
 FLOOR = 5.0
@@ -238,6 +241,48 @@ def run_forecast(ctx, all_states):
     return out
 
 
+def due_alerts(fc, sent, today, days, pct):
+    """(rows to DM, new sent list). fc = forecast dict, sent = entity ids already alerted, today = date. A battery that is no longer due is forgotten."""
+    rows, keep = [], []
+    for sid, v in sorted(fc.items()):
+        try:
+            p = float(v.get('p'))
+        except (TypeError, ValueError):
+            continue
+        c = v.get('c')
+        due = p <= pct
+        if c and not due:
+            try:
+                due = (datetime.strptime(c, '%Y-%m-%d').date() - today).days <= days
+            except ValueError:
+                pass
+        if not due:
+            continue
+        keep.append(sid)
+        if sid not in sent:
+            what = ' '.join(x for x in (v.get('k'), v.get('a') and 'in the ' + v['a']) if x)
+            rows.append((sid, '\U0001f50b **%s** (%s) is at %d%%%s.%s' % (
+                v.get('n') or sid, what or sid, round(p), '; change it by ' + datetime.strptime(c, '%Y-%m-%d').strftime('%a %d %b') if c else '',
+                ' ' + v['b'][0].upper() + v['b'][1:] + '.' if v.get('b') else '')))
+    return rows, keep
+
+
+def run_alerts(ctx, fc):
+    s = ctx.settings
+    if not s.get('alert_user_id') or not fc:
+        return
+    sent = ctx.state.load('alerts_sent', default=[])
+    if not isinstance(sent, list):
+        sent = []
+    rows, keep = due_alerts(fc, sent, ctx.now.date(), float(s['alert_days']), float(s['alert_pct']))
+    for sid, text in rows:
+        ctx.log('%sDM: %s' % ('[DRY] ' if ctx.dry else '', text))
+        if ctx.dry or ctx.discord.dm(s['alert_user_id'], text, token_option=s['alert_token_option']):
+            keep.append(sid)
+    if not ctx.dry:
+        ctx.state.save('alerts_sent', keep)
+
+
 def run_swap(ctx, all_states, fc):
     s = ctx.settings
     now = ctx.now.timestamp()
@@ -293,5 +338,9 @@ def run(ctx):
     if not fc:
         ctx.log('no forecast yet, swap detector skipped')
         return False
+    try:
+        run_alerts(ctx, fc)
+    except Exception as e:
+        ctx.log('alerts failed (%s: %s)' % (type(e).__name__, str(e)[:80]))
     run_swap(ctx, all_states, fc)
     return True

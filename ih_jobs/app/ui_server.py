@@ -3,7 +3,7 @@ import json, os, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text()); PEER='172.30.32.2'
-ASSETS={'/ih-patterns.css':'ih-patterns.css','/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/jobs-logic.js':'jobs-logic.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css'}
+ASSETS={'/ih-patterns.css':'ih-patterns.css','/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/batteries':'batteries.html','/batteries.html':'batteries.html','/batteries.js':'batteries.js','/jobs-logic.js':'jobs-logic.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css'}
 
 DATA=os.environ.get('IHJ_DATA','/data')
 def trust_payload(data_dir=None):
@@ -58,6 +58,45 @@ def jobs_payload(data,now):
    row.update(name=name,kind='Plugin' if kind=='plugins' else 'Built-in job',schedule=clean_schedule(item.get('schedule')))
    rows.append(row)
  return {'available':True,'checked_at':now,'jobs':rows,'children':clean_children(data.get('children'))}
+BATT_DUE_DAYS=21; BATT_DUE_PCT=25
+def _num(v):
+ try:
+  n=float(v)
+ except (TypeError,ValueError): return None
+ return n if n==n and not isinstance(v,bool) else None
+def battery_payload(forecast,rows,mode,today):
+ """Shape sensor.battery_forecast `forecast` and sensor.battery_swap_log `rows` for the Batteries page. today = datetime.date. Missing or odd data gives empty lists, never an error."""
+ from datetime import date
+ out=[]
+ for eid,v in (forecast.items() if isinstance(forecast,dict) else []):
+  if not isinstance(v,dict): continue
+  pct=_num(v.get('p')); change=str(v.get('c') or '')[:10]; empty=str(v.get('e') or '')[:10]
+  try: left=(date.fromisoformat(change)-today).days
+  except ValueError: change=''; left=None
+  due=(left is not None and left<=BATT_DUE_DAYS) or (pct is not None and pct<=BATT_DUE_PCT)
+  out.append({'id':str(eid)[:80],'name':str(v.get('n') or eid)[:80],'area':str(v.get('a') or '')[:40],'kind':str(v.get('k') or '')[:40],'type':str(v.get('b') or '')[:60],
+   'pct':pct,'change':change,'empty':empty,'days_to_change':left,'due':bool(due),'blind':bool(v.get('s'))})
+ out.sort(key=lambda r:(r['change']=='',r['change'],r['pct'] if r['pct'] is not None else 101,r['name'].lower()))
+ log=[]
+ for r in (rows if isinstance(rows,list) else []):
+  t=r.get('line') if isinstance(r,dict) else r
+  if isinstance(t,str) and t.strip(): log.append(t.strip()[:200])
+ return {'available':True,'mode':mode if mode in ('live','dry') else 'unknown','forecast':out,'swap_log':log[-10:][::-1]}
+def battery_live():
+ """Read the two sensors through the add-on's HA client, and the plugin mode from the local /status."""
+ from datetime import date
+ from ihlib.ha import HA
+ ha=HA(); fc=rows=None
+ try: fc=((ha.get('states/sensor.battery_forecast') or {}).get('attributes') or {}).get('forecast')
+ except Exception: pass
+ try: rows=((ha.get('states/sensor.battery_swap_log') or {}).get('attributes') or {}).get('rows')
+ except Exception: pass
+ mode=None
+ try:
+  req=urllib.request.Request('http://127.0.0.1:%d/status'%INFO['health_port'],headers={'Accept':'application/json'})
+  with urllib.request.urlopen(req,timeout=3) as r: mode=(((json.loads(r.read(1024*1024)).get('plugins') or {}).get('battery_watch')) or {}).get('mode')
+ except Exception: pass
+ return battery_payload(fc,rows,mode,date.today())
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
@@ -81,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(503,b'{"available":false,"error":"Job results are temporarily unavailable."}','application/json; charset=utf-8')
   if path=='/api/trust':
    out=trust_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/battery':
+   return self.reply(200,json.dumps(battery_live()).encode(),'application/json; charset=utf-8')
   if path=='/api/github-issues':
    out=github_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)

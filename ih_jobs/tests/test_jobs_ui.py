@@ -109,3 +109,21 @@ class PayloadTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BatteryPayloadTests(unittest.TestCase):
+    def test_shape_sort_and_due(self):
+        from datetime import date
+        fc = {'a': {'n': 'Far', 'p': '80', 'c': '2027-03-01', 'e': '2027-03-08', 'a': 'Hall', 'k': 'Sensor'},
+              'b': {'n': 'Soon', 'p': '60', 'c': '2026-12-20', 'e': '2026-12-27'},
+              'c': {'n': 'Low', 'p': '20', 'c': '', 'e': ''}, 'd': 'junk'}
+        out = ui_server.battery_payload(fc, [{'line': 'one'}, 'two', {'x': 1}], 'live', date(2026, 12, 11))
+        self.assertEqual([r['name'] for r in out['forecast']], ['Soon', 'Far', 'Low'])
+        self.assertEqual([r['due'] for r in out['forecast']], [True, False, True])
+        self.assertEqual(out['swap_log'], ['two', 'one'])
+        self.assertEqual(out['mode'], 'live')
+
+    def test_empty_and_bad(self):
+        from datetime import date
+        out = ui_server.battery_payload(None, 'x', 'weird', date(2026, 12, 11))
+        self.assertEqual((out['forecast'], out['swap_log'], out['mode']), ([], [], 'unknown'))

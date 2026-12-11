@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Batteries · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-section-tabs.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Batteries"></ih-nav>
+  <ih-section-tabs data-current="jobs"></ih-section-tabs>
+  <ih-app class="jb-app">
+    <main class="jb-main">
+      <div class="ih-page-heading">
+        <h1>Batteries</h1>
+        <ih-status id="mode" class="jb-pill" status="unknown" role="status" aria-live="polite">Checking…</ih-status>
+      </div>
+      <p id="lede" class="jb-lede">Which house batteries need changing, soonest first.</p>
+      <p class="ih-metadata"><a href="./">Back to Jobs</a></p>
+      <ih-card class="jb-card" aria-labelledby="bt-title">
+        <h2 id="bt-title">All batteries</h2>
+        <div id="filter-host" class="bt-filter"></div>
+        <p id="bt-state" class="jb-sub" role="status">Loading…</p>
+        <div class="bt-wrap"><table class="table bt-table" id="bt-table" hidden>
+          <thead><tr><th>Name</th><th>Area</th><th>Kind</th><th>Battery type</th><th>% now</th><th>Change by</th><th>Empty on</th></tr></thead>
+          <tbody id="bt-body"></tbody>
+        </table></div>
+        <p class="ih-metadata jb-note">Highlighted: change by within 21 days, or 25% or less. Read-only. Source: sensor.battery_forecast.</p>
+      </ih-card>
+      <ih-card class="jb-card" aria-labelledby="sw-title">
+        <h2 id="sw-title">Recent battery swaps</h2>
+        <ul id="sw-list" class="bt-log"></ul>
+        <p id="sw-empty" class="ih-metadata" hidden>No swaps logged yet.</p>
+      </ih-card>
+      <footer class="jb-footer"><span>INTELLIGENT HOME</span><span>Local add-on page</span></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-section-tabs.js"></script>
+  <script src="batteries.js"></script>
+</body>
+</html>
