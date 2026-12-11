@@ -33,6 +33,8 @@
   const isNarrow = (width, breakpoint) => Number(width) > 0 && Number(width) < (Number(breakpoint) || 640);
   const activeCount = (values) => Object.entries(values || {}).filter(([k, v]) => k !== 'search' && !isNil(v)).length;
   const resultText = (shown, total, noun) => (shown === total ? total + ' ' + (noun || 'items') : shown + ' of ' + total + ' ' + (noun || 'items'));
+  // List header text: "30 jobs" with no filter active, "Showing 4 of 30 jobs" when a search or select is active.
+  const listHeaderText = (shown, total, noun, active) => (active ? 'Showing ' + shown + ' of ' + total + ' ' + (noun || 'items') : total + ' ' + (noun || 'items'));
   // Next index for roving focus. horizontal lists use Left/Right, vertical menus use Up/Down. -1 = key not handled.
   function nextIndex(key, i, n, vertical) {
     if (!n) return -1;
@@ -350,32 +352,38 @@
   }
 
   /* ---------- ih-filter-panel ---------- */
-  // <ih-filter-panel for="jobs" search-label="Search jobs" noun="jobs" fields='[{"key":"status","label":"Status","options":[{"value":"ok","label":"OK"}]}]'>
-  // Event: ih-filter {search, <key>: value}. With for="<table id>" it drives that ih-table and shows its result count.
+  // <ih-filter-panel for="jobs" search-label="Search jobs" fields='[{"key":"status","label":"Status","options":[{"value":"ok","label":"OK"}]}]'>
+  // Always-visible bar: search (with a small x that clears only the text), a Filters button (badge = active selects, aria-expanded)
+  // and a "Reset filters" button shown only while a search or select is active. The selects collapse under the bar.
+  // Event ih-filter {search, <key>: value}. With for="<table id>" it drives that ih-table, which shows the "Showing X of Y" line.
   class IHFilterPanel extends HTMLElement {
     connectedCallback() {
       if (this._built) return;
       this._built = true;
       this._fields = this._fields || this._parse();
       const row = h('div', 'ihc-filter-row');
+      const box = h('div', 'ihc-filter-searchbox');
       this._search = h('input', 'ihc-filter-search'); this._search.type = 'search';
       const lab = this.getAttribute('search-label') || 'Search';
       this._search.placeholder = lab; this._search.setAttribute('aria-label', lab);
-      this._toggle = h('button', 'ihc-filter-toggle', 'Filters'); this._toggle.type = 'button';
+      this._x = h('button', 'ihc-filter-x', '\u00d7'); this._x.type = 'button'; this._x.setAttribute('aria-label', 'Clear search'); this._x.hidden = true;
+      box.append(this._search, this._x);
+      this._toggle = h('button', 'ihc-filter-toggle'); this._toggle.type = 'button';
+      this._toggleLabel = h('span', '', 'Filters'); this._badge = h('span', 'ihc-filter-badge'); this._badge.hidden = true;
+      this._toggle.append(this._toggleLabel, this._badge);
+      this._reset = h('button', 'ihc-filter-reset', 'Reset filters'); this._reset.type = 'button'; this._reset.hidden = true;
       this._panel = h('div', 'ihc-filter-fields'); this._panel.id = nextId('ihc-filters');
       this._toggle.setAttribute('aria-controls', this._panel.id);
-      this._count = h('p', 'ihc-filter-count'); this._count.setAttribute('role', 'status'); this._count.setAttribute('aria-live', 'polite');
-      row.append(this._search, this._toggle);
-      this.append(row, this._count, this._panel);
+      row.append(box, this._toggle, this._reset);
+      this.append(row, this._panel);
       this._search.addEventListener('input', () => this._changed());
+      this._x.addEventListener('click', () => { this._search.value = ''; this._changed(); this._search.focus(); });
+      this._reset.addEventListener('click', () => this.clear());
       this._toggle.addEventListener('click', () => this._setOpen(this._panel.hidden));
       this._buildFields();
       this._setOpen(this.hasAttribute('open'));
-      this._onCount = (e) => { const f = this.getAttribute('for'); if (f && e.target && e.target.id === f && e.detail) this.setCount(resultText(e.detail.shown, e.detail.total, this.getAttribute('noun'))); };
-      document.addEventListener('ih-table-count', this._onCount);
       this._changed(true);
     }
-    disconnectedCallback() { if (this._onCount) document.removeEventListener('ih-table-count', this._onCount); }
     _parse() { try { return JSON.parse(this.getAttribute('fields') || '[]'); } catch (e) { return []; } }
     set fields(list) { this._fields = list || []; if (this._built) { this._buildFields(); this._changed(); } }
     get fields() { return this._fields || []; }
@@ -388,19 +396,17 @@
         s.addEventListener('change', () => this._changed());
         this._sel[f.key] = s; l.append(s); this._panel.append(l);
       }
-      const clear = h('button', 'ihc-filter-clear', 'Clear'); clear.type = 'button';
-      clear.addEventListener('click', () => this.clear());
-      this._panel.append(clear);
     }
     _setOpen(open) { this._panel.hidden = !open; this._toggle.setAttribute('aria-expanded', String(open)); }
     values() { const v = { search: this._search.value }; for (const k of Object.keys(this._sel)) v[k] = this._sel[k].value; return v; }
+    // Resets the selects AND the search text.
     clear() { this._search.value = ''; for (const k of Object.keys(this._sel)) this._sel[k].value = ''; this._changed(); }
-    setCount(text) { this._count.textContent = text; }
     _changed(initial) {
-      const v = this.values(), n = activeCount(v);
-      this._toggle.textContent = n ? 'Filters (' + n + ')' : 'Filters';
+      const v = this.values(), n = activeCount(v), hasSearch = v.search !== '';
+      this._badge.textContent = n ? String(n) : ''; this._badge.hidden = !n;
+      this._toggle.setAttribute('aria-label', n ? 'Filters, ' + n + ' active' : 'Filters');
+      this._x.hidden = !hasSearch; this._reset.hidden = !(n || hasSearch);
       const f = this.getAttribute('for'), target = f && document.getElementById(f);
-      if (target) target.setAttribute('counted', '');
       if (target && typeof target.setFilter === 'function') target.setFilter({ search: v.search, selects: Object.assign({}, v, { search: undefined }) });
       if (!initial) emit(this, 'ih-filter', v);
     }
@@ -465,16 +471,32 @@
       const rows = this.visibleRows(), total = this._rows.length;
       const focusKey = document.activeElement && this.contains(document.activeElement) ? document.activeElement.getAttribute('data-focus-key') : null;
       this.textContent = '';
-      if (!this.hasAttribute('counted')) {   // a filter panel with for="id" shows the count instead
-        const tot = h('p', 'ihc-table-total', resultText(rows.length, total, this.getAttribute('noun')));
-        tot.setAttribute('role', 'status');
-        this.append(tot);
-      }
+      this._head(rows.length, total);
       if (!rows.length) { const e = h('p', 'ihc-table-empty', this.getAttribute('empty') || (total ? 'Nothing matches the filters.' : 'Nothing to show.')); this.append(e); }
       else if (this._narrow) this._renderCards(rows);
       else this._renderTable(rows);
       emit(this, 'ih-table-count', { shown: rows.length, total });
       if (focusKey) { const again = this.querySelector('[data-focus-key="' + String(focusKey).replace(/"/g, '\\"') + '"]'); if (again) again.focus(); }
+    }
+    // List header: "30 jobs" / "Showing 4 of 30 jobs" (live region) and, on a phone, the compact Sort by control on the right.
+    _head(shown, total) {
+      const f = this._filter || {}, active = !!String(f.search || '').trim() || Object.values(f.selects || {}).some((v) => !isNil(v));
+      const bar = h('div', 'ihc-listhead');
+      const tot = h('p', 'ihc-table-total', listHeaderText(shown, total, this.getAttribute('noun'), active)); tot.setAttribute('role', 'status'); tot.setAttribute('aria-live', 'polite');
+      bar.append(tot);
+      const sortable = this._cols.filter((c) => c.sortable !== false);
+      if (this._narrow && sortable.length) {
+        const sort = h('div', 'ihc-sortbar');
+        const s = h('select', 'ihc-sort-select'); s.setAttribute('aria-label', 'Sort by');
+        sortable.forEach((c) => { const o = h('option', '', c.label); o.value = c.key; if (c.key === this._sortKey) o.selected = true; s.append(o); });
+        s.addEventListener('change', () => this.sortBy(s.value, this._sortDir));
+        const asc = this._sortDir === 'asc';
+        const d = h('button', 'ihc-sort-dir', asc ? '\u2191' : '\u2193'); d.type = 'button';
+        d.setAttribute('aria-label', asc ? 'Sort direction: ascending. Switch to descending' : 'Sort direction: descending. Switch to ascending');
+        d.addEventListener('click', () => this.sortBy(this._sortKey || sortable[0].key, asc ? 'desc' : 'asc'));
+        sort.append(s, d); bar.append(sort);
+      }
+      this.append(bar);
     }
     _renderTable(rows) {
       const wrap = h('div', 'ihc-table-wrap'), table = h('table', 'ihc-table');
@@ -515,15 +537,6 @@
       table.append(thead, tbody); wrap.append(table); this.append(wrap);
     }
     _renderCards(rows) {
-      const sortable = this._cols.filter((c) => c.sortable !== false);
-      if (sortable.length) {
-        const bar = h('div', 'ihc-sortbar'), lab = h('label', 'ihc-filter-field'); lab.append(h('span', '', 'Sort by'));
-        const s = h('select'); sortable.forEach((c) => { const o = h('option', '', c.label); o.value = c.key; if (c.key === this._sortKey) o.selected = true; s.append(o); });
-        s.addEventListener('change', () => this.sortBy(s.value, this._sortDir));
-        const d = h('button', 'ihc-sort-dir', this._sortDir === 'asc' ? '↑ Ascending' : '↓ Descending'); d.type = 'button';
-        d.addEventListener('click', () => this.sortBy(this._sortKey || sortable[0].key, this._sortDir === 'asc' ? 'desc' : 'asc'));
-        lab.append(s); bar.append(lab, d); this.append(bar);
-      }
       const primary = this._cols.find((c) => c.primary) || this._cols[0], chipCol = this._cols.find((c) => c.chip), others = this._cols.filter((c) => c !== primary && c !== chipCol && !c.hideNarrow);
       const list = h('div', 'ihc-cards');
       for (const row of rows) {
@@ -649,6 +662,6 @@
 
   window.IHElements = {
     confirm: confirmDialog, kv,
-    logic: { isNil, compareValues, sortRows, filterRows, isNarrow, activeCount, resultText, nextIndex, chipSpec, modeSpec, modeVisible }
+    logic: { isNil, compareValues, sortRows, filterRows, isNarrow, activeCount, resultText, listHeaderText, nextIndex, chipSpec, modeSpec, modeVisible }
   };
 })();

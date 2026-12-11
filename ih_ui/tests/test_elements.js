@@ -40,6 +40,9 @@ assert.strictEqual(L.isNarrow(0, 640), false);   // not laid out yet: keep the t
 assert.strictEqual(L.activeCount({ search: 'x', a: '', b: 'y', c: 'z' }), 2);
 assert.strictEqual(L.resultText(3, 3, 'jobs'), '3 jobs');
 assert.strictEqual(L.resultText(2, 8, 'jobs'), '2 of 8 jobs');
+assert.strictEqual(L.listHeaderText(30, 30, 'jobs', false), '30 jobs');
+assert.strictEqual(L.listHeaderText(4, 30, 'jobs', true), 'Showing 4 of 30 jobs');
+assert.strictEqual(L.listHeaderText(30, 30, 'jobs', true), 'Showing 30 of 30 jobs');
 assert.strictEqual(L.nextIndex('ArrowRight', 2, 3, false), 0);
 assert.strictEqual(L.nextIndex('ArrowLeft', 0, 3, false), 2);
 assert.strictEqual(L.nextIndex('ArrowDown', 0, 3, true), 1);
