@@ -1,7 +1,7 @@
 {
   "title": "Work",
   "purpose": "Shows the list of jobs for Claude and when they run, and sets the night run, the day run and Run now.",
-  "description": "Keeps one line of jobs for Claude. A job runs only when Claude's weekly allowance is far enough under its pace. In the day the pace must be well under. At night it can be closer. One job runs at a time. The Runs card sets when the add-on queues the to-do list on its own: a night run, a day run, and a Run now button, each with a pace target and a number of items (or unlimited). You change individual jobs on the Agents dashboard. The add-on starts in test mode: it keeps the line but hands out nothing.",
+  "description": "Keeps one line of jobs for Claude. A job runs only when Claude's weekly allowance is far enough under its pace. In the day the pace must be well under. At night it can be closer. One job runs at a time. The Now view sets when the add-on queues the to-do list on its own: a night run, a day run, and a Run now button, each with a pace target and a number of items (or unlimited). You change individual jobs on the Agents dashboard. The add-on starts in test mode: it keeps the line but hands out nothing.",
   "health_port": 8802,
   "health_path": "/healthz",
   "navigation": [
@@ -11,6 +11,5 @@
     "Starts in test mode and hands out nothing",
     "Runs the to-do list at night and by day, or on demand, up to a pace target and a number of items"
   ],
-  "access": "Home Assistant authenticated ingress only",
-  "page": "status"
+  "access": "Home Assistant authenticated ingress only"
 }

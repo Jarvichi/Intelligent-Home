@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.0] - 2026-12-11
+- Work Runner page rebuilt on the shared IH components (task #647). The "Open Work page" text link is now a button; the mode chip shows only in dry mode; State and Last runs are a segmented control; Last runs is a sortable, filterable table; a branch waiting for a PR explains why nothing happened and what to change. No API change.
+
 ## [0.6.0] - 2026-12-09
 - PR guard (Andrew 9 Dec 2026, after three finished games branches sat unpushed): once an hour the add-on checks the IH clone and its worktrees under `/share/ih-work`. A branch with commits and no PR is pushed and gets a PR; an open PR that conflicts with main gets main merged in when that is clean (else it is reported); uncommitted add-on edits are reported and never touched. It never pushes to main.
 - New options `pr_guard` (off, dry, live; default dry: looks and reports only) and `github_token` (password; only passed in the environment of git/gh, never logged or stored). The result shows on the status page and in `/healthz` under `pr_guard`.

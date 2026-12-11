@@ -30,11 +30,11 @@ def fake_fetch(path, token, urls, **kw):
 class Files(unittest.TestCase):
     def test_ui_files(self):
         ui = os.path.join(APP, "ui")
-        for f in ("index.html", "ui.js", "ui.css", "ui.json", "ih-ui.css", "ih-ui.js", "ih-patterns.css"):
+        for f in ("index.html", "ui.js", "ui.json", "ih-ui.css", "ih-ui.js", "ih-patterns.css", "ih-elements.js", "ih-elements.css"):
             self.assertTrue(os.path.isfile(os.path.join(ui, f)), f)
         html = open(os.path.join(ui, "index.html")).read()
         self.assertIn("<ih-nav", html); self.assertIn('data-home-href="/app/32c8114c_ih_orchestrator"', html)
-        for f in ("index.html", "ui.js", "ui.css"):
+        for f in ("index.html", "ui.js"):
             t = open(os.path.join(ui, f)).read()
             self.assertIsNone(re.search(r"(src|href)=\"(https?:)?//", t), f)
             self.assertNotIn("https://", t.replace("https://claude", "")) if f != "ui.js" else None
@@ -43,7 +43,9 @@ class Files(unittest.TestCase):
 
     def test_no_buttons_that_act(self):
         html = open(os.path.join(APP, "ui", "index.html")).read()
-        self.assertNotIn("<button", html); self.assertNotIn("<form", html)
+        # The only buttons are the tools menu and the view switch (they change what is shown, never the add-on).
+        html = re.sub(r"<(ih-tools-menu|ih-segmented)\b.*?</\1>", "", html, flags=re.S)
+        self.assertNotIn("<button", html); self.assertNotIn("<form", html); self.assertNotIn("<input", html)
 
 
 class Status(unittest.TestCase):

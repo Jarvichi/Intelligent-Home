@@ -8,7 +8,7 @@
     "Shows the mode (dry or live) and why it is paused, if it is",
     "Shows the job running now (title only) and how long it has run",
     "Lists the last 20 runs with result and duration",
-    "Links to the Work page, where the STOP switch is"
+    "Points to the Work page, where the STOP switch is"
   ],
   "access": "Home Assistant authenticated ingress only; read-only, no secrets shown"
 }

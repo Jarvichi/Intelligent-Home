@@ -422,7 +422,7 @@ class Http(Base):
         self.assertEqual(self.call(self.uib, '/api/runs')[0], 403)
         self.assertEqual(self.call(self.uib, '/api/runs/stop', {}, token='')[0], 403)
         U.PEER = '127.0.0.1'
-        for a in ('/runs.js', '/runs.css'):
+        for a in ('/ui.js', '/work.css', '/ih-elements.js', '/ih-elements.css'):
             req = urllib.request.urlopen(self.uib + a, timeout=5)
             self.assertEqual(req.status, 200)
 

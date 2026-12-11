@@ -1,6 +1,0 @@
-.lg-filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; align-items: end; }
-.lg-scroll { overflow-x: auto; }
-.lg-table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
-.lg-table th, .lg-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); vertical-align: top; }
-.lg-table tr.lg-row { cursor: pointer; }
-.lg-table tr.lg-sel { background: rgba(128, 128, 128, 0.18); }
