@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.38.0] - 2026-12-11
+- Batteries page now has everything the old HA dashboard Tech > Batteries had, so that dashboard can be retired. New: the audit table (per battery type: devices, in use, spares, soon, flag BUY/Low/OK/Spare, buy at least; tap a row to see its devices and what is needed within 30 days) and the spare-stock steppers (- / + for every type, new `POST /api/battery/stock` with `{type, delta}`; moves `input_number.battery_stock_<type>`, never below 0 or above the helper's max, only those helpers). The + button is also the undo for an automatic decrement after a swap.
+- Parity list (old -> new): forecast table -> "All batteries"; battery audit table with row-expand -> "Batteries in use, spares and needed soon"; 14 spare-stock steppers -> "Spare stock"; swap log -> "Recent battery swaps". Not copied: the old page's type chips (use the table instead).
+
 ## [0.37.0] - 2026-12-11
 - New Batteries page (open it from the link on the Jobs page, or `batteries`) and read-only `GET /api/battery`. Shows every battery from sensor.battery_forecast sorted by change-by date (Name, Area, Kind, Battery type, % now, Change by, Empty on) with search, Area and Kind filters and Clear; due soon (change by within 21 days, or 25% or less) is highlighted. Also the last battery swaps from sensor.battery_swap_log and whether the battery_watch plugin is live or in test mode. Missing sensors show an empty page, not an error.
 

@@ -58,13 +58,25 @@ def jobs_payload(data,now):
    row.update(name=name,kind='Plugin' if kind=='plugins' else 'Built-in job',schedule=clean_schedule(item.get('schedule')))
    rows.append(row)
  return {'available':True,'checked_at':now,'jobs':rows,'children':clean_children(data.get('children'))}
+STOCK_PREFIX='input_number.battery_stock_'
 BATT_DUE_DAYS=21; BATT_DUE_PCT=25
 def _num(v):
  try:
   n=float(v)
  except (TypeError,ValueError): return None
  return n if n==n and not isinstance(v,bool) else None
-def battery_payload(forecast,rows,mode,today):
+def battery_audit_rows(rows):
+ """Shape sensor.battery_audit `rows` (one per battery type). Odd data gives an empty list."""
+ out=[]
+ for r in (rows if isinstance(rows,list) else []):
+  if not isinstance(r,dict): continue
+  ent=str(r.get('entity') or '')
+  if not ent.startswith(STOCK_PREFIX): continue
+  n=lambda k:int(_num(r.get(k)) or 0)
+  out.append({'type':str(r.get('type') or '')[:20],'entity':ent[:80],'devices':n('devices'),'cells':n('cells'),'stock':n('stock'),'soon':n('soon'),'buy':n('buy'),
+   'status':str(r.get('status') or '')[:12],'list':str(r.get('list') or '')[:600],'soon_list':str(r.get('soon_list') or '')[:600]})
+ return out
+def battery_payload(forecast,rows,mode,today,audit=None):
  """Shape sensor.battery_forecast `forecast` and sensor.battery_swap_log `rows` for the Batteries page. today = datetime.date. Missing or odd data gives empty lists, never an error."""
  from datetime import date
  out=[]
@@ -81,7 +93,7 @@ def battery_payload(forecast,rows,mode,today):
  for r in (rows if isinstance(rows,list) else []):
   t=r.get('line') if isinstance(r,dict) else r
   if isinstance(t,str) and t.strip(): log.append(t.strip()[:200])
- return {'available':True,'mode':mode if mode in ('live','dry') else 'unknown','forecast':out,'swap_log':log[-10:][::-1]}
+ return {'available':True,'mode':mode if mode in ('live','dry') else 'unknown','forecast':out,'swap_log':log[-10:][::-1],'audit':battery_audit_rows(audit)}
 def battery_live():
  """Read the two sensors through the add-on's HA client, and the plugin mode from the local /status."""
  from datetime import date
@@ -91,12 +103,34 @@ def battery_live():
  except Exception: pass
  try: rows=((ha.get('states/sensor.battery_swap_log') or {}).get('attributes') or {}).get('rows')
  except Exception: pass
+ au=None
+ try: au=((ha.get('states/sensor.battery_audit') or {}).get('attributes') or {}).get('rows')
+ except Exception: pass
  mode=None
  try:
   req=urllib.request.Request('http://127.0.0.1:%d/status'%INFO['health_port'],headers={'Accept':'application/json'})
   with urllib.request.urlopen(req,timeout=3) as r: mode=(((json.loads(r.read(1024*1024)).get('plugins') or {}).get('battery_watch')) or {}).get('mode')
  except Exception: pass
- return battery_payload(fc,rows,mode,date.today())
+ return battery_payload(fc,rows,mode,date.today(),au)
+def stock_change(body,ha=None):
+ """POST /api/battery/stock {type, delta}: move input_number.battery_stock_<type> by delta (an int, -50..50), never below 0 or above the helper's max. Returns (http_code, dict)."""
+ import re
+ t=str((body or {}).get('type') or '').lower() if isinstance(body,dict) else ''
+ d=body.get('delta') if isinstance(body,dict) else None
+ if not re.fullmatch(r'[a-z0-9_]{1,20}',t) or isinstance(d,bool) or not isinstance(d,int) or d==0 or abs(d)>50: return 400,{'ok':False,'error':'Bad request.'}
+ ent=STOCK_PREFIX+t
+ if ha is None:
+  from ihlib.ha import HA
+  ha=HA()
+ try:
+  st=ha.get('states/'+ent) or {}
+  cur=_num(st.get('state')); mx=_num((st.get('attributes') or {}).get('max'))
+  if cur is None: return 404,{'ok':False,'error':'Unknown stock helper.'}
+  new=max(0,cur+d)
+  if mx is not None: new=min(new,mx)
+  ha.call_service('input_number','set_value',{'entity_id':ent,'value':new})
+  return 200,{'ok':True,'type':t,'stock':int(new)}
+ except Exception: return 502,{'ok':False,'error':'Home Assistant did not accept the change.'}
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
@@ -130,6 +164,16 @@ class Handler(BaseHTTPRequestHandler):
   except OSError:return self.send_error(404)
   typ='text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8'
   self.reply(200,body,typ)
+ def do_POST(self):
+  if self.client_address[0]!=PEER: return self.send_error(403)
+  if self.path.split('?',1)[0]!='/api/battery/stock': return self.send_error(404)
+  try:
+   n=int(self.headers.get('Content-Length') or 0)
+   if n<=0 or n>1024: raise ValueError
+   body=json.loads(self.rfile.read(n))
+  except Exception: return self.reply(400,b'{"ok":false,"error":"Bad request."}','application/json; charset=utf-8')
+  code,out=stock_change(body)
+  self.reply(code,json.dumps(out).encode(),'application/json; charset=utf-8')
  def reply(self,code,body,typ):
   self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
  def log_message(self,*args):pass
