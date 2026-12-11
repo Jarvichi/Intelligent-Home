@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.3.1] - 2026-12-11
-- Networks: Zigbee devices come from ZHA (zha/devices over the websocket: link quality, availability), so the tab and the Status tile have real data. Where: token fix is an options change, not code.
+- Networks: Zigbee devices come from ZHA (zha/devices over the websocket: link quality, availability), so the tab and the Status tile have real data. Where fallback: a person whose phone tracker has not reported for 3 hours shows as Unknown, not Home (Andrew: respect the last update time).
 
 ## [0.3.0] - 2026-12-11
 - Andrew's phone review. Energy tab now shows named Octopus sources (using now, rate, today and yesterday, gas, week and month cost trackers, heating cost) instead of guessing by sensor type. Tabs are one swipeable row. Battery cards fill with the due colour; dates read like Tue 29 Dec. Networks says No data when no Zigbee devices are found. Connectivity drops raw IP addresses and the car; Security drops the car. Heating tags no longer stretch. Where wording simplified.

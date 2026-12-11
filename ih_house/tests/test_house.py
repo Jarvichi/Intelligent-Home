@@ -119,6 +119,16 @@ class SecurityEnergyNetworks(unittest.TestCase):
         d = H.security_payload(H.index_states([st('lock.t_roc', 'unlocked', friendly_name='T-Roc Central Locking'), st('lock.k', 'locked')]))
         self.assertEqual(d['summary']['locks'], 1)
 
+    def test_person_stale_tracker(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 11, 14, 0, tzinfo=timezone.utc)
+        by = H.index_states([st('person.r', 'home', friendly_name='Rob', device_trackers=['device_tracker.p']),
+                             {'entity_id': 'device_tracker.p', 'state': 'home', 'attributes': {}, 'last_reported': '2026-12-11T10:10:00+00:00'}])
+        d = H.where_payload(None, by, now)
+        self.assertIsNone(d['people'][0]['home'])
+        by['device_tracker.p']['last_reported'] = '2026-12-11T13:30:00+00:00'
+        self.assertTrue(H.where_payload(None, by, now)['people'][0]['home'])
+
     def test_networks_zha(self):
         d = H.networks_payload({}, [{'name': 'Coord', 'device_type': 'Coordinator', 'lqi': 255, 'available': True}, {'name': 'TRV', 'device_type': 'EndDevice', 'lqi': 60, 'available': True}, {'name': 'Gone', 'device_type': 'Router', 'lqi': 0, 'available': False, 'ieee': 'x'}])
         self.assertEqual((d['zigbee']['count'], len(d['zigbee']['offline'])), (2, 1))
