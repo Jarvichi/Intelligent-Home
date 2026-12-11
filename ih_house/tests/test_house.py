@@ -108,10 +108,16 @@ class SecurityEnergyNetworks(unittest.TestCase):
         self.assertEqual((d['summary']['unlocked'], d['summary']['open'], d['summary']['contacts']), (1, 1, 1))
 
     def test_energy(self):
-        d = H.energy_payload(H.index_states([st('sensor.p', '350', device_class='power', unit_of_measurement='W'), st('sensor.e_today', '4.2', device_class='energy'), st('sensor.w', 'unknown', device_class='power')]))
-        self.assertTrue(d['placeholder'])
+        m = 'sensor.octopus_energy_electricity_abc_123_'
+        d = H.energy_payload(H.index_states([st(m + 'current_demand', '350'), st(m + 'current_rate', '0.3'), st('sensor.heating_cost_today', '6.7'), st('sensor.p', '9', device_class='power')]))
+        self.assertTrue(d['available'])
         self.assertEqual(d['power'][0]['value'], 350)
-        self.assertEqual(len(d['energy_today']), 1)
+        self.assertEqual([g['title'] for g in d['groups']], ['Electricity now', 'Running costs'])
+        self.assertFalse(H.energy_payload(H.index_states([st('sensor.p', '9')]))['available'])
+
+    def test_car_left_out(self):
+        d = H.security_payload(H.index_states([st('lock.t_roc', 'unlocked', friendly_name='T-Roc Central Locking'), st('lock.k', 'locked')]))
+        self.assertEqual(d['summary']['locks'], 1)
 
     def test_networks(self):
         d = H.networks_payload(H.index_states([st('sensor.z1', '1', linkquality=120), st('sensor.z2', 'unavailable', linkquality=0)]))

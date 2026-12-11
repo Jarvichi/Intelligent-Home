@@ -260,6 +260,11 @@ def status_payload(heating, where, batteries, security=None, energy=None, networ
 SEC_CONTACT_CLASSES = ('door', 'window', 'garage_door', 'opening')
 
 
+def _is_car(name):
+    n = name.lower()
+    return 't-roc' in n or 'cooper e' in n
+
+
 def security_payload(by_id):
     locks, contacts, alarms = [], [], []
     for eid in sorted(by_id):
@@ -267,6 +272,8 @@ def security_payload(by_id):
         a = _attrs(st)
         name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' '))[:60]
         s = str(st.get('state'))[:20]
+        if _is_car(name):
+            continue
         if eid.startswith('lock.'):
             locks.append({'id': eid[:80], 'name': name, 'state': s, 'ok': s == 'locked', 'available': _state_ok(st)})
         elif eid.startswith('alarm_control_panel.'):
@@ -280,30 +287,38 @@ def security_payload(by_id):
             'summary': {'unlocked': len(unlocked), 'open': len(open_c), 'locks': len(locks), 'contacts': len(contacts)}}
 
 
-# ---------------------------------------------------------------- energy (PROTOTYPE: found by device class and name words, not by a fixed entity list)
+# ---------------------------------------------------------------- energy: named sources (the Octopus Energy integration, the same ones the HA Energy dashboard uses)
+# Each row: (label, kind, name suffix, format). The meter / MPAN part of the entity id is found at run time, so no meter ids are stored here.
+ENERGY_GROUPS = [
+    ('Electricity now', 'electricity', [('Using now', 'current_demand', 'w'), ('Rate now', 'current_rate', 'rate'), ('Next rate', 'next_rate', 'rate'), ('Standing charge a day', 'current_standing_charge', 'gbp')]),
+    ('Electricity', 'electricity', [('Used today', 'current_accumulative_consumption', 'kwh'), ('Cost today', 'current_accumulative_cost', 'gbp'), ('Used yesterday', 'previous_accumulative_consumption', 'kwh'), ('Cost yesterday', 'previous_accumulative_cost', 'gbp')]),
+    ('Gas', 'gas', [('Used today', 'current_accumulative_consumption_kwh', 'kwh'), ('Cost today', 'current_accumulative_cost', 'gbp'), ('Rate now', 'current_rate', 'rate'), ('Standing charge a day', 'current_standing_charge', 'gbp')]),
+]
+ENERGY_TRACKERS = [('Electricity this week', 'sensor.octopus_energy_cost_tracker_energy_cost_electricity_week'), ('Electricity this month', 'sensor.octopus_energy_cost_tracker_energy_cost_electricity_month'),
+                   ('Gas this week', 'sensor.octopus_energy_cost_tracker_energy_cost_gas_week'), ('Gas this month', 'sensor.octopus_energy_cost_tracker_energy_cost_gas_month'),
+                   ('Heating cost today', 'sensor.heating_cost_today')]
+
+
+def _find_octopus(by_id, kind, suffix):
+    pre, suf = 'sensor.octopus_energy_%s_' % kind, '_' + suffix
+    hits = [e for e in by_id if e.startswith(pre) and e.endswith(suf)]
+    return sorted(hits)[0] if hits else None
+
+
+def _energy_row(label, eid, by_id, fmt):
+    v = _num((by_id.get(eid) or {}).get('state')) if eid else None
+    return {'name': label, 'value': None if v is None else round(v, 3), 'fmt': fmt}
+
+
 def energy_payload(by_id):
-    power, energy, money, rates = [], [], [], []
-    for eid in sorted(by_id):
-        if not eid.startswith('sensor.'):
-            continue
-        st = by_id[eid]
-        a = _attrs(st)
-        v = _num(st.get('state'))
-        if v is None:
-            continue
-        row = {'id': eid[:80], 'name': str(a.get('friendly_name') or eid[7:].replace('_', ' '))[:60], 'value': round(v, 3), 'unit': str(a.get('unit_of_measurement') or '')[:12]}
-        dc, low = a.get('device_class'), eid.lower()
-        if dc == 'power':
-            power.append(row)
-        elif dc == 'monetary' or any(w in low for w in ('_cost', 'cost_')):
-            (rates if any(w in low for w in ('rate', 'tariff', 'price', 'standing')) else money).append(row)
-        elif dc == 'energy' and any(w in low for w in ('today', 'daily', 'day')):
-            energy.append(row)
-        elif any(w in low for w in ('tariff', 'rate', 'price')) and a.get('unit_of_measurement'):
-            rates.append(row)
-    power.sort(key=lambda r: -r['value'])
-    return {'available': bool(power or energy or money or rates), 'placeholder': True,
-            'power': power[:8], 'energy_today': energy[:8], 'cost': money[:8], 'rates': rates[:6]}
+    groups = []
+    for title, kind, rows in ENERGY_GROUPS:
+        out = [_energy_row(label, _find_octopus(by_id, kind, suf), by_id, fmt) for label, suf, fmt in rows]
+        groups.append({'title': title, 'rows': out})
+    groups.append({'title': 'Running costs', 'rows': [_energy_row(label, eid, by_id, 'gbp') for label, eid in ENERGY_TRACKERS]})
+    groups = [g for g in groups if any(r['value'] is not None for r in g['rows'])]
+    now = next((r for g in groups for r in g['rows'] if r['name'] == 'Using now' and r['value'] is not None), None)
+    return {'available': bool(groups), 'groups': groups, 'power': [{'name': 'Using now', 'value': now['value'], 'unit': 'W'}] if now else []}
 
 
 # ---------------------------------------------------------------- tab registry: ONE entry per tab. slug, title, icon, builder(ctx) -> payload
@@ -339,7 +354,7 @@ def networks_payload(by_id):
         st = by_id[eid]
         a = _attrs(st)
         name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' '))[:60]
-        if eid.startswith('binary_sensor.') and a.get('device_class') == 'connectivity':
+        if eid.startswith('binary_sensor.') and a.get('device_class') == 'connectivity' and not _is_car(name) and not re.match(r'^\d+\.\d+\.\d+\.\d+$', name):
             conn.append({'id': eid[:80], 'name': name, 'online': st.get('state') == 'on', 'available': _state_ok(st)})
         if 'linkquality' in a or 'lqi' in a:
             q = _num(a.get('linkquality') if 'linkquality' in a else a.get('lqi'))

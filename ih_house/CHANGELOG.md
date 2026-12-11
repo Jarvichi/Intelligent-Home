@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] - 2026-12-11
+- Andrew's phone review. Energy tab now shows named Octopus sources (using now, rate, today and yesterday, gas, week and month cost trackers, heating cost) instead of guessing by sensor type. Tabs are one swipeable row. Battery cards fill with the due colour; dates read like Tue 29 Dec. Networks says No data when no Zigbee devices are found. Connectivity drops raw IP addresses and the car; Security drops the car. Heating tags no longer stretch. Where wording simplified.
+- Reused: existing tokens and ihFilter. New: none shared.
+
 ## [0.2.0] - 2026-12-11
 - UI style guide pass. Removed the Prototype banner. The status chip shows only when something needs attention. Each item under "Needs a look" has an Open button for the tab that fixes it. Status tags carry an icon as well as colour. Batteries: sortable column headers, list header "Showing x of y batteries", "Reset filters" wording, and each battery is a card on a phone instead of hidden columns.
 - Reused: ih-nav, ihFilter, ih-ui tokens. New: none shared; page-local card layout for the battery table only (phone cards are not in the shared library yet).
