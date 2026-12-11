@@ -1,5 +1,5 @@
 """ih_usage_trace: database, endpoint auth, shadow/live, jump flag, retention, page files."""
-import json, os, sys, tempfile, threading, unittest, urllib.error, urllib.request
+import json, os, re, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
@@ -253,19 +253,22 @@ class Files(unittest.TestCase):
         self.assertEqual((self.UI / 'ih-ui.js').read_text(), (ROOT / 'ih_ui' / 'components.js').read_text())
         self.assertEqual((self.UI / 'ih-ui.css').read_text(), (ROOT / 'ih_ui' / 'tokens.css').read_text())
         self.assertEqual((self.UI / 'ih-patterns.css').read_text(), (ROOT / 'ih_ui' / 'patterns.css').read_text())
-        self.assertIn('type="search"', page); self.assertIn('id="f-count"', page)
-        self.assertRegex(page, r'<button id="f-clear"[^>]*>Clear</button>')
-        for sel in ('f-source', 'f-period'): self.assertRegex(page, r'<label for="%s">[^<]+</label>' % sel)
-        self.assertNotIn('chip', page + css)
-        for hook in ('id="clock"', 'id="clock-text"', 'role="timer"'): self.assertIn(hook, page)
+        self.assertEqual((self.UI / 'ih-elements.js').read_text(), (ROOT / 'ih_ui' / 'elements.js').read_text())
+        self.assertEqual((self.UI / 'ih-elements.css').read_text(), (ROOT / 'ih_ui' / 'elements.css').read_text())
+        for part in ('<ih-filter-panel id="events-filter"', '<ih-filter-panel id="plan-filter"', '<ih-table id="plan-table"', '<ih-table id="events"',
+                     '<ih-table id="jumps"', '<ih-segmented id="sections"', 'variant="mode"', 'src="ih-elements.js"'): self.assertIn(part, page)
+        for hook in ('id="clock"', 'role="timer"'): self.assertIn(hook, page)
+        for asset in ('/ih-elements.js', '/ih-elements.css'): self.assertIn(asset, (ADDON / 'app' / 'main.py').read_text())
+        for gone in ('<table', 'f-clear', 'u-tabs'): self.assertNotIn(gone, page)
         self.assertIn('/countdown', js)
         for bad in ('innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'confirm(', 'alert('): self.assertNotIn(bad, js)
 
     def test_zoom_page_wiring_and_node_maths(self):
         page = (self.UI / 'index.html').read_text(); js = (self.UI / 'ui.js').read_text()
-        for hook in ('id="z-in"', 'id="z-out"', 'id="z-reset"', 'value="3600"', 'value="21600"', 'src="zoomlib.js"'): self.assertIn(hook, page)
+        for hook in ('id="z-in"', 'id="z-out"', 'id="z-reset"', 'src="zoomlib.js"'): self.assertIn(hook, page)
         self.assertLess(page.index('zoomlib.js'), page.index('src="ui.js"'))
         self.assertIn('pointermove', js); self.assertIn('wheel', js)
+        for preset in ('3600', '21600'): self.assertIn("['%s'" % preset, js)
         import shutil, subprocess
         node = shutil.which('node')
         if not node: self.skipTest('node not installed')
@@ -277,7 +280,7 @@ class Files(unittest.TestCase):
         ver = [l.split('"')[1] for l in cfg.splitlines() if l.startswith('version:')][0]
         self.assertEqual(json.loads((ADDON / 'app' / 'manifest.json').read_text())['version'], ver)
         self.assertEqual(M.VERSION, ver)
-        self.assertIn('## ' + ver, (ADDON / 'CHANGELOG.md').read_text())
+        self.assertRegex((ADDON / 'CHANGELOG.md').read_text(), r'## \[?' + re.escape(ver))
         for flag in ('boot: auto', 'watchdog:', 'ingress: true', 'mode: "shadow"'): self.assertIn(flag, cfg)
         self.assertTrue((ROOT / 'ih_meta' / 'ih_usage_trace.json').exists())
 
