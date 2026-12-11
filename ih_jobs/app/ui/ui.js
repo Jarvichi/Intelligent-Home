@@ -7,7 +7,9 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; };
   const when = (ms, now) => L.formatWhen(ms, now) || 'Not reported';
 
-  let data = null;        // last good read: { jobs, children, checked_ms }
+  let data = null;
+  let trust = null;       // AI trust test results, shown inside the trust row
+         // last good read: { jobs, children, checked_ms }
   let readFailed = false; // the latest read failed
   let serviceOk = null;   // null = unknown
   let loaded = false;
@@ -42,7 +44,9 @@
       const j = jobs.value;
       if (!j || !j.available || !Array.isArray(j.jobs)) throw new Error('unavailable');
       const checked = typeof j.checked_at === 'number' ? (j.checked_at < 1e12 ? j.checked_at * 1000 : j.checked_at) : Date.now();
-      data = { jobs: j.jobs.filter((x) => x && typeof x === 'object' && typeof x.name === 'string'), children: Array.isArray(j.children) ? j.children : [], checked_ms: checked };
+      const own = j.jobs.filter((x) => x && typeof x === 'object' && typeof x.name === 'string');
+      const kids = (Array.isArray(j.children) ? j.children : []).filter((c) => c && typeof c === 'object');
+      data = { own, jobs: own.concat(kids.map(L.childAsJob)), children: kids, checked_ms: checked };
       readFailed = false;
     } catch (e) { readFailed = true; }
     loaded = true;
@@ -92,37 +96,10 @@
     tiles.hidden = false;
   }
 
-  function childTitle(c) { return typeof c.title === 'string' && c.title ? c.title.replace(/^Intelligent Home - /, '') : String(c.key || 'Child add-on'); }
-
-  function renderFamily() {
-    const card = $('family-card');
-    const kids = data ? data.children.filter((c) => c && typeof c === 'object') : [];
-    if (!kids.length) { card.hidden = true; return; }
-    card.hidden = false;
-    $('family-sub').textContent = kids.map(childTitle).join(', ') + '. Whether each add-on is running and in which mode.';
-    const rows = $('family-rows');
-    rows.replaceChildren();
-    for (const c of kids) {
-      const up = c.up === true && c.healthy !== false;
-      const row = el('div', 'jb-row');
-      row.append(el('span', 'jb-dot' + (up ? (c.mode === 'live' ? '' : ' warn') : ' bad')));
-      const g = el('div', 'grow');
-      g.append(el('b', '', childTitle(c)));
-      const seen = typeof c.seen_s_ago === 'number' ? ' Last heard from ' + Math.max(0, Math.round(c.seen_s_ago)) + ' s before the check.' : '';
-      g.append(el('span', 'm', (c.mode === 'live' ? 'Live' : 'Test mode') + '. ' + (up ? 'Running.' : 'Not responding.') + seen + (c.version ? ' Version ' + c.version + '.' : '')));
-      row.append(g);
-      rows.append(row);
-    }
-    const note = $('family-note');
-    const covered = builtinCovered();
-    note.hidden = !covered.length;
-    note.textContent = covered.length ? 'Built-in job' + (covered.length > 1 ? 's' : '') + ' ' + covered.join(' and ') + ' below ' + (covered.length > 1 ? 'are' : 'is') + ' in test mode and ' + (covered.length > 1 ? 'have' : 'has') + ' not run here, because the live child add-on does that work.' : '';
-  }
-
   // Built-in jobs that a running, live child add-on with the same job name already does.
   function builtinCovered() {
     if (!data) return [];
-    return data.jobs.filter((j) => j.kind === 'Built-in job' && L.modeOf(j) === 'dry' && !L.hasRun(j) &&
+    return data.own.filter((j) => j.kind === 'Built-in job' && L.modeOf(j) === 'dry' && !L.hasRun(j) &&
       data.children.some((c) => c && c.key === j.name && c.up === true && c.mode === 'live')).map((j) => j.name);
   }
 
@@ -137,18 +114,29 @@
     btn.append(el('span', 'jb-dot' + (off ? ' off' : fail ? ' bad' : mode === 'dry' ? ' warn' : '')));
     btn.firstChild.setAttribute('aria-hidden', 'true');
     const t = el('span', 't', job.name + ' ');
-    t.append(el('span', 'jb-tag ' + (off ? '' : mode === 'dry' ? 'warn' : 'ok'), off ? 'Off' : mode === 'dry' ? 'Test mode' : 'Live'));
+    const chip = L.modeChip(mode);   // none for a healthy live job
+    if (chip) { const c = el('span', 'jb-tag ' + chip.cls, chip.label); c.title = chip.text; t.append(c); }
     if (fail) t.append(el('span', 'jb-tag bad', 'Failed'));
     const last = L.lastMs(job, now), next = L.nextMs(job);
-    const sub = off ? 'Switched off' : L.scheduleText(job) + ' · ' + (last !== null ? 'last ' + when(last, now) : 'not run yet') + (next !== null ? ' · next ' + when(next, now) : '');
+    const sub = off ? 'Switched off' : (job.family ? (job.up ? 'family add-on · running' : 'family add-on · not responding') + (last !== null ? ' · heard ' + when(last, now) : '') : L.scheduleText(job) + ' · ' + (last !== null ? 'last ' + when(last, now) : 'not run yet') + (next !== null ? ' · next ' + when(next, now) : ''));
     const s = el('span', 's', sub);
     const chev = el('span', 'chev'); chev.setAttribute('aria-hidden', 'true');
     btn.append(t, s, chev);
     const body = el('div', 'jb-body'); body.id = bodyId; body.hidden = !isOpen;
     const covered = builtinCovered().indexOf(job.name) >= 0;
     if (covered) body.append(el('p', 'ih-metadata', 'Test mode, not run here. The live child add-on with the same name does this work.'));
+    if (job.last_error) {
+      const pe = L.plainError(job.last_error), box = el('div', 'jb-action');
+      box.append(el('b', '', pe.title), el('p', '', pe.text));
+      if (pe.openPr) { const b = el('button', 'jb-btn primary', 'Open PR'); b.type = 'button'; b.dataset.url = pe.url; box.append(b); }
+      else if (pe.help) box.append(el('p', 'ih-metadata', pe.help));
+      body.append(box);
+    }
     const result = job.last_ok === true ? 'Succeeded' : job.last_ok === false ? 'Failed' : (wait || off ? 'Not run yet' : 'Not reported');
-    const rows = [
+    const rows = job.family ? [
+      ['Kind', 'Family add-on'], ['Mode', L.modeLabel(mode)], ['Running', job.up ? 'Yes' : 'No, not responding'],
+      ['Last heard from', last !== null ? when(last, now) : 'Not reported'], ['Version', job.version || 'Not reported']
+    ] : [
       ['Kind', L.kindLabel(job.kind)], ['Mode', L.modeLabel(mode)], ['Why', L.whyText(job.why)],
       ['Last run', last !== null ? when(last, now) : 'Not reported'],
       ['Last run mode', job.last_mode ? L.modeLabel(job.last_mode) : 'Not reported'],
@@ -160,6 +148,7 @@
     const dl = el('dl', 'jb-kv');
     for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', v));
     body.append(dl);
+    if (trust && job.name === trustName()) body.append(trustDetail());
     item.append(btn, body);
     return item;
   }
@@ -169,6 +158,30 @@
     if (!kind) { box.hidden = true; box.replaceChildren(); return; }
     box.hidden = false; box.className = 'jb-state' + (kind === 'bad' ? ' bad' : '');
     box.replaceChildren(el('b', '', title), document.createTextNode(text));
+  }
+
+  // The AI trust test is a job, not a card: its results sit inside the row of the trust job or add-on.
+  function trustName() {
+    if (!data) return null;
+    const hit = data.jobs.find((j) => /trust/i.test(j.name));
+    return hit ? hit.name : 'AI trust test';
+  }
+  function allRows() {
+    if (!data) return [];
+    if (!trust || data.jobs.some((j) => /trust/i.test(j.name))) return data.jobs;
+    return data.jobs.concat([{ name: 'AI trust test', kind: 'Plugin', mode: trust.dry ? 'dry' : 'live', runs: null, errors: null, last_ok: null, last_run: null, next_run: null, schedule: null }]);
+  }
+  function trustDetail() {
+    const wrap = el('div', 'jb-sub-detail'), id = 'trust-results';
+    const b = el('button', 'jb-disc'); b.type = 'button'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', id);
+    const ch = el('span', 'chev'); ch.setAttribute('aria-hidden', 'true');
+    const rows = Array.isArray(trust.rows) ? trust.rows : [];
+    b.append(el('span', 't', 'Latest test results'), el('span', 's', 'Month ' + trust.month + (trust.dry ? ' (test run, no to-do added)' : '') + ' · ' + rows.length + ' AI' + (rows.length === 1 ? '' : 's')), ch);
+    const body = el('div', 'jb-body'); body.id = id; body.hidden = true;
+    for (const r of rows) body.append(el('p', 'ih-metadata', r.name + ': ' + (r.test === null ? 'not scored' : r.test + ' / 100') + ' (' + r.scored + ' scored' + (r.unscored ? ', ' + r.unscored + ' not' : '') + (r.invented ? ', made something up' : '') + ')'));
+    body.append(el('p', 'ih-metadata', 'Only names and scores are shown, never the questions or answers. These results are to move to the AI layer.'));
+    wrap.append(b, body);
+    return wrap;
   }
 
   function renderList() {
@@ -182,7 +195,7 @@
       return;
     }
     const fv = filter.values(), q = fv.search, show = fv.show || 'all', key = fv.sort || 'next', now = data.checked_ms;
-    const all = data.jobs, c = L.counts(all);
+    const all = allRows(), c = L.counts(all);
     const shown = L.sortJobs(L.filterJobs(all, q, show), key, now);
     const active = shown.filter((j) => L.modeOf(j) !== 'off'), off = shown.filter((j) => L.modeOf(j) === 'off');
     list.replaceChildren(...active.map((j) => itemFor(j, now)));
@@ -205,17 +218,38 @@
   }
 
   async function trustCard() {
-    const card = $('trust-card');
     let j = null;
     try { j = await getJson('api/trust'); } catch (e) { j = null; }
-    if (!j || !j.available) { card.hidden = true; return; }
-    card.hidden = false;
-    $('trust-sub').textContent = 'Latest test: ' + j.month + (j.dry ? ' (test run, no to-do added)' : '') + '.';
-    $('trust-rows').replaceChildren(...(Array.isArray(j.rows) ? j.rows : []).map((r) => {
-      const row = el('div', 'ih-toolbar jb-bus');
-      row.append(el('span', '', r.name + ': ' + (r.test === null ? 'not scored' : r.test + ' / 100') + ' (' + r.scored + ' scored' + (r.unscored ? ', ' + r.unscored + ' not' : '') + (r.invented ? ', made something up' : '') + ')'));
-      return row;
-    }));
+    trust = j && j.available ? j : null;
+    if (loaded) renderList();
+  }
+
+  // Name each failing job, say why in plain words and give a next step.
+  function openJob(name) {
+    open.add(name);
+    const off = $('off-toggle');
+    renderList();
+    const b = document.querySelector('[data-job="' + CSS.escape(name) + '"]');
+    if (b) { if (b.closest('#off-body')) { off.setAttribute('aria-expanded', 'true'); $('off-body').hidden = false; } b.scrollIntoView({ block: 'center' }); b.focus(); }
+  }
+  function renderAttention() {
+    const box = $('attention'), chip = $('mode-chip');
+    box.replaceChildren();
+    const items = data ? L.attention(allRows()) : [];
+    box.hidden = !items.length;
+    for (const it of items) {
+      const row = el('div', 'jb-row');
+      row.append(el('span', 'jb-dot bad'));
+      const g = el('div', 'grow'); g.append(el('b', '', it.name + ' failed'), el('span', 'm', it.title + '. ' + it.text));
+      row.append(g);
+      if (it.openPr) { const b = el('button', 'jb-btn primary', 'Open PR'); b.type = 'button'; b.dataset.url = it.url; row.append(b); }
+      else { const b = el('button', 'jb-btn', 'Open details'); b.type = 'button'; b.dataset.openJob = it.name; row.append(b); }
+      box.append(row);
+    }
+    const dry = data ? data.jobs.filter((j) => L.modeOf(j) === 'dry').length : 0;
+    chip.hidden = !dry;
+    if (dry) { const mc = L.modeChip('dry'); chip.className = 'jb-tag jb-chip ' + mc.cls; chip.textContent = plural(dry, 'job', 'jobs') + ' in test mode'; $('mode-chip-text').textContent = mc.text; }
+    else { $('mode-chip-text').hidden = true; chip.setAttribute('aria-expanded', 'false'); }
   }
 
   async function ghCard() {
@@ -233,9 +267,15 @@
     }));
   }
 
-  function render() { health(); renderSummary(); renderFamily(); renderList(); }
+  function render() { health(); renderSummary(); renderAttention(); renderList(); }
 
   document.addEventListener('click', (e) => {
+    const u = e.target.closest('[data-url]');
+    if (u && /^https:\/\//.test(u.dataset.url)) { window.open(u.dataset.url, '_blank', 'noopener'); return; }
+    const o = e.target.closest('[data-open-job]');
+    if (o) { openJob(o.dataset.openJob); return; }
+    const mc = e.target.closest('#mode-chip');
+    if (mc) { const x = mc.getAttribute('aria-expanded') !== 'true'; mc.setAttribute('aria-expanded', String(x)); $('mode-chip-text').hidden = !x; return; }
     const b = e.target.closest('.jb-disc');
     if (!b) return;
     const body = document.getElementById(b.getAttribute('aria-controls'));

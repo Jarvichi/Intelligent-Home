@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.39.0] - 2026-12-11
+- Jobs page rewritten against Andrew's 11 Dec UI review. "N jobs failing" now names each job, its last error in plain words and a button (Open details; Open PR when a link is known). Family add-ons are rows in the same job list (a down add-on counts as failed). The AI trust test results moved into a collapsed "Latest test results" detail on the trust row (data kept; to be published to the AI layer later). The "PR guard ... commits but no PR" message is shown as a plain sentence with Open PR only when a link exists, otherwise what to do. "Live" chips are gone: a chip shows only for Test mode / Off / Paused, with a one-line explanation on tap. Removed the stale Bus types / Batteries footer note and the Batteries link (the batteries page itself still works).
+
 ## [0.38.0] - 2026-12-11
 - Batteries page now has everything the old HA dashboard Tech > Batteries had, so that dashboard can be retired. New: the audit table (per battery type: devices, in use, spares, soon, flag BUY/Low/OK/Spare, buy at least; tap a row to see its devices and what is needed within 30 days) and the spare-stock steppers (- / + for every type, new `POST /api/battery/stock` with `{type, delta}`; moves `input_number.battery_stock_<type>`, never below 0 or above the helper's max, only those helpers). The + button is also the undo for an automatic decrement after a swap.
 - Parity list (old -> new): forecast table -> "All batteries"; battery audit table with row-expand -> "Batteries in use, spares and needed soon"; 14 spare-stock steppers -> "Spare stock"; swap log -> "Recent battery swaps". Not copied: the old page's type chips (use the table instead).

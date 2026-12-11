@@ -48,6 +48,21 @@ class LogicTests(unittest.TestCase):
         self.assertEqual(s['groups'], {'daily': 1, 'on an event': 1})
         self.assertEqual((s['live'], s['dry'], s['off']), (4, 1, 1))
 
+    def test_mode_chip_only_when_not_normal(self):
+        c = self.r['chip']
+        self.assertIsNone(c['live']); self.assertEqual(c['dry'], 'Test mode'); self.assertEqual(c['off'], 'Off'); self.assertEqual(c['paused'], 'Paused')
+
+    def test_plain_error_and_pr_guard(self):
+        e = self.r['err']
+        self.assertEqual(e['guard']['openPr'], False)
+        self.assertIn('ih-x', e['guard']['title']); self.assertIn('Ask Forge', e['guard']['help'])
+        self.assertEqual(e['link']['openPr'], True); self.assertEqual(e['link']['url'], 'https://github.com/o/r/pull/1')
+        self.assertEqual(e['empty']['title'], 'No error was reported')
+
+    def test_attention_names_failing_jobs_and_down_family(self):
+        self.assertEqual(self.r['attn'], ['bad', 'Trust'])
+        self.assertEqual(self.r['child']['up'], False)
+
     def test_plain_words(self):
         self.assertEqual(self.r['sched'], ['daily at 18:00', 'every 10 min', 'every 1 hour', 'every 6 hours', 'always on, every 90 s', 'when something happens', 'not scheduled'])
         self.assertEqual(self.r['when'], ['09:25', '03:20 tomorrow', '22:30 yesterday', None])
@@ -99,11 +114,13 @@ class PayloadTests(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(ui_server.ROOT, name)), name)
         self.assertEqual(ui_server.ASSETS['/jobs-logic.js'], 'jobs-logic.js')
 
-    def test_bus_types_card_is_gone_but_points_to_transport(self):
+    def test_stale_notes_and_separate_cards_are_gone(self):
         html = open(os.path.join(ui_server.ROOT, 'index.html')).read()
         js = open(os.path.join(ui_server.ROOT, 'ui.js')).read()
         self.assertNotIn('bus-card', html); self.assertNotIn('api/bus-types', js)
-        self.assertIn('Bus types are now in IH Transport', html)
+        self.assertNotIn('Bus types', html); self.assertNotIn('href="batteries"', html)
+        self.assertNotIn('family-card', html); self.assertNotIn('trust-card', html)
+        self.assertTrue(os.path.exists(os.path.join(ui_server.ROOT, 'batteries.html')))   # route kept
         self.assertFalse(hasattr(ui_server, 'bus_call')); self.assertTrue(hasattr(ui_server.Handler, 'do_POST'))  # battery stock only
 
 
