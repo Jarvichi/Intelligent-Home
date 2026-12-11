@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>IH components demo</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="patterns.css">
+  <link rel="stylesheet" href="elements.css">
+</head>
+<body>
+  <ih-app>
+    <ih-stack>
+      <ih-page-heading heading="Components" description="Every shared IH component once. Open at 393px and 1440px, light and dark.">
+        <ih-chip slot="status" variant="mode" mode="dry" explain="Test mode: it logs what it would do and changes nothing." label="Test mode"></ih-chip>
+        <ih-tools-menu slot="tools"><button data-action="a">Appearance</button><button data-action="b" aria-pressed="true">Compact</button></ih-tools-menu>
+      </ih-page-heading>
+      <ih-card heading="ih-chip, ih-button" description="Status words always carry an icon as well as colour.">
+        <div id="chips"></div>
+        <ih-chip variant="mode" mode="live" label="Live"></ih-chip> (a live mode chip is hidden: nothing to show)
+        <div id="buttons"></div>
+      </ih-card>
+      <ih-card heading="ih-metric, ih-segmented">
+        <ih-segmented id="seg" label="View" value="today"><button data-value="today">Today</button><button data-value="week">Weekly</button><button data-value="events">Events</button></ih-segmented>
+        <p id="seg-out" class="ih-metadata">View: today</p>
+        <ih-grid><ih-metric label="Failing" value="2" unit="jobs" context="6 errors in total" tone="bad"></ih-metric><ih-metric label="Next run" value="10:59" context="bus_watch"></ih-metric></ih-grid>
+      </ih-card>
+      <ih-card heading="ih-collapsible-row">
+        <ih-collapsible-row heading="car_log" summary="every hour, last 10:44"><ih-chip slot="chip" status="ok"></ih-chip><p class="ih-metadata">Detail goes here.</p></ih-collapsible-row>
+        <ih-collapsible-row heading="pr_guard failed" summary="Plain error text"><ih-chip slot="chip" status="failed"></ih-chip><ih-button slot="actions" variant="secondary">Open details</ih-button></ih-collapsible-row>
+      </ih-card>
+      <ih-card heading="ih-filter-panel and ih-table" description="Sort by tapping a header. On a narrow screen rows become cards.">
+        <ih-filter-panel for="demo-table" search-label="Search jobs" noun="jobs"></ih-filter-panel>
+        <ih-table id="demo-table" noun="jobs" sort="name"></ih-table>
+      </ih-card>
+      <ih-card heading="ih-dialog, ih-empty, ih-loading, ih-error">
+        <div><ih-button id="open-dialog" variant="secondary">New item</ih-button> <ih-button id="open-confirm" variant="destructive">Delete (confirm)</ih-button></div>
+        <ih-empty heading="No jobs" message="Nothing is scheduled yet."></ih-empty>
+        <ih-loading message="Loading…"></ih-loading>
+        <ih-error heading="Could not read" message="Plain words about why." retry="Check again"></ih-error>
+      </ih-card>
+    </ih-stack>
+  </ih-app>
+  <ih-dialog id="dlg" heading="New item">
+    <label>Name <input class="input" type="text"></label>
+    <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
+    <ih-button slot="actions" data-close="ok">Save</ih-button>
+  </ih-dialog>
+  <script src="components.js"></script>
+  <script src="elements.js"></script>
+  <script>
+    for (const s of ['ok', 'warning', 'failed', 'off', 'unknown']) { const c = document.createElement('ih-chip'); c.setAttribute('status', s); document.getElementById('chips').append(c, ' '); }
+    const b = document.getElementById('buttons');
+    for (const v of ['primary', 'secondary', 'quiet', 'destructive']) { const x = document.createElement('ih-button'); x.setAttribute('variant', v); x.textContent = v; b.append(x, ' '); }
+    for (const a of ['disabled', 'loading']) { const x = document.createElement('ih-button'); x.setAttribute(a, ''); x.textContent = a; b.append(x, ' '); }
+    document.getElementById('seg').addEventListener('change', (e) => { document.getElementById('seg-out').textContent = 'View: ' + e.detail.value; });
+    const t = document.getElementById('demo-table');
+    t.columns = [
+      { key: 'name', label: 'Job', primary: true },
+      { key: 'state', label: 'Status', chip: true, render: (r) => { const c = document.createElement('ih-chip'); c.setAttribute('status', r.state); return c; } },
+      { key: 'runs', label: 'Runs', searchable: false }
+    ];
+    t.rowId = (r) => r.name;
+    t.detail = (r) => { const p = document.createElement('p'); p.className = 'ih-metadata'; p.textContent = 'Detail for ' + r.name; return p; };
+    t.rows = [{ name: 'car_log', state: 'ok', runs: 12 }, { name: 'pr_guard', state: 'failed', runs: 5 }, { name: 'birthday', state: 'unknown', runs: 0 }, { name: 'brain_stats', state: 'off', runs: null }];
+    document.querySelector('ih-filter-panel').fields = [{ key: 'state', label: 'Status', options: [{ value: 'ok', label: 'OK' }, { value: 'failed', label: 'Failed' }] }];
+    document.getElementById('open-dialog').addEventListener('click', () => document.getElementById('dlg').show());
+    document.getElementById('open-confirm').addEventListener('click', () => IHElements.confirm({ heading: 'Delete it?', message: 'This cannot be undone.', confirm: 'Delete', destructive: true }));
+  </script>
+</body>
+</html>
