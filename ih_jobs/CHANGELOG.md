@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.42.0] - 2026-12-11
+- ih-filter-panel: the reset control is now a fixed 44px ↺ button in the bar (disabled until a search or filter is active), so the search box no longer shrinks and the panel no longer jumps when a filter is set (Andrew, 11 Dec).
+
 ## [0.41.0] - 2026-12-11
 - Jobs filter bar reworked after Andrew's review (shared ih-filter-panel / ih-table): a small x inside the search box clears only the search text; the Filters button shows how many filters are active and opens the selects; "Reset filters" sits next to it (only while something is active) and resets filters and search; the Clear button inside the collapsed area is gone. The count moved out of the filter box into the list header ("30 jobs", or "Showing 4 of 30 jobs" while filtered) with a compact Sort by control on the right on a phone.
 
