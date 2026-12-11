@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.23.0] - 2026-12-10
+- New game tool `marathon` (task #581): PSN trophies earned out of the total for Marathon, read-only. Chat commands `trophies` and `refresh` (reads the PSN trophy list with the same token and online id the other PSN tools use). Trophy names are never shown (spoilers). Quest and contract progress is not tracked and there is no automatic tracking: no API or public data source was verified. It never touches Bungie account linking.
+
 ## [0.22.1] - 2026-12-09
 - The games summary text now names the latest earned trophies ("Latest: Name (bronze), ..."), not only the counts (task #540). Counts line unchanged when no names are known.
 
