@@ -1,14 +1,16 @@
 /* Dependency-free IH component primitives. Page CSS uses the canonical tokens.css. */
 (() => {
-  // ih-card, ih-metric, ih-button, ih-table, ih-empty, ih-loading, ih-error and ih-dialog are real components in elements.js.
   const defs = {
-    'ih-app': 'main', 'ih-header': 'header', 'ih-tabs': 'nav',
-    'ih-status': 'span', 'ih-badge': 'span', 'ih-field': 'div'
+    'ih-app': 'main', 'ih-header': 'header', 'ih-tabs': 'nav', 'ih-card': 'section',
+    'ih-status': 'span', 'ih-badge': 'span', 'ih-metric': 'div', 'ih-button': 'button',
+    'ih-field': 'div', 'ih-table': 'div', 'ih-empty': 'div', 'ih-loading': 'div',
+    'ih-error': 'div', 'ih-dialog': 'dialog'
   };
   for (const [name, tag] of Object.entries(defs)) {
     if (!customElements.get(name)) customElements.define(name, class extends HTMLElement {
       connectedCallback() {
         this.setAttribute('data-ih-component', name);
+        if (name === 'ih-button' && !this.hasAttribute('type')) this.setAttribute('type', 'button');
       }
     });
   }
@@ -45,66 +47,6 @@ window.IHUI = Object.assign(window.IHUI || {}, {
     });
     select(Math.max(0, tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true')), false);
     return { select };
-  }
-});
-
-/* Page-standard helpers (task #457). Pages pass data; all text goes in with textContent.
-   IHUI.ihMenu(host, items, label): burger button, top right, no shadow, actions inside.
-     items: [{label, onClick, href, pressed}]. Returns {close, destroy}.
-   IHUI.ihTabs(tablist, panels): IHUI.tabs() plus the Orchestrator look (class ih-tabs-bar on the tablist).
-   IHUI.ihFilter(host, {search, fields, onChange}): a search row, a Filters button and a hidden panel. */
-Object.assign(window.IHUI, {
-  ihMenu(host, items, label) {
-    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-    const details = mk('details', 'ih-menu');
-    const summary = mk('summary', 'ih-menu-button', '\u2630');
-    summary.setAttribute('aria-label', label || 'Tools menu');
-    summary.setAttribute('role', 'button');
-    const panel = mk('div', 'ih-menu-panel');
-    panel.setAttribute('role', 'menu');
-    (items || []).forEach((item) => {
-      const el = item.href ? mk('a', 'ih-menu-item', item.label) : mk('button', 'ih-menu-item', item.label);
-      el.setAttribute('role', 'menuitem');
-      if (item.href) el.setAttribute('href', item.href); else el.type = 'button';
-      if (item.pressed !== undefined) el.setAttribute('aria-pressed', item.pressed ? 'true' : 'false');
-      el.addEventListener('click', () => { details.open = false; if (typeof item.onClick === 'function') item.onClick(el); });
-      panel.appendChild(el);
-    });
-    details.appendChild(summary); details.appendChild(panel); host.appendChild(details);
-    return window.IHUI.menu(details);
-  },
-  ihTabs(tablist, panels) {
-    tablist.classList.add('ih-tabs-bar');
-    return window.IHUI.tabs(tablist, panels);
-  },
-  ihFilter(host, opts) {
-    const o = opts || {};
-    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-    const wrap = mk('div', 'ih-filter'); wrap.setAttribute('role', 'search');
-    const row = mk('div', 'ih-filter-row');
-    const search = mk('input'); search.type = 'search'; search.placeholder = o.search || 'Search';
-    search.setAttribute('aria-label', o.search || 'Search');
-    const count = mk('span', 'ih-filter-count'); count.setAttribute('role', 'status'); count.setAttribute('aria-live', 'polite');
-    const toggle = mk('button', 'ih-filter-toggle', 'Filters'); toggle.type = 'button';
-    const panel = mk('div', 'ih-filter-panel'); panel.hidden = true; panel.id = 'ih-filter-' + Math.random().toString(36).slice(2, 8);
-    toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', panel.id);
-    const controls = {};
-    const changed = () => { if (typeof o.onChange === 'function') o.onChange(values()); };
-    const values = () => { const v = {search: search.value}; Object.keys(controls).forEach((k) => { v[k] = controls[k].value; }); return v; };
-    (o.fields || []).forEach((f) => {
-      const lab = mk('label', 'ih-filter-field', f.label);
-      const sel = mk('select'); const all = mk('option', null, 'All'); all.value = ''; sel.appendChild(all);
-      (f.options || []).forEach((opt) => { const x = mk('option', null, typeof opt === 'object' ? opt.label : String(opt)); x.value = typeof opt === 'object' ? opt.value : String(opt); sel.appendChild(x); });
-      sel.addEventListener('change', changed); controls[f.key] = sel; lab.appendChild(sel); panel.appendChild(lab);
-    });
-    const clear = mk('button', 'ih-filter-clear', 'Clear'); clear.type = 'button';
-    clear.addEventListener('click', () => { search.value = ''; Object.keys(controls).forEach((k) => { controls[k].value = ''; }); changed(); });
-    panel.appendChild(clear);
-    toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; toggle.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true'); });
-    search.addEventListener('input', changed);
-    row.appendChild(search); row.appendChild(count); row.appendChild(toggle);
-    wrap.appendChild(row); wrap.appendChild(panel); host.appendChild(wrap);
-    return { values, setCount(text) { count.textContent = String(text); }, panel, toggle };
   }
 });
 

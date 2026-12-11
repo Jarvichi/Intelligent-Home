@@ -110,7 +110,7 @@ ih-field input:disabled, .input:disabled { opacity: .5; cursor: not-allowed; }
 ih-empty, ih-loading, ih-error { display: block; padding: var(--ih-space-6); color: var(--ih-muted); text-align: center; }
 ih-error { color: var(--ih-danger); }
 ih-dialog { display: block; }
-dialog.ih-dialog { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); padding: var(--ih-space-6); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 10px 30px rgb(0 0 0 / 20%); }
+dialog.ih-dialog, ih-dialog[open] { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); padding: var(--ih-space-6); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 10px 30px rgb(0 0 0 / 20%); }
 dialog.ih-dialog::backdrop { background: rgb(0 0 0 / 50%); }
 /* shadcn Alert, Table, Switch, Skeleton, Toast */
 .alert { display: grid; gap: 2px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--card-foreground); font-size: 14px; }
