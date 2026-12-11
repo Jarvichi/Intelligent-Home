@@ -9,9 +9,9 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 import hmac, json, time
 
 from sources import SOURCES, ready
-from providers import bus, car, costs, fires, news, places, rail, route, showtimes, weather
+from providers import bus, car, costs, fires, lookup, news, places, rail, route, showtimes, weather
 
-PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route}
+PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup}
 PARAMS = ('all', 'cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
@@ -34,7 +34,7 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, lookup_opener=None, lookup_cache=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
@@ -46,6 +46,7 @@ class Hub:
         self.news = news.News(opts, clock=clock, opener=news_opener)
         self.showtimes = showtimes.Showtimes(opts, clock=clock, opener=showtimes_opener, cache_path=showtimes_cache)
         self.geo = places.Geo(opts, clock=clock, opener=places_opener, cache_path=places_cache, sleep=places_sleep)
+        self.lookup = lookup.Lookup(opts, clock=clock, opener=lookup_opener, cache_path=lookup_cache)
         self.bus = bus.Bus(opts, clock=clock, opener=bus_opener)
         self.rail = rail.Rail(rail_db, opts.get('rtt_api_token'), opts.get('rtt_token_type') or 'access', clock=clock, opener=rail_opener) if rail_db else None
 
@@ -74,7 +75,7 @@ class Hub:
         """-> (status, body dict). Never raises."""
         topic, _, sub = topic.partition('/')     # /data/car/<id>: the part after the topic is the item id
         p = PROVIDERS.get(topic)
-        if p is None or (sub and topic != 'car'):
+        if p is None or (sub and topic not in ('car', 'lookup')):
             return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
         now = self.clock()
         if topic == 'costs' and not self.costs.allows(client):
@@ -105,6 +106,8 @@ class Hub:
                 data = p.get(self.geo, clean, now)
             elif topic == 'car':
                 data = p.get(self.ha, self.cars, clean, now)
+            elif topic == 'lookup':
+                data = p.get(self.lookup, clean, now)
             elif topic == 'fires':
                 data = p.get(self.fires, clean, now)
             elif topic == 'costs':
@@ -122,7 +125,7 @@ class Hub:
                 self.log('last_good save failed (%s)' % type(e).__name__)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route'):
+            if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             self.log('%s failed (%s)' % (topic, type(e).__name__))
         except Exception as e:

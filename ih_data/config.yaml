@@ -1,5 +1,5 @@
 name: "Intelligent Home - Data"
-version: "0.13.1"
+version: "0.14.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
 description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, news, showtimes, places and route (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
@@ -53,6 +53,7 @@ options:
   places_user_agent: ""
   places_countrycodes: "gb"
   osrm_url: "https://router.project-osrm.org"
+  lookup_upc_daily_cap: 80
   timezone: "Europe/London"
 schema:
   clients:
@@ -95,4 +96,5 @@ schema:
   places_user_agent: str?
   places_countrycodes: str?
   osrm_url: str?
+  lookup_upc_daily_cap: int(1,100)?
   timezone: str?

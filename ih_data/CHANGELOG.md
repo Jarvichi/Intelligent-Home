@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.0] - 2026-12-11
+- New topic `lookup`: `GET /data/lookup/barcode/<digits>` and `GET /data/lookup/book/<isbn>`. Ported from ih_assets: ISBNs go to Open Library first, other barcodes to the UPCitemdb trial API. Same contract as the other topics (`value`, `source`, `age_s`, `stale`, hub cache and last good answer). Found answers are kept 30 days and misses 6 h in /data/lookup.json; if every upstream fails the kept answer is served flagged stale. New option `lookup_upc_daily_cap` (default 80, max 100) protects the free UPCitemdb limit. Only the number is sent out. Nothing existing changes.
+
 ## [0.13.1] - 2026-12-10
 - Fix: the bus feed asked BODS with `Accept: application/xml`, which BODS answers with 406, so every bus answer was 503 (found on install). Now `Accept: */*`. The version shown at start-up was still 0.12.0; now correct.
 

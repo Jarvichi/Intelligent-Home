@@ -54,10 +54,11 @@ def load_options(path=None):
         mins = max(5, min(1440, int(o.get('interval_min', 60))))
     except (TypeError, ValueError):
         mins = 60
-    return {'mode': mode, 'api_token': str(o.get('api_token') or ''), 'interval_min': mins}
+    return {'mode': mode, 'api_token': str(o.get('api_token') or ''), 'interval_min': mins,
+            'data_url': str(o.get('data_url') or '').strip(), 'data_token': str(o.get('data_token') or '').strip()}
 
 
-def dispatch(a, opts, method, path, body, query='', get=None):
+def dispatch(a, opts, method, path, body, query='', get=None, hub_get=None):
     """-> (status, object). Raises E.BadInput for a 400."""
     if method == 'GET' and path == '/summary':
         return 200, {'version': E.VERSION, 'mode': opts['mode'], 'totals': a.totals(), 'categories': list(E.CATEGORIES)}
@@ -69,7 +70,8 @@ def dispatch(a, opts, method, path, body, query='', get=None):
         return 201, a.add(body())
     if method == 'POST' and path == '/barcode':
         b = body()
-        r = E.barcode_lookup(b.get('code'), get)
+        hub = (lambda c: E.hub_lookup(opts.get('data_url'), opts.get('data_token'), c, hub_get)) if opts.get('data_url') else None
+        r = E.barcode_lookup(b.get('code'), get, hub)
         if b.get('add') and r['name']:
             r['item'] = a.add({'name': r['name'], 'category': b.get('category') or 'other', 'platform': b.get('platform'),
                                'source': 'barcode ' + r['code'], 'barcode': r['code']})
