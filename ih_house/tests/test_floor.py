@@ -85,3 +85,14 @@ def test_explicit_entities_in_plan():
     d = out['rooms']['den']
     assert d['temp'] == 21 and d['fire'] and d['motion'] and d['people'][0]['name'] == 'Sam' and d['openings'][0]['open']
     assert out['plan']['rooms']['den']['name'] == 'Den'
+
+
+def test_openings_state_from_plan():
+    plan = json.loads(json.dumps(PLAN))
+    plan['floors'][0]['openings'] = [{'id': 'front', 'name': 'Front door', 'room': 'hallway', 'entity': 'binary_sensor.fd', 'lock': 'lock.fd'},
+                                     {'id': 'back', 'name': 'Back door', 'room': 'kitchen', 'entity': 'binary_sensor.missing'}]
+    by_id = {'binary_sensor.fd': {'state': 'on', 'attributes': {}}, 'lock.fd': {'state': 'unlocked', 'attributes': {}}}
+    out = house.floor_payload(None, None, None, by_id, None, plan)
+    assert out['openings']['front'] == {'open': True, 'unlocked': True, 'known': True}
+    assert out['openings']['back'] == {'open': False, 'unlocked': False, 'known': False}
+    assert any(n['text'] == 'Front door is open.' for n in out['notes'])

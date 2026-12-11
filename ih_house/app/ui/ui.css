@@ -67,3 +67,6 @@
 .fp-emoji{margin:8px 0 0;font-size:13px;color:var(--ih-muted);word-spacing:2px}
 .fp-sw{width:14px;height:14px;border:1px solid var(--ih-line);display:inline-block}
 .fp-sw.cold{background:color-mix(in srgb,#3b82f6 38%,var(--ih-surface))}.fp-sw.warm{background:color-mix(in srgb,#f59e0b 38%,var(--ih-surface))}.fp-sw.hot{background:color-mix(in srgb,#ef4444 45%,var(--ih-surface))}.fp-sw.none{background:var(--ih-surface-raised)}
+.fp-mark .dc{stroke:var(--ih-text,currentColor);stroke-width:5;stroke-linecap:butt;opacity:.55}.fp-mark.sensed .dc{stroke:var(--ih-ok);opacity:1}
+.fp-mark .dl{stroke:#ef4444;stroke-width:5}.fp-mark .da{fill:none;stroke:#ef4444;stroke-width:2;stroke-dasharray:5 4}
+.fp-mark .wl{stroke:#38bdf8;stroke-width:6;stroke-linecap:butt}
