@@ -1,7 +1,7 @@
 """Pure payload builders for the House page. No network, no clock: callers pass states and `today`.
 Every builder accepts missing or odd data and returns an 'available: False' or empty result, never raises."""
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 
 STOCK_PREFIX = 'input_number.battery_stock_'
 BATT_DUE_DAYS = 21
@@ -95,7 +95,25 @@ def heating_payload(by_id, exclude=()):
 
 
 # ---------------------------------------------------------------- where
-def where_payload(raw, by_id=None):
+PERSON_STALE_H = 3   # a person entity whose tracker has not reported for this long is 'unknown', not 'home'
+
+
+def _tracker_age_h(by_id, person_state, now):
+    """Hours since the newest of the person's device trackers reported (None when unknown)."""
+    best = None
+    for t in (_attrs(person_state).get('device_trackers') or []):
+        st = by_id.get(t) or {}
+        raw = st.get('last_reported') or st.get('last_updated')
+        try:
+            when = datetime.fromisoformat(str(raw).replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        age = (now - when).total_seconds() / 3600
+        best = age if best is None else min(best, age)
+    return best
+
+
+def where_payload(raw, by_id=None, now=None):
     """`raw` = the Where add-on's /where answer (dict with `people`) or None. Falls back to person.* states (home or away, no room)."""
     people = []
     src = None
@@ -118,8 +136,11 @@ def where_payload(raw, by_id=None):
                 st = by_id[eid]
                 if not _state_ok(st):
                     continue
+                age = _tracker_age_h(by_id, st, now or datetime.now(timezone.utc))
+                stale = age is not None and age > PERSON_STALE_H
                 people.append({'person': str(_attrs(st).get('friendly_name') or eid[7:]).replace('_', ' ')[:40],
-                               'home': st.get('state') == 'home', 'room': None, 'confidence': '', 'text': '', 'age_s': None})
+                               'home': None if stale else st.get('state') == 'home', 'room': None, 'confidence': '',
+                               'text': ('Phone last reported %d h ago, so not known' % round(age)) if stale else '', 'age_s': None})
         src = 'person' if people else None
     people.sort(key=lambda x: (x['home'] is not True, x['person'].lower()))
     return {'available': bool(people), 'source': src, 'people': people,
@@ -327,7 +348,7 @@ def _b_heating(c):
 
 
 def _b_where(c):
-    return where_payload(c['where_raw'], c['by_id'])
+    return where_payload(c['where_raw'], c['by_id'], c.get('now'))
 
 
 def _b_batteries(c):
@@ -346,7 +367,18 @@ def _b_energy(c):
 NET_PLACEHOLDERS = [('WiFi', 'No WiFi node source chosen yet.'), ('Thread', 'No Thread border router source chosen yet.'), ('Matter', 'No Matter source chosen yet.')]
 
 
-def networks_payload(by_id):
+def _zha_rows(zha):
+    out = []
+    for d in zha or []:
+        if not isinstance(d, dict) or str(d.get('device_type')) == 'Coordinator':
+            continue
+        name = str(d.get('user_given_name') or d.get('name') or 'Zigbee device')[:60]
+        lqi = _num(d.get('lqi'))
+        out.append({'id': str(d.get('ieee') or name)[:40], 'name': name, 'quality': lqi, 'available': bool(d.get('available', True))})
+    return out
+
+
+def networks_payload(by_id, zha=None):
     """Zigbee devices = entities that report a link quality attribute (linkquality / lqi); offline = those unavailable.
     Connectivity = binary_sensors with device_class connectivity. Other networks are labelled placeholders."""
     zig, conn = {}, []
@@ -359,6 +391,8 @@ def networks_payload(by_id):
         if 'linkquality' in a or 'lqi' in a:
             q = _num(a.get('linkquality') if 'linkquality' in a else a.get('lqi'))
             zig[eid] = {'id': eid[:80], 'name': name, 'quality': q, 'available': _state_ok(st)}
+    for r in _zha_rows(zha):
+        zig[r['id']] = r
     zrows = sorted(zig.values(), key=lambda r: (r['available'], r['quality'] if r['quality'] is not None else 999, r['name'].lower()))
     offline = [r for r in zrows if not r['available']]
     return {'available': bool(zrows or conn), 'zigbee': {'found': bool(zrows), 'count': len(zrows), 'offline': offline[:20], 'weakest': [r for r in zrows if r['available']][:5]},
@@ -366,7 +400,7 @@ def networks_payload(by_id):
 
 
 def _b_networks(c):
-    return networks_payload(c['by_id'])
+    return networks_payload(c['by_id'], c.get('zha'))
 
 
 def _b_status(c):
@@ -386,10 +420,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)
