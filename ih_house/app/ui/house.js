@@ -149,40 +149,57 @@
   const NS = 'http://www.w3.org/2000/svg';
   const svg = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in (attrs || {})) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = String(text); return n; };
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const bbox = (points) => { const xs = [], ys = []; points.split(' ').forEach((q) => { const a = q.split(','); xs.push(+a[0]); ys.push(+a[1]); }); return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)]; };
+  const OPEN_ICON = { door: '🚪', window: '🪟', lock: '🔒' };
   let floorSlug = 'ground';
   function floor(d) {
     const plan = window.HOUSE_PLAN || [];
     if (!plan.length) return unavailable('The floor plan');
-    const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows heating. Circles are people likely in that room; a triangle marks a battery due soon.');
-    const rooms = d.rooms || {};
+    const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows how warm each room is. Pictures show who is likely in the room.');
+    const rooms = d.rooms || {}, notes = d.notes || [];
     const bar = el('div', 'fp-floors'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Floor');
-    const holder = el('div', 'fp-holder');
+    const holder = el('div', 'fp-holder'), list = el('div', 'fp-notes');
     plan.forEach((f) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', f.title); b.type = 'button'; b.setAttribute('aria-pressed', f.slug === floorSlug ? 'true' : 'false');
       b.addEventListener('click', () => { floorSlug = f.slug; bar.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', plan[i].slug === floorSlug ? 'true' : 'false')); drawFloor(); }); bar.append(b); });
     function drawFloor() {
       const f = plan.find((x) => x.slug === floorSlug) || plan[0];
-      const s = svg('svg', { viewBox: f.viewBox, class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
+      const all = f.rooms.map((r) => bbox(r.points)), x0 = Math.min.apply(null, all.map((b) => b[0])) - 8, y0 = Math.min.apply(null, all.map((b) => b[1])) - 8;
+      const s = svg('svg', { viewBox: [x0, y0, Math.max.apply(null, all.map((b) => b[2])) - x0 + 8, Math.max.apply(null, all.map((b) => b[3])) - y0 + 8].join(' '), class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
       f.stairs.forEach((st) => s.append(svg('rect', { class: 'fp-stairs', x: st[0], y: st[1], width: st[2], height: st[3] })));
-      f.rooms.forEach((r) => {
-        const o = rooms[r.key] || {}, g = svg('g', { class: 'fp-room ' + (o.status || 'none') });
+      f.rooms.forEach((r, ri) => {
+        const o = rooms[r.key] || {}, g = svg('g', { class: 'fp-room ' + (o.heat || 'none') }), bb = all[ri];
         g.append(svg('polygon', { points: r.points }));
-        const small = r.w < 110, lines = [];
-        g.append(svg('text', { class: 'fp-name', x: r.cx, y: r.cy - 14, 'text-anchor': 'middle' }, r.name));
-        if (o.temp !== null && o.temp !== undefined) g.append(svg('text', { class: 'fp-temp', x: r.cx, y: r.cy + 14, 'text-anchor': 'middle' }, fmt(o.temp, '\u00B0')));
-        (o.people || []).slice(0, 4).forEach((p, i, a) => { const x = r.cx + (i - (a.length - 1) / 2) * 30, y = r.cy + 40;
-          const pg = svg('g', { class: 'fp-person' + (p.confidence && p.confidence !== 'high' ? ' likely' : '') }); pg.append(svg('circle', { cx: x, cy: y, r: 13 }), svg('text', { x: x, y: y + 4, 'text-anchor': 'middle' }, initials(p.name))); pg.append(svg('title', {}, p.name + (p.confidence ? ' (likely, ' + p.confidence + ')' : ' (likely)'))); g.append(pg); lines.push(p.name); });
-        if ((o.batteries || []).length) { const x = r.cx + (small ? 0 : 0), y = r.cy - 48; const bg = svg('g', { class: 'fp-batt' }); bg.append(svg('path', { d: 'M' + x + ',' + (y - 10) + ' L' + (x + 11) + ',' + (y + 9) + ' L' + (x - 11) + ',' + (y + 9) + ' Z' }), svg('title', {}, 'Battery due: ' + o.batteries.map((b) => b.name).join(', '))); g.append(bg); }
+        const small = r.w < 110, hasTemp = o.temp !== null && o.temp !== undefined, people = (o.people || []).slice(0, 3);
+        const flags = [o.heating ? '♨️' : '', o.fire ? '🔥' : '', o.motion ? '🚶' : '', ((o.batteries || []).length || (notes.some((n) => n.room === r.key && n.kind === 'valve'))) ? '⚠️' : ''].filter(Boolean);
+        const top = r.cy - (people.length ? 50 : 20);
+        if (flags.length) g.append(svg('text', { class: 'fp-flags', x: r.cx, y: top - 22, 'text-anchor': 'middle' }, flags.join(' ')));
+        g.append(svg('text', { class: 'fp-name' + (small ? ' sm' : ''), x: r.cx, y: hasTemp || people.length ? top : r.cy + 6, 'text-anchor': 'middle' }, r.name));
+        if (hasTemp) g.append(svg('text', { class: 'fp-temp', x: r.cx, y: top + 26, 'text-anchor': 'middle' }, fmt(o.temp, '°')));
+        people.forEach((p, i, a) => { const x = r.cx + (i - (a.length - 1) / 2) * 46, y = top + 70, id = 'fp-' + f.slug + '-' + ri + '-' + i;
+          const pg = svg('g', { class: 'fp-person' + (p.confidence && p.confidence !== 'high' ? ' likely' : '') });
+          pg.append(svg('circle', { cx: x, cy: y, r: 22 }));
+          if (p.picture) { const cp = svg('clipPath', { id: id }); cp.append(svg('circle', { cx: x, cy: y, r: 22 })); pg.append(cp); const im = svg('image', { href: base + p.picture, x: x - 22, y: y - 22, width: 44, height: 44, 'clip-path': 'url(#' + id + ')', preserveAspectRatio: 'xMidYMid slice' }); pg.append(im); }
+          else pg.append(svg('text', { x: x, y: y + 5, 'text-anchor': 'middle' }, initials(p.name)));
+          pg.append(svg('circle', { class: 'ring', cx: x, cy: y, r: 22 }), svg('title', {}, p.name + ' (likely)')); g.append(pg); });
+        const ops = (o.openings || []).slice(0, 6);
+        ops.forEach((op, i, a) => { const x = r.cx + (i - (a.length - 1) / 2) * 26, y = bb[3] - 14, bad = op.open || op.unlocked;
+          const og = svg('g', { class: 'fp-open' + (bad ? ' bad' : '') }); if (bad) og.append(svg('circle', { cx: x, cy: y - 5, r: 13 }));
+          og.append(svg('text', { x: x, y: y, 'text-anchor': 'middle' }, op.kind === 'lock' ? (op.unlocked ? '🔓' : '🔒') : OPEN_ICON[op.kind] || '🚪'), svg('title', {}, op.name + (op.open ? ' (open)' : op.unlocked ? ' (unlocked)' : ' (closed)'))); g.append(og); });
         s.append(g);
       });
       holder.replaceChildren(s);
+      const keys = f.rooms.map((r) => r.key), names = {}; f.rooms.forEach((r) => { names[r.key] = r.name; });
+      const here = notes.filter((n) => keys.indexOf(n.room) >= 0);
+      list.replaceChildren();
+      if (here.length) { list.append(el('h3', '', 'To look at on this floor')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + names[n.room] + ': ' + n.text))); }
     }
     drawFloor();
-    c.append(bar, holder);
-    const legend = el('div', 'fp-legend'); [['heating', 'Heating'], ['cold', 'Below target'], ['ok', 'At target'], ['check', 'Check valve'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
-    c.append(legend);
+    c.append(bar, holder, list);
+    const legend = el('div', 'fp-legend'); [['cold', 'Cold'], ['warm', 'Warm'], ['hot', 'Hot'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
+    c.append(legend, el('p', 'fp-emoji', '♨️ heating   🔥 fire lit   🚶 motion   ⚠️ needs a look   🚪 door   🪟 window   🔓 unlocked   Red circle = open or unlocked'));
     const miss = (d.people_home || 0) - (d.people_placed || 0);
     if (miss > 0) c.append(el('p', 'ih-metadata', miss + ' ' + (miss === 1 ? 'person is' : 'people are') + ' home but not placed in a room.'));
-    c.append(el('p', 'ih-metadata', 'Rooms come from Home Assistant climate entities, the Where add-on and the battery forecast. Read-only.'));
+    c.append(el('p', 'ih-metadata', 'Rooms come from Home Assistant areas, climate, door, lock and motion sensors, the Where add-on and the battery forecast. Read-only.'));
     wrap.append(c); return wrap;
   }
 

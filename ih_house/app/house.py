@@ -388,31 +388,109 @@ def _room_key(text):
     return max(hit, key=len) if hit else None
 
 
-def floor_payload(heating, where, batteries):
-    """Per-room overlay: temperature and heating status, people likely there, batteries due. Rooms with nothing to show are left out."""
-    rooms = {}
-    get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'people': [], 'batteries': []})
+SNUG_TEMP = 'sensor.twinguard_temperature'   # the snug has no thermostat; its temperature is the Bosch Twinguard
+# Entities that are never part of a room view: cars, outdoor cameras and appliance doors.
+FLOOR_SKIP = ('t_roc', 'troc', 'cooper', 'volkswagen', 'garage_', 'bsh_', 'doorstate', 'iphone', 'camera', 'person_detected', 'pet_detected',
+              'utility_room_door', 'shed', 'back_garden', 'front_door_', 'side_door_', 'outdoors')
+COLD_BELOW, HOT_ABOVE = 18.0, 23.0     # used when a room has no heating target (the snug)
+TARGET_BAND = 1.0
+
+
+def _heat_class(cur, tgt):
+    """cold = blue, warm = orange, hot = red. Against the target when there is one, else against fixed limits."""
+    if cur is None:
+        return None
+    lo, hi = (tgt - TARGET_BAND, tgt + TARGET_BAND) if tgt is not None else (COLD_BELOW, HOT_ABOVE)
+    return 'cold' if cur < lo else 'hot' if cur > hi else 'warm'
+
+
+def _avatar(by_id, person_name):
+    """URL of the profile picture for a Where person name (matched to person.* by first name), or None."""
+    first = str(person_name or '').strip().lower().split(' ')[0]
+    if not first:
+        return None
+    for eid in sorted(by_id or {}):
+        if eid.startswith('person.'):
+            a = _attrs(by_id[eid])
+            fn = str(a.get('friendly_name') or eid[7:]).lower()
+            if (fn.split(' ')[0] == first or eid[7:].split('_')[0] == first) and str(a.get('entity_picture') or '').startswith('/api/image/serve/'):
+                return 'api/avatar/' + eid[7:]
+    return None
+
+
+def avatar_path(by_id, object_id):
+    """HA path of a person's picture for the avatar route, or None (only person.* pictures under /api/image/serve or /local)."""
+    pic = str(_attrs((by_id or {}).get('person.' + str(object_id))).get('entity_picture') or '')
+    return pic if pic.startswith('/api/image/serve/') and '..' not in pic else None
+
+
+def floor_payload(heating, where, batteries, by_id=None, areas=None, today=None):
+    """Per-room overlay for the Floor plan tab: heat class and temperature, heating and fire emoji flags, motion, people (with picture),
+    door/window/lock states and a short list of things to look at. Rooms with nothing to show are left out."""
+    by_id, areas = by_id or {}, areas or {}
+    rooms, notes = {}, []
+    get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'heat': None, 'heating': False, 'fire': False, 'motion': False,
+                                         'people': [], 'batteries': [], 'openings': []})
     for r in (heating.get('rooms') if isinstance(heating, dict) else None) or []:
-        k = _room_key(str(r.get('id') or '').replace('climate.', ''))
+        k = _room_key(areas.get(r.get('id'))) or _room_key(str(r.get('id') or '').replace('climate.', ''))
         if k and r.get('status') != 'unavailable':
             g = get(k)
             g['temp'], g['target'], g['status'] = r.get('current'), r.get('target'), r.get('status')
+            g['heating'] = g['heating'] or bool(r.get('heating'))
+            if r.get('status') == 'check':
+                notes.append({'room': k, 'kind': 'valve', 'text': '%s: the radiator valve may be stuck.' % r.get('name')})
+    tg = by_id.get(SNUG_TEMP)
+    if _state_ok(tg) and _num(tg.get('state')) is not None and get('snug')['temp'] is None:
+        rooms['snug']['temp'] = _num(tg.get('state'))
+    for k, g in list(rooms.items()):
+        g['heat'] = _heat_class(g['temp'], g['target'])
+    for k in FLOOR_ROOMS:
+        if (by_id.get('input_boolean.%s_fire_lit' % k) or {}).get('state') == 'on':
+            get(k)['fire'] = True
     for p in (where.get('people') if isinstance(where, dict) else None) or []:
         k = _room_key(p.get('room')) if p.get('home') else None
         if k:
-            get(k)['people'].append({'name': str(p.get('person') or '')[:40], 'confidence': str(p.get('confidence') or '')[:12]})
+            get(k)['people'].append({'name': str(p.get('person') or '')[:40], 'confidence': str(p.get('confidence') or '')[:12], 'picture': _avatar(by_id, p.get('person'))})
     for b in (batteries.get('forecast') if isinstance(batteries, dict) else None) or []:
         k = _room_key(b.get('area'))
         if k and b.get('due'):
             get(k)['batteries'].append({'name': str(b.get('name') or '')[:60], 'pct': b.get('pct')})
+            why = '%s battery is %s%%' % (b.get('name'), round(b['pct'])) if b.get('pct') is not None else '%s battery needs changing' % b.get('name')
+            when = b.get('days_to_change')
+            try:
+                nice = date.fromisoformat(b.get('change')).strftime('%a %d %b').replace(' 0', ' ')
+            except (TypeError, ValueError):
+                nice = None
+            tail = '; it is overdue.' if when is not None and when < 0 else ('; change it by %s.' % nice) if nice else '.'
+            notes.append({'room': k, 'kind': 'battery', 'text': why + tail})
+    for eid, st in sorted(by_id.items()):
+        k = _room_key(areas.get(eid))
+        if not k or any(w in eid.lower() for w in FLOOR_SKIP) or not eid.startswith(('binary_sensor.', 'lock.')):
+            continue
+        a = _attrs(st)
+        name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' ')).strip()[:50]
+        cls = a.get('device_class')
+        if eid.startswith('lock.'):
+            if _state_ok(st):
+                get(k)['openings'].append({'name': name, 'kind': 'lock', 'open': False, 'unlocked': st.get('state') != 'locked'})
+                if st.get('state') != 'locked':
+                    notes.append({'room': k, 'kind': 'unlocked', 'text': '%s is unlocked.' % name})
+        elif cls in ('motion', 'occupancy'):
+            if st.get('state') == 'on':
+                get(k)['motion'] = True
+        elif cls in ('door', 'window', 'opening') and _state_ok(st):
+            opened = st.get('state') == 'on'
+            get(k)['openings'].append({'name': name, 'kind': 'window' if cls == 'window' else 'door', 'open': opened, 'unlocked': False})
+            if opened:
+                notes.append({'room': k, 'kind': 'open', 'text': '%s is open.' % name})
     home = [p for p in ((where or {}).get('people') or []) if p.get('home')]
     placed = sum(len(v['people']) for v in rooms.values())
-    return {'available': bool(rooms), 'rooms': rooms, 'people_home': len(home), 'people_placed': placed}
+    return {'available': bool(rooms), 'rooms': rooms, 'notes': notes[:30], 'people_home': len(home), 'people_placed': placed}
 
 
 def _b_floor(c):
     d = c['done']
-    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'))
+    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'), c['by_id'], ((c.get('reg') or {}).get('areas')), c.get('today'))
 
 
 # ---------------------------------------------------------------- networks (PROTOTYPE: from entities only; no registry or integration calls)

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.1] - 2026-12-11
+- Floor plan: rooms are blue (cold), orange (warm) or red (hot); emoji for heating, a lit fire and motion; bigger people with profile pictures (served by the add-on from the HA person pictures); doors, windows and locks with a red circle when open or unlocked; a "To look at" list that says what is wrong (battery level and change date, open or unlocked, stuck valve).
+- Floor plan: thermostats are matched to rooms by their Home Assistant area (Rob's Room and the first-floor Bathroom were missing), short labels for the landings, WC and bathroom, labels no longer clipped, and the drawing is cropped to the house.
+- Floor plan: the Snug shows its temperature from the Twinguard sensor (the room has no thermostat).
+
 ## [0.5.0] - 2026-12-11
 - New Floor plan tab (task 656): the ground, first and second floor outlines from the old Floorplan dashboard, each room coloured by heating status with its temperature, people likely in the room (from Where) and a marker for batteries due soon. Read-only; the car is not shown.
 
