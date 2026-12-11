@@ -168,3 +168,8 @@ body.t-merging main{padding-bottom:230px}
 .t-comment-compose{margin-top:18px;padding-top:16px;border-top:1px solid var(--ih-line)}
 @media(max-width:600px){.t-overview,.t-detail-new ih-card{padding:16px}.t-overview h2{font-size:22px}}
 .ih-page-heading #tools-menu{margin-left:auto}
+
+.t-plan-section{border-top:1px solid var(--ih-border,#8884);padding-top:8px;margin-top:8px}
+.t-diff{font-family:monospace;font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+.t-diff-line[data-op=add]{background:#2a7a3a33}
+.t-diff-line[data-op=del]{background:#b0302f33;text-decoration:line-through}
