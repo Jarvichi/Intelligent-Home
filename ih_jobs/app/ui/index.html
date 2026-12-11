@@ -17,32 +17,21 @@
     <main class="jb-main">
       <div class="ih-page-heading">
         <h1>Jobs</h1>
-        <ih-status id="health" class="jb-pill" status="unknown" role="status" aria-live="polite">Checking…</ih-status>
+        <span class="jb-head-chips">
+          <ih-status id="health" class="jb-pill" status="unknown" role="status" aria-live="polite">Checking…</ih-status>
+          <button id="mode-chip" class="jb-tag jb-chip" type="button" hidden aria-expanded="false" aria-controls="mode-chip-text"></button>
+        </span>
       </div>
       <p id="lede" class="jb-lede">Runs the house's scheduled jobs and watches over the Jobs family.</p>
 
+      <p id="mode-chip-text" class="ih-metadata" hidden></p>
       <ih-card class="jb-card" aria-labelledby="now-title">
         <h2 id="now-title">What matters now</h2>
         <p id="now-sub" class="jb-sub" role="status">Loading job results…</p>
+        <div id="attention" class="jb-attention" hidden></div>
         <div id="tiles" class="jb-tiles" hidden></div>
         <p class="ih-metadata jb-note">Results count from when Jobs last started. A success can be a skip or a test run, so it does not prove anything was delivered.</p>
         <div class="jb-actions"><button id="check" class="jb-btn primary" type="button">Check again</button></div>
-      </ih-card>
-
-      <ih-card id="family-card" class="jb-card" aria-labelledby="family-title" hidden>
-        <h2 id="family-title">Family add-ons</h2>
-        <p id="family-sub" class="jb-sub"></p>
-        <div id="family-rows"></div>
-        <p id="family-note" class="ih-metadata" hidden></p>
-      </ih-card>
-
-      <p class="ih-metadata jb-note">Bus types are now in IH Transport. <a href="batteries">Batteries</a> shows which house batteries need changing.</p>
-
-      <ih-card id="trust-card" class="jb-card" aria-labelledby="trust-title" hidden>
-        <h2 id="trust-title">AI trust test</h2>
-        <p id="trust-sub" class="jb-sub" role="status"></p>
-        <div id="trust-rows"></div>
-        <p class="ih-metadata jb-note">Monthly test of the outside AIs, scores out of 100. Only names and scores are shown, never the questions or answers.</p>
       </ih-card>
 
       <ih-card id="gh-card" class="jb-card" aria-labelledby="gh-title" hidden>

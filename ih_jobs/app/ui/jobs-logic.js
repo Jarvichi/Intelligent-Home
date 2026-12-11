@@ -109,6 +109,52 @@
     return c;
   }
 
+
+  // Mode chip: only for modes that are NOT normal. A healthy live job shows nothing.
+  const MODE_CHIP = {
+    dry: { label: 'Test mode', cls: 'warn', text: 'Test mode: it runs and logs what it would do, but changes nothing in the house.' },
+    off: { label: 'Off', cls: '', text: 'Switched off: it never runs.' },
+    paused: { label: 'Paused', cls: 'warn', text: 'Paused: it is waiting and will not run until it is resumed.' }
+  };
+  function modeChip(mode) { return MODE_CHIP[mode] || null; }
+
+  // Turn a raw last error into a plain sentence, a short title and (only when a link is in the text) an action.
+  function plainError(raw) {
+    const text = typeof raw === 'string' ? raw.trim() : '';
+    if (!text) return { title: 'No error was reported', text: 'This job failed but did not say why. Open the details and check the add-on log.', url: null, openPr: false };
+    const url = (text.match(/https?:\/\/[^\s)]+/) || [null])[0];
+    const g = /^PR guard:\s*([^:]+):\s*commits but no PR(?:\s*\(dry[^)]*\))?/i.exec(text);
+    if (g) {
+      const branch = g[1].trim();
+      const dry = /\(dry/i.test(text);
+      return {
+        title: 'Work on "' + branch + '" has no pull request',
+        text: 'The branch "' + branch + '" has saved changes but nobody has asked for them to be reviewed yet.' + (dry ? ' This guard is in test mode, so it did not open one for you.' : ''),
+        url, openPr: !!url,
+        help: url ? null : 'No link is available. Ask Forge to open the pull request for "' + branch + '", or open it on GitHub yourself.'
+      };
+    }
+    if (/not responding|timed? ?out|connection (refused|reset)/i.test(text)) return { title: 'Not responding', text: 'It did not answer in time. ' + (text.length < 120 ? text : ''), url, openPr: false };
+    return { title: 'Last error', text: text.length > 240 ? text.slice(0, 237) + '...' : text, url, openPr: false };
+  }
+
+  // Family add-ons shown as ordinary job rows. A child that is down counts as failed.
+  function childAsJob(c) {
+    const title = typeof c.title === 'string' && c.title ? c.title.replace(/^Intelligent Home - /, '') : String(c.key || 'Child add-on');
+    const up = c.up === true && c.healthy !== false;
+    return {
+      name: title, kind: 'Family add-on', family: true, key: c.key || '', version: c.version || '', up,
+      mode: c.mode === 'live' ? 'live' : 'dry', runs: null, errors: null, last_ok: up ? true : false,
+      last_run: null, last_run_s: typeof c.seen_s_ago === 'number' ? c.seen_s_ago : null, next_run: null,
+      schedule: null, last_error: up ? null : 'Not responding', why: null, last_mode: null
+    };
+  }
+
+  // Everything that needs attention, by name: failed jobs (job rows and family add-ons that are down).
+  function attention(jobs) {
+    return jobs.filter(failed).map((j) => Object.assign({ name: j.name }, plainError(j.last_error)));
+  }
+
   const WAIT_LABEL = { daily: 'daily', event: 'on an event', every: 'repeating', service: 'repeating', none: 'not scheduled' };
   function summarise(jobs, checkedMs) {
     const active = jobs.filter((j) => modeOf(j) !== 'off');
@@ -127,5 +173,5 @@
     return { total: jobs.length, live: c.live, dry: c.dry, off: c.off, failing: failing.map((j) => j.name), errors, last, next, waiting: waiting.length, waitingGroups: groups };
   }
 
-  return { parseMs, modeOf, lastMs, nextMs, hasRun, notRunYet, failed, scheduleKind, scheduleText, formatWhen, whyText, modeLabel, kindLabel, sortJobs, matches, filterJobs, counts, summarise };
+  return { parseMs, modeOf, lastMs, nextMs, hasRun, notRunYet, failed, scheduleKind, scheduleText, formatWhen, whyText, modeLabel, kindLabel, modeChip, plainError, childAsJob, attention, sortJobs, matches, filterJobs, counts, summarise };
 });

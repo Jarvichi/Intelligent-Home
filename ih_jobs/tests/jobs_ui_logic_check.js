@@ -49,4 +49,14 @@ out.sched = [
 out.when = [L.formatWhen(at(5, 9, 25), NOW), L.formatWhen(at(6, 3, 20), NOW), L.formatWhen(at(4, 22, 30), NOW), L.formatWhen(null, NOW)];
 out.why = [L.whyText('live is false'), L.whyText('kill switch file STOP_ALL exists'), L.whyText('something odd'), L.whyText(null)];
 out.words = [L.modeLabel('dry'), L.kindLabel('Plugin'), L.kindLabel('Built-in job')];
+out.chip = { live: L.modeChip('live'), dry: L.modeChip('dry').label, off: L.modeChip('off').label, paused: L.modeChip('paused').label };
+const g = L.plainError('PR guard: ih-x: commits but no PR (dry: not opened)');
+out.err = {
+  guard: { openPr: g.openPr, title: g.title, help: g.help },
+  link: L.plainError('PR guard: ih-x: commits but no PR https://github.com/o/r/pull/1'),
+  empty: L.plainError(null)
+};
+const kidDown = L.childAsJob({ key: 'trust', title: 'Trust', up: false, mode: 'live' });
+out.child = { up: kidDown.up, name: kidDown.name };
+out.attn = L.attention([job('ok'), job('bad', { last_ok: false, last_error: 'boom' }), kidDown, L.childAsJob({ key: 'b', title: 'Backup', up: true, mode: 'live' })]).map((x) => x.name);
 console.log(JSON.stringify(out));
