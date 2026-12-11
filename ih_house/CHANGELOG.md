@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.1] - 2026-12-11
+- The shipped floor plan is a generic example house (two floors, seven rooms, no sensors). Copy it to `/share/ih_house/floorplan.json` and change it to match your home.
+
 ## [0.6.0] - 2026-12-11
 - The floor plan is now a config file: `floorplan.default.json` holds each floor as SVG and, per room, the HA areas, Where names and extra sensors (temperature, fire, motion, doors/windows/locks, climate) that belong to it. Copy it to `/share/ih_house/floorplan.json` to change the drawing or the mapping; a valid copy replaces the shipped one, a broken copy is ignored. The add-on now maps `/share` read-only to read it.
 
