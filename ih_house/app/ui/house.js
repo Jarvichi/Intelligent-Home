@@ -153,7 +153,13 @@
   const OPEN_ICON = { door: '🚪', window: '🪟', lock: '🔒' };
   let floorSlug = 'ground';
   function floor(d) {
-    const plan = window.HOUSE_PLAN || [];
+    const plan = ((d.plan || {}).floors || []).map((f) => {
+      const doc = new DOMParser().parseFromString(f.svg, 'image/svg+xml'), names = d.plan.rooms || {};
+      const rooms = Array.from(doc.querySelectorAll('polygon[data-room]')).map((p) => { const key = p.getAttribute('data-room'), pts = p.getAttribute('points') || '', b = bbox(pts), cfg = names[key] || {};
+        return { key: key, name: cfg.name || key, points: pts, cx: cfg.label ? cfg.label[0] : Math.round((b[0] + b[2]) / 2), cy: cfg.label ? cfg.label[1] : Math.round((b[1] + b[3]) / 2), w: b[2] - b[0] }; });
+      const stairs = Array.from(doc.querySelectorAll('rect.stairs')).map((r) => ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)));
+      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs };
+    }).filter((f) => f.rooms.length);
     if (!plan.length) return unavailable('The floor plan');
     const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows how warm each room is. Pictures show who is likely in the room.');
     const rooms = d.rooms || {}, notes = d.notes || [];

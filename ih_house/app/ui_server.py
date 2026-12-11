@@ -12,7 +12,7 @@ import house
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
 DATA = os.environ.get('IHH_DATA', '/data')
-ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/house.js': 'house.js', '/floorplan-data.js': 'floorplan-data.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
+ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/house.js': 'house.js',  '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
           '/ih-patterns.css': 'ih-patterns.css', '/ih-section-tabs.css': 'ih-section-tabs.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 JSON = 'application/json; charset=utf-8'
@@ -79,6 +79,15 @@ _cache = {'t': 0.0, 'v': None}
 _avatars = {}
 
 
+PLAN_OVERRIDE = os.environ.get('IHH_PLAN', '/share/ih_house/floorplan.json')
+PLAN_DEFAULT = Path(__file__).with_name('floorplan.default.json')
+
+
+def plan():
+    """The floor plan config: /share/ih_house/floorplan.json when it is valid, else the one shipped with the add-on."""
+    return house.load_plan(lambda: Path(PLAN_OVERRIDE).read_text(), lambda: PLAN_DEFAULT.read_text())
+
+
 def load_all(ha=None, opts=None, now=None, where=None):
     """All four payloads from one states read. A failed read gives 'not available' payloads."""
     opts = opts if opts is not None else options()
@@ -91,7 +100,7 @@ def load_all(ha=None, opts=None, now=None, where=None):
     except Exception:
         zha = None
     reg = fetch_registry(ha, by_id)
-    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg)
+    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg, plan=plan())
     out['ha_ok'] = bool(by_id)
     return out
 
