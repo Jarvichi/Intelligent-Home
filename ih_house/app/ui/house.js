@@ -145,6 +145,47 @@
     btns.forEach((b) => { b.disabled = false; });
   }
 
+  /* ---- Floor plan (outlines in floorplan-data.js; overlay from api/house `floor`) ---- */
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in (attrs || {})) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = String(text); return n; };
+  const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  let floorSlug = 'ground';
+  function floor(d) {
+    const plan = window.HOUSE_PLAN || [];
+    if (!plan.length) return unavailable('The floor plan');
+    const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows heating. Circles are people likely in that room; a triangle marks a battery due soon.');
+    const rooms = d.rooms || {};
+    const bar = el('div', 'fp-floors'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Floor');
+    const holder = el('div', 'fp-holder');
+    plan.forEach((f) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', f.title); b.type = 'button'; b.setAttribute('aria-pressed', f.slug === floorSlug ? 'true' : 'false');
+      b.addEventListener('click', () => { floorSlug = f.slug; bar.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', plan[i].slug === floorSlug ? 'true' : 'false')); drawFloor(); }); bar.append(b); });
+    function drawFloor() {
+      const f = plan.find((x) => x.slug === floorSlug) || plan[0];
+      const s = svg('svg', { viewBox: f.viewBox, class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
+      f.stairs.forEach((st) => s.append(svg('rect', { class: 'fp-stairs', x: st[0], y: st[1], width: st[2], height: st[3] })));
+      f.rooms.forEach((r) => {
+        const o = rooms[r.key] || {}, g = svg('g', { class: 'fp-room ' + (o.status || 'none') });
+        g.append(svg('polygon', { points: r.points }));
+        const small = r.w < 110, lines = [];
+        g.append(svg('text', { class: 'fp-name', x: r.cx, y: r.cy - 14, 'text-anchor': 'middle' }, r.name));
+        if (o.temp !== null && o.temp !== undefined) g.append(svg('text', { class: 'fp-temp', x: r.cx, y: r.cy + 14, 'text-anchor': 'middle' }, fmt(o.temp, '\u00B0')));
+        (o.people || []).slice(0, 4).forEach((p, i, a) => { const x = r.cx + (i - (a.length - 1) / 2) * 30, y = r.cy + 40;
+          const pg = svg('g', { class: 'fp-person' + (p.confidence && p.confidence !== 'high' ? ' likely' : '') }); pg.append(svg('circle', { cx: x, cy: y, r: 13 }), svg('text', { x: x, y: y + 4, 'text-anchor': 'middle' }, initials(p.name))); pg.append(svg('title', {}, p.name + (p.confidence ? ' (likely, ' + p.confidence + ')' : ' (likely)'))); g.append(pg); lines.push(p.name); });
+        if ((o.batteries || []).length) { const x = r.cx + (small ? 0 : 0), y = r.cy - 48; const bg = svg('g', { class: 'fp-batt' }); bg.append(svg('path', { d: 'M' + x + ',' + (y - 10) + ' L' + (x + 11) + ',' + (y + 9) + ' L' + (x - 11) + ',' + (y + 9) + ' Z' }), svg('title', {}, 'Battery due: ' + o.batteries.map((b) => b.name).join(', '))); g.append(bg); }
+        s.append(g);
+      });
+      holder.replaceChildren(s);
+    }
+    drawFloor();
+    c.append(bar, holder);
+    const legend = el('div', 'fp-legend'); [['heating', 'Heating'], ['cold', 'Below target'], ['ok', 'At target'], ['check', 'Check valve'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
+    c.append(legend);
+    const miss = (d.people_home || 0) - (d.people_placed || 0);
+    if (miss > 0) c.append(el('p', 'ih-metadata', miss + ' ' + (miss === 1 ? 'person is' : 'people are') + ' home but not placed in a room.'));
+    c.append(el('p', 'ih-metadata', 'Rooms come from Home Assistant climate entities, the Where add-on and the battery forecast. Read-only.'));
+    wrap.append(c); return wrap;
+  }
+
   /* ---- Security ---- */
   function security(d) {
     if (!d.available) return unavailable('Security');
@@ -194,7 +235,7 @@
     return wrap;
   }
 
-  const RENDER = { networks, status, heating, where, batteries, security, energy };
+  const RENDER = { floor, networks, status, heating, where, batteries, security, energy };
 
   function drawTabs() {
     const nav = $('tabs'); nav.replaceChildren();

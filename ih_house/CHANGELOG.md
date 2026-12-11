@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-12-11
+- New Floor plan tab (task 656): the ground, first and second floor outlines from the old Floorplan dashboard, each room coloured by heating status with its temperature, people likely in the room (from Where) and a marker for batteries due soon. Read-only; the car is not shown.
+
 ## [0.4.1] - 2026-12-11
 - Heating: the car's climate control (climate.garage_volkswagen_*) is never shown as a room.
 
