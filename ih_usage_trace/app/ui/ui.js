@@ -38,7 +38,11 @@
     var others = st.sources.filter(function (s) { return !KNOWN[s]; });
     return SPARE[Math.min(others.indexOf(source), SPARE.length - 1)] || SPARE[0];
   }
-  function period() { return parseInt($('f-period').value, 10) || 0; }
+  // Filters: the shared ih-filter-panel. Period is one of its selects; its neutral option is the default, "Last 24 hours".
+  var PERIODS = [['3600', 'Last hour'], ['21600', 'Last 6 hours'], ['259200', 'Last 3 days'], ['604800', 'Last 7 days'], ['2592000', 'Last 30 days'], ['0', 'All kept']];
+  var panel = $('events-filter'), fieldSig = '';
+  function fv() { return panel.values ? panel.values() : { search: '', source: '', period: '' }; }
+  function period() { var v = fv().period; return v === '' || v === undefined ? 86400 : (parseInt(v, 10) || 0); }
   function nowTs() { return Math.floor(Date.now() / 1000); }
   // Limits of the loaded data. Pan and zoom stay inside them.
   function bounds() {
@@ -55,7 +59,7 @@
   }
   function overlaps(e, w) { return e.shown_end >= w.from && e.start <= w.to; }
   function matches(e) {
-    var q = $('f-search').value.trim().toLowerCase(), s = $('f-source').value;
+    var v = fv(), q = v.search.trim().toLowerCase(), s = v.source;
     if (s && e.source !== s) return false;
     if (q && (e.label + ' ' + e.ref).toLowerCase().indexOf(q) < 0) return false;
     return true;
@@ -88,7 +92,7 @@
   function draw() {
     var host = $('plot'), w = win();
     var evs = st.events.filter(matches);
-    var lanes = st.sources.filter(function (s) { return !$('f-source').value || s === $('f-source').value; });
+    var src = fv().source, lanes = st.sources.filter(function (s) { return !src || s === src; });
     var from = w.from, to = w.to;
     var W = Math.max(320, host.clientWidth || 640), small = W < 520;
     var m = { l: 36, r: 10, t: 10, b: 22 }, ph = small ? 170 : 220, lane = 22, H = m.t + ph + m.b + 8 + lanes.length * lane;
@@ -179,24 +183,25 @@
     $('chart-note').textContent = st.series.length ? 'Drag to pan, pinch or scroll to zoom (down to 10 minutes). Usage is sampled about every 5 minutes, so an event is matched to a rise by time window. Hover or focus a band for its label.' : 'No usage samples yet. The first one arrives within 5 minutes of the add-on starting.';
   }
 
+  var evTable = $('events'), jumpTable = $('jumps');
+  evTable.columns = [
+    { key: 'start', label: 'Start', render: function (e) { return fmt(e.start); } },
+    { key: 'source', label: 'Source' },
+    { key: 'label', label: 'Label', primary: true },
+    { key: 'ref', label: 'Reference' },
+    { key: 'length', label: 'Length', sortValue: function (e) { return e.end === null ? 1e12 : e.end - e.start; }, render: function (e) { return e.end === null ? 'open' : len(e.end - e.start); } }
+  ];
+  evTable.rowId = function (e) { return e.id !== undefined ? e.id : e.source + '|' + e.ref + '|' + e.start; };
+  jumpTable.columns = [
+    { key: 'ts', label: 'Time', primary: true, render: function (j) { return fmt(j.ts); } },
+    { key: 'measure', label: 'Measure', render: function (j) { return j.metric === 'session' ? 'Session' : 'Week'; } },
+    { key: 'rise', label: 'Rise (points)', render: function (j) { return '+' + j.rise; } }
+  ];
+  jumpTable.rowId = function (j) { return j.metric + '|' + j.ts; };
   function fillTables() {
     var w = win(), from = w.from;
-    var evs = st.events.filter(matches).filter(function (e) { return overlaps(e, w); }), tb = $('events').tBodies[0];
-    clear(tb);
-    evs.forEach(function (e) {
-      tb.appendChild(el('tr', {}, [el('td', { text: fmt(e.start) }), el('td', { text: e.source }), el('td', { text: e.label }), el('td', { text: e.ref }),
-        el('td', { text: e.end === null ? 'open' : len(e.end - e.start) })]));
-    });
-    $('events').hidden = !evs.length;
-    $('events-empty').hidden = !!evs.length;
-    $('f-count').textContent = evs.length + (evs.length === 1 ? ' event' : ' events');
-    var js = st.jumps.filter(function (j) { return j.ts >= from && j.ts <= w.to; }).reverse(), jb = $('jumps').tBodies[0];
-    clear(jb);
-    js.forEach(function (j) {
-      jb.appendChild(el('tr', {}, [el('td', { text: fmt(j.ts) }), el('td', { text: j.metric === 'session' ? 'Session' : 'Week' }), el('td', { text: '+' + j.rise })]));
-    });
-    $('jumps').hidden = !js.length;
-    $('jumps-empty').hidden = !!js.length;
+    evTable.rows = st.events.filter(matches).filter(function (e) { return overlaps(e, w); });
+    jumpTable.rows = st.jumps.filter(function (j) { return j.ts >= from && j.ts <= w.to; });
   }
 
   function render() { fillTables(); draw(); }
@@ -209,18 +214,37 @@
     return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + m + 'm ' + s + 's';
   }
   function tick() {
-    var box = $('clock-text'), tile = $('clock').parentNode, state = 'no_data', text = 'No data', hrs = null;
+    var box = $('clock'), state = 'no_data', text = 'No data', hrs = null;
     if (cd && cd.state !== 'no_data') {
       var left = cd.target_ts - (Date.now() / 1000 + offset);
       if (cd.state === 'under' || left <= 0) { state = 'under'; text = 'Under pace'; hrs = 0; }
       else { state = 'counting'; text = dhms(left); hrs = left / 3600; }
     }
-    tile.setAttribute('data-state', state);
-    if (box.textContent !== text) { box.textContent = text; $('clock').setAttribute('aria-label', text); }
+    if (box.getAttribute('value') !== text) { box.setAttribute('value', text); box.setAttribute('aria-label', text); }
+    if (state === 'under') box.setAttribute('tone', 'ok'); else box.removeAttribute('tone');
     window.dispatchEvent(new CustomEvent('ih-clock', {detail: {hours: hrs}}));
   }
   function loadClock() {
     return api('/countdown').then(function (d) { cd = d; offset = d.server_ts - Date.now() / 1000; tick(); }).catch(function () { cd = null; tick(); });
+  }
+
+  function setHealth(status, label) { $('health').setAttribute('status', status); $('health').setAttribute('label', label); }
+  // The panel's fields setter rebuilds the selects, so only call it when the sources changed, and put the user's choices back.
+  function setSources() {
+    var sig = st.sources.join('|');
+    if (sig === fieldSig && panel.fields && panel.fields.length) return;
+    var keep = panel.values ? fv() : {};
+    fieldSig = sig;
+    panel.fields = [
+      { key: 'source', label: 'Source', options: st.sources.map(function (x) { return { value: x, label: x }; }) },
+      { key: 'period', label: 'Period', all: 'Last 24 hours', options: PERIODS.map(function (p) { return { value: p[0], label: p[1] }; }) }
+    ];
+    var sels = panel.querySelectorAll('select');
+    ['source', 'period'].forEach(function (k, i) {
+      var ok = Array.prototype.some.call(sels[i].options, function (o) { return o.value === (keep[k] || ''); });
+      if (keep[k] && ok) sels[i].value = keep[k];
+    });
+    sels[0].dispatchEvent(new Event('change'));
   }
 
   function load() {
@@ -231,20 +255,14 @@
       var set = {};
       st.events.forEach(function (e) { set[e.source] = 1; });
       st.sources = Object.keys(KNOWN).filter(function (k) { return set[k]; }).concat(Object.keys(set).filter(function (k) { return !KNOWN[k]; }).sort());
-      var sel = $('f-source'), cur = sel.value;
-      clear(sel);
-      sel.appendChild(el('option', { value: '', text: 'All' }));
-      st.sources.forEach(function (x) { sel.appendChild(el('option', { value: x, text: x })); });
-      sel.value = st.sources.indexOf(cur) >= 0 ? cur : '';
-      var s = $('service-status');
-      s.setAttribute('status', 'ok');
-      s.textContent = st.mode === 'live' ? 'Live' : 'Shadow: events are not stored yet';
+      setSources();
+      setHealth('ok', 'All healthy');
+      $('mode-chip').setAttribute('mode', st.mode === 'live' ? 'live' : 'dry');
+      $('mode-chip').setAttribute('explain', 'Test mode: usage is still recorded, but events sent by other add-ons are only logged, so the Events list stays empty until this is switched to live.');
       $('access').textContent = 'A rise of ' + st.threshold + ' points or more in one step with no event is flagged. Version ' + r[2].version + '.';
       render();
     }).catch(function (e) {
-      var s = $('service-status');
-      s.setAttribute('status', 'error');
-      s.textContent = 'Could not load: ' + e.message;
+      setHealth('failed', 'Could not load: ' + e.message);
     });
   }
 
@@ -309,11 +327,13 @@
 
   function init() {
     initGestures();
-    fetch('ui.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (i) { $('purpose').textContent = i.purpose || ''; }).catch(function () {});
-    $('f-search').addEventListener('input', render);
-    $('f-source').addEventListener('change', render);
-    $('f-period').addEventListener('change', function () { st.view = null; load(); });
-    $('f-clear').addEventListener('click', function () { $('f-search').value = ''; $('f-source').value = ''; $('f-period').value = '86400'; st.view = null; load(); });
+    fetch('ui.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (i) { if (i.purpose) $('heading').setAttribute('description', i.purpose); }).catch(function () {});
+    panel.fields = [{ key: 'source', label: 'Source', options: [] }, { key: 'period', label: 'Period', all: 'Last 24 hours', options: PERIODS.map(function (p) { return { value: p[0], label: p[1] }; }) }];
+    // A search or source change only redraws. A new period needs a new read from the server.
+    var shown = period();
+    panel.addEventListener('ih-filter', function () {
+      if (period() !== shown) { shown = period(); st.view = null; load(); } else render();
+    });
     var tm;
     window.addEventListener('resize', function () { clearTimeout(tm); tm = setTimeout(draw, 120); });
     load();

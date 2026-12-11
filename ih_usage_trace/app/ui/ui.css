@@ -1,17 +1,7 @@
-/* ih_usage_trace page. Colours and radii come from ih-ui.css tokens. Chart colours: validated reference categorical palette, light and dark. Filter block follows the standard filter UI: search + count, labelled selects, Clear. */
+/* ih_usage_trace page. Colours and radii come from ih-ui.css tokens. Chart colours: validated reference categorical palette, light and dark. Page-local pieces only: the chart, the gauges and the event colours. Filters, tables, cards, metrics and the section switch are the shared ih_ui components (ih-elements.css). */
 :root{--u-line-session:#2a78d6;--u-line-week:#c24a1a;--u-src-assistant:#e87ba4;--u-src-worker:#6250d6;--u-src-task-channel:#eda100;--u-src-inbox-sort:#1baf7a;--u-src-other:#e34948;--u-src-other2:#008300;--u-jump:#9a650e}
 @media (prefers-color-scheme:dark){:root{--u-line-session:#3987e5;--u-line-week:#e8825a;--u-src-assistant:#d55181;--u-src-worker:#9085e9;--u-src-task-channel:#c98500;--u-src-inbox-sort:#199e70;--u-src-other:#e66767;--u-src-other2:#0ca30c;--u-jump:#ffd17e}}
 [hidden]{display:none!important}
-.t-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.t-button{min-height:44px;padding:8px 14px;border:1px solid var(--ih-line);border-radius:10px;background:var(--ih-surface);color:var(--ih-text);font:inherit;cursor:pointer}
-.t-button:hover{background:var(--ih-surface-raised)}
-.t-search-row input,.t-filter-grid select{min-height:44px;width:100%;min-width:0;padding:8px 10px;border:1px solid var(--ih-line);border-radius:10px;background:var(--ih-surface);color:var(--ih-text);font:inherit}
-.t-filter{margin:16px 0}
-.t-search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;margin-bottom:8px}
-.t-filter-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-rows:auto 44px;column-gap:8px;row-gap:4px}
-.t-filter-grid label{color:var(--ih-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t-filter-grid select,.t-filter-grid .t-button{height:44px;text-overflow:ellipsis}
-section h2{font-size:18px;margin:24px 0 8px}
 .u-chart{position:relative}
 .u-plot{position:relative;width:100%;border:1px solid var(--ih-line);border-radius:var(--ih-radius-panel);background:var(--ih-surface);overflow:hidden}
 .u-plot svg{display:block;width:100%;height:auto;touch-action:pan-y}
@@ -33,31 +23,13 @@ section h2{font-size:18px;margin:24px 0 8px}
 .u-swatch[data-k=week]{height:0;border-top:3px dashed var(--u-line-week);border-radius:0}
 .u-swatch[data-k=jump]{width:10px;height:10px;border-radius:50%;background:var(--u-jump)}
 .u-tip{position:absolute;z-index:5;max-width:260px;padding:8px 10px;border:1px solid var(--ih-line);border-radius:8px;background:var(--ih-surface);color:var(--ih-text);box-shadow:var(--ih-shadow);font-size:12px;line-height:1.4;pointer-events:none}
-.u-scroll{overflow-x:auto}
-.u-table{width:100%;border-collapse:collapse;font-size:13px}
-.u-table th,.u-table td{padding:8px 10px;border-bottom:1px solid var(--ih-line);text-align:left;white-space:nowrap}
-.u-table th{color:var(--ih-muted);font-weight:600}
-.u-table td:nth-child(3){white-space:normal;overflow-wrap:anywhere}
 
-.u-clock{margin:0}
-.u-clock-face{display:block}
-.u-clock-text{display:block;font-size:clamp(28px,8vw,48px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.u-clock[data-state=under] .u-clock-text{color:var(--u-line-session)}
-.u-clock[data-state=no_data] .u-clock-text{color:var(--ih-muted)}
 
-.u-tabs{display:flex;gap:4px;overflow-x:auto;margin:16px 0;padding:4px;border:1px solid var(--border);border-radius:var(--radius);background:var(--muted)}
-.u-tab{flex:1 0 auto;min-height:44px;padding:8px 14px;border:0;border-radius:calc(var(--radius) - 2px);background:transparent;color:var(--muted-foreground);font:inherit;cursor:pointer}
-.u-tab[aria-selected=true]{background:var(--card);color:var(--card-foreground);box-shadow:var(--ih-shadow);font-weight:600}
-.u-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:20px 0}
-.u-metric h2{margin:0 0 8px;font-size:14px;color:var(--muted-foreground)}.u-metric strong{display:block;font-size:26px;line-height:1.2}.u-metric progress{display:block;width:100%;height:8px;margin:12px 0;accent-color:var(--primary)}.u-metric p{margin:8px 0 0}
-.u-plan-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.u-plan-filters label{display:grid;gap:4px;flex:1 1 150px;font-size:13px;color:var(--muted-foreground)}
 .u-pace-line{fill:none;stroke-width:2.5}.u-pace-target{stroke:var(--u-line-session);stroke-dasharray:6 4}.u-pace-used{stroke:var(--u-line-week)}
 
 .u-gauge{max-width:210px;margin:8px auto 0}.u-gauge svg{display:block;width:100%;height:auto;overflow:visible}.u-gauge-segment{fill:none;stroke-width:12;stroke-linecap:butt}.u-gauge-segment.good{stroke:#2a9d62}.u-gauge-segment.warning{stroke:#dda521}.u-gauge-segment.danger{stroke:#da5b5b}.u-gauge-needle{stroke:var(--foreground);stroke-width:3;stroke-linecap:round}.u-gauge-hub{fill:var(--foreground)}.u-gauge text{fill:var(--muted-foreground);font:11px var(--ih-font)}
-.u-metric .u-clock-text{font-size:24px;white-space:nowrap}
-.u-metric .u-clock[data-state=under] .u-clock-text{font-size:22px;line-height:31px}
 
 .u-zoom{display:flex;gap:8px;margin:0 0 8px}
-.u-zoom .t-button{min-width:44px;min-height:44px}
+.u-field{display:grid;gap:4px;font-size:13px;color:var(--muted-foreground);max-width:320px}
 #plot{touch-action:none;cursor:grab;user-select:none}
 #plot svg{touch-action:none}

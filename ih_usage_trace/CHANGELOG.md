@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-11
+- Usage page rebuilt on the shared IH page components (task #648, after Andrew's UI review). Today's plan is now a sortable table (Time, Task, Status, For, Type) with the shared filter panel (search, Status, For, Type, "Reset filters") and a count in the list header ("12 items", or "Showing 4 of 12 items"). On a phone each row becomes a card, so nothing is clipped or wider than the screen; tap a row to read the full task. Status shows a Done / Upcoming / Attention / Skipped chip.
+- The "Live" badge is gone. A chip appears only when something is not normal: "Events not stored" (test mode, tap for the reason) or "Could not load".
+- Events tab: the filter is the shared panel (search, Source, Period; Reset filters returns to Last 24 hours). Events and Unattributed jumps are sortable tables that become cards on a phone. Weekly tab: the four breakdowns are sortable tables in cards.
+- Usage tab: the Usage / Today / Events / Weekly switch, the gauge cards and the headings use shared components. Gauges and the charts stay page-local. Refreshed `ih-ui.js` and `ih-ui.css` and added `ih-elements.js` and `ih-elements.css` (copies from `ih_ui/`; the older ih-ui.js defined plain ih-card, ih-metric and ih-button elements that would block the real ones). No data or server change.
+
 ## [0.6.1] - 2026-12-10
 - Changelog headings now use the `## [version]` form so the top entry matches the version. No code change.
 
