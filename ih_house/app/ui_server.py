@@ -65,7 +65,7 @@ def fetch_registry(ha, by_id):
         areas, devs2, ents2 = h.ws_many([{'type': 'config/area_registry/list'}, {'type': 'config/device_registry/list'}, {'type': 'config/entity_registry/list'}])
         names = {a.get('area_id'): a.get('name') for a in areas or []}
         dev_area = {d.get('id'): d.get('area_id') for d in devs2 or []}
-        out['areas'] = {e['entity_id']: names.get(e.get('area_id') or dev_area.get(e.get('device_id'))) for e in ents2 or [] if str(e.get('entity_id')).startswith('climate.')}
+        out['areas'] = {e['entity_id']: names.get(e.get('area_id') or dev_area.get(e.get('device_id'))) for e in ents2 or [] if str(e.get('entity_id')).startswith(('climate.', 'binary_sensor.', 'lock.'))}
     except Exception:
         pass
     try:
@@ -76,6 +76,7 @@ def fetch_registry(ha, by_id):
 
 
 _cache = {'t': 0.0, 'v': None}
+_avatars = {}
 
 
 def load_all(ha=None, opts=None, now=None, where=None):
@@ -112,6 +113,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_address[0] != PEER:
             return self.send_error(403)
         path = self.path.split('?', 1)[0]
+        if path.startswith('/api/avatar/'):
+            return self.avatar(path[len('/api/avatar/'):])
         if path == '/api/house':
             return self.reply(200, json.dumps(cached_all()).encode(), JSON)
         name = ASSETS.get(path)
@@ -122,6 +125,29 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self.send_error(404)
         self.reply(200, body, TYPES[os.path.splitext(name)[1]])
+
+    def avatar(self, oid):
+        if not oid.replace('_', '').isalnum() or len(oid) > 60:
+            return self.send_error(404)
+        hit = _avatars.get(oid)
+        if not hit or time.time() - hit[0] > 600:
+            try:
+                ha = get_ha()
+                src = house.avatar_path(house.index_states(ha.get('states')), oid)
+                if not src:
+                    return self.send_error(404)
+                req = urllib.request.Request('http://supervisor/core' + src, headers={'Authorization': 'Bearer ' + ha.token})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    hit = (time.time(), (r.headers.get('Content-Type', ''), r.read(2 * 1024 * 1024)))
+                _avatars[oid] = hit
+            except Exception:
+                return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type', hit[1][0] if hit[1][0].startswith('image/') else 'image/jpeg')
+        self.send_header('Content-Length', str(len(hit[1][1])))
+        self.send_header('Cache-Control', 'private, max-age=600')
+        self.end_headers()
+        self.wfile.write(hit[1][1])
 
     def do_POST(self):
         if self.client_address[0] != PEER:
