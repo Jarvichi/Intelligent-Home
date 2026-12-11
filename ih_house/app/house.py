@@ -1,0 +1,383 @@
+"""Pure payload builders for the House page. No network, no clock: callers pass states and `today`.
+Every builder accepts missing or odd data and returns an 'available: False' or empty result, never raises."""
+import re
+from datetime import date
+
+STOCK_PREFIX = 'input_number.battery_stock_'
+BATT_DUE_DAYS = 21
+BATT_DUE_PCT = 25
+HEAT_BELOW_C = 1.0      # a room this far under its target counts as "cold"
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return n if n == n and n not in (float('inf'), float('-inf')) else None
+
+
+def _attrs(st):
+    a = st.get('attributes') if isinstance(st, dict) else None
+    return a if isinstance(a, dict) else {}
+
+
+def index_states(states):
+    """list of HA state dicts -> {entity_id: state dict}. Odd input gives {}."""
+    out = {}
+    for s in (states if isinstance(states, list) else []):
+        if isinstance(s, dict) and isinstance(s.get('entity_id'), str):
+            out[s['entity_id']] = s
+    return out
+
+
+def _state_ok(st):
+    return isinstance(st, dict) and st.get('state') not in (None, 'unknown', 'unavailable')
+
+
+# ---------------------------------------------------------------- heating
+def heating_payload(by_id, exclude=()):
+    """Per-room heating cards from climate.* plus Room Insights sensors (sensor.ih_warmup_<room>, ih_mould_risk, ih_frozen_valves).
+    `exclude` = words; a climate whose entity id contains one is skipped."""
+    words = [str(w).lower() for w in (exclude or []) if str(w).strip()]
+    warm = {}
+    for eid, st in by_id.items():
+        if eid.startswith('sensor.ih_warmup_') and _state_ok(st):
+            warm[eid[len('sensor.ih_warmup_'):]] = _num(st.get('state'))
+    frozen_st = by_id.get('sensor.ih_frozen_valves')
+    frozen_rooms = [str(r).lower() for r in (_attrs(frozen_st).get('rooms') or []) if isinstance(r, str)] if frozen_st else []
+    rooms = []
+    for eid in sorted(by_id):
+        if not eid.startswith('climate.') or any(w in eid.lower() for w in words):
+            continue
+        st = by_id[eid]
+        a = _attrs(st)
+        obj = eid[len('climate.'):]
+        name = str(a.get('friendly_name') or obj.replace('_', ' ').title())[:60]
+        available = _state_ok(st)
+        cur, tgt = _num(a.get('current_temperature')), _num(a.get('temperature'))
+        action = str(a.get('hvac_action') or '')[:12]
+        mode = str(st.get('state') or '')[:12]
+        # Room Insights names its sensors by room; match the room key that the climate id starts with or contains.
+        key = next((k for k in sorted(warm, key=len, reverse=True) if k and (obj == k or obj.startswith(k + '_') or k in obj)), None)
+        is_frozen = any(f and (f in obj or obj in f or f.replace(' ', '_') in obj) for f in frozen_rooms)
+        heating = action in ('heating', 'cooling')    # underfloor climates report cooling while heating (see Room Insights docs)
+        gap = round(tgt - cur, 1) if cur is not None and tgt is not None else None
+        if not available:
+            status = 'unavailable'
+        elif mode == 'off':
+            status = 'off'
+        elif is_frozen:
+            status = 'check'
+        elif heating:
+            status = 'heating'
+        elif gap is not None and gap >= HEAT_BELOW_C:
+            status = 'cold'
+        else:
+            status = 'ok'
+        rooms.append({'id': eid[:80], 'name': name, 'current': cur, 'target': tgt, 'gap': gap, 'status': status,
+                      'heating': bool(heating and available), 'mode': mode,
+                      'warmup_min': warm.get(key) if key else None, 'frozen': is_frozen})
+    rooms.sort(key=lambda r: (r['status'] == 'unavailable', r['name'].lower()))
+    mould_st = by_id.get('sensor.ih_mould_risk')
+    mould = str(mould_st.get('state'))[:10] if _state_ok(mould_st) else None
+    live = [r for r in rooms if r['status'] != 'unavailable']
+    temps = [r for r in live if r['current'] is not None]
+    coldest = min(temps, key=lambda r: r['current']) if temps else None
+    return {'available': bool(rooms), 'rooms': rooms, 'mould': mould,
+            'frozen_count': len([r for r in rooms if r['frozen']]),
+            'insights': bool(warm or frozen_st or mould_st),
+            'summary': {'rooms': len(rooms), 'heating': len([r for r in live if r['heating']]),
+                        'cold': len([r for r in live if r['status'] == 'cold']),
+                        'coldest': {'name': coldest['name'], 'temp': coldest['current']} if coldest else None}}
+
+
+# ---------------------------------------------------------------- where
+def where_payload(raw, by_id=None):
+    """`raw` = the Where add-on's /where answer (dict with `people`) or None. Falls back to person.* states (home or away, no room)."""
+    people = []
+    src = None
+    p = raw.get('people') if isinstance(raw, dict) else None
+    if isinstance(p, dict):
+        p = list(p.values())
+    if isinstance(p, list) and p:
+        src = 'where'
+        for x in p:
+            if not isinstance(x, dict):
+                continue
+            home = x.get('home')
+            people.append({'person': str(x.get('person') or '')[:40], 'home': home if isinstance(home, bool) else None,
+                           'room': str(x['room'])[:40] if x.get('room') else None,
+                           'confidence': str(x.get('confidence') or '')[:12], 'text': str(x.get('text') or '')[:160],
+                           'age_s': _num(x.get('age_s'))})
+    else:
+        for eid in sorted(by_id or {}):
+            if eid.startswith('person.'):
+                st = by_id[eid]
+                if not _state_ok(st):
+                    continue
+                people.append({'person': str(_attrs(st).get('friendly_name') or eid[7:]).replace('_', ' ')[:40],
+                               'home': st.get('state') == 'home', 'room': None, 'confidence': '', 'text': '', 'age_s': None})
+        src = 'person' if people else None
+    people.sort(key=lambda x: (x['home'] is not True, x['person'].lower()))
+    return {'available': bool(people), 'source': src, 'people': people,
+            'stale': bool(raw.get('stale')) if isinstance(raw, dict) else False,
+            'activity': [str(a)[:80] if not isinstance(a, dict) else str(a.get('room') or '')[:40] for a in (raw.get('activity') or [])][:12]
+            if isinstance(raw, dict) and isinstance(raw.get('activity'), list) else [],
+            'notes': [n[:160] for n in (raw.get('notes') or []) if isinstance(n, str)][:5] if isinstance(raw, dict) else []}
+
+
+# ---------------------------------------------------------------- batteries (ported from ih_jobs ui_server.py)
+def battery_audit_rows(rows):
+    out = []
+    for r in (rows if isinstance(rows, list) else []):
+        if not isinstance(r, dict):
+            continue
+        ent = str(r.get('entity') or '')
+        if not ent.startswith(STOCK_PREFIX):
+            continue
+        n = lambda k: int(_num(r.get(k)) or 0)
+        out.append({'type': str(r.get('type') or '')[:20], 'entity': ent[:80], 'devices': n('devices'), 'cells': n('cells'), 'stock': n('stock'),
+                    'soon': n('soon'), 'buy': n('buy'), 'status': str(r.get('status') or '')[:12],
+                    'list': str(r.get('list') or '')[:600], 'soon_list': str(r.get('soon_list') or '')[:600]})
+    return out
+
+
+def battery_payload(forecast, rows, today, audit=None):
+    """forecast = sensor.battery_forecast `forecast` attribute, rows = sensor.battery_swap_log `rows`, audit = sensor.battery_audit `rows`."""
+    out = []
+    for eid, v in (forecast.items() if isinstance(forecast, dict) else []):
+        if not isinstance(v, dict):
+            continue
+        pct = _num(v.get('p'))
+        change = str(v.get('c') or '')[:10]
+        empty = str(v.get('e') or '')[:10]
+        try:
+            left = (date.fromisoformat(change) - today).days
+        except ValueError:
+            change = ''
+            left = None
+        due = (left is not None and left <= BATT_DUE_DAYS) or (pct is not None and pct <= BATT_DUE_PCT)
+        out.append({'id': str(eid)[:80], 'name': str(v.get('n') or eid)[:80], 'area': str(v.get('a') or '')[:40], 'kind': str(v.get('k') or '')[:40],
+                    'type': str(v.get('b') or '')[:60], 'pct': pct, 'change': change, 'empty': empty, 'days_to_change': left,
+                    'due': bool(due), 'blind': bool(v.get('s'))})
+    out.sort(key=lambda r: (r['change'] == '', r['change'], r['pct'] if r['pct'] is not None else 101, r['name'].lower()))
+    log = []
+    for r in (rows if isinstance(rows, list) else []):
+        t = r.get('line') if isinstance(r, dict) else r
+        if isinstance(t, str) and t.strip():
+            log.append(t.strip()[:200])
+    audit_rows = battery_audit_rows(audit)
+    return {'available': bool(out or audit_rows or log), 'forecast': out, 'swap_log': log[-10:][::-1], 'audit': audit_rows}
+
+
+def batteries_from_states(by_id, today):
+    def attr(eid, key):
+        return _attrs(by_id.get(eid)).get(key)
+    return battery_payload(attr('sensor.battery_forecast', 'forecast'), attr('sensor.battery_swap_log', 'rows'), today, attr('sensor.battery_audit', 'rows'))
+
+
+def stock_change(body, ha):
+    """POST /api/battery/stock {type, delta}: only input_number.battery_stock_<type>, delta int -50..50 (not 0), clamped to 0..helper max. -> (http code, dict)."""
+    t = str(body.get('type') or '').lower() if isinstance(body, dict) else ''
+    d = body.get('delta') if isinstance(body, dict) else None
+    if not re.fullmatch(r'[a-z0-9_]{1,20}', t) or isinstance(d, bool) or not isinstance(d, int) or d == 0 or abs(d) > 50:
+        return 400, {'ok': False, 'error': 'Bad request.'}
+    ent = STOCK_PREFIX + t
+    try:
+        st = ha.get('states/' + ent) or {}
+        cur = _num(st.get('state'))
+        mx = _num(_attrs(st).get('max'))
+        if cur is None:
+            return 404, {'ok': False, 'error': 'Unknown stock helper.'}
+        new = max(0, cur + d)
+        if mx is not None:
+            new = min(new, mx)
+        ha.call_service('input_number', 'set_value', {'entity_id': ent, 'value': new})
+        return 200, {'ok': True, 'type': t, 'stock': int(new)}
+    except Exception:
+        return 502, {'ok': False, 'error': 'Home Assistant did not accept the change.'}
+
+
+# ---------------------------------------------------------------- status overview
+def status_payload(heating, where, batteries, security=None, energy=None, networks=None):
+    """Overview cards from the three payloads. Each card says 'available': False when its source is missing."""
+    cards = {}
+    if where.get('available'):
+        home = [p for p in where['people'] if p['home'] is True]
+        cards['where'] = {'available': True, 'home': len(home), 'total': len(where['people']),
+                          'names': [p['person'] + (' (' + p['room'] + ')' if p.get('room') else '') for p in home][:8], 'stale': where.get('stale', False)}
+    else:
+        cards['where'] = {'available': False}
+    if heating.get('available'):
+        s = heating['summary']
+        cards['heating'] = {'available': True, 'rooms': s['rooms'], 'heating': s['heating'], 'cold': s['cold'], 'coldest': s['coldest'], 'mould': heating.get('mould')}
+    else:
+        cards['heating'] = {'available': False}
+    if batteries.get('available'):
+        due = [r for r in batteries['forecast'] if r['due']]
+        buy = [a for a in batteries['audit'] if a['status'] == 'BUY']
+        cards['batteries'] = {'available': True, 'due': len(due), 'buy': [a['type'] for a in buy][:8],
+                              'next': {'name': due[0]['name'], 'change': due[0]['change']} if due else None}
+    else:
+        cards['batteries'] = {'available': False}
+    if security is not None:
+        if security.get('available'):
+            cards['security'] = dict(security['summary'], available=True)
+        else:
+            cards['security'] = {'available': False}
+    if energy is not None:
+        top = (energy.get('power') or [None])[0]
+        cards['energy'] = {'available': bool(energy.get('available')), 'power': top}
+    if networks is not None:
+        z = networks.get('zigbee') or {}
+        cards['networks'] = {'available': bool(networks.get('available')), 'zigbee': z.get('count', 0), 'offline': len(z.get('offline') or [])}
+    issues = []
+    for key, label in (('where', 'Where'), ('heating', 'Heating'), ('batteries', 'Batteries')):
+        if not cards[key]['available']:
+            issues.append(label + ' data is not available')
+    if where.get('stale'):
+        issues.append('Where answer is stale')
+    if heating.get('frozen_count'):
+        issues.append('%d radiator valve(s) look stuck' % heating['frozen_count'])
+    if heating.get('mould') == 'high':
+        issues.append('Mould risk is high')
+    unavailable = [r['name'] for r in heating.get('rooms', []) if r['status'] == 'unavailable']
+    if unavailable:
+        issues.append('%d heating room(s) unavailable' % len(unavailable))
+    if cards.get('networks', {}).get('offline'):
+        issues.append('%d Zigbee device(s) offline' % cards['networks']['offline'])
+    if cards.get('security', {}).get('unlocked'):
+        issues.append('%d lock(s) unlocked' % cards['security']['unlocked'])
+    if cards['batteries'].get('buy'):
+        issues.append('Buy batteries: ' + ', '.join(cards['batteries']['buy']))
+    return {'cards': cards, 'issues': issues}
+
+
+# ---------------------------------------------------------------- security (discovered by domain / device class; read-only)
+SEC_CONTACT_CLASSES = ('door', 'window', 'garage_door', 'opening')
+
+
+def security_payload(by_id):
+    locks, contacts, alarms = [], [], []
+    for eid in sorted(by_id):
+        st = by_id[eid]
+        a = _attrs(st)
+        name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' '))[:60]
+        s = str(st.get('state'))[:20]
+        if eid.startswith('lock.'):
+            locks.append({'id': eid[:80], 'name': name, 'state': s, 'ok': s == 'locked', 'available': _state_ok(st)})
+        elif eid.startswith('alarm_control_panel.'):
+            alarms.append({'id': eid[:80], 'name': name, 'state': s, 'available': _state_ok(st)})
+        elif eid.startswith('binary_sensor.') and a.get('device_class') in SEC_CONTACT_CLASSES:
+            contacts.append({'id': eid[:80], 'name': name, 'state': 'open' if s == 'on' else 'closed' if s == 'off' else s,
+                             'ok': s == 'off', 'available': _state_ok(st), 'kind': a.get('device_class')})
+    unlocked = [x for x in locks if x['available'] and not x['ok']]
+    open_c = [x for x in contacts if x['available'] and not x['ok']]
+    return {'available': bool(locks or contacts or alarms), 'locks': locks, 'contacts': contacts, 'alarms': alarms,
+            'summary': {'unlocked': len(unlocked), 'open': len(open_c), 'locks': len(locks), 'contacts': len(contacts)}}
+
+
+# ---------------------------------------------------------------- energy (PROTOTYPE: found by device class and name words, not by a fixed entity list)
+def energy_payload(by_id):
+    power, energy, money, rates = [], [], [], []
+    for eid in sorted(by_id):
+        if not eid.startswith('sensor.'):
+            continue
+        st = by_id[eid]
+        a = _attrs(st)
+        v = _num(st.get('state'))
+        if v is None:
+            continue
+        row = {'id': eid[:80], 'name': str(a.get('friendly_name') or eid[7:].replace('_', ' '))[:60], 'value': round(v, 3), 'unit': str(a.get('unit_of_measurement') or '')[:12]}
+        dc, low = a.get('device_class'), eid.lower()
+        if dc == 'power':
+            power.append(row)
+        elif dc == 'monetary' or any(w in low for w in ('_cost', 'cost_')):
+            (rates if any(w in low for w in ('rate', 'tariff', 'price', 'standing')) else money).append(row)
+        elif dc == 'energy' and any(w in low for w in ('today', 'daily', 'day')):
+            energy.append(row)
+        elif any(w in low for w in ('tariff', 'rate', 'price')) and a.get('unit_of_measurement'):
+            rates.append(row)
+    power.sort(key=lambda r: -r['value'])
+    return {'available': bool(power or energy or money or rates), 'placeholder': True,
+            'power': power[:8], 'energy_today': energy[:8], 'cost': money[:8], 'rates': rates[:6]}
+
+
+# ---------------------------------------------------------------- tab registry: ONE entry per tab. slug, title, icon, builder(ctx) -> payload
+def _b_heating(c):
+    return heating_payload(c['by_id'], c['exclude'])
+
+
+def _b_where(c):
+    return where_payload(c['where_raw'], c['by_id'])
+
+
+def _b_batteries(c):
+    return batteries_from_states(c['by_id'], c['today'])
+
+
+def _b_security(c):
+    return security_payload(c['by_id'])
+
+
+def _b_energy(c):
+    return energy_payload(c['by_id'])
+
+
+# ---------------------------------------------------------------- networks (PROTOTYPE: from entities only; no registry or integration calls)
+NET_PLACEHOLDERS = [('WiFi', 'No WiFi node source chosen yet.'), ('Thread', 'No Thread border router source chosen yet.'), ('Matter', 'No Matter source chosen yet.')]
+
+
+def networks_payload(by_id):
+    """Zigbee devices = entities that report a link quality attribute (linkquality / lqi); offline = those unavailable.
+    Connectivity = binary_sensors with device_class connectivity. Other networks are labelled placeholders."""
+    zig, conn = {}, []
+    for eid in sorted(by_id):
+        st = by_id[eid]
+        a = _attrs(st)
+        name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' '))[:60]
+        if eid.startswith('binary_sensor.') and a.get('device_class') == 'connectivity':
+            conn.append({'id': eid[:80], 'name': name, 'online': st.get('state') == 'on', 'available': _state_ok(st)})
+        if 'linkquality' in a or 'lqi' in a:
+            q = _num(a.get('linkquality') if 'linkquality' in a else a.get('lqi'))
+            zig[eid] = {'id': eid[:80], 'name': name, 'quality': q, 'available': _state_ok(st)}
+    zrows = sorted(zig.values(), key=lambda r: (r['available'], r['quality'] if r['quality'] is not None else 999, r['name'].lower()))
+    offline = [r for r in zrows if not r['available']]
+    return {'available': bool(zrows or conn), 'zigbee': {'found': bool(zrows), 'count': len(zrows), 'offline': offline[:20], 'weakest': [r for r in zrows if r['available']][:5]},
+            'connectivity': conn[:20], 'placeholders': [{'name': n, 'note': t} for n, t in NET_PLACEHOLDERS]}
+
+
+def _b_networks(c):
+    return networks_payload(c['by_id'])
+
+
+def _b_status(c):
+    d = c['done']
+    return status_payload(d['heating'], d['where'], d['batteries'], d.get('security'), d.get('energy'), d.get('networks'))
+
+
+# Status must stay last in build order because it reads the others; it is shown first.
+TABS = [
+    {'slug': 'status', 'title': 'Status', 'icon': 'mdi:view-dashboard', 'build': _b_status, 'last': True},
+    {'slug': 'heating', 'title': 'Heating', 'icon': 'mdi:radiator', 'build': _b_heating},
+    {'slug': 'where', 'title': 'Where', 'icon': 'mdi:map-marker-account', 'build': _b_where},
+    {'slug': 'batteries', 'title': 'Batteries', 'icon': 'mdi:battery-alert', 'build': _b_batteries},
+    {'slug': 'security', 'title': 'Security', 'icon': 'mdi:shield-home', 'build': _b_security},
+    {'slug': 'networks', 'title': 'Networks', 'icon': 'mdi:lan', 'build': _b_networks},
+    {'slug': 'energy', 'title': 'Energy', 'icon': 'mdi:flash', 'build': _b_energy},
+]
+
+
+def build_all(by_id, where_raw, today, exclude=(), tabs=None):
+    """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
+    tabs = TABS if tabs is None else tabs
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'done': {}}
+    for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
+        try:
+            ctx['done'][t['slug']] = t['build'](ctx)
+        except Exception:
+            ctx['done'][t['slug']] = {'available': False, 'cards': {}, 'issues': ['%s could not be built' % t['title']]}
+    return {'tabs': [{'slug': t['slug'], 'title': t['title'], 'icon': t['icon']} for t in tabs], 'data': ctx['done']}

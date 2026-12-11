@@ -1,0 +1,7 @@
+{
+ "requires": [],
+ "ui": {
+  "title": "House",
+  "purpose": "Prototype: status, heating by room, who is where and batteries in one page."
+ }
+}

@@ -1,0 +1,125 @@
+"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock."""
+import json
+import os
+import time
+import urllib.request
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import house
+
+ROOT = Path(__file__).with_name('ui')
+PEER = '172.30.32.2'
+DATA = os.environ.get('IHH_DATA', '/data')
+ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/house.js': 'house.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
+          '/ih-patterns.css': 'ih-patterns.css', '/ih-section-tabs.css': 'ih-section-tabs.css'}
+TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
+JSON = 'application/json; charset=utf-8'
+
+
+def options():
+    try:
+        o = json.loads(Path(DATA, 'options.json').read_text())
+        return o if isinstance(o, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def get_ha():
+    from ihlib.ha import HA
+    return HA()
+
+
+def fetch_where(opts):
+    url, token = str(opts.get('where_url') or '').rstrip('/'), str(opts.get('where_token') or '')
+    if not url or not token:
+        return None
+    try:
+        req = urllib.request.Request(url + '/where', headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            return json.loads(r.read(1024 * 1024))
+    except Exception:
+        return None
+
+
+_cache = {'t': 0.0, 'v': None}
+
+
+def load_all(ha=None, opts=None, now=None, where=None):
+    """All four payloads from one states read. A failed read gives 'not available' payloads."""
+    opts = opts if opts is not None else options()
+    try:
+        by_id = house.index_states((ha or get_ha()).get('states'))
+    except Exception:
+        by_id = {}
+    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [])
+    out['ha_ok'] = bool(by_id)
+    return out
+
+
+def cached_all():
+    if _cache['v'] is None or time.time() - _cache['t'] > 5:
+        _cache['v'], _cache['t'] = load_all(), time.time()
+    return _cache['v']
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            self._get()
+        except (ConnectionResetError, BrokenPipeError):
+            pass
+
+    def _get(self):
+        if self.client_address[0] != PEER:
+            return self.send_error(403)
+        path = self.path.split('?', 1)[0]
+        if path == '/api/house':
+            return self.reply(200, json.dumps(cached_all()).encode(), JSON)
+        name = ASSETS.get(path)
+        if not name:
+            return self.send_error(404)
+        try:
+            body = (ROOT / name).read_bytes()
+        except OSError:
+            return self.send_error(404)
+        self.reply(200, body, TYPES[os.path.splitext(name)[1]])
+
+    def do_POST(self):
+        if self.client_address[0] != PEER:
+            return self.send_error(403)
+        if self.path.split('?', 1)[0] != '/api/battery/stock':
+            return self.send_error(404)
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            if n <= 0 or n > 1024:
+                raise ValueError
+            body = json.loads(self.rfile.read(n))
+        except Exception:
+            return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
+        code, out = house.stock_change(body, get_ha())
+        _cache['v'] = None
+        self.reply(code, json.dumps(out).encode(), JSON)
+
+    def reply(self, code, body, typ):
+        self.send_response(code)
+        self.send_header('Content-Type', typ)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+def make_server(port, host='0.0.0.0'):
+    return QuietServer((host, port), Handler)

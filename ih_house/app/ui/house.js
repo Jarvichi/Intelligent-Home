@@ -1,0 +1,199 @@
+/* House page. Tabs come from api/house `tabs` (one registry in house.py); RENDER below maps a tab slug to a drawing function.
+   Every value is rendered with textContent. */
+(() => {
+  'use strict';
+  const base = location.pathname.endsWith('/') ? location.pathname : location.pathname.replace(/[^/]*$/, '');
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; };
+  const card = (title, sub) => { const c = el('div', 'hs-card'); if (title) c.append(el('h2', '', title)); if (sub) c.append(el('p', 'hs-sub', sub)); return c; };
+  const unavailable = (what) => el('div', 'hs-placeholder', what + ' is not available yet. Nothing is wrong with this page; the data was not found in Home Assistant.');
+  const fmt = (n, u) => (n === null || n === undefined ? '-' : (Math.round(n * 10) / 10) + (u || ''));
+  let model = null, current = 'status';
+  const open = new Set();
+  const view = $('view');
+
+  /* ---- Status ---- */
+  function status(d) {
+    const wrap = el('div', 'hs-view'), c = d.cards || {};
+    const iss = card('Needs a look');
+    if ((d.issues || []).length) { const ul = el('ul', 'hs-issues'); d.issues.forEach((t) => ul.append(el('li', '', t))); iss.append(ul); }
+    else iss.append(el('p', 'hs-sub', 'Nothing is failing.'));
+    wrap.append(iss);
+    const grid = el('div', 'hs-grid');
+    const tile = (slug, title, big, cls, line) => { const t = card(title); t.classList.add('hs-link'); t.tabIndex = 0; t.append(el('span', 'hs-big ' + (cls || ''), big), el('span', 'hs-muted', line || ''));
+      const go = () => select(slug); t.addEventListener('click', go); t.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); grid.append(t); };
+    const w = c.where;
+    if (w) tile('where', 'Who is home', w.available ? w.home + ' of ' + w.total : 'n/a', w.available ? 'ok' : '', w.available ? (w.names.join(', ') || 'Nobody home') : 'Not available');
+    const h = c.heating;
+    if (h) tile('heating', 'Heating', h.available ? h.heating + ' heating' : 'n/a', h.available && h.cold ? 'warn' : '', h.available ? (h.cold + ' room(s) below target' + (h.coldest ? '; coldest ' + h.coldest.name + ' ' + fmt(h.coldest.temp, '°') : '') + (h.mould ? '; mould ' + h.mould : '')) : 'Not available');
+    const b = c.batteries;
+    if (b) tile('batteries', 'Batteries due soon', b.available ? String(b.due) : 'n/a', b.available && b.due ? 'warn' : '', b.available ? (b.next ? 'Next: ' + b.next.name + ' by ' + b.next.change : 'None due') + (b.buy.length ? '; buy ' + b.buy.join(', ') : '') : 'Not available');
+    const s = c.security;
+    if (s) tile('security', 'Security', s.available ? (s.unlocked + s.open === 0 ? 'All secure' : (s.unlocked + ' unlocked, ' + s.open + ' open')) : 'n/a', s.available ? (s.unlocked + s.open ? 'warn' : 'ok') : '', s.available ? s.locks + ' locks, ' + s.contacts + ' contacts' : 'Not available');
+    const n = c.networks;
+    if (n) tile('networks', 'Networks', n.available ? (n.offline ? n.offline + ' offline' : 'All up') : 'n/a', n.available ? (n.offline ? 'warn' : 'ok') : '', n.available ? n.zigbee + ' Zigbee devices' : 'Not available');
+    const e = c.energy;
+    if (e) tile('energy', 'Energy', e.available && e.power ? fmt(e.power.value, ' ' + e.power.unit) : 'n/a', '', e.available ? (e.power ? e.power.name : '') : 'Not available (placeholder)');
+    wrap.append(grid); return wrap;
+  }
+
+  /* ---- Heating ---- */
+  const STATUS_TAG = { heating: ['Heating', 'warn'], cold: ['Below target', ''], check: ['Check valve', 'bad'], unavailable: ['Unavailable', 'bad'], off: ['Off', ''], ok: ['At target', 'ok'] };
+  function heating(d) {
+    if (!d.available) return unavailable('Heating');
+    const wrap = el('div', 'hs-view');
+    if (d.mould || d.frozen_count) { const c = card('Room Insights');
+      c.append(el('p', 'hs-sub', (d.mould ? 'Mould risk: ' + d.mould + '. ' : '') + (d.frozen_count ? d.frozen_count + ' valve(s) look stuck.' : '')), el('p', 'ih-metadata', 'From the Room Insights add-on.')); wrap.append(c); }
+    const grid = el('div', 'hs-grid');
+    for (const r of d.rooms) {
+      const c = el('div', 'hs-card hs-room ' + r.status); const tag = STATUS_TAG[r.status] || ['', ''];
+      c.append(el('span', 'nm', r.name));
+      const t = el('div', 'temps'); t.append(el('b', '', fmt(r.current, '°')), el('span', 'hs-muted', 'target ' + fmt(r.target, '°'))); c.append(t);
+      c.append(el('span', 'hs-tag ' + tag[1], tag[0]));
+      if (r.warmup_min !== null && r.warmup_min !== undefined) c.append(el('span', 'hs-muted', r.warmup_min > 0 ? 'About ' + Math.round(r.warmup_min) + ' min to reach target' : 'Target reached'));
+      grid.append(c);
+    }
+    wrap.append(grid, el('p', 'ih-metadata', 'Source: climate entities and Room Insights sensors. Read-only.')); return wrap;
+  }
+
+  /* ---- Where ---- */
+  function where(d) {
+    if (!d.available) return unavailable('Where');
+    const c = card('Who is home', d.source === 'where' ? 'From the Where add-on. Never certain.' : 'Home or away only (the Where add-on is not connected, so no rooms).');
+    if (d.stale) c.append(el('p', 'ih-metadata', 'The Where answer is stale.'));
+    for (const p of d.people) {
+      const row = el('div', 'hs-row'), l = el('div'); l.append(el('b', '', p.person), el('div', 'hs-muted', p.text || (p.home === false ? 'Away' : '')));
+      const tag = p.home === true ? (p.room ? p.room.replace(/_/g, ' ') + (p.confidence ? ' (' + p.confidence + ')' : '') : 'Home') : p.home === false ? 'Away' : 'Unknown';
+      row.append(l, el('span', 'hs-tag ' + (p.home ? 'ok' : ''), tag)); c.append(row);
+    }
+    return c;
+  }
+
+  /* ---- Batteries ---- */
+  const FLAG = { BUY: 'error', Low: 'warn', OK: 'ok', Spare: '', Check: '' };
+  function batteries(d) {
+    if (!d.available) return unavailable('Battery data');
+    const wrap = el('div', 'hs-view');
+    const rows = d.forecast;
+    const c1 = card('All batteries', 'Soonest change first. Highlighted: change by within 21 days, or 25% or less.');
+    const host = el('div'); c1.append(host);
+    const state = el('p', 'hs-sub'), tbl = el('table', 'table bt-table'), body = el('tbody');
+    const th = el('tr'); ['Name', 'Area', 'Kind', 'Battery type', '% now', 'Change by', 'Empty on'].forEach((t) => th.append(el('th', '', t)));
+    const thead = el('thead'); thead.append(th); tbl.append(thead, body);
+    const w = el('div', 'hs-wrap'); w.append(tbl); c1.append(state, w);
+    const uniq = (k) => Array.from(new Set(rows.map((r) => r[k]).filter(Boolean))).sort();
+    const filter = window.IHUI.ihFilter(host, { search: 'Search batteries', fields: [{ key: 'area', label: 'Area', options: [] }, { key: 'kind', label: 'Kind', options: [] }], onChange: () => draw() });
+    ['area', 'kind'].forEach((k, i) => { const sel = filter.panel.querySelectorAll('select')[i]; sel.replaceChildren(); const a = el('option', '', 'All'); a.value = ''; sel.append(a); uniq(k).forEach((v) => { const o = el('option', '', v); o.value = v; sel.append(o); }); });
+    function draw() {
+      const fv = filter.values(), q = (fv.search || '').trim().toLowerCase();
+      const shown = rows.filter((r) => (!fv.area || r.area === fv.area) && (!fv.kind || r.kind === fv.kind) && (!q || [r.name, r.area, r.kind, r.type].join(' ').toLowerCase().indexOf(q) >= 0));
+      body.replaceChildren();
+      for (const r of shown) { const tr = el('tr', r.due ? 'bt-due' : ''); tr.append(el('td', '', r.name), el('td', '', r.area || '-'), el('td', '', r.kind || '-'), el('td', '', r.type || '-'), el('td', '', r.pct === null ? '-' : Math.round(r.pct) + '%'), el('td', '', (r.change || '-') + (r.due ? ' (due soon)' : '')), el('td', '', r.empty || '-')); body.append(tr); }
+      tbl.hidden = !shown.length; filter.setCount(shown.length + ' of ' + rows.length);
+      state.hidden = !!shown.length; if (!shown.length) state.textContent = rows.length ? 'No batteries match. Choose Clear.' : 'No battery forecast is published yet.';
+    }
+    draw(); wrap.append(c1);
+
+    const c2 = card('Batteries in use, spares and needed soon', 'Tap a row to see its devices (days or % left).');
+    const t2 = el('table', 'table bt-table'), b2 = el('tbody'), h2 = el('tr'); ['Type', 'Devices', 'In use', 'Spares', 'Soon', 'Flag', 'Buy at least'].forEach((t) => h2.append(el('th', '', t)));
+    const th2 = el('thead'); th2.append(h2); t2.append(th2, b2); const w2 = el('div', 'hs-wrap'); w2.append(t2); c2.append(w2);
+    function drawAudit() {
+      b2.replaceChildren();
+      for (const a of d.audit) {
+        const tr = el('tr', 'bt-click' + (a.status === 'BUY' ? ' bt-due' : '')); tr.tabIndex = 0; tr.setAttribute('aria-expanded', open.has(a.type) ? 'true' : 'false');
+        const f = el('td'); f.append(el('span', 'bt-flag bt-' + (FLAG[a.status] || 'muted'), a.status || '-'));
+        tr.append(el('td', '', a.type), el('td', '', a.devices), el('td', '', a.cells), el('td', '', a.stock), el('td', '', a.soon), f, el('td', '', a.buy || '-'));
+        const toggle = () => { if (open.has(a.type)) open.delete(a.type); else open.add(a.type); drawAudit(); };
+        tr.addEventListener('click', toggle); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+        b2.append(tr);
+        if (open.has(a.type)) { const dt = el('tr', 'bt-detail'), td = el('td'); td.colSpan = 7; td.append(el('div', '', 'Devices: ' + (a.list || '-')), el('div', '', 'Needed within 30 days: ' + (a.soon_list || '-'))); dt.append(td); b2.append(dt); }
+      }
+    }
+    drawAudit(); if (!d.audit.length) c2.append(el('p', 'hs-sub', 'No battery audit is published yet.')); wrap.append(c2);
+
+    const c3 = card('Spare stock', 'Tap - or + to change the number of spares. A swap lowers it automatically; tap + to undo.');
+    const grid = el('div', 'bt-stock'), msg = el('p', 'ih-metadata'); msg.setAttribute('role', 'status');
+    for (const a of d.audit) {
+      const box = el('div', 'bt-step'), num = el('strong', '', a.stock);
+      const mk = (label, delta) => { const b = el('button', 'hs-btn', label); b.type = 'button'; b.setAttribute('aria-label', (delta > 0 ? 'Add one ' : 'Remove one ') + a.type); b.addEventListener('click', () => step(a, delta, num, box, msg)); return b; };
+      box.append(el('span', '', a.type), mk('-', -1), num, mk('+', 1)); grid.append(box);
+    }
+    c3.append(grid, msg); wrap.append(c3);
+    const c4 = card('Recent battery swaps');
+    if (d.swap_log.length) { const ul = el('ul', 'bt-log'); d.swap_log.forEach((t) => ul.append(el('li', '', t))); c4.append(ul); } else c4.append(el('p', 'ih-metadata', 'No swaps logged yet.'));
+    wrap.append(c4); return wrap;
+  }
+  async function step(a, delta, num, box, msg) {
+    const btns = box.querySelectorAll('button'); btns.forEach((b) => { b.disabled = true; }); msg.textContent = '';
+    try {
+      const r = await fetch(base + 'api/battery/stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: a.type.toLowerCase(), delta }) });
+      const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || 'failed');
+      a.stock = j.stock; num.textContent = j.stock;
+    } catch (e) { msg.textContent = 'Could not change ' + a.type + ' stock.'; }
+    btns.forEach((b) => { b.disabled = false; });
+  }
+
+  /* ---- Security ---- */
+  function security(d) {
+    if (!d.available) return unavailable('Security');
+    const wrap = el('div', 'hs-view');
+    const list = (title, items, good) => { if (!items.length) return; const c = card(title);
+      for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable')); c.append(row); } wrap.append(c); };
+    list('Alarm', d.alarms); list('Locks', d.locks); list('Doors and windows', d.contacts);
+    wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors). Read-only.')); return wrap;
+  }
+
+  /* ---- Energy (placeholder: entities found by device class and name words) ---- */
+  function energy(d) {
+    const wrap = el('div', 'hs-view');
+    wrap.append(el('p', 'hs-placeholder', 'Placeholder. Sources are guessed from sensor type (power, daily energy, cost, rate) until the real energy entities are chosen.'));
+    if (!d.available) { wrap.append(unavailable('Energy')); return wrap; }
+    const sec = (title, items) => { if (!items.length) return; const c = card(title); items.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('b', '', fmt(x.value, ' ' + x.unit))); c.append(row); }); wrap.append(c); };
+    sec('Power now', d.power); sec('Energy today', d.energy_today); sec('Cost', d.cost); sec('Rates and tariff', d.rates); return wrap;
+  }
+
+  /* ---- Networks (Zigbee and connectivity from entities; the rest are placeholders) ---- */
+  function networks(d) {
+    const wrap = el('div', 'hs-view'), z = d.zigbee || {};
+    const c = card('Zigbee', z.found ? z.count + ' devices found by link quality.' : 'No Zigbee link-quality entities found.');
+    if (z.found) {
+      c.append(el('p', 'hs-sub', (z.offline.length ? z.offline.length + ' offline' : 'None offline')));
+      z.offline.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('span', 'hs-tag bad', 'offline')); c.append(row); });
+      if (z.weakest.length) { c.append(el('p', 'ih-metadata', 'Weakest signal')); z.weakest.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('b', '', fmt(x.quality))); c.append(row); }); }
+    }
+    wrap.append(c);
+    if ((d.connectivity || []).length) { const k = card('Connectivity'); d.connectivity.forEach((x) => { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), el('span', 'hs-tag ' + (!x.available ? 'bad' : x.online ? 'ok' : 'warn'), !x.available ? 'unavailable' : x.online ? 'online' : 'offline')); k.append(row); }); wrap.append(k); }
+    (d.placeholders || []).forEach((p) => wrap.append(el('div', 'hs-placeholder', p.name + ': placeholder. ' + p.note)));
+    return wrap;
+  }
+
+  const RENDER = { networks, status, heating, where, batteries, security, energy };
+
+  function drawTabs() {
+    const nav = $('tabs'); nav.replaceChildren();
+    for (const t of model.tabs) {
+      const b = el('button', 'hs-tab', t.title); b.type = 'button'; b.setAttribute('aria-selected', t.slug === current ? 'true' : 'false'); b.addEventListener('click', () => select(t.slug)); nav.append(b);
+    }
+  }
+  function select(slug) { current = slug; history.replaceState(null, '', '#' + slug); drawTabs(); drawView(); }
+  function drawView() {
+    view.replaceChildren(); const d = model.data[current], fn = RENDER[current];
+    view.append(!d ? unavailable('This tab') : !fn ? el('div', 'hs-placeholder', 'This tab has no page yet.') : fn(d));
+  }
+  async function refresh() {
+    let j = null;
+    try { const r = await fetch(base + 'api/house', { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { j = null; }
+    const pill = $('pill');
+    if (!j || !Array.isArray(j.tabs)) { pill.setAttribute('status', 'error'); pill.textContent = 'Unavailable'; if (!model) view.append(unavailable('The house data')); return; }
+    const issues = ((j.data.status || {}).issues || []).length;
+    pill.setAttribute('status', !j.ha_ok ? 'error' : issues ? 'warn' : 'ok'); pill.textContent = !j.ha_ok ? 'Home Assistant not reachable' : issues ? issues + ' to check' : 'All fine';
+    const first = !model; model = j; $('stamp').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (first) { const h = location.hash.slice(1); if (j.tabs.some((t) => t.slug === h)) current = h; }
+    if (!j.tabs.some((t) => t.slug === current)) current = j.tabs[0].slug;
+    drawTabs();
+    // do not rebuild the battery page under a finger (open filters / pressed stepper); everything else refreshes quietly
+    const busy = current === 'batteries' && view.contains(document.activeElement) && document.activeElement !== document.body;
+    if (first || !busy) drawView();
+  }
+  refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+})();

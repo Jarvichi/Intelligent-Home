@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>House · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-section-tabs.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="House"></ih-nav>
+  <ih-app class="hs-app">
+    <main class="hs-main">
+      <div class="ih-page-heading">
+        <h1>House</h1>
+        <ih-status id="pill" class="hs-pill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      </div>
+      <p class="hs-banner" role="note"><b>Prototype.</b> Read-only apart from the spare battery stock buttons. Data may be missing or approximate; the old dashboards stay until this is proven.</p>
+      <nav id="tabs" class="hs-tabs" aria-label="House sections"></nav>
+      <section id="view" aria-live="polite"></section>
+      <footer class="hs-footer"><span>INTELLIGENT HOME</span><span id="stamp">Local add-on page</span></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="house.js"></script>
+</body>
+</html>
