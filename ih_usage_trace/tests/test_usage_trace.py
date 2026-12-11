@@ -285,5 +285,14 @@ class Files(unittest.TestCase):
         self.assertTrue((ROOT / 'ih_meta' / 'ih_usage_trace.json').exists())
 
 
+class PageScriptIds(unittest.TestCase):
+    def test_reset_text_targets_exist(self):
+        import re
+        ui = os.path.join(os.path.dirname(__file__), '..', 'app', 'ui')
+        js, html = open(os.path.join(ui, 'dashboard.js')).read(), open(os.path.join(ui, 'index.html')).read()
+        for i in re.findall(r"resetText\('([a-z-]+)'", js):
+            self.assertIn('id="%s"' % i, html, i)
+
+
 if __name__ == '__main__':
     unittest.main()

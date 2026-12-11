@@ -35,8 +35,8 @@
     gauge('session-gauge', 'Session used', session, 0, 100, [[0,70,'good'],[70,90,'warning'],[90,100,'danger']]);
     gauge('pace-gauge', 'Weekly pace', pace, -10, 10, [[-10,-1,'good'],[-1,0,'warning'],[0,10,'danger']]);
     drawHours();
-    resetText('week-reset', resetEntity(cfg.week_entity, '_week_usage', '_weekly_reset_time'));
-    resetText('session-reset', resetEntity(cfg.session_entity, '_session_usage', '_session_reset_time'));
+    resetText('week-used', resetEntity(cfg.week_entity, '_week_usage', '_weekly_reset_time'));
+    resetText('session-used', resetEntity(cfg.session_entity, '_session_usage', '_session_reset_time'));
   }
   var hoursLeft = null, hoursKey = '';
   // Scale of the hours gauge (Andrew 9 Dec 2026): 6 h by default, 24 h when more than 6 h is left, 1 h when under 1 h.

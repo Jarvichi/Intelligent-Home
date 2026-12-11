@@ -371,7 +371,7 @@
       this._toggle = h('button', 'ihc-filter-toggle'); this._toggle.type = 'button';
       this._toggleLabel = h('span', '', 'Filters'); this._badge = h('span', 'ihc-filter-badge'); this._badge.hidden = true;
       this._toggle.append(this._toggleLabel, this._badge);
-      this._reset = h('button', 'ihc-filter-reset', 'Reset filters'); this._reset.type = 'button'; this._reset.hidden = true;
+      this._reset = h('button', 'ihc-filter-reset', '\u21ba'); this._reset.type = 'button'; this._reset.disabled = true; this._reset.setAttribute('aria-label', 'Reset filters'); this._reset.title = 'Reset filters';
       this._panel = h('div', 'ihc-filter-fields'); this._panel.id = nextId('ihc-filters');
       this._toggle.setAttribute('aria-controls', this._panel.id);
       row.append(box, this._toggle, this._reset);
@@ -405,7 +405,7 @@
       const v = this.values(), n = activeCount(v), hasSearch = v.search !== '';
       this._badge.textContent = n ? String(n) : ''; this._badge.hidden = !n;
       this._toggle.setAttribute('aria-label', n ? 'Filters, ' + n + ' active' : 'Filters');
-      this._x.hidden = !hasSearch; this._reset.hidden = !(n || hasSearch);
+      this._x.hidden = !hasSearch; this._reset.disabled = !(n || hasSearch);
       const f = this.getAttribute('for'), target = f && document.getElementById(f);
       if (target && typeof target.setFilter === 'function') target.setFilter({ search: v.search, selects: Object.assign({}, v, { search: undefined }) });
       if (!initial) emit(this, 'ih-filter', v);
