@@ -70,3 +70,39 @@ class Hub:
         if out is not None:
             self._cache[key] = (self.clock(), out)
         return out
+
+    def bus(self, route, stop='', direction='', limit=10):
+        """Live buses on a line from the hub (GET <data_url>/data/bus?route=..&stop=..&direction=..&limit=..): the hub's `data` dict (route, stop, buses, live, window_open, updated_at, notice?)
+        or None when the hub cannot answer (not set, down, token rejected, bods_api_key not set there, stop not one of its bus_stops, bad answer). A stop the hub does not know is
+        asked again without the stop, so the buses still show (without distances). Answers are cached for 30 s."""
+        if not self.enabled or not re.fullmatch(r'[A-Za-z0-9]{1,12}', str(route or '')):
+            return None
+        for use_stop in ((stop, '') if stop else ('',)):
+            key = 'bus:%s:%s:%s:%s' % (route, use_stop, direction, limit)
+            hit = self._cache.get(key)
+            if hit and self.clock() - hit[0] < CACHE_S:
+                if hit[1] is not None:
+                    return hit[1]
+                continue
+            out = None
+            try:
+                query = {'route': route, 'limit': int(limit)}
+                if use_stop:
+                    query['stop'] = use_stop
+                if direction in ('inbound', 'outbound'):
+                    query['direction'] = direction
+                request = urllib.request.Request('%s/data/bus?%s' % (self.url, urllib.parse.urlencode(query)), headers={'Authorization': 'Bearer ' + self.token})
+                with self.opener(request, timeout=20) as r:
+                    doc = json.loads(r.read(MAX_BYTES * 4))
+                data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+                if isinstance(data, dict) and isinstance(data.get('buses'), list):
+                    out = {'route': str(data.get('route') or route)[:12], 'stop': use_stop, 'live': bool(data.get('live')), 'window_open': bool(data.get('window_open')),
+                           'updated_at': data.get('updated_at'), 'notice': str(data.get('notice') or '')[:200],
+                           'buses': [{k: b.get(k) for k in ('vehicle', 'direction', 'origin', 'destination', 'age_min', 'stale', 'eta_min', 'eta_method', 'distance_km', 'deck') if k in b}
+                                     for b in data['buses'] if isinstance(b, dict)][:20]}
+            except (OSError, ValueError, AttributeError, TypeError):
+                out = None
+            self._cache[key] = (self.clock(), out)
+            if out is not None:
+                return out
+        return None

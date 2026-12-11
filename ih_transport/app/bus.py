@@ -17,6 +17,7 @@ from pathlib import Path
 
 from ihlib import ha as ha_lib, http as http_lib, state as state_lib
 from plugins import bus_watch
+import busplan
 
 FILES = ('config.json','route_stops.json','route_stops_outbound.json','vehicle_types.json','promise_log.jsonl','shadow.jsonl','sessions.json')
 MAX_FILE = 16 * 1024 * 1024
@@ -105,8 +106,21 @@ class Bus:
             # Accept only known bus settings; credentials are add-on options, not persisted here.
             result = dict(bus_watch.DEFAULTS)
             result.update({k:v for k,v in value.items() if k in bus_watch.DEFAULTS})
+            for k,v in busplan.ENTITY_DEFAULTS.items():   # the four output entities are never blank: the bus job's own names unless changed
+                if not str(result.get(k) or '').strip(): result[k]=v
             return result
         except ValueError: raise BusError('Bus settings are invalid.') from None
+    def config(self):
+        """The stops, schedule, closed days and return leg bus_watch reads: the saved settings, seeded from the imported config.json when empty."""
+        old = state_lib.Store(str(self.folder)).load('config',{})
+        return busplan.effective(self.settings(), old)
+    def save_local(self, patch):
+        """Merge `patch` (stops, schedule, return_leg ...) into the saved Transport bus settings."""
+        store = state_lib.Store(str(self.folder))
+        current = store.load('transport_settings',{})
+        if not isinstance(current,dict): current = {}
+        current.update(patch)
+        store.save('transport_settings',current)
     def _check_import_database(self):
         # Merely opening the bus-types view can create an empty database.
         # Keep it intact, but never import over existing answers or import markers.
