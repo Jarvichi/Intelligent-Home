@@ -1,5 +1,5 @@
 name: "Intelligent Home - Data"
-version: "0.14.1"
+version: "0.14.2"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
 description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
@@ -24,6 +24,9 @@ ports_description:
 options:
   clients: []
   weather_entity: "weather.forecast_home"
+  weather_direct: "off"
+  met_office_key: ""
+  zone_entity: "zone.home"
   rtt_api_token: ""
   rtt_token_type: access
   bods_api_key: ""
@@ -66,6 +69,9 @@ schema:
   clients:
     - str
   weather_entity: str
+  weather_direct: list(off|shadow|live)?
+  met_office_key: password?
+  zone_entity: str?
   rtt_api_token: password?
   rtt_token_type: list(access|refresh)?
   bods_api_key: password?

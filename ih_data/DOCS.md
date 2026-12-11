@@ -64,3 +64,6 @@ Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now
 # Data and backups
 
 `/data/places.json` holds the place and route cache (place text and coordinates, so keep it private; it is not in the repo). `/data/showtimes.json` holds the showtimes cache and daily call count (no key). `/data/rail.sqlite` holds the rail cache and rate-limit log (no token). `/data/ih.db` holds the last good answers and per-client request counts per day. No tokens are stored. Snapshots in `/data/backup` nightly (3 kept). Restore: stop the add-on, copy a snapshot over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, start it.
+
+## Met Office inside ih_data (0.14.0)
+Options: `weather_direct` (`off` default, `shadow`, `live`), `met_office_key` (the Met Office DataHub key; same kind of key the Jobs metoffice job uses), `zone_entity` (default `zone.home`, gives the place). `shadow` serves the Jobs-sensor answer and compares the direct one (3 days, highs and lows within 1 C; kept in `/data/metoffice_shadow.json`). `live` serves the direct answer only while the last 3 comparisons matched, else the old one. The API is called at most once every 55 minutes. The `/data/weather` answer shape is unchanged.

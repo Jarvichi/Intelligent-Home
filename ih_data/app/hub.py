@@ -9,7 +9,7 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 import hmac, json, time
 
 from sources import SOURCES, ready
-from providers import bus, car, costs, fires, games, lookup, news, places, rail, route, showtimes, weather
+from providers import bus, car, costs, fires, games, lookup, news, places, rail, route, showtimes, weather, metoffice
 
 PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games}
 PARAMS = ('all', 'cinema', 'date', 'days', 'direction', 'film', 'from', 'limit', 'player', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
@@ -34,11 +34,12 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
+        self.mo = metoffice.MetOffice(opts, clock=clock, opener=metoffice_opener, state_path=metoffice_path, log=log)
         self.cars = car.parse_cars(opts.get('cars'))
         self.costs = costs.Costs(db, opts, clock=clock)
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
@@ -94,7 +95,7 @@ class Hub:
             return 200, dict(hit[1], cached=True)
         try:
             if topic == 'weather':
-                data = p.get(self.ha, clean, now, self.entity)
+                data = p.get(self.ha, clean, now, self.entity, self.mo)
             elif topic == 'rail':
                 if self.rail is None:
                     raise LookupError('rail not set up')
