@@ -364,7 +364,34 @@ def _b_energy(c):
 
 
 # ---------------------------------------------------------------- networks (PROTOTYPE: from entities only; no registry or integration calls)
-NET_PLACEHOLDERS = [('WiFi', 'No WiFi node source chosen yet.'), ('Thread', 'No Thread border router source chosen yet.'), ('Matter', 'No Matter source chosen yet.')]
+def wifi_payload(by_id):
+    """Mesh nodes = '<name> Internet status' sensors (TP-Link Deco style); router client counts from '*_total_*clients' sensors."""
+    nodes, clients = [], {}
+    for eid in sorted(by_id):
+        if not eid.startswith('sensor.'):
+            continue
+        st = by_id[eid]
+        a = _attrs(st)
+        name = str(a.get('friendly_name') or eid[7:].replace('_', ' '))
+        if eid.endswith('_internet_status'):
+            nodes.append({'name': re.sub(r'\s*internet status$', '', name, flags=re.I)[:40], 'online': st.get('state') == 'online', 'available': _state_ok(st)})
+        for key, label in (('_total_clients', 'total'), ('_total_main_wifi_clients', 'wifi'), ('_total_wired_clients', 'wired'), ('_total_iot_clients', 'iot'), ('_total_guest_wifi_clients', 'guest')):
+            if eid.endswith(key) and 'router' in eid:
+                v = _num(st.get('state'))
+                if v is not None:
+                    clients[label] = int(v)
+    return {'found': bool(nodes or clients), 'nodes': nodes[:12], 'clients': clients,
+            'offline': [n['name'] for n in nodes if not n['online']]}
+
+
+def registry_payload(reg):
+    """reg = {'matter': [devices], 'thread': [datasets]} fetched by the server over the websocket; any part may be missing."""
+    reg = reg if isinstance(reg, dict) else {}
+    m = [d for d in (reg.get('matter') or []) if isinstance(d, dict)]
+    t = [d for d in (reg.get('thread') or []) if isinstance(d, dict)]
+    mrows = [{'name': str(d.get('name') or 'Matter device')[:50], 'online': bool(d.get('online'))} for d in m]
+    return {'matter': {'found': bool(mrows), 'count': len(mrows), 'offline': [r['name'] for r in mrows if not r['online']], 'devices': mrows[:20]},
+            'thread': {'found': bool(t), 'networks': [{'name': str(d.get('network_name') or '')[:40], 'channel': d.get('channel'), 'preferred': bool(d.get('preferred'))} for d in t][:4]}}
 
 
 def _zha_rows(zha):
@@ -378,9 +405,9 @@ def _zha_rows(zha):
     return out
 
 
-def networks_payload(by_id, zha=None):
+def networks_payload(by_id, zha=None, reg=None):
     """Zigbee devices = entities that report a link quality attribute (linkquality / lqi); offline = those unavailable.
-    Connectivity = binary_sensors with device_class connectivity. Other networks are labelled placeholders."""
+    Connectivity = binary_sensors with device_class connectivity."""
     zig, conn = {}, []
     for eid in sorted(by_id):
         st = by_id[eid]
@@ -395,12 +422,13 @@ def networks_payload(by_id, zha=None):
         zig[r['id']] = r
     zrows = sorted(zig.values(), key=lambda r: (r['available'], r['quality'] if r['quality'] is not None else 999, r['name'].lower()))
     offline = [r for r in zrows if not r['available']]
-    return {'available': bool(zrows or conn), 'zigbee': {'found': bool(zrows), 'count': len(zrows), 'offline': offline[:20], 'weakest': [r for r in zrows if r['available']][:5]},
-            'connectivity': conn[:20], 'placeholders': [{'name': n, 'note': t} for n, t in NET_PLACEHOLDERS]}
+    wifi, rp = wifi_payload(by_id), registry_payload(reg)
+    return {'available': bool(zrows or conn or wifi['found'] or rp['matter']['found']), 'zigbee': {'found': bool(zrows), 'count': len(zrows), 'offline': offline[:20], 'weakest': [r for r in zrows if r['available']][:5]},
+            'connectivity': conn[:20], 'wifi': wifi, 'matter': rp['matter'], 'thread': rp['thread']}
 
 
 def _b_networks(c):
-    return networks_payload(c['by_id'], c.get('zha'))
+    return networks_payload(c['by_id'], c.get('zha'), c.get('reg'))
 
 
 def _b_status(c):
@@ -420,10 +448,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)

@@ -1,5 +1,5 @@
 name: "Intelligent Home - House"
-version: "0.3.1"
+version: "0.4.0"
 slug: ih_house
 image: "ghcr.io/jarvichi/{arch}-ih_house"
 description: "PROTOTYPE. One read-mostly page for the house: Status, Heating, Where and Batteries. Reads Home Assistant states and the Where add-on; the only write is the spare battery stock stepper (input_number.battery_stock_* only). No automations, no notifications."
