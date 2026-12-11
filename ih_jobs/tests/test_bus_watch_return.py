@@ -76,6 +76,7 @@ class Ctx:
 def base_settings(**over):
     s = dict(B.DEFAULTS)
     s.update({
+        'share_dir': '',   # tests never write to /share
         'operator_ref': 'OP', 'line_ref': '99', 'direction': 'inbound',
         'stops': {'home_stop': {'name': 'Home Stop', 'code': 'H1', 'lat': 51.1, 'lon': -3.1}},
         'schedule': {'tue': [{'stop': 'home_stop', 'time': '07:30'}]},

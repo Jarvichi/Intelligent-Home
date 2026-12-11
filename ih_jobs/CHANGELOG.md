@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.35.0] - 2026-12-10
+- bus_watch: after each poll it copies `/data/bus_watch/shadow.jsonl` to `/share/bus_watch/shadow.jsonl` (new option `share_dir`, default `/share/bus_watch`, empty = off; never in dry mode; a failed copy is logged and does not stop tracking). Why: the shadow rows could not be read from outside the add-on, so the ih_data rows could not be compared with the old poller's log before the own poller is retired.
+
 ## [0.34.0] - 2026-12-07
 - bus_watch: reads the bus positions from the ih_data hub (`/data/bus`, `all=1`) FIRST, using the existing options `data_url` and `data_token`; its own BODS poller is the automatic fallback. The fallback is used when the hub options are unset, the hub is down, answers 4xx/5xx or something unusable, says `live: false` (outside its poll window: no data), or returns no buses. Selection logic, vehicle-type tiers, promise log and shadow logging are unchanged. From the hub, `journey_code` becomes the bus `code`; the hub's `rem_km`/`off_route_km` (it projects each bus onto the route of that stop) replace the plugin's own projection when `eta_method` is `route` (the minutes are still made with the plugin's `avg_speed_kmh` and `road_factor`); `eta_method` `route` is written as `route: "stops"` in shadow poll rows; `passed_or_off_route` buses are skipped; a `straight_line` answer is ignored and the plugin projects the bus itself. The `kind: "all"` shadow rows list every bus of the line (`all=1`). The BODS key option is only needed for the fallback. One hub call per pass and stop. Nothing changes with `data_url`/`data_token` empty.
 

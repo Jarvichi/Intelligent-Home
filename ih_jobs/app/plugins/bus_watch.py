@@ -58,6 +58,7 @@ Config seeding: lists/dicts you leave empty are read from plugin state (the fold
 route_polyline), route_stops.json = the old route_stops.json, vehicle_types.json = the old type cache. Shapes are unchanged, so the old files can be copied in:
 seeding is done with POST /plugin/bus_watch/import (option files_token, header Authorization: Bearer ...).
 Files in /data/bus_watch/: shadow.jsonl (same rows as the old shadow.jsonl), promise_log.jsonl (same records as the old promise_log.jsonl), sessions.json, vehicle_types.json.
+share_dir [/share/bus_watch]: after each poll shadow.jsonl is copied there (read-only copy for comparing rows; empty = off; never in dry mode).
 Dry: fetches the feed (read only) and the type page, logs every decision and every row it would write, writes nothing to disk (a per-process memory copy keeps the logic
 running between passes) and posts nothing."""
 import datetime as dt
@@ -65,6 +66,7 @@ import json
 import math
 import os
 import re
+import shutil
 import urllib.parse
 import xml.etree.ElementTree as ET
 
@@ -78,7 +80,7 @@ DEFAULTS = {'operator_ref': '', 'line_ref': '', 'feed_url': 'https://data.bus-da
             'presence_entity': '', 'direction': 'inbound', 'stops': {}, 'schedule': {}, 'closed': [], 'route_stops': [], 'route_polyline': [],
             'start_before_min': 25, 'shadow_after_min': 25, 'dm_when_eta_min': 15, 'avg_speed_kmh': 35, 'road_factor': 1.25, 'stale_min': 5,
             'sweep_start': '07:00', 'sweep_end': '09:00', 'sweep_km': 1.5, 'sweep_stop': '', 'promise_stop': '',
-            'vehicle_page_url': 'https://bustimes.org/vehicles/{veh}', 'promise_webhook_url': '', 'keep_days': 90, 'seconds': 30, 'poll_seconds': 90,
+            'vehicle_page_url': 'https://bustimes.org/vehicles/{veh}', 'promise_webhook_url': '', 'keep_days': 90, 'seconds': 30, 'poll_seconds': 90, 'share_dir': '/share/bus_watch',
             'fleet_list_url': '', 'operator_name': '', 'ai_order': ['gemini', 'groq', 'openrouter'], 'ai_retry_days': 7,
             'return_leg': {}, 'return_route_stops': [], 'publish_entity': '', 'morning_entity': '', 'promise_entity': '', 'schedule_entity': '', 'publish_name': '',
             'morning_name': '', 'publish_interval': 120, 'promise_rows': 40, 'return_row_prefix': 'Bus home: ', 'direction_label': ''}
@@ -300,6 +302,18 @@ class Box:
         os.makedirs(self.folder, exist_ok=True)
         with open(self.path('shadow.jsonl'), 'a') as f:
             f.write(json.dumps(row) + '\n')
+
+    def share_copy(self, share_dir):
+        """Read-only copy of shadow.jsonl for the Pi (so rows can be compared there). Never raises; empty share_dir = off."""
+        if self.dry or not share_dir or not os.path.exists(self.path('shadow.jsonl')):
+            return
+        try:
+            os.makedirs(share_dir, exist_ok=True)
+            tmp = os.path.join(share_dir, 'shadow.jsonl.tmp')
+            shutil.copyfile(self.path('shadow.jsonl'), tmp)
+            os.replace(tmp, os.path.join(share_dir, 'shadow.jsonl'))
+        except OSError as e:
+            self.ctx.log('share copy failed: ' + type(e).__name__)
 
     def prune_shadow(self, cutoff_day):
         if self.dry or not os.path.exists(self.path('shadow.jsonl')):
@@ -923,6 +937,7 @@ def track(ctx, box, s, rs, sessions, now, getbuses, journey, poll_due=lambda: Tr
             ctx.log('feed failed: ' + type(e).__name__)
             return False
         poll_rule(ctx, box, s, r, sess, buses, now, journey)
+        box.share_copy(s.get('share_dir'))
         if sess['done']:
             finish_rule(ctx, box, s, r, sess, now, journey)
         break   # one rule at a time, in order, like the old script
