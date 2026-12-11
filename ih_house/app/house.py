@@ -38,10 +38,14 @@ def _state_ok(st):
 
 
 # ---------------------------------------------------------------- heating
+# The car's climate control is not house heating (Andrew 11 Dec): always skipped, whatever the exclude option says.
+CAR_CLIMATE_WORDS = ('volkswagen', 'troc', 't_roc', 'climate_control')
+
+
 def heating_payload(by_id, exclude=()):
     """Per-room heating cards from climate.* plus Room Insights sensors (sensor.ih_warmup_<room>, ih_mould_risk, ih_frozen_valves).
     `exclude` = words; a climate whose entity id contains one is skipped."""
-    words = [str(w).lower() for w in (exclude or []) if str(w).strip()]
+    words = [str(w).lower() for w in (exclude or []) if str(w).strip()] + list(CAR_CLIMATE_WORDS)
     warm = {}
     for eid, st in by_id.items():
         if eid.startswith('sensor.ih_warmup_') and _state_ok(st):
