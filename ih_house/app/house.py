@@ -367,6 +367,54 @@ def _b_energy(c):
     return energy_payload(c['by_id'])
 
 
+# ---------------------------------------------------------------- floor plan (rooms drawn from ui/floorplan-data.js; keys must match)
+FLOOR_ROOMS = ('living_room', 'dining_room', 'kitchen', 'cloakroom', 'foyer', 'hallway', 'snug', 'utility_room',
+               'bedroom', 'office', 'first_floor_landing', 'toilet', 'bathroom', 'guest_bedroom',
+               'robs_room', 'bathroom_top_floor', 'top_floor_landing')
+ROOM_ALIASES = {'study': 'snug', 'utility': 'utility_room', 'wc': 'cloakroom', 'landing': 'first_floor_landing', 'staircase': 'first_floor_landing',
+                'rob_s_room': 'robs_room', 'robs_bedroom': 'robs_room'}
+
+
+def _room_key(text):
+    """Free text (HA area, Where room, climate id) -> one of FLOOR_ROOMS, or None. Longest key wins."""
+    t = re.sub(r'[^a-z0-9]+', '_', str(text or '').lower()).strip('_')
+    if not t:
+        return None
+    if t in FLOOR_ROOMS:
+        return t
+    if t in ROOM_ALIASES:
+        return ROOM_ALIASES[t]
+    hit = [k for k in FLOOR_ROOMS if t.startswith(k + '_') or t.endswith('_' + k)]
+    return max(hit, key=len) if hit else None
+
+
+def floor_payload(heating, where, batteries):
+    """Per-room overlay: temperature and heating status, people likely there, batteries due. Rooms with nothing to show are left out."""
+    rooms = {}
+    get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'people': [], 'batteries': []})
+    for r in (heating.get('rooms') if isinstance(heating, dict) else None) or []:
+        k = _room_key(str(r.get('id') or '').replace('climate.', ''))
+        if k and r.get('status') != 'unavailable':
+            g = get(k)
+            g['temp'], g['target'], g['status'] = r.get('current'), r.get('target'), r.get('status')
+    for p in (where.get('people') if isinstance(where, dict) else None) or []:
+        k = _room_key(p.get('room')) if p.get('home') else None
+        if k:
+            get(k)['people'].append({'name': str(p.get('person') or '')[:40], 'confidence': str(p.get('confidence') or '')[:12]})
+    for b in (batteries.get('forecast') if isinstance(batteries, dict) else None) or []:
+        k = _room_key(b.get('area'))
+        if k and b.get('due'):
+            get(k)['batteries'].append({'name': str(b.get('name') or '')[:60], 'pct': b.get('pct')})
+    home = [p for p in ((where or {}).get('people') or []) if p.get('home')]
+    placed = sum(len(v['people']) for v in rooms.values())
+    return {'available': bool(rooms), 'rooms': rooms, 'people_home': len(home), 'people_placed': placed}
+
+
+def _b_floor(c):
+    d = c['done']
+    return floor_payload(d.get('heating'), d.get('where'), d.get('batteries'))
+
+
 # ---------------------------------------------------------------- networks (PROTOTYPE: from entities only; no registry or integration calls)
 def wifi_payload(by_id):
     """Mesh nodes = '<name> Internet status' sensors (TP-Link Deco style); router client counts from '*_total_*clients' sensors."""
@@ -443,6 +491,7 @@ def _b_status(c):
 # Status must stay last in build order because it reads the others; it is shown first.
 TABS = [
     {'slug': 'status', 'title': 'Status', 'icon': 'mdi:view-dashboard', 'build': _b_status, 'last': True},
+    {'slug': 'floor', 'title': 'Floor plan', 'icon': 'mdi:floor-plan', 'build': _b_floor, 'last': True},
     {'slug': 'heating', 'title': 'Heating', 'icon': 'mdi:radiator', 'build': _b_heating},
     {'slug': 'where', 'title': 'Where', 'icon': 'mdi:map-marker-account', 'build': _b_where},
     {'slug': 'batteries', 'title': 'Batteries', 'icon': 'mdi:battery-alert', 'build': _b_batteries},
