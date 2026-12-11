@@ -1,20 +1,15 @@
 {
- "_help": "House floor plan. floors[].svg draws each floor: one <polygon data-room=\"KEY\"> per room (stairs are <rect class=\"stairs\">). rooms.KEY maps a drawn room to Home Assistant: areas = HA area names (and Where room names) that belong to it; entities = extra sensors by id (climate, temperature, motion, openings, fire). Copy this file to /share/ih_house/floorplan.json to change it; the copy replaces this one.",
+ "_help": "GENERIC EXAMPLE HOUSE. Copy this file to /share/ih_house/floorplan.json and change it to match your home; a valid copy replaces this one. floors[].svg draws each floor: one <polygon data-room=\"KEY\"> per room (stairs: <rect class=\"stairs\">). rooms.KEY: name, label [x,y], areas = Home Assistant area names (or Where room names) that belong to the room, entities = optional extra sensors by id: climate [ids], temperature id, fire id, motion [ids], openings [{entity, kind: door|window}]. Sensors that sit in an HA area are found without listing them.",
  "floors": [
   {
    "slug": "ground",
    "title": "Ground floor",
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect class=\"stairs\" x=\"371\" y=\"454\" width=\"50\" height=\"175\"/><polygon data-room=\"living_room\" points=\"99,937 99,689 349,689 349,937 319,937 304,967 279,979 189,979 164,967 149,937\"/><polygon data-room=\"dining_room\" points=\"99,689 99,454 315,454 315,689\"/><polygon data-room=\"kitchen\" points=\"14,454 14,14 219,14 219,454\"/><polygon data-room=\"cloakroom\" points=\"219,454 219,389 315,389 315,454\"/><polygon data-room=\"foyer\" points=\"349,937 349,797 421,797 421,937\"/><polygon data-room=\"hallway\" points=\"349,797 349,689 315,689 315,389 421,389 421,797\"/><polygon data-room=\"snug\" points=\"219,389 219,199 421,199 421,389\"/><polygon data-room=\"utility_room\" points=\"219,199 219,14 421,14 421,199\"/></svg>"
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"living_room\" points=\"0,110 0,230 200,230 200,110\"/><polygon data-room=\"kitchen\" points=\"0,0 0,110 200,110 200,0\"/><polygon data-room=\"hallway\" points=\"200,0 200,230 270,230 270,0\"/></svg>"
   },
   {
    "slug": "first",
    "title": "First floor",
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"bedroom\" points=\"99,937 99,704 421,704 421,937 319,937 304,967 279,979 189,979 164,967 149,937\"/><polygon data-room=\"office\" points=\"99,704 99,454 312,454 312,704\"/><polygon data-room=\"first_floor_landing\" points=\"312,704 312,454 364,454 364,186 421,186 421,704\"/><polygon data-room=\"toilet\" points=\"219,454 219,392 364,392 364,454\"/><polygon data-room=\"bathroom\" points=\"219,392 219,186 364,186 364,392\"/><polygon data-room=\"guest_bedroom\" points=\"219,186 219,14 421,14 421,186\"/></svg>"
-  },
-  {
-   "slug": "top",
-   "title": "Second floor",
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect class=\"stairs\" x=\"368\" y=\"475\" width=\"48\" height=\"187\"/><polygon data-room=\"robs_room\" points=\"101,858 101,706 421,706 421,858 322,858 322,937 142,937 142,858\"/><polygon data-room=\"bathroom_top_floor\" points=\"101,706 101,565 306,565 306,706\"/><polygon data-room=\"top_floor_landing\" points=\"306,706 306,469 421,469 421,706\"/></svg>"
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"bedroom\" points=\"0,0 0,115 135,115 135,0\"/><polygon data-room=\"bedroom_2\" points=\"135,0 135,115 270,115 270,0\"/><polygon data-room=\"bathroom\" points=\"0,115 0,230 135,230 135,115\"/><polygon data-room=\"landing\" points=\"135,115 135,230 270,230 270,115\"/></svg>"
   }
  ],
  "rooms": {
@@ -22,156 +17,56 @@
    "name": "Living Room",
    "areas": [],
    "label": [
-    224,
-    834
-   ]
-  },
-  "dining_room": {
-   "name": "Dining Room",
-   "areas": [],
-   "label": [
-    207,
-    571
+    100,
+    170
    ]
   },
   "kitchen": {
    "name": "Kitchen",
    "areas": [],
    "label": [
-    116,
-    234
-   ]
-  },
-  "cloakroom": {
-   "name": "WC",
-   "areas": [
-    "WC",
-    "Downstairs toilet"
-   ],
-   "label": [
-    267,
-    421
-   ]
-  },
-  "foyer": {
-   "name": "Foyer",
-   "areas": [],
-   "label": [
-    385,
-    867
+    100,
+    55
    ]
   },
   "hallway": {
    "name": "Hallway",
    "areas": [],
    "label": [
-    368,
-    593
-   ]
-  },
-  "snug": {
-   "name": "Snug",
-   "areas": [
-    "Study"
-   ],
-   "label": [
-    320,
-    294
-   ],
-   "entities": {
-    "temperature": "sensor.twinguard_temperature",
-    "fire": "input_boolean.snug_fire_lit"
-   }
-  },
-  "utility_room": {
-   "name": "Utility Room",
-   "areas": [
-    "Utility"
-   ],
-   "label": [
-    320,
-    106
+    235,
+    115
    ]
   },
   "bedroom": {
    "name": "Bedroom",
    "areas": [],
    "label": [
-    260,
-    841
+    67,
+    57
    ]
   },
-  "office": {
-   "name": "Office",
+  "bedroom_2": {
+   "name": "Bedroom 2",
    "areas": [],
    "label": [
-    205,
-    579
-   ]
-  },
-  "first_floor_landing": {
-   "name": "Landing",
-   "areas": [
-    "Landing",
-    "Staircase"
-   ],
-   "label": [
-    366,
-    560
-   ]
-  },
-  "toilet": {
-   "name": "WC",
-   "areas": [
-    "WC upstairs"
-   ],
-   "label": [
-    291,
-    423
+    202,
+    57
    ]
   },
   "bathroom": {
    "name": "Bathroom",
-   "areas": [
-    "First Floor Bathroom"
-   ],
-   "label": [
-    291,
-    289
-   ]
-  },
-  "guest_bedroom": {
-   "name": "Guest Bedroom",
    "areas": [],
    "label": [
-    320,
-    100
+    67,
+    172
    ]
   },
-  "robs_room": {
-   "name": "Rob's Room",
-   "areas": [
-    "Rob's Room"
-   ],
-   "label": [
-    261,
-    821
-   ]
-  },
-  "bathroom_top_floor": {
-   "name": "Bathroom",
-   "areas": [],
-   "label": [
-    203,
-    635
-   ]
-  },
-  "top_floor_landing": {
+  "landing": {
    "name": "Landing",
    "areas": [],
    "label": [
-    363,
-    587
+    202,
+    172
    ]
   }
  }
