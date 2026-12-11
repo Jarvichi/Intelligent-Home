@@ -1,0 +1,13 @@
+{
+  "title": "Tree effects",
+  "purpose": "Make, save, preview and apply your own Christmas tree effects.",
+  "description": "Builds effects (twinkle, chase, rainbow, fade) from one to three colours and a speed, and sends them to the Twinkly tree as a movie. It never changes the tree's own on and off times.",
+  "health_port": 8825,
+  "health_path": "/healthz",
+  "navigation": [
+    "Shows whether the tree is reachable and on",
+    "Builds an effect and previews it for one minute, then goes back to what the tree was doing",
+    "Saves effects and applies, edits or deletes them"
+  ],
+  "access": "Home Assistant authenticated ingress only"
+}

@@ -143,6 +143,7 @@ For a full walk-through of a clean install, read [docs/clean-install-walkthrough
 | **Intelligent Home - Parcel check** (`ih_parcel_check`) | Looks at saved doorstep pictures through the Intelligent Home AI layer (capability vision) and says whether a parcel was left. | nothing else | [DOCS](ih_parcel_check/DOCS.md) |
 | **Intelligent Home - Speaker** (`ih_speaker`) | Text-to-speech tool for the house speakers with a clip cache and an admin page (can also send the clip as a Discord voice message). | nothing else | [DOCS](ih_speaker/DOCS.md) |
 | **Intelligent Home - Themed Events** (`ih_themed_events`) | Themed events (Halloween, New Year's Eve, birthdays, ...) kept as data: date, lights, speakers, sounds folder, automations to pause, effects, auto-off time, a checklist and a review after each run. | nothing else | [DOCS](ih_themed_events/DOCS.md) |
+| **Intelligent Home - Twinkly** (`ih_twinkly`) | Own effects for the Twinkly Christmas tree: build (twinkle, chase, rainbow, fade, 1-3 colours, speed), save, preview for a minute and apply. Never changes the tree's timer. | nothing else | [DOCS](ih_twinkly/DOCS.md) |
 
 "Needs" lists the add-ons and services a module depends on. `mqtt` is an MQTT broker you run yourself (for example the Mosquitto add-on).
 
