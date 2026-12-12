@@ -178,8 +178,7 @@
       return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks };
     }).filter((f) => f.rooms.length);
     if (!plan.length) return unavailable('The floor plan');
-    const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows warmth; pictures show who is in.');
-    c.querySelector('.hs-sub').classList.add('fp-intro');
+    const wrap = el('div', 'hs-view'), c = card();
     const rooms = d.rooms || {}, notes = d.notes || [];
     const bar = el('div', 'fp-floors'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Floor');
     const holder = el('div', 'fp-holder'), list = el('div', 'fp-notes');
@@ -187,9 +186,8 @@
       b.addEventListener('click', () => { floorSlug = f.slug; bar.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', plan[i].slug === floorSlug ? 'true' : 'false')); drawFloor(); }); bar.append(b); });
     // 2D / 3D switch. The 2D drawing below is unchanged and is the default; 3D (house-iso.js) only replaces what is inside `holder`.
     const modes = el('div', 'fp-modes fp-seg'); modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'View');
-    const bar3 = el('div', 'fp-floors fp-seg'), detail = el('div', 'fp-detail'), help = el('p', 'ih-metadata fp-iso-help');
+    const bar3 = el('div', 'fp-floors fp-seg'), detail = el('div', 'fp-detail');
     bar3.setAttribute('role', 'group'); bar3.setAttribute('aria-label', 'Floors shown in 3D'); detail.setAttribute('aria-live', 'polite');
-    help.textContent = 'Tap a room to focus it. Drag to move, pinch or scroll to zoom. Green door = shut, red = open or unlocked.';
     const setMode = (m) => { planMode = m; modes.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.mode === m ? 'true' : 'false')); drawFloor(); };
     ['2d', '3d'].forEach((m) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', m.toUpperCase()); b.type = 'button'; b.dataset.mode = m; b.setAttribute('aria-pressed', m === planMode ? 'true' : 'false'); b.addEventListener('click', () => setMode(m)); modes.append(b); });
     const drawBar3 = () => { bar3.replaceChildren();
@@ -297,7 +295,7 @@
     }
     function drawFloor() {
       saveView();
-      const three = planMode === '3d'; bar.hidden = three; bar3.hidden = !three; ctl.hidden = !(three && viewOpen); viewBtn.hidden = !three; emo.textContent = three ? EMO3 : EMO2; if (three) { holder.tabIndex = 0; holder.setAttribute('role', 'group'); } else { holder.removeAttribute('tabindex'); holder.removeAttribute('role'); } detail.hidden = !three; help.hidden = !three; holder.classList.toggle('iso', three);
+      const three = planMode === '3d'; bar.hidden = three; bar3.hidden = !three; ctl.hidden = !(three && viewOpen); viewBtn.hidden = !three; emo.textContent = three ? EMO3 : EMO2; if (three) { holder.tabIndex = 0; holder.setAttribute('role', 'group'); } else { holder.removeAttribute('tabindex'); holder.removeAttribute('role'); } detail.hidden = !three; holder.classList.toggle('iso', three);
       if (three) { drawBar3(); if (isoFloor !== 'all' && !plan.some((x) => x.slug === isoFloor)) isoFloor = 'all'; if (isoFloor === 'all') isoT = isoSpread ? 1 : 0; drawIso(); drawList(); roomDetail(); return; }
       const f = plan.find((x) => x.slug === floorSlug) || plan[0];
       const all = f.rooms.map((r) => bbox(r.points)), x0 = Math.min.apply(null, all.map((b) => b[0])) - 8, y0 = Math.min.apply(null, all.map((b) => b[1])) - 8;
@@ -341,8 +339,8 @@
       if (here.length) { list.append(el('h3', '', 'To look at on this floor')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + names[n.room] + ': ' + n.text))); }
     }
     drawFloor();
-    const head = el('div', 'fp-head'), row2 = el('div', 'fp-row'); head.append(c.querySelector('h2'), modes); row2.append(bar, bar3, viewBtn);
-    c.prepend(head); c.append(row2, ctl, holder, help, detail, list);
+    const head = el('div', 'fp-head'), row2 = el('div', 'fp-row'); head.append(modes); row2.append(bar, bar3, viewBtn);
+    c.prepend(head); c.append(row2, ctl, holder, detail, list);
     const legend = el('div', 'fp-legend'); [['cold', 'Cold'], ['warm', 'Warm'], ['hot', 'Hot'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
     c.append(legend, emo);
     const miss = (d.people_home || 0) - (d.people_placed || 0);

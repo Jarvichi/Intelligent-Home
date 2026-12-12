@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.4] - 2026-12-12
+- Less clutter: removed the "House" page heading, the Floor plan card title and subtitle, and the tap/drag/zoom/door-colour hint under the 3D drawing. The status pill and the 2D/3D switch stay.
+
 ## [0.8.3] - 2026-12-12
 - The Floor plan tab remembers how you left it on this device (browser storage): 2D or 3D, the floor shown in each, All floors or one, Exploded, the turn angle, See-through / Low / Full and the wall height.  Zoom, pan and the focused room are remembered too (as a share of the drawing, so it still fits on another screen size). A saved floor that no longer exists falls back to the default.
 
