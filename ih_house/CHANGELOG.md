@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.1] - 2026-12-12
+- 3D view: a room with lights on glows yellow (floor tint and glow, 💡 flag, in the legend). Lights belong to a room by their Home Assistant area, or by a `lights` list under the room's `entities` in the plan file.
+- 3D view: doors are drawn at 84% of the wall height (they were capped at 34 units, so they looked too short on tall walls and out of scale with the wall).
+- 3D view: walls are now sorted one by one across the whole floor (after all floor slabs) instead of room by room, so walls of L-shaped and other complex rooms no longer draw in front of walls that should hide them. Heat colour, hover, selection, click and focus dimming work as before; doors and windows sit with their own wall piece.
+- People pictures: someone with no Home Assistant picture (Rob) now gets the round photo the wall display uses for "who is home" (`www/house-wall-profiles/<first name>.png`, read through Home Assistant `/local`). A person.* picture still wins when there is one. If no picture can be found the circle shows initials.
+
 ## [0.8.0] - 2026-12-12
 - 3D floor plan now fits the screen width on a phone (viewBox scaling, no sideways scroll). Labels, people and icons grow when the drawing is shrunk so they stay readable (about 10 px).
 - 3D view: drag to pan, mouse wheel or pinch to zoom (clamped), turn the plan with the Turn left / Turn right buttons (90 degree steps), Q / E keys (Shift for 15 degrees) or the right mouse button for any angle. The projection takes a yaw and the back-to-front sort works at every angle. Arrow keys pan, + / - zoom, 0 or Escape resets. Fit to width stays the default; Reset view puts everything back. Respects reduced motion.

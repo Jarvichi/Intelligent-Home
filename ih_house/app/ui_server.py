@@ -142,12 +142,18 @@ class Handler(BaseHTTPRequestHandler):
         if not hit or time.time() - hit[0] > 600:
             try:
                 ha = get_ha()
-                src = house.avatar_path(house.index_states(ha.get('states')), oid)
-                if not src:
+                hit = None
+                for src in house.avatar_path(house.index_states(ha.get('states')), oid):
+                    try:
+                        req = urllib.request.Request('http://supervisor/core' + src, headers={'Authorization': 'Bearer ' + ha.token})
+                        with urllib.request.urlopen(req, timeout=10) as r:
+                            if r.headers.get('Content-Type', '').startswith('image/'):
+                                hit = (time.time(), (r.headers.get('Content-Type', ''), r.read(2 * 1024 * 1024)))
+                                break
+                    except Exception:
+                        continue
+                if not hit:
                     return self.send_error(404)
-                req = urllib.request.Request('http://supervisor/core' + src, headers={'Authorization': 'Bearer ' + ha.token})
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    hit = (time.time(), (r.headers.get('Content-Type', ''), r.read(2 * 1024 * 1024)))
                 _avatars[oid] = hit
             except Exception:
                 return self.send_error(404)

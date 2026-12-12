@@ -62,6 +62,35 @@
     }
     return out;
   }
+  // Painter's order for single wall segments ({a, b} in plan units), farthest first. Whole-room sorting cannot order the walls of an L-shaped
+  // or otherwise concave room (one room's wall can be in front of one part of another room and behind another part), so walls are sorted one by one.
+  // A is drawn before B when B lies wholly on the viewer's side of A's line (or A wholly behind B's line); ties and loops fall back to the distance along the view direction.
+  function wallPrecedes(A, B, yaw) {
+    const v = viewDir(yaw), E = 1e-6;
+    const test = (X, Y) => {   // 1: X's line puts Y in front of X; -1: Y behind X; 0: Y straddles the line or is collinear with it
+      const dx = X.b[0] - X.a[0], dy = X.b[1] - X.a[1], l = Math.hypot(dx, dy) || 1; let nx = -dy / l, ny = dx / l;
+      if (nx * v[0] + ny * v[1] < 0) { nx = -nx; ny = -ny; }
+      const d = [Y.a, Y.b].map((p) => nx * (p[0] - X.a[0]) + ny * (p[1] - X.a[1]));
+      if (d.every((q) => q >= -E) && d.some((q) => q > E)) return 1;
+      if (d.every((q) => q <= E) && d.some((q) => q < -E)) return -1;
+      return 0;
+    };
+    const r = test(A, B); if (r) return r;
+    const q = test(B, A); return q ? -q : 0;   // A in front of B means B first
+  }
+  function orderWalls(segs, yaw) {
+    const n = segs.length, v = viewDir(yaw), key = (w) => ((w.a[0] + w.b[0]) / 2) * v[0] + ((w.a[1] + w.b[1]) / 2) * v[1] + (w.front ? 1e-3 : 0);
+    const before = segs.map(() => []), deg = segs.map(() => 0);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const r = wallPrecedes(segs[i], segs[j], yaw); if (r === 1) { before[i].push(j); deg[j]++; } else if (r === -1) { before[j].push(i); deg[i]++; } }
+    const out = [], done = new Array(n).fill(false);
+    while (out.length < n) {
+      let best = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && deg[i] === 0 && (best < 0 || key(segs[i]) < key(segs[best]))) best = i;
+      if (best < 0) for (let i = 0; i < n; i++) if (!done[i] && (best < 0 || key(segs[i]) < key(segs[best]))) best = i;
+      done[best] = true; out.push(segs[best]); before[best].forEach((j) => { deg[j]--; });
+    }
+    return out;
+  }
   const levelZ = (i, gap, wall, slab) => i * ((wall || WALL) + (slab === undefined ? SLAB : slab) + gap);
   // Extra height between floors that stops one floor's footprint overlapping the next on screen.
   function explodedGap(allPts, yaw, cx, cy) {
@@ -93,7 +122,7 @@
     const gap = shown.length > 1 ? explodedGap(allPts, yaw, cx, cy) * (o.explode || 0) : 0;
     const boxes = {}; let cur = null;
     // cutaway: walls facing the viewer are 'clear' (faint, with a crisp top line), 'low' (cut to a sill) or 'full'
-    const WH = Math.max(12, o.wall || WALL) * P, cut = o.cut === 'low' || o.cut === 'full' ? o.cut : 'clear', DOOR = Math.min(WH * 0.72, 34), FH = cut === 'low' ? Math.min(SILL * P, WH) : WH;
+    const WH = Math.max(12, o.wall || WALL) * P, cut = o.cut === 'low' || o.cut === 'full' ? o.cut : 'clear', DOOR = WH * 0.84, FH = cut === 'low' ? Math.min(SILL * P, WH) : WH;
     const svg = mk('svg', { class: 'iso-svg', role: 'group', 'aria-label': 'Isometric floor plan' });
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     const pt = (x, y, z) => { const p = project(x, y, z, yaw, cx, cy); if (cur) { if (p[0] < cur[0]) cur[0] = p[0]; if (p[0] > cur[2]) cur[2] = p[0]; if (p[1] < cur[1]) cur[1] = p[1]; if (p[1] > cur[3]) cur[3] = p[1]; } if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; return p; };
@@ -103,19 +132,30 @@
     shown.forEach((f, li) => {
       const z0 = levelZ(li, gap, WH, SL), zt = z0 + SL, fg = mk('g', { class: 'iso-floor' });
       const rs = orderRoomsYaw(f.rooms.map((r) => { const pts = parsePoints(r.points); return Object.assign({ pts: pts, edges: edgesOf(pts, yaw), room: r }, boundsOf(pts)); }).filter((r) => r.pts.length >= 3), yaw);
-      const groups = new Map();
+      const groups = new Map(), wallsOut = [];
       rs.forEach((r) => {
-        const info = rooms[r.room.key] || {}, g = mk('g', { class: 'iso-room ' + (info.heat || 'none') + (o.room === r.room.key ? ' sel' : ''), 'data-room': r.room.key, tabindex: 0, role: 'button' });
+        const info = rooms[r.room.key] || {}, g = mk('g', { class: 'iso-room ' + (info.heat || 'none') + (o.room === r.room.key ? ' sel' : '') + ((info.lights || 0) > 0 ? ' lit' : ''), 'data-room': r.room.key, tabindex: 0, role: 'button' });
         g.setAttribute('aria-label', r.room.name + (info.temp !== null && info.temp !== undefined ? ', ' + o.fmt(info.temp, ' degrees') : ', no temperature'));
         const pick = () => o.onSelect(r.room.key); g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
         g.append(mk('title', {}, r.room.name));
         cur = boxes[r.room.key] = [1e9, 1e9, -1e9, -1e9];
         r.edges.filter((e) => e.front).forEach((e) => quad('iso-side', e.a, e.b, z0, zt, g));
-        r.edges.filter((e) => !e.front).forEach((e) => quad('iso-wall ' + (Math.abs(e.nx) > Math.abs(e.ny) ? 'wx' : 'wy'), e.a, e.b, zt, zt + WH, g));
         poly('iso-top', r.pts.map((p) => [p[0], p[1], zt]), g);
-        r.edges.filter((e) => e.front).forEach((e) => { quad('iso-wall front ' + cut + ' ' + (Math.abs(e.nx) > Math.abs(e.ny) ? 'wx' : 'wy'), e.a, e.b, zt, zt + FH, g);
-          if (cut !== 'full') g.append(mk('polyline', { class: 'iso-edge', points: [pt(e.a[0], e.a[1], zt + FH), pt(e.b[0], e.b[1], zt + FH)].map((q) => q.map((v) => Math.round(v * 10) / 10).join(',')).join(' ') })); });
         groups.set(r, g); cur = null;
+      });
+      // walls: every wall of every room on this floor is one piece, sorted back to front across the whole floor (after all the floor slabs).
+      // Each sits in its own room-classed wrapper so heat colour, hover, selection, click and focus dimming still work.
+      const wallG = new Map(), pieces = [];
+      rs.forEach((r) => r.edges.forEach((e) => { pieces.push({ a: e.a, b: e.b, front: e.front, e: e, r: r }); }));
+      orderWalls(pieces, yaw).forEach((w) => {
+        const r = w.r, e = w.e, key = r.room.key, info = rooms[key] || {}, wg = mk('g', { class: 'iso-room iso-wallpiece ' + (info.heat || 'none') + (o.room === key ? ' sel' : '') + ((info.lights || 0) > 0 ? ' lit' : ''), 'data-room': key });
+        wg.addEventListener('click', () => o.onSelect(key));
+        cur = boxes[key];
+        const dir = Math.abs(e.nx) > Math.abs(e.ny) ? 'wx' : 'wy';
+        if (e.front) { quad('iso-wall front ' + cut + ' ' + dir, e.a, e.b, zt, zt + FH, wg);
+          if (cut !== 'full') wg.append(mk('polyline', { class: 'iso-edge', points: [pt(e.a[0], e.a[1], zt + FH), pt(e.b[0], e.b[1], zt + FH)].map((q) => q.map((v) => Math.round(v * 10) / 10).join(',')).join(' ') })); }
+        else quad('iso-wall ' + dir, e.a, e.b, zt, zt + WH, wg);
+        wallG.set(e, wg); cur = null; wallsOut.push(wg);
       });
       // stairs: outline with treads
       (f.stairs || []).forEach((st) => { const sg = mk('g', { class: 'iso-stairs' }); for (let k = 0; k <= 6; k++) { const y = st[1] + st[3] * k / 6; sg.append(mk('polyline', { points: [pt(st[0], y, zt), pt(st[0] + st[2], y, zt)].map((p) => p.join(',')).join(' ') })); } poly('iso-stairs-box', [[st[0], st[1], zt], [st[0] + st[2], st[1], zt], [st[0] + st[2], st[1] + st[3], zt], [st[0], st[1] + st[3], zt]], sg); fg.append(sg); });
@@ -123,7 +163,7 @@
       (f.marks || []).forEach((m) => {
         const nd = m.node, seg = m.win ? [[num(nd, 'x1'), num(nd, 'y1')], [num(nd, 'x2'), num(nd, 'y2')]] : (() => { const c = nd.querySelector('.dclosed'); return c ? [[num(c, 'x1'), num(c, 'y1')], [num(c, 'x2'), num(c, 'y2')]] : null; })();
         if (!seg || seg.flat().some((v) => !isFinite(v))) return;
-        let host = null, hedge = null; for (let i = rs.length - 1; i >= 0 && !host; i--) { const he = edgeFor(seg, rs[i].edges, 4); if (he) { host = groups.get(rs[i]); hedge = he; } }
+        let host = null, hedge = null; for (let i = rs.length - 1; i >= 0 && !host; i--) { const he = edgeFor(seg, rs[i].edges, 4); if (he) { host = wallG.get(he); hedge = he; } }
         if (!host) return;
         const cutH = hedge.front && cut === 'low' ? FH : WH, dH = Math.min(DOOR, cutH);
         const st = (d.openings || {})[m.id] || {}, bad = !!(st.open || st.unlocked), name = m.id.replace(/^door_/, '').replace(/_/g, ' '), mg = mk('g', { class: 'iso-mark ' + (m.win ? 'win' : 'door') + (st.known ? ' sensed' : '') + (bad ? ' bad' : '') });
@@ -134,13 +174,14 @@
         host.append(mg);
       });
       rs.forEach((r) => fg.append(groups.get(r)));
+      wallsOut.forEach((wg) => fg.append(wg));
       svg.append(fg);
       // flat labels on top of the whole floor: name, temperature, flags, people, door and lock icons
       const lab = mk('g', { class: 'iso-labels' });
       rs.forEach((r) => {
         const key = r.room.key; cur = boxes[key];
         const info = rooms[key] || {}, p = pt(r.room.cx, r.room.cy, zt), people = (info.people || []).slice(0, 3), hasTemp = info.temp !== null && info.temp !== undefined;
-        const flags = [info.heating ? '♨️' : '', info.fire ? '🔥' : '', info.motion ? '🚶' : '', (info.batteries || []).length ? '🔋' : '', notes.some((n) => n.room === key && n.kind === 'valve') ? '⚠️' : ''].filter(Boolean);
+        const flags = [info.heating ? '♨️' : '', info.fire ? '🔥' : '', info.motion ? '🚶' : '', (info.lights || 0) > 0 ? '💡' : '', (info.batteries || []).length ? '🔋' : '', notes.some((n) => n.room === key && n.kind === 'valve') ? '⚠️' : ''].filter(Boolean);
         const g = mk('g', { class: 'iso-lab' + (o.room === key ? ' sel' : ''), 'data-room': key }), small = r.maxX - r.minX < 110, R = 9 * K;
         let y = p[1] - (people.length ? 12 * K : 4 * K);
         if (flags.length) g.append(mk('text', { class: 'iso-flags', x: p[0], y: y - 20 * K, 'text-anchor': 'middle' }, flags.join(' ')));
@@ -148,7 +189,8 @@
         g.append(mk('text', { class: 'iso-temp' + (hasTemp ? '' : ' none'), x: p[0], y: y + 6 * K, 'text-anchor': 'middle' }, hasTemp ? o.fmt(info.temp, '°') : 'No data'));
         people.forEach((q, i, a) => { const x = p[0] + (i - (a.length - 1) / 2) * 20 * K, cy = y + 22 * K, id = 'iso-' + f.slug + '-' + key + '-' + i, pg = mk('g', { class: 'iso-person' + (q.confidence && q.confidence !== 'high' ? ' likely' : '') });
           pg.append(mk('circle', { cx: x, cy: cy, r: R }));
-          if (q.picture) { const cp = mk('clipPath', { id: id }); cp.append(mk('circle', { cx: x, cy: cy, r: R })); pg.append(cp, mk('image', { href: o.base + q.picture, x: x - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': 'url(#' + id + ')', preserveAspectRatio: 'xMidYMid slice' })); }
+          if (q.picture) { const cp = mk('clipPath', { id: id }); cp.append(mk('circle', { cx: x, cy: cy, r: R })); const im = mk('image', { href: o.base + q.picture, x: x - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': 'url(#' + id + ')', preserveAspectRatio: 'xMidYMid slice' });
+            im.addEventListener('error', () => { im.remove(); pg.insertBefore(mk('text', { x: x, y: cy + 3 * K, 'text-anchor': 'middle' }, o.initials(q.name)), pg.lastChild); }); pg.append(cp, im); }
           else pg.append(mk('text', { x: x, y: cy + 3 * K, 'text-anchor': 'middle' }, o.initials(q.name)));
           pg.append(mk('circle', { class: 'ring', cx: x, cy: cy, r: R })); g.append(pg); });
         const ops = (info.openings || []).slice(0, 5);
@@ -166,6 +208,6 @@
     return svg;
   }
 
-  const api = { project: project, parsePoints: parsePoints, boundsOf: boundsOf, edgesOf: edgesOf, orderRooms: orderRooms, orderRoomsYaw: orderRoomsYaw, precedes: precedes, viewDir: viewDir, levelZ: levelZ, explodedGap: explodedGap, edgeFor: edgeFor, WALL: WALL, SLAB: SLAB, render: render };
+  const api = { project: project, parsePoints: parsePoints, boundsOf: boundsOf, edgesOf: edgesOf, orderRooms: orderRooms, orderRoomsYaw: orderRoomsYaw, precedes: precedes, wallPrecedes: wallPrecedes, orderWalls: orderWalls, viewDir: viewDir, levelZ: levelZ, explodedGap: explodedGap, edgeFor: edgeFor, WALL: WALL, SLAB: SLAB, render: render };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.HouseIso = api;
 })();

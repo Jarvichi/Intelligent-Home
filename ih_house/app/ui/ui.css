@@ -82,6 +82,7 @@
 .iso-wall{stroke:var(--ih-line);stroke-width:calc(.6px * var(--k))}.iso-wall.wx{fill:color-mix(in srgb,var(--h) 80%,#000)}.iso-wall.wy{fill:color-mix(in srgb,var(--h) 66%,#000)}
 .iso-wall.front.clear{fill-opacity:.1;stroke-opacity:.35}.iso-wall.front.low{fill-opacity:.85}.iso-wall.front.full{fill-opacity:1}
 .iso-edge{fill:none;stroke:var(--ih-text,#666);stroke-opacity:.7;stroke-width:calc(1px * var(--k));stroke-linejoin:round;pointer-events:none}
+.iso-room.lit .iso-top{fill:color-mix(in srgb,#fde047 60%,var(--h));filter:drop-shadow(0 0 calc(5px * var(--k)) #facc15)}
 .iso-room:hover .iso-top,.iso-room:focus-visible .iso-top{fill:color-mix(in srgb,var(--h) 82%,#6366f1)}
 .iso-room:hover .iso-wall,.iso-room:focus-visible .iso-wall{stroke:#4f46e5;stroke-width:calc(1.2px * var(--k))}
 .iso-room.sel .iso-top{stroke:#4f46e5;stroke-width:calc(2px * var(--k));fill:color-mix(in srgb,var(--h) 82%,#6366f1)}.iso-room.sel .iso-wall{stroke:#4f46e5;stroke-width:calc(1.2px * var(--k))}

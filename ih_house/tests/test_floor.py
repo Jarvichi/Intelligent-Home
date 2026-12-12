@@ -62,7 +62,12 @@ def test_floor_overlay_details():
 
 def test_heat_class_without_target():
     assert house._heat_class(16, None) == 'cold' and house._heat_class(21, None) == 'warm' and house._heat_class(25, None) == 'hot'
-    assert house.avatar_path({'person.x': {'attributes': {'entity_picture': '/local/a.png'}}}, 'x') is None
+    assert house.avatar_path({'person.x': {'attributes': {'entity_picture': '/local/a.png'}}}, 'x') == ['/local/house-wall-profiles/x.png']   # only /api/image/serve pictures are trusted
+    # Rob has no entity_picture: the wall display photo is used; a missing person gets nothing
+    assert house.avatar_path({'person.rob': {'attributes': {}}}, 'rob') == ['/local/house-wall-profiles/rob.png']
+    assert house.avatar_path({'person.andrew_lawson': {'attributes': {'entity_picture': '/api/image/serve/abc/512x512'}}}, 'andrew_lawson') == ['/api/image/serve/abc/512x512', '/local/house-wall-profiles/andrew.png']
+    assert house.avatar_path({}, 'rob') == []
+    assert house._avatar({'person.rob': {'attributes': {'friendly_name': 'Rob'}}}, 'Rob') == 'api/avatar/rob'
 
 
 def test_plan_validation_and_override():
@@ -96,3 +101,12 @@ def test_openings_state_from_plan():
     assert out['openings']['front'] == {'open': True, 'unlocked': True, 'known': True}
     assert out['openings']['back'] == {'open': False, 'unlocked': False, 'known': False}
     assert any(n['text'] == 'Front door is open.' for n in out['notes'])
+
+
+def test_lights_on_counted_per_room():
+    plan = {'rooms': {'bedroom': {'name': 'Bedroom', 'areas': ['Bedroom']}, 'hallway': {'name': 'Hallway', 'areas': ['Hallway'], 'entities': {'lights': ['light.stairs']}}}, 'floors': []}
+    by_id = {'light.bed': {'state': 'on', 'attributes': {}}, 'light.bed2': {'state': 'off', 'attributes': {}}, 'light.stairs': {'state': 'on', 'attributes': {}},
+             'light.t_roc_x': {'state': 'on', 'attributes': {}}}
+    areas = {'light.bed': 'Bedroom', 'light.bed2': 'Bedroom', 'light.t_roc_x': 'Bedroom'}
+    r = house.floor_payload({}, {}, {}, by_id, areas, plan)['rooms']
+    assert r['bedroom']['lights'] == 1 and r['hallway']['lights'] == 1
