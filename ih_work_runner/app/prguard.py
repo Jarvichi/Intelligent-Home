@@ -119,13 +119,13 @@ def scan(mode, token, root=None, gh=None):
         prs = gh(clone, ["pr", "list", "-R", REPO, "--state", "all", "--limit", "200", "--json", "number,state,headRefName,headRefOid,mergeable"], token) or []
         by_head = {}
         for p in prs: by_head.setdefault(p["headRefName"], []).append(p)
+        merged_tips = {p.get("headRefOid") for p in prs if p["state"] == "MERGED"}  # a tip merged under any branch name counts
         for b in local_branches(clone):
             if ahead_of_main(clone, b) == 0: continue
             res["checked"] += 1
             mine = by_head.get(b, [])
             opened = [p for p in mine if p["state"] == "OPEN"]
-            merged_same = [p for p in mine if p["state"] == "MERGED" and p.get("headRefOid") == tip(clone, b)]
-            if merged_same: continue
+            if tip(clone, b) in merged_tips: continue
             if not opened:
                 if not live: res["attention"].append("%s: commits but no PR (dry: not opened)" % b); continue
                 if unpushed(clone, b) and git(clone, "push", "origin", "%s:refs/heads/%s" % (b, b), token=token)[0] != 0:

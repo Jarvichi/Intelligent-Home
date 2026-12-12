@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.2] - 2026-12-12
+- PR guard: a branch whose tip commit was merged in a PR under a different branch name is no longer reported as "commits but no PR" (the stale ih-jobs-battery-alert notice).
+
 ## [0.7.1] - 2026-12-11
 - Refreshed the shared component copy: the filter panel reset button is now a fixed-width button, so the bar no longer jumps when a filter is set.
 
