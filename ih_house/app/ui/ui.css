@@ -1,7 +1,7 @@
 /* House page. Canonical tokens from ih-ui.css, patterns from ih-patterns.css. */
 .hs-app{width:min(1100px,100%);padding:16px clamp(12px,3vw,32px) 32px}
 .hs-main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.hs-main .ih-page-heading{margin-bottom:0}
+.hs-main .ih-page-heading{margin-bottom:0;justify-content:flex-end}
 .hs-pill{border:1px solid var(--ih-line);background:var(--ih-surface);padding:6px 12px;font-size:14px;font-weight:600;white-space:nowrap;color:var(--ih-muted)}
 .hs-pill[status=ok]{color:var(--ih-ok)}.hs-pill[status=warn]{color:var(--ih-warn)}.hs-pill[status=error]{color:var(--ih-danger)}
 .hs-tabs{scrollbar-width:none;display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;border-bottom:1px solid var(--ih-line)}
@@ -107,7 +107,7 @@
 .fp-cut{display:inline-flex;gap:4px}.fp-wall{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--ih-muted)}.fp-wall input{width:120px;min-height:44px}
 
 /* compact controls: heading + 2D|3D on one row, floors as a segmented row, 3D view controls behind a View button */
-.fp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}.fp-head h2{margin:0}
+.fp-head{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:2px}.fp-head h2{margin:0}
 .fp-intro{margin:0 0 8px;font-size:12px}
 .fp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}.fp-row .fp-floors{margin:0}.fp-row .fp-floors[hidden]{display:none}
 .fp-modes{margin:0}
