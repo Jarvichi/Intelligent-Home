@@ -74,7 +74,7 @@ Everything stays on your network, except optional calls to the services you give
 ## More details
 
 ### Parent and children (0.3.0)
-This add-on is the **parent**, "Intelligent Home - Jobs". Each job can also run as its own child add-on: **Intelligent Home - Jobs - Backup** (`ih_jobs_backup`, port 8798) and **Intelligent Home - Jobs - Met Office** (`ih_jobs_metoffice`, port 8799). Children are separate processes.
+This add-on is the **parent**, "Intelligent Home - Jobs". The Backup and Met Office jobs run built in. (The separate `ih_jobs_backup` and `ih_jobs_metoffice` child add-ons were removed on 12 Dec 2026; the child link below is for other children such as `ih_jobs_trust`.)
 - Set the same `register_key` here and in each child. Each child posts a signed registration every 30 s (`POST /register`, HMAC-SHA256 of the body, 5-minute freshness window). Empty key = link off, every registration refused.
 - `GET /children` lists the children and their last status. `POST /trigger` (signed, body `{"job": "metoffice"}`) runs a job now.
 - When the scheduler fires a job and its child is registered and fresh (seen in the last 2 minutes), the parent forwards the run to the child. Otherwise it runs its own built-in copy.

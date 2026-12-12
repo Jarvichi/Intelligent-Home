@@ -25,7 +25,6 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 |---|---|---|
 | `log_payloads` | No | Off: logs one line of metadata per request. On: the line also holds the first 200 characters of the request and reply. Keys are never logged. Default: `false`. |
 | `ingest_token` | Yes | Bearer token modules use to push (secret) |
-| `enable_broker` | No | Secrets broker (parked, keep off). Default: `false`. |
 | `enable_broker_api` | No | Secrets, settings and add-on lookup for add-ons (see the IH pattern below). Default: `false`. |
 | `broker_secrets` | No | List of `{name, from, allow}`: secrets the broker may hand out, where each comes from (`ih_x.option`) and which modules may have it. |
 | `broker_settings` | No | List of `{name, value}`: shared non-secret settings. |
