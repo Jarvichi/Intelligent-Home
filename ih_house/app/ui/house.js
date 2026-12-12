@@ -13,6 +13,10 @@
   let model = null, current = 'status';
   const open = new Set();
   const view = $('view');
+  // the status pill lives in the top bar (the bar draws itself once; put the pill in after it is defined)
+  customElements.whenDefined('ih-nav').then(() => { const nav = document.querySelector('ih-nav'), pl = $('pill'); if (nav && pl) nav.append(pl); });
+  { const pl = $('pill'), go = () => { if (model) select('status'); window.scrollTo(0, 0); };   // tap the pill: the Status tab lists what needs checking
+    pl.setAttribute('role', 'button'); pl.tabIndex = 0; pl.setAttribute('aria-label', 'Show what needs checking'); pl.addEventListener('click', go); pl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); }
 
   const ISSUE_TAB = (t) => /valve|heating room|mould/i.test(t) ? ['heating', 'Heating'] : /Zigbee/i.test(t) ? ['networks', 'Networks'] : /lock/i.test(t) ? ['security', 'Security'] : /batter/i.test(t) ? ['batteries', 'Batteries'] : /Where/i.test(t) ? ['where', 'Where'] : null;
   /* ---- Status ---- */
@@ -332,8 +336,8 @@
       if (here.length) { list.append(el('h3', '', 'To look at on this floor')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + names[n.room] + ': ' + n.text))); }
     }
     drawFloor();
-    const head = el('div', 'fp-head'), row2 = el('div', 'fp-row'); head.append(modes); row2.append(bar, bar3, viewBtn);
-    c.prepend(head); c.append(row2, ctl, holder, detail, list);
+    const row2 = el('div', 'fp-row'); row2.append(bar, bar3, modes, viewBtn);
+    c.append(row2, ctl, holder, detail, list);
     const legend = el('div', 'fp-legend'); [['cold', 'Cold'], ['warm', 'Warm'], ['hot', 'Hot'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
     c.append(legend, emo);
     const miss = (d.people_home || 0) - (d.people_placed || 0);
