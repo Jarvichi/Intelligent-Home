@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.3] - 2026-12-12
+- PR guard: a branch whose content is already in main (different commit hashes, same changes) no longer gets a duplicate PR (#584, #587). Before opening a PR it skips the branch and reports "already merged: delete branch" when `git cherry` shows every commit applied, when there is no difference from main on the files it touches, or when a PR with the same title is already merged.
+
 ## [0.7.2] - 2026-12-12
 - PR guard: a branch whose tip commit was merged in a PR under a different branch name is no longer reported as "commits but no PR" (the stale ih-jobs-battery-alert notice).
 

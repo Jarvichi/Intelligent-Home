@@ -2,6 +2,7 @@
 """PR guard: every commit on an IH branch gets a pull request (Andrew 9 Dec 2026, after three finished games branches sat unpushed overnight).
 Once an hour (and on demand) it looks at the IH clone and its worktrees under /share/ih-work:
   * a local branch with commits that are not on origin/main and no open or merged PR  -> push it and open a PR (live mode only);
+    unless its content is already in main (cherry shows all applied, no diff on its files, or same-title merged PR): then report 'already merged: delete branch';
   * an open PR that GitHub says conflicts with main                                    -> merge origin/main into it when that is clean, else report;
   * uncommitted edits under an add-on folder in any worktree                           -> report (never touched).
 Modes: off (does nothing), dry (looks and reports, changes nothing), live (pushes, opens PRs, merges main when clean).
@@ -76,6 +77,21 @@ def tip(clone, b): return git(clone, "rev-parse", b)[1]
 def subject(clone, b): return git(clone, "log", "-1", "--format=%s", b)[1] or b
 
 
+def already_merged(clone, b, prs):
+    """Why branch b needs no PR because its content is already in origin/main, else ''.
+    Three checks: every commit applied upstream (git cherry '-'), no remaining difference on the files it touches
+    (covers squash merges and re-created commits), or a merged PR with the same title."""
+    rc, out, _ = git(clone, "cherry", "origin/main", b)
+    lines = [l for l in out.splitlines() if l.strip()] if rc == 0 else []
+    if lines and all(l.startswith("-") for l in lines): return "every commit is already in main"
+    rc, out, _ = git(clone, "diff", "--name-only", "origin/main..." + b)
+    files = [f for f in out.splitlines() if f] if rc == 0 else []
+    if files and git(clone, "diff", "--quiet", "origin/main", b, "--", *files)[0] == 0: return "no difference from main on the files it touches"
+    title = subject(clone, b)
+    if any(p.get("state") == "MERGED" and p.get("title") == title for p in prs): return "a PR with the same title is already merged"
+    return ""
+
+
 def merge_main_clean(clone, b, token, live):
     """Merge origin/main into branch b in a throwaway worktree. Returns 'merged', 'conflict' or 'error: ...'. Dry: only tests with --no-commit and aborts."""
     tmp = tempfile.mkdtemp(prefix="guard-", dir=ROOT)
@@ -116,7 +132,7 @@ def scan(mode, token, root=None, gh=None):
     if mode == "live" and not token: res["attention"].append("github_token is empty: running as dry")
     try:
         if git(clone, "fetch", "-q", "origin", token=token)[0] != 0: res["error"] = "git fetch failed"; return res
-        prs = gh(clone, ["pr", "list", "-R", REPO, "--state", "all", "--limit", "200", "--json", "number,state,headRefName,headRefOid,mergeable"], token) or []
+        prs = gh(clone, ["pr", "list", "-R", REPO, "--state", "all", "--limit", "200", "--json", "number,state,title,headRefName,headRefOid,mergeable"], token) or []
         by_head = {}
         for p in prs: by_head.setdefault(p["headRefName"], []).append(p)
         merged_tips = {p.get("headRefOid") for p in prs if p["state"] == "MERGED"}  # a tip merged under any branch name counts
@@ -127,6 +143,8 @@ def scan(mode, token, root=None, gh=None):
             opened = [p for p in mine if p["state"] == "OPEN"]
             if tip(clone, b) in merged_tips: continue
             if not opened:
+                why = already_merged(clone, b, prs)
+                if why: res["attention"].append("%s: already merged: delete branch (%s)" % (b, why)); continue
                 if not live: res["attention"].append("%s: commits but no PR (dry: not opened)" % b); continue
                 if unpushed(clone, b) and git(clone, "push", "origin", "%s:refs/heads/%s" % (b, b), token=token)[0] != 0:
                     res["attention"].append("%s: push failed" % b); continue
