@@ -110,7 +110,7 @@
 .fp-head{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:2px}.fp-head h2{margin:0}
 .fp-intro{margin:0 0 8px;font-size:12px}
 .fp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}.fp-row .fp-floors{margin:0}.fp-row .fp-floors[hidden]{display:none}
-.fp-modes{margin:0}
+.fp-modes{margin:0 0 0 auto}ih-nav>.hs-pill{flex:none;margin-left:8px}
 .fp-seg{display:inline-flex;flex-wrap:nowrap;gap:0;border:1px solid var(--ih-line);border-radius:var(--ih-radius-control);overflow:hidden;background:var(--ih-surface)}
 .fp-seg .fp-floor{min-width:0;min-height:40px;padding:0 12px;border:0;border-radius:0;border-right:1px solid var(--ih-line);font-size:14px;background:transparent}.fp-seg .fp-floor:last-child{border-right:0}
 .fp-seg .fp-floor[aria-pressed=true]{background:color-mix(in srgb,var(--ih-link) 14%,var(--ih-surface));color:var(--ih-link);font-weight:600}
