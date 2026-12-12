@@ -110,3 +110,10 @@ def test_lights_on_counted_per_room():
     areas = {'light.bed': 'Bedroom', 'light.bed2': 'Bedroom', 'light.t_roc_x': 'Bedroom'}
     r = house.floor_payload({}, {}, {}, by_id, areas, plan)['rooms']
     assert r['bedroom']['lights'] == 1 and r['hallway']['lights'] == 1
+
+
+def test_arrival_photo_files():
+    by = {'person.rob': {'attributes': {}}, 'input_number.arrival_last_photo_rob': {'state': '26.0', 'attributes': {}}}
+    assert house.avatar_files(by, 'rob') == ['/media/arrivals/rob/rob_26_round.png', '/media/arrivals/rob/rob_1_round.png']
+    assert house.avatar_files({'person.rob': {'attributes': {}}}, 'rob') == ['/media/arrivals/rob/rob_1_round.png']
+    assert house.avatar_files({}, 'rob') == []

@@ -143,7 +143,15 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 ha = get_ha()
                 hit = None
-                for src in house.avatar_path(house.index_states(ha.get('states')), oid):
+                states = house.index_states(ha.get('states'))
+                for fp in house.avatar_files(states, oid):
+                    try:
+                        with open(fp, 'rb') as fh:
+                            hit = (time.time(), ('image/png', fh.read(2 * 1024 * 1024)))
+                        break
+                    except OSError:
+                        continue
+                for src in ([] if hit else house.avatar_path(states, oid)):
                     try:
                         req = urllib.request.Request('http://supervisor/core' + src, headers={'Authorization': 'Bearer ' + ha.token})
                         with urllib.request.urlopen(req, timeout=10) as r:
