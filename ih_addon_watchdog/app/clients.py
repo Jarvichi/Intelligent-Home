@@ -79,17 +79,57 @@ def _bot_req(o, text):
 
 
 class Discord:
-    """Reads the last messages of a channel with the bot token (read only)."""
-    def __init__(self, get_opts): self.o = get_opts
-
-    def _get(self, path):
-        r = urllib.request.Request('https://discord.com/api/v10' + path, headers={'Authorization': 'Bot ' + self.o()['discord_bot_token'],
-                                   'User-Agent': 'DiscordBot (ih_addon_watchdog, 0.1)'})
+    """Reads Discord with a bot token (read only; a DM channel is opened once)."""
+    def _call(self, token, path, data=None):
+        r = urllib.request.Request('https://discord.com/api/v10' + path, method='POST' if data is not None else 'GET', data=json.dumps(data).encode() if data is not None else None,
+                                   headers={'Authorization': 'Bot ' + token, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (ih_addon_watchdog, 0.2)'})
         return json.loads(urllib.request.urlopen(r, timeout=15).read())
 
-    def me(self): return self._get('/users/@me')['id']
+    def me(self, token): return self._call(token, '/users/@me')['id']
 
-    def messages(self, channel): return self._get('/channels/%s/messages?limit=10' % channel)
+    def messages(self, channel, token): return self._call(token, '/channels/%s/messages?limit=10' % channel)
+
+    def dm_channel(self, token, user_id): return self._call(token, '/users/@me/channels', {'recipient_id': user_id})['id']
+
+
+class Host:
+    """Talks to the host helper (claude_scripts/discord_watchdog/hands.py) through files in a shared folder: status.json (read), cmd.json -> result.json."""
+    def __init__(self, folder='/share/ih_discord_watchdog', sleep=time.sleep, clock=time.time):
+        self.dir, self.sleep, self.clock = folder, sleep, clock
+
+    def status(self):
+        try:
+            with open(os.path.join(self.dir, 'status.json')) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def send(self, op, timeout=60, **kw):
+        cid = '%d-%s' % (self.clock() * 1000, op)
+        tmp = os.path.join(self.dir, 'cmd.tmp')
+        with open(tmp, 'w') as f:
+            json.dump(dict(kw, id=cid, op=op, at=self.clock()), f)
+        os.replace(tmp, os.path.join(self.dir, 'cmd.json'))
+        end = self.clock() + timeout
+        while self.clock() < end:
+            try:
+                with open(os.path.join(self.dir, 'result.json')) as f:
+                    r = json.load(f)
+                if r.get('id') == cid:
+                    return r
+            except (OSError, ValueError):
+                pass
+            self.sleep(1)
+        return {'id': cid, 'ok': False, 'detail': 'no answer from the host helper'}
+
+
+def claude_incident():
+    try:
+        with urllib.request.urlopen('https://status.claude.com/api/v2/incidents/unresolved.json', timeout=10) as x:
+            inc = json.loads(x.read())['incidents']
+        return '; '.join(i['name'] for i in inc) or 'no incident listed on status.claude.com'
+    except Exception:
+        return 'status page unreachable'
 
 
 def discord_notifier(get_opts):

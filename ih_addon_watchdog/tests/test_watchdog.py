@@ -37,17 +37,30 @@ class Media:
 
 
 class Chat:
-    def __init__(self): self.msgs = []; self.fail = False
-    def me(self): return 'HEARTH'
-    def messages(self, ch):
+    """Fake Discord: channels maps a channel id to messages (newest first)."""
+    def __init__(self): self.channels = {}; self.fail = False
+    def me(self, tok): return 'HEARTH'
+    def messages(self, ch, tok):
         if self.fail: raise OSError('x')
-        return self.msgs
+        return self.channels.get(ch, [])
+    def dm_channel(self, tok, uid): return 'dm-' + uid
+
+
+class Host:
+    def __init__(self, now): self.s = None; self.sent = []; self.retry_ok = True; self.now = now
+    def status(self): return self.s
+    def send(self, op, timeout=60, **kw):
+        self.sent.append((op, kw)); return {'ok': self.retry_ok if op == 'retry' else True}
 
 
 def msg(i, author='U1', bot=False, content='please check the thing', ago=0, now=1000000.0, react=False):
     from datetime import datetime, timezone
     return {'id': i, 'author': {'id': author, 'bot': bot}, 'content': content, 'reactions': [{'me': True}] if react else [],
             'timestamp': datetime.fromtimestamp(now - ago, timezone.utc).isoformat()}
+
+
+IDLE = 'old output\n❯ hello\n● done\n────\n❯ \n────\n'
+BUSY = '● working\n  esc to interrupt\n❯ \n'
 
 
 class Page(unittest.TestCase):
@@ -183,53 +196,102 @@ class DiscordCheck(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.db = ihdb.open_db(os.path.join(d, 'ih.db'), core.MIGRATIONS); self.kv = ihdb.KV(self.db, 'w')
         self.tasks, self.notes, self.now, self.chat = Tasks(), [], [1000000.0], Chat()
-        self.opts = dict(OPTS, claude_channel_id='123', claude_unanswered_minutes=5)
-        self.wd = core.Watchdog(self.db, self.kv, Sup(), lambda u: (True, 'x'), self.tasks, self.notes.append, Media(), lambda: self.opts, lambda: self.now[0], discord=self.chat)
+        self.host = Host(self.now)
+        self.opts = dict(OPTS, claude_channel_id='C1', claude_unanswered_minutes=5, discord_bot_token='tok', claude_dm_chats=[], token_clara='ct')
+        self.wd = core.Watchdog(self.db, self.kv, Sup(), lambda u: (True, 'x'), self.tasks, self.notes.append, Media(), lambda: self.opts, lambda: self.now[0],
+                                discord=self.chat, host=self.host, incident=lambda: 'no incident')
+        self.set_host()
+
+    def set_host(self, pane=IDLE, has=True, created=0, managed=()):
+        self.host.s = {'ts': self.now[0], 'has_session': has, 'session_created': created, 'pane': pane, 'managed': list(managed)}
+
+    def tick(self, secs=60, **kw):
+        self.now[0] += secs; self.set_host(**kw); return self.wd.discord_check()
+
+    def stuck_msg(self, ago=600): self.chat.channels['C1'] = [msg('1', ago=ago, now=self.now[0])]
 
     def test_off_without_channel(self):
-        self.opts['claude_channel_id'] = ''; self.chat.msgs = [msg('1', ago=3600)]
-        self.assertIsNone(self.wd.discord_check()); self.assertEqual(self.notes, [])
+        self.opts['claude_channel_id'] = ''; self.assertIsNone(self.wd.discord_check())
 
-    def test_recent_message_is_waiting_not_alerted(self):
-        self.chat.msgs = [msg('1', ago=60)]; r = self.wd.discord_check()
-        self.assertEqual(r['state'], 'started'); self.assertEqual(self.notes, [])
+    def test_healthy(self):
+        r = self.wd.discord_check(); self.assertEqual((r['state'], r['probe']), ('started', 'ok')); self.assertEqual(self.host.sent, [])
 
-    def test_old_unanswered_message_alerts_once_with_one_task(self):
-        self.chat.msgs = [msg('1', ago=600)]
-        r = self.wd.discord_check(); self.assertEqual(r['state'], 'waiting')
-        self.wd.discord_check(); self.now[0] += 60; self.wd.discord_check()
-        self.assertEqual(len(self.notes), 1); self.assertEqual(len(self.tasks.added), 1)
-        self.assertEqual(self.db.query("SELECT COUNT(*) FROM incidents WHERE slug='discord.claude'")[0][0], 1)
+    def test_host_helper_stale_is_reported_once(self):
+        self.host.s['ts'] -= 500
+        self.wd.discord_check(); self.wd.discord_check()
+        self.assertEqual(len(self.notes), 1); self.assertIn('host helper', self.notes[0])
 
-    def test_new_unanswered_message_alerts_again(self):
-        self.chat.msgs = [msg('1', ago=600)]; self.wd.discord_check()
-        self.chat.msgs = [msg('2', ago=600)]; self.wd.discord_check()
-        self.assertEqual(len(self.notes), 2)
+    def test_grace_after_start(self):
+        self.set_host(created=self.now[0] - 30); self.stuck_msg()
+        self.assertEqual(self.wd.discord_check()['probe'], 'grace after (re)start'); self.assertEqual(self.host.sent, [])
 
-    def test_answered_by_another_bot_is_quiet(self):
-        self.chat.msgs = [msg('2', author='CLAUDEBOT', bot=True, ago=500), msg('1', ago=600)]
-        self.assertEqual(self.wd.discord_check()['state'], 'started'); self.assertEqual(self.notes, [])
+    def test_unanswered_message_retries_then_fresh_start(self):
+        self.stuck_msg()
+        r = self.wd.discord_check(); self.assertEqual(r['state'], 'waiting'); self.assertEqual(self.host.sent[0][0], 'retry')
+        for _ in range(2): self.tick(300)
+        self.assertEqual([o for o, _ in self.host.sent], ['retry'] * 3)
+        r = self.tick(300); self.assertEqual(r['probe'], 'retries exhausted -> fresh start')
+        self.assertEqual(self.host.sent[-1][0], 'fresh')
+        self.assertTrue(any('fresh start' in n for n in self.notes))
+        r = self.tick(100); self.assertIn('grace', r['probe'])
 
-    def test_own_bot_message_is_not_an_answer(self):
-        self.chat.msgs = [msg('2', author='HEARTH', bot=True, ago=500), msg('1', ago=600)]
+    def test_second_fresh_start_within_2h_gives_up_with_a_task(self):
+        self.stuck_msg(); st = self.kv.load('claude_chat', {}); st['fresh'] = self.now[0] - 3600; st['retries'] = [self.now[0] - 100] * 3; self.kv.save('claude_chat', st)
+        r = self.wd.discord_check(); self.assertEqual(r['probe'], 'stuck, gave up')
+        self.assertFalse(any(o == 'fresh' for o, _ in self.host.sent)); self.assertEqual(len(self.tasks.added), 1)
+
+    def test_recovery_posts_once(self):
+        self.stuck_msg(); self.wd.discord_check(); self.tick(300)          # stuck post + retry
+        self.chat.channels['C1'] = [msg('9', author='CLAUDEBOT', bot=True, ago=1, now=self.now[0])]
+        self.tick(60); self.tick(60)
+        self.assertEqual(sum('answering again' in n for n in self.notes), 1)
+
+    def test_own_bot_message_is_not_an_answer_and_acks_need_none(self):
+        self.chat.channels['C1'] = [msg('2', author='HEARTH', bot=True, ago=500, now=self.now[0]), msg('1', ago=600, now=self.now[0])]
         self.assertEqual(self.wd.discord_check()['state'], 'waiting')
+        self.chat.channels['C1'] = [msg('3', content='thanks', ago=900, now=self.now[0])]; self.tick(10)
+        self.assertEqual(self.tick(600)['probe'], 'ok')
 
-    def test_ack_and_reacted_messages_need_no_reply(self):
-        self.chat.msgs = [msg('2', content='thanks', ago=900)]; self.assertEqual(self.wd.discord_check()['state'], 'started')
-        self.chat.msgs = [msg('3', ago=900, react=True)]; self.assertEqual(self.wd.discord_check()['state'], 'started')
+    def test_login_expired_is_reported_without_retry(self):
+        self.stuck_msg(); pane = 'x\n❯ hi\n⎿ Please run /login\n❯ \n'
+        r = self.tick(1, pane=pane); self.tick(60, pane=pane)
+        self.assertEqual(r['probe'], 'login expired, reported, no retry'); self.assertEqual(self.host.sent, []); self.assertEqual(len(self.notes), 1)
 
-    def test_dry_records_incident_only(self):
-        self.opts['mode'] = 'dry'; self.chat.msgs = [msg('1', ago=600)]; self.wd.discord_check()
-        self.assertEqual((self.notes, self.tasks.added), ([], []))
-        self.assertEqual(self.db.query("SELECT dry,action FROM incidents WHERE slug='discord.claude'")[0], (1, 'DRY: would alert'))
+    def test_api_failure_on_screen_retries(self):
+        pane = '❯ hi\n⎿  API Error: overloaded_error\n❯ \n'
+        self.assertEqual(self.tick(1, pane=pane)['state'], 'waiting'); self.assertEqual(self.host.sent[0][0], 'retry')
 
-    def test_read_failure_is_reported_in_the_row_not_raised(self):
-        self.chat.fail = True; r = self.wd.discord_check()
-        self.assertIn('could not read', r['probe']); self.assertEqual(self.notes, [])
+    def test_frozen_busy_pane_gets_fresh_start(self):
+        self.set_host(pane=BUSY); self.wd.discord_check()
+        for _ in range(21): self.tick(60, pane=BUSY)
+        self.assertEqual(self.host.sent[-1][0], 'fresh')
+
+    def test_input_stuck_goes_straight_to_fresh_start(self):
+        self.stuck_msg(); self.host.retry_ok = False
+        self.assertEqual(self.wd.discord_check()['probe'], 'input stuck -> fresh start')
+
+    def test_dry_reports_only(self):
+        self.opts['mode'] = 'dry'; self.stuck_msg(); r = self.wd.discord_check()
+        self.assertIn('would retry', r['probe']); self.assertEqual((self.host.sent, self.notes, self.tasks.added), ([], [], []))
+        self.assertEqual(self.db.query("SELECT dry FROM incidents WHERE slug='discord.claude'")[0][0], 1)
+
+    def test_persona_dm_is_alert_only(self):
+        self.opts['claude_dm_chats'] = ['77:clara']; self.chat.channels['dm-77'] = [msg('5', author='77', ago=1500, now=self.now[0])]
+        self.set_host(managed=['clara']); r = self.wd.discord_check()
+        self.assertEqual(r['probe'], 'ok'); self.assertEqual(self.host.sent, [])
+        self.assertEqual(sum('Clara has not answered' in n for n in self.notes), 1); self.tick(60, managed=['clara']); self.assertEqual(len(self.notes), 1)
+
+    def test_unmanaged_dm_counts_as_stuck_and_fresh_start_carries_the_message(self):
+        self.opts['claude_dm_chats'] = ['77:clara']; self.chat.channels['dm-77'] = [msg('5', author='77', ago=1500, now=self.now[0])]
+        self.wd.discord_check(); st = self.kv.load('claude_chat', {}); st['retries'] = [self.now[0] - 100] * 3; self.kv.save('claude_chat', st); self.tick(300)
+        op, kw = self.host.sent[-1]; self.assertEqual(op, 'fresh'); self.assertEqual(kw['details'][0]['msg_id'], '5')
+
+    def test_read_failure_does_not_raise(self):
+        self.chat.fail = True; self.assertEqual(self.wd.discord_check()['probe'], 'ok')
 
     def test_watch_switch_off(self):
         s = self.wd.st('discord.claude'); s['enabled'] = False; self.wd.save('discord.claude', s)
-        self.chat.msgs = [msg('1', ago=600)]; self.wd.discord_check(); self.assertEqual(self.notes, [])
+        self.stuck_msg(); self.wd.discord_check(); self.assertEqual((self.notes, self.host.sent), ([], []))
 
 
 if __name__ == '__main__':

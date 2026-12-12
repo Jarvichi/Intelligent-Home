@@ -1,1 +1,1 @@
-{"mode": "dry", "tasks_token": "", "discord_bot_token": "", "discord_channel_id": "", "claude_channel_id": "", "claude_unanswered_minutes": 5}
+{"mode": "dry", "tasks_token": "", "discord_bot_token": "", "discord_channel_id": "", "claude_channel_id": "", "claude_unanswered_minutes": 5, "claude_dm_chats": [], "token_clara": "", "token_assistant_rob": "", "token_assistant_claire": ""}

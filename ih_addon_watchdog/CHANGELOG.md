@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-12-12
+- Replaces the alert-only check of 0.2.0 with the full watchdog. Discord Claude session watchdog moves in (task #658; full parity with the Pi script claude_scripts/discord_watchdog): frozen session (20 min), login expired (one notice, no retry), API failure on screen, and unanswered messages in #claude and the DM chats (`claude_dm_chats`, entries `userid:bot`). Stuck -> typed retry (max 3 in 30 min) -> fresh start (max one per 2 h, persona cursors rewound first); persona DMs owned by a persona runner are alert-only; recovery and give-up notes; the page row "Discord Claude session" has a Watch switch. DRY only reports.
+- The add-on cannot see tmux, so a tiny host helper (`claude_scripts/discord_watchdog/hands.py`, tmux `discordwd`) publishes the pane to `/share/ih_discord_watchdog/status.json` and runs only two commands from `cmd.json`: retry and fresh start. New `share:rw` map for this. Off until `claude_channel_id` is set.
+- Why: on 12 Dec a reply went to the terminal only, and the Pi watchdog had been dead since 21 Nov.
+
 ## [0.2.0] - 2026-12-12
 - New check (task #658): a message in the #claude channel that no Claude bot answers within `claude_unanswered_minutes` (default 5) is reported once: a Discord note and one high-priority task (DRY mode: incident only). Set `claude_channel_id` to switch it on. It shows as a row on the Health table with its own Watch switch. Alert only: the container cannot reach the Pi's tmux session, so retries and restarts stay with the Pi script claude_scripts/discord_watchdog. Why: on 12 Dec a reply went to the terminal only and nobody noticed.
 
