@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.2] - 2026-12-12
+- People pictures now come first from the Discord "arrived home" photos (`/media/arrivals/<name>/<name>_<n>_round.png`, the one used in the last arrival message, from `input_number.arrival_last_photo_<name>`; else photo 1). The add-on now maps `/media` read-only. Then the Home Assistant person picture, then the wall display photo, then initials.
+
 ## [0.8.1] - 2026-12-12
 - 3D view: a room with lights on glows yellow (floor tint and glow, 💡 flag, in the legend). Lights belong to a room by their Home Assistant area, or by a `lights` list under the room's `entities` in the plan file.
 - 3D view: doors are drawn at 84% of the wall height (they were capped at 34 units, so they looked too short on tall walls and out of scale with the wall).

@@ -446,6 +446,20 @@ def _avatar(by_id, person_name):
     return None
 
 
+ARRIVALS_DIR = '/media/arrivals'   # the Discord "arrived home" photos: <dir>/<first>/<first>_<n>_round.png, n = input_number.arrival_last_photo_<first>
+
+
+def avatar_files(by_id, object_id):
+    """Files to try first for a person's picture: the photo used in their last Discord arrival message, then their first arrival photo. [] if unknown."""
+    oid = str(object_id)
+    first = oid.split('_')[0]
+    if (by_id or {}).get('person.' + oid) is None or not first.isalnum():
+        return []
+    n = _num(((by_id or {}).get('input_number.arrival_last_photo_' + first) or {}).get('state'))
+    out = ['%s/%s/%s_%d_round.png' % (ARRIVALS_DIR, first, first, int(n))] if n is not None and 1 <= n <= 999 else []
+    return out + ['%s/%s/%s_1_round.png' % (ARRIVALS_DIR, first, first)]
+
+
 def avatar_path(by_id, object_id):
     """HA paths to try, in order, for a person's picture (the person.* picture under /api/image/serve, then the wall display photo), or []."""
     oid = str(object_id)
