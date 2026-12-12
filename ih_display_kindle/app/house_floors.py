@@ -27,7 +27,8 @@ LIMIT = 262144
 # The bar: four fixed slots on one row (three floors, then BACK). Same row as the BACK / PREV / NEXT row of the news screens.
 BAR_TOP, BAR_BOTTOM = 1328, 1432
 SLOT_W, SLOT_GAP, BAR_LEFT = 232, 16, 48
-TITLES = {'ground': 'Ground', 'first': '1st', 'second': '2nd', 'third': '3rd'}
+TITLES = {'ground': 'Ground', 'first': '1st', 'second': '2nd', 'third': '3rd', 'top': '2nd'}
+BY_TITLE = (('ground', 'Ground'), ('first', '1st'), ('second', '2nd'), ('third', '3rd'), ('basement', 'Base'), ('loft', 'Loft'), ('attic', 'Attic'))
 FONTS = ('/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
          '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf')
 
@@ -49,7 +50,8 @@ def slot_box(index):
 
 
 def label(slug, title=''):
-    return TITLES.get(slug) or (str(title or slug)[:8])
+    t = str(title or '').lower()
+    return TITLES.get(slug) or next((v for k, v in BY_TITLE if t.startswith(k)), None) or str(title or slug)[:6]
 
 
 class HouseFloors:
