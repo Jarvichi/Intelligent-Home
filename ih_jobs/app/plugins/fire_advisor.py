@@ -16,7 +16,10 @@ Every house value comes from settings (JSON in plugins[].settings). A section yo
   room_label          words for the room in the advice title ('fire room')
   watch_entities      {label: entity id} sampled into the watch log while a fire is lit (optional)
   rooms               {name: {detect_enabled, state_enabled, temp (entity), temp_attr (or null), rise_c, window_min, min_temp, flag (input_boolean), purity (entity or null),
-                              nudge ('title | detail'), warmed_by [names of rooms whose fire also warms this one]}}
+                              nudge ('title | detail'), warmed_by [names of rooms whose fire also warms this one],
+                              ref_entity (thermostat), ref_attr ('temperature' = its setpoint), above_c (0 = off)}}
+                      Second check: with ref_entity and above_c set, a room that sits at least above_c over the higher of the thermostat setpoint
+                      and the outside temperature counts as a fire too (catches slow warm-ups the rise check misses).
   detect              {cooldown_min 240, watch_minutes 240}
   state               {end_drop_c 0.5, end_window_min 30, end_below_c 25.0, min_age_min 40, max_lit_hours 8, purity_over 1200, purity_min 15}
   advise              {cold_evening_c 10, cool_evening_c 13, windy_kmh 30, min_people_home 1, typical_home_fraction 0.5, earliest_light '15:30', latest_light '19:00',
@@ -49,7 +52,8 @@ DEFAULTS = {'weather_entity': '', 'people': [], 'boiler_entity': '', 'ufh_entiti
             'watch_entities': {}, 'rooms': {}, 'advise_at': '14:00', 'review_at': '18:30', 'review_isoweekday': 7, 'gate_min': 30}
 DEFAULTS.update({k: dict(v) for k, v in SECTIONS.items()})
 ROOM = {'detect_enabled': True, 'state_enabled': True, 'temp': '', 'temp_attr': None, 'rise_c': 1.3, 'window_min': 30, 'min_temp': 21.0, 'flag': '', 'purity': None,
-        'nudge': '', 'warmed_by': []}
+        'nudge': '', 'warmed_by': [],
+        'ref_entity': '', 'ref_attr': 'temperature', 'above_c': 0.0}
 _DRY_SEEN = set()   # dry runs log a timed job once per day (nothing is persisted in dry)
 
 
@@ -76,6 +80,18 @@ def find_rises(rs, rise, win, mn, cooldown):
             out.append((a, lo[0], lo[1], v))
             last = a
     return out
+
+
+def find_hot(rs, ref, margin, mn):
+    """Second check, for fires that warm a room slowly: the room is now at least `margin` above `ref` (the higher of the thermostat setpoint and the outside
+    temperature) and at least `mn`. -> (start_ts, base, now) or None; start = first sample of the unbroken run above the line."""
+    if not rs or ref is None or rs[-1][1] < mn or rs[-1][1] < ref + margin:
+        return None
+    i = len(rs) - 1
+    while i > 0 and rs[i - 1][1] >= ref + margin:
+        i -= 1
+    j = max(i - 1, 0)
+    return rs[j][0], rs[j][1], rs[-1][1]
 
 
 def fire_ended(rs, now, cfg):
@@ -232,6 +248,19 @@ def home_now(ctx):
     return [person_name(p) for p in ctx.settings['people'] if ctx.ha.state(p) == 'on']
 
 
+def hot_ref(ctx, r):
+    """max(thermostat setpoint, outside temperature); None when neither can be read."""
+    vals = []
+    try:
+        vals.append(float((ctx.ha.get('states/' + r['ref_entity']) or {})['attributes'][r['ref_attr']]))
+    except Exception:
+        pass
+    o = outside_now(ctx)
+    if isinstance(o, (int, float)):
+        vals.append(float(o))
+    return max(vals) if vals else None
+
+
 def outside_now(ctx):
     try:
         return (ctx.ha.get('states/' + ctx.settings['weather_entity']) or {})['attributes'].get('temperature')
@@ -254,7 +283,12 @@ def detect(ctx, fires, tnow):
     for room, r in rooms.items():
         if not r['detect_enabled'] or room not in ser:
             continue
-        for trig, start, base, v in find_rises(ser[room], r['rise_c'], r['window_min'], r['min_temp'], d['cooldown_min']):
+        cands = [x for x in find_rises(ser[room], r['rise_c'], r['window_min'], r['min_temp'], d['cooldown_min']) if tnow - x[0] <= 900]
+        if r['above_c'] and r['ref_entity']:
+            hot = find_hot(ser[room], hot_ref(ctx, r), r['above_c'], r['min_temp'])
+            if hot:
+                cands.append((tnow, hot[0], hot[1], hot[2]))
+        for trig, start, base, v in cands:
             if tnow - trig > 900:
                 continue
             if any(f['room'] == room and tnow - f['start_ts'] < d['cooldown_min'] * 60 for f in fires):

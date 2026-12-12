@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.43.0] - 2026-12-12
+- fire_advisor: second way to spot a fire. A room (setting `ref_entity` = a thermostat, `above_c`) that is at least `above_c` degrees above the higher of that thermostat's setpoint and the outside temperature now counts as a lit fire, so a slow warm-up the 'quick rise' check misses (Snug, 12 Dec: 21.1 to 23.0 over 80 min, no fire shown on the floor plan) is still recorded. Off while `above_c` is 0. New tests.
+
 ## [0.42.1] - 2026-12-12
 - Fix: the hourly housekeeping of ih_jobs' own database (jobsdb.maintain) failed every hour since 14 Nov with `FileNotFoundError ... 'ih-<date>.db'`. It read the age of the newest snapshot from the bare file name instead of the full path, so it never saw a snapshot and could never take the nightly one. The log showed this under bus_watch (451 lines in the go-live compare report). It now joins the backup folder. New tests (TestMaintain). The same line exists in ih_transport/app/jobsdb.py (separate add-on, not changed here).
 
