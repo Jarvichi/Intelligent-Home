@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.8.3] - 2026-12-12
-- The Floor plan tab remembers how you left it on this device (browser storage): 2D or 3D, the floor shown in each, All floors or one, Exploded, the turn angle, See-through / Low / Full and the wall height. Zoom, pan and a focused room are not remembered. A saved floor that no longer exists falls back to the default.
+- The Floor plan tab remembers how you left it on this device (browser storage): 2D or 3D, the floor shown in each, All floors or one, Exploded, the turn angle, See-through / Low / Full and the wall height.  Zoom, pan and the focused room are remembered too (as a share of the drawing, so it still fits on another screen size). A saved floor that no longer exists falls back to the default.
 
 ## [0.8.2] - 2026-12-12
 - People pictures now come first from the Discord "arrived home" photos (`/media/arrivals/<name>/<name>_<n>_round.png`, the one used in the last arrival message, from `input_number.arrival_last_photo_<name>`; else photo 1). The add-on now maps `/media` read-only. Then the Home Assistant person picture, then the wall display photo, then initials.

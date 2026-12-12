@@ -154,6 +154,7 @@
   let floorSlug = 'ground', planMode = '2d', isoFloor = 'all', isoRoom = null, isoSpread = true, isoT = 1, isoYaw = 0, isoYawGoal = 0, isoWall = 44, isoCut = 'clear';
   // remember the last used floor-plan view on this device (2D/3D, floors, turn, exploded, wall cutaway and height)
   const VIEW_KEY = 'ih_house_floor_view';
+  let pendingView = null, viewMemo = { z: 1, fx: 0, fy: 0 }, lastSaved = '';
   (() => { try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null'); if (!v || typeof v !== 'object') return;
     if (v.mode === '2d' || v.mode === '3d') planMode = v.mode;
     if (typeof v.floor === 'string' && v.floor.length < 40) floorSlug = v.floor;
@@ -161,8 +162,10 @@
     if (typeof v.spread === 'boolean') isoSpread = v.spread, isoT = v.spread ? 1 : 0;
     if (isFinite(v.yaw)) isoYaw = isoYawGoal = Math.max(-100, Math.min(100, +v.yaw));
     if (isFinite(v.wall)) isoWall = Math.max(16, Math.min(80, +v.wall));
-    if (['clear', 'low', 'full'].indexOf(v.cut) >= 0) isoCut = v.cut; } catch (_) {} })();
-  const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ mode: planMode, floor: floorSlug, isoFloor: isoFloor, spread: isoSpread, yaw: Math.round(isoYawGoal * 1000) / 1000, wall: isoWall, cut: isoCut })); } catch (_) {} };
+    if (['clear', 'low', 'full'].indexOf(v.cut) >= 0) isoCut = v.cut;
+    if (typeof v.room === 'string' && v.room.length < 60) isoRoom = v.room;
+    if (isFinite(v.z) && +v.z > 1.001) pendingView = { z: Math.min(8, +v.z), fx: isFinite(v.fx) ? +v.fx : 0, fy: isFinite(v.fy) ? +v.fy : 0 }; } catch (_) {} })();
+  const saveView = () => { try { const j = JSON.stringify({ mode: planMode, floor: floorSlug, isoFloor: isoFloor, spread: isoSpread, yaw: Math.round(isoYawGoal * 1000) / 1000, wall: isoWall, cut: isoCut, room: isoRoom, z: Math.round(viewMemo.z * 100) / 100, fx: Math.round(viewMemo.fx * 1000) / 1000, fy: Math.round(viewMemo.fy * 1000) / 1000 }); if (j !== lastSaved) { lastSaved = j; localStorage.setItem(VIEW_KEY, j); } } catch (_) {} };
   const MAXZ = 8, QUARTER = Math.PI / 2;
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function floor(d) {
@@ -203,7 +206,7 @@
     const applyView = () => { const f = curSvg && curSvg.fit; if (!f) return;
       view.z = clamp(view.z, 1, MAXZ); if (view.z <= 1.001) view = { z: 1, dx: 0, dy: 0 };
       const w = f[2] / view.z, h = f[3] / view.z, lx = (f[2] - w) / 2 + 0.3 * w, ly = (f[3] - h) / 2 + 0.3 * h; view.dx = clamp(view.dx, -lx, lx); view.dy = clamp(view.dy, -ly, ly);
-      curSvg.setAttribute('viewBox', [f[0] + f[2] / 2 + view.dx - w / 2, f[1] + f[3] / 2 + view.dy - h / 2, w, h].map((v) => Math.round(v * 100) / 100).join(' ')); holder.classList.toggle('zoomed', view.z > 1.001); };
+      curSvg.setAttribute('viewBox', [f[0] + f[2] / 2 + view.dx - w / 2, f[1] + f[3] / 2 + view.dy - h / 2, w, h].map((v) => Math.round(v * 100) / 100).join(' ')); holder.classList.toggle('zoomed', view.z > 1.001); viewMemo = { z: view.z, fx: view.dx / f[2], fy: view.dy / f[3] }; saveView(); };
     const focusTarget = () => { const f = curSvg && curSvg.fit, b = curSvg && curSvg.boxes && curSvg.boxes[isoRoom]; if (!f || !b) return null;
       const bw = Math.max(b[2] - b[0], 1) + 24, bh = Math.max(b[3] - b[1], 1) + 24;
       return { z: clamp(Math.min(0.7 * f[2] / bw, 0.7 * f[3] / bh), 1.3, MAXZ), dx: (b[0] + b[2]) / 2 - (f[0] + f[2] / 2), dy: (b[1] + b[3]) / 2 - (f[1] + f[3] / 2) }; };
@@ -286,6 +289,8 @@
       const K = clamp(10 / (9 * (W / s.fit[2])), s.unit, s.unit * 4); if (K > s.kEff * 1.02) { opts.k = K; s = window.HouseIso.render(opts); }
       s.style.setProperty('--k', String(Math.round(s.kEff * 100) / 100)); if (isoRoom) s.classList.add('iso-focus');
       holder.replaceChildren(s); curSvg = s; lastW = holder.clientWidth;
+      if (isoRoom && !plan.some((x) => x.rooms.some((r) => r.key === isoRoom))) { isoRoom = null; s.classList.remove('iso-focus'); }
+      if (pendingView) { view = { z: pendingView.z, dx: pendingView.fx * s.fit[2], dy: pendingView.fy * s.fit[3] }; pendingView = null; if (isoRoom) lock = true; }
       if (lock && isoRoom) { const t = focusTarget(); if (t) view = t; }
       applyView();
       if (again) { const n = holder.querySelector('[data-room="' + again + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); }
