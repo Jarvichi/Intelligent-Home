@@ -1,5 +1,5 @@
 name: "Intelligent Home - Kindle Display"
-version: "0.17.7"
+version: "0.18.0"
 slug: ih_display_kindle
 image: "ghcr.io/jarvichi/{arch}-ih_display_kindle"
 description: "Preview an existing Kindle display picture."
@@ -37,6 +37,8 @@ options:
   speaker_token: ""
   news_voice: "en_gb-jarvis-high"
   news_persona: "hearth"
+  house_url: "http://32c8114c-ih-house:8882"
+  house_token: ""
   device_enabled: false
   device_token: ""
 schema:
@@ -54,5 +56,7 @@ schema:
   speaker_token: password?
   news_voice: str?
   news_persona: str?
+  house_url: str?
+  house_token: password?
   device_enabled: bool
   device_token: password?

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.0] - 2026-12-12
+- Floor plans behind the ALARM, DOORS and HEAT tiles (task #662, step 2; needs `ih_house` 0.8.5 with `kindle_token` set). New options `house_url` (default `http://32c8114c-ih-house:8882`) and `house_token` (the `ih_house` `kindle_token`). New screens `floor_<mode>_<floor>` (mode `alarm`, `doors` or `heat`; floors read from the plan, at most three): a Chromium picture of the `ih_house` `/kindle` page with a bottom bar drawn on it, [Ground] [1st] [2nd] [BACK] at fixed positions, the current floor inverted. The three main-screen tiles open the first floor; the ALARM zone is left to COOK DINNER 16:00-19:00. Floor buttons and BACK are navigation zones whose `preview` is the target screen, so a device that caches them can switch locally.
+- Off, and the tiles do nothing as before, when `house_url` or `house_token` is empty, the plan cannot be read, or the picture fails (a failed picture shows the main screen); the cause is logged once, never the address or token. Needs `renderer: html`.
+- New `GET /device/v1/prefetch`: the screen ids to keep cached while charging (`dinner`, `home`, `birthdays`, then every `floor_<mode>_<floor>`). Floor pictures are kept 55 s. The device script is NOT changed here: it must be updated before the tiles are used (see DOCS).
+- Tests: `tests/test_house_floors.py`.
+
 ## [0.17.7] - 2026-12-10
 - Accept the new `bus` kind in the shared alert feed from IH Displays (the bus line comes from IH Data).
 

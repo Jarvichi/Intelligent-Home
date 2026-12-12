@@ -11,13 +11,16 @@ import kindle_render
 import popup_render
 import news_pages
 import news_speaker
+import house_floors
 
 BATCH_ACTIONS=('done','did','ack','early','delay','tick')
 BATCH_KINDS=('message','dishwasher','wheel','lights','refresh','alert','halloween')   # taps that do not change the screen: held on the Kindle and sent together (navigation and paging stay instant)
+TILE_ALARM,TILE_DOORS,TILE_HEAT=[15,726,263,866],[545,726,792,866],[810,726,1057,866]   # the main screen tiles (kindle.css .tile: left 15 + 264.7 per tile, 247.7 x 140)
 EATS={'asap':'ASAP','1230':'12:30','1330':'13:30','1830':'18:30'}
 
 class DeviceSurface:
-    def __init__(self,snapshot,alerts,menu,cooking,actions,png,ha,settings,clock=time.time,html=None,news=None,speaker=None):
+    def __init__(self,snapshot,alerts,menu,cooking,actions,png,ha,settings,clock=time.time,html=None,news=None,speaker=None,house=None):
+        self.house=house
         self.snapshot=snapshot;self.alerts=alerts;self.menu=menu;self.cooking=cooking
         self.actions=actions;self.png=png;self.ha=ha;self.settings=settings;self.clock=clock;self.html=html;self.news=news;self.speaker=speaker;self.started=None   # when a meal was last picked: the main screen says 'Getting your recipe' until the cooking screen is up
 
@@ -50,7 +53,7 @@ class DeviceSurface:
             if descriptor:
                 power='battery' if descriptor.get('kind') in ('cook','dishwasher','alert') else 'mains'
                 target=descriptor.get('screen') if descriptor.get('kind')=='navigate' else None
-                preview=target if target in ('dinner','home','birthdays') and target!=screen else 'none'
+                preview=target if (target in ('dinner','home','birthdays') or house_floors.parse(target)) and target!=screen else 'none'
                 if (descriptor.get('kind')=='cook' and descriptor.get('action') in BATCH_ACTIONS) or descriptor.get('kind') in BATCH_KINDS:preview='batch'   # the Kindle holds these taps for a few seconds and sends them together
                 zones.append({'box':box,'action':descriptor,'power':power,'preview':preview})
         def nav(box,target,page=0,eat='asap'):
@@ -94,7 +97,13 @@ class DeviceSurface:
                 add([894,612,1047,664],dismiss)
                 if powered:
                     nav([276,726,528,866],'home');nav([904,884,1057,924],'menu')
-                    if isinstance(cook,dict) and 16<=datetime.datetime.fromtimestamp(now).astimezone().hour<19:nav([15,726,263,866],'dinner')
+                    dinner_tile=isinstance(cook,dict) and 16<=datetime.datetime.fromtimestamp(now).astimezone().hour<19
+                    if dinner_tile:nav([15,726,263,866],'dinner')
+                    floors=self.house.floors() if self.html and self.house else []   # the ALARM, DOORS and HEAT tiles open the first floor; nothing is added when ih_house is not set up or does not answer
+                    if floors:
+                        first=floors[0][0]
+                        if not dinner_tile:nav(TILE_ALARM,house_floors.screen_id('alarm',first))   # the COOK DINNER button covers the ALARM tile 16:00-19:00
+                        nav(TILE_DOORS,house_floors.screen_id('doors',first));nav(TILE_HEAT,house_floors.screen_id('heat',first))
                     add([252,884,401,924],self.actions.describe('lights'))
                     if self.html and self.news and type((data.get('news') or {}).get('unseen')) is int:nav([560,884,710,924],'news')   # drawn by main.html only when this is true
                     add([729,882,886,922],halloween)
@@ -178,12 +187,26 @@ class DeviceSurface:
                 else:nav([48,1240,1024,1344],'main')
             else:nav([48,1240,1024,1344],'main')
             image=self.screen_picture('dinner',menu)
+        elif house_floors.parse(screen):
+            mode,slug=house_floors.parse(screen)
+            floors=self.house.floors() if self.html and self.house else []
+            raw=self.house.picture(mode,slug,self.html) if slug in [s for s,_ in floors] else None
+            image=house_floors.compose(raw,floors,mode,slug) if raw else None
+            if not image:return self.build('main',0,eat)   # no picture: stay on the main screen
+            for i,(other,_) in enumerate(floors):
+                if other!=slug:nav(house_floors.slot_box(i),house_floors.screen_id(mode,other))   # the floor you are on has no zone; it is drawn inverted
+            nav(house_floors.slot_box(3),'main')
         elif screen=='home':
             image=self.screen_picture('home',next((p for p in data.get('panels',[]) if p.get('label')=='Home'),None));nav([140,1010,932,1114],'main')
         elif screen=='birthdays':
             image=self.screen_picture('birthdays',data.get('birthdays'));nav([48,1240,1024,1344],'main')
         else:raise ValueError('invalid screen')
         return self.encode(image),zones
+
+    def prefetch_screens(self):
+        """Screens the Kindle keeps as cached pictures while charging, so taps on them are instant: the popups, then every floor of every mode."""
+        floors=self.house.floors() if self.html and self.house else []
+        return ['dinner','home','birthdays']+[house_floors.screen_id(m,s) for m in house_floors.MODES for s,_ in floors]
 
     def prepare_news(self,rows):
         """Make the speech of these list rows ahead of a tap. The article text is fetched and sent to ih_speaker in a background thread. Never raises."""
