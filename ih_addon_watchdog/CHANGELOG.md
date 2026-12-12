@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.0] - 2026-12-12
+- New check (task #658): a message in the #claude channel that no Claude bot answers within `claude_unanswered_minutes` (default 5) is reported once: a Discord note and one high-priority task (DRY mode: incident only). Set `claude_channel_id` to switch it on. It shows as a row on the Health table with its own Watch switch. Alert only: the container cannot reach the Pi's tmux session, so retries and restarts stay with the Pi script claude_scripts/discord_watchdog. Why: on 12 Dec a reply went to the terminal only and nobody noticed.
+
 ## [0.1.6] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

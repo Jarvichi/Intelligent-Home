@@ -12,7 +12,7 @@ UI_DIR = os.path.dirname(UI)
 PEER = '172.30.32.2'
 DEFAULTS = {'mode': 'dry', 'interval_seconds': 60, 'failed_probes': 3, 'cooldown_minutes': 10, 'max_restarts_per_hour': 3, 'http_timeout_seconds': 5,
             'never_restart': [], 'media_players': [], 'media_probe_enabled': True, 'media_probe_clip': '', 'tasks_url': '', 'tasks_token': '',
-            'discord_bot_token': '', 'discord_channel_id': ''}
+            'discord_bot_token': '', 'discord_channel_id': '', 'claude_channel_id': '', 'claude_unanswered_minutes': 5}
 STATE = {'last_cycle': 0, 'error': ''}
 
 
@@ -32,7 +32,7 @@ def make(data=DATA):
         return o
     sup = clients.Supervisor()
     wd = core.Watchdog(d, kv, sup, lambda u: clients.http_probe(u, get_opts()['http_timeout_seconds']), clients.Tasks(get_opts),
-                       clients.discord_notifier(get_opts), clients.Media(get_opts), get_opts)
+                       clients.discord_notifier(get_opts), clients.Media(get_opts), get_opts, discord=clients.Discord(get_opts))
     return d, kv, wd, get_opts
 
 
@@ -103,7 +103,7 @@ def loop(d, wd, get_opts):
     last_prune = 0
     while True:
         try:
-            wd.cycle(); wd.media_cycle(); STATE['error'] = ''
+            wd.cycle(); wd.media_cycle(); wd.discord_check(); STATE['error'] = ''
         except Exception as e:
             STATE['error'] = type(e).__name__
         STATE['last_cycle'] = time.time()
