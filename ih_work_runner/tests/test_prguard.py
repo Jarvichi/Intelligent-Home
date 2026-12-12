@@ -50,6 +50,31 @@ class Guard(unittest.TestCase):
         prs = [{"number": 9, "state": "MERGED", "headRefName": "other-name", "headRefOid": tip1, "mergeable": "UNKNOWN"}]
         r = P.scan("dry", "", self.root, self.gh(prs)); self.assertEqual(r["attention"], [])
 
+    def _land_on_main(self, name, squash_text="b\n"):
+        """Put the same change on main through a different commit (new hash), as a merged PR would."""
+        sh(self.clone, "checkout", "-q", "-B", "tmp", "origin/main"); open(os.path.join(self.clone, "ih_x", "b.txt"), "w").write(squash_text)
+        sh(self.clone, "add", "-A"); sh(self.clone, "commit", "-qm", "other " + name); sh(self.clone, "push", "-q", "origin", "tmp:main")
+        sh(self.clone, "checkout", "-q", "--detach", "origin/main"); sh(self.clone, "fetch", "-q", "origin")
+
+    def test_branch_already_in_main_different_hash_is_not_reopened(self):
+        self.branch("stale"); self._land_on_main("stale")
+        r = P.scan("live", "tok", self.root, self.gh([])); self.assertEqual(r["actions"], [])
+        self.assertTrue(any("stale" in a and "already merged: delete branch" in a for a in r["attention"]))
+        self.assertNotEqual(subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/heads/stale"], cwd=self.bare).returncode, 0)
+
+    def test_cherry_all_applied_detected(self):
+        self.branch("c1"); sh(self.clone, "checkout", "-q", "-B", "tmp", "origin/main"); sh(self.clone, "cherry-pick", "-n", "c1"); sh(self.clone, "commit", "-qm", "picked c1")
+        sh(self.clone, "push", "-q", "origin", "tmp:main"); sh(self.clone, "checkout", "-q", "--detach", "origin/main"); sh(self.clone, "fetch", "-q", "origin")
+        self.assertIn("every commit", P.already_merged(self.clone, "c1", []))
+
+    def test_same_title_merged_pr_detected(self):
+        self.branch("t1"); self._land_on_main("t1", "changed later\n")
+        self.assertEqual(P.already_merged(self.clone, "t1", []), "")
+        self.assertIn("same title", P.already_merged(self.clone, "t1", [{"state": "MERGED", "title": "feature t1"}]))
+
+    def test_unmerged_branch_not_flagged(self):
+        self.branch("new1"); self.assertEqual(P.already_merged(self.clone, "new1", []), "")
+
     def test_unpushed_commits_on_open_pr_reported(self):
         self.branch("f1"); prs = [{"number": 1, "state": "OPEN", "headRefName": "f1", "headRefOid": "x", "mergeable": "MERGEABLE"}]
         r = P.scan("dry", "", self.root, self.gh(prs)); self.assertTrue(any("unpushed" in a for a in r["attention"]))
