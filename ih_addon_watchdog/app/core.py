@@ -1,6 +1,6 @@
 """Add-on watchdog logic. Everything that talks to the outside (Supervisor, HTTP probes, Tasks add-on, Discord, clock) is injected,
 so the tests run with fakes. Why: the HA Codex terminal hung on 22 Nov 2026 and nothing restarted it (brain projects/ih-addon-watchdog)."""
-import re, time
+import hashlib, re, time
 from datetime import datetime
 
 REDACT = [
@@ -20,19 +20,37 @@ MIGRATIONS = [
 ]
 
 
+FAIL_RE = re.compile(r"had no usable answer|⎿\s+API Error|overloaded_error|⎿\s+Request timed out", re.I)
+LOGIN_RE = re.compile(r"Please run /login|Login reached its time limit", re.I)
+FROZEN_S, WINDOW_S, MAX_RETRIES, FRESH_GAP_S, GRACE_S, PERSONA_ALERT_S, HOST_STALE_S = 1200, 1800, 3, 7200, 300, 1200, 120
+HOLDING = 'Still on it, nearly there'
+LABELS = {'clara': 'Clara', 'house': 'Hearth', 'assistant_rob': "Rob's assistant", 'assistant_claire': "Claire's assistant"}
+PERSONA_KEY = {'clara': 'clara', 'assistant_rob': 'rob', 'assistant_claire': 'claire'}
+
+
+def busy(text):
+    return 'esc to interrupt' in text
+
+
+def last_turn(text):
+    """Screen text since the last user prompt (the input box is the last "❯" line; the one before starts the last turn)."""
+    lines = text.rstrip().splitlines()
+    idx = [i for i, l in enumerate(lines) if l.startswith('❯')]
+    start = idx[-2] if len(idx) >= 2 else 0
+    return '\n'.join(lines[start:idx[-1] if idx else len(lines)])
+
+
 ACKS = re.compile(r"^\W*(ok(ay)?|k|thanks?|thank you|ty|cheers|ta|nice|great|cool|lol|yes|no|night|👍|🙏|❤️|😂)\W*$", re.I)
 
 
-def waiting_info(msgs, me, now):
-    """(age s, message id) of the oldest message from a person with no Claude-bot answer after it; (0, None) if none.
-    msgs newest first; a bot other than ourselves (`me`, the id of the bot we read with) counts as the answer. Acks and messages
-    already reacted to need no reply."""
+def waiting_info(msgs, answered_by, now):
+    """(age s, message id) of the oldest message from a person that nobody answered; (0, None) if none. msgs newest first;
+    answered_by(m) is True when m is Claude answering. Acks and messages already reacted to need no reply."""
     oldest = None
     for m in msgs:
-        a = m.get('author', {})
-        if a.get('bot') and a.get('id') != me:
+        if answered_by(m):
             break
-        if a.get('bot'):
+        if m.get('author', {}).get('bot'):
             continue
         if ACKS.match(m.get('content', '')) or any(r.get('me') for r in m.get('reactions', [])):
             break
@@ -58,9 +76,9 @@ def listed(slug, entries):
 
 
 class Watchdog:
-    def __init__(self, db, kv, sup, http_probe, tasks, notify, media, get_opts, clock=time.time, discord=None):
+    def __init__(self, db, kv, sup, http_probe, tasks, notify, media, get_opts, clock=time.time, discord=None, host=None, incident=lambda: 'unknown'):
         self.db, self.kv, self.sup, self.http_probe = db, kv, sup, http_probe
-        self.discord = discord
+        self.discord, self.host, self.incident = discord, host, incident
         self.tasks, self.notify, self.media = tasks, notify, media
         self.opts, self.clock = get_opts, clock
         self.health = {}          # slug -> row shown on the page
@@ -198,51 +216,166 @@ class Watchdog:
         except Exception:
             return None
 
-    # ---- Discord Claude session: a message nobody answered (alert only; task #658) ----
+    # ---- Discord Claude session: full port of claude_scripts/discord_watchdog (task #658) ----
     def discord_check(self):
-        """Looks at the last messages in #claude. A message from a person that no Claude bot answered within claude_unanswered_minutes
-        is reported once (Discord note + one task; DRY: incident only). It never types into or restarts the Pi's tmux session:
-        a container cannot reach it, so the Pi script claude_scripts/discord_watchdog stays the one that retries."""
+        """Watches the Discord Claude session like the old Pi script did: frozen, login expired, API failure, unanswered messages in #claude and
+        the DM chats; retries, then a fresh start (max one per 2 h); alert-only for persona DMs a persona runner owns. The add-on decides;
+        a tiny host helper (claude_scripts/discord_watchdog/hands.py) publishes the tmux pane to /share and types/restarts on command."""
         o = self.opts(); slug = 'discord.claude'
-        ch = o.get('claude_channel_id', '')
-        if not ch or self.discord is None:
+        if not o.get('claude_channel_id') or self.discord is None or self.host is None:
             self.health.pop(slug, None); return None
-        s = self.kv.load('claude_chat', {'alerted': None, 'task': None, 'enabled': True})
-        s['enabled'] = self.st(slug).get('enabled', True)    # the page's Watch switch (POST /api/toggle)
-        row = {'slug': slug, 'name': 'Discord Claude session (#claude)', 'state': 'started', 'probe': 'every message answered', 'last_probe': self.clock(),
-               'enabled': s['enabled'], 'restarts_today': 0, 'fails': 0}
+        enabled = self.st(slug).get('enabled', True)
+        row = {'slug': slug, 'name': 'Discord Claude session', 'state': 'started', 'probe': 'ok', 'last_probe': self.clock(),
+               'enabled': enabled, 'restarts_today': 0, 'fails': 0}
         self.health[slug] = row
-        if not s['enabled']:
+        if not enabled:
             row['probe'] = 'watch switched off'; return row
+        st = self.kv.load('claude_chat', {})
+        now, dry = self.clock(), o['mode'] != 'live'
         try:
-            me = self.discord.me()
-            age, mid = waiting_info(self.discord.messages(ch), me, self.clock())
+            h = self.host.status()
+            if not h or now - h.get('ts', 0) > HOST_STALE_S:
+                res = 'host helper not running (no fresh status file): cannot see or restart the session'
+                if not st.get('host_sent') and not dry:
+                    self.notify('Add-on watchdog: ' + res + '. Start tmux session discordwd on the Pi.'); st['host_sent'] = True
+            else:
+                st.pop('host_sent', None)
+                res = self._session(st, h, o, now, dry)
         except Exception as e:
-            row['probe'] = 'could not read #claude (%s)' % type(e).__name__; return row
-        limit = o.get('claude_unanswered_minutes', 5) * 60
-        if mid is None or age < limit:
-            if mid is not None: row['probe'] = 'message waiting %d s (alert after %d s)' % (age, limit)
-            return row
-        row['state'] = 'waiting'; row['fails'] = 1
-        row['probe'] = 'a message has had no reply for %d min' % (age // 60)
-        if s.get('alerted') == mid:
-            return row
-        live = o['mode'] == 'live'
-        action = 'alert sent' if live else 'DRY: would alert'
-        text = 'A message in #claude has had no Discord reply for %d min (message %s). The session may be stuck, or it answered in the terminal only.' % (age // 60, mid)
-        task = None
-        if live:
-            try:
-                task = self.tasks.add('Discord Claude session has not answered #claude (%d min)' % (age // 60), text + '\nCheck tmux session discord on the Pi; the Pi watchdog (tmux discordwd) should be running.')
-            except Exception:
-                task = None
-            self.notify('Add-on watchdog: ' + text + (' Task #%s filed.' % task if task else ''))
-        self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
-                        (self.clock(), slug, row['name'], row['probe'], action, 0 if live else 1, task, text))
-        s['alerted'] = mid; s['task'] = task
-        self.kv.save('claude_chat', s)
-        row['action'] = action
+            res = 'watchdog error: %s' % type(e).__name__
+        row['probe'] = res
+        if res.split(' ')[0] not in ('ok', 'busy', 'grace', 'no') and not res.startswith('recovered'):
+            row['state'] = 'waiting'; row['fails'] = 1
+        if res != st.get('last'):
+            if row['state'] != 'started':
+                self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
+                                (now, slug, row['name'], res, 'DRY: report only' if dry else 'handled', 1 if dry else 0, None, ''))
+            st['last'] = res
+        self.kv.save('claude_chat', st)
         return row
+
+    def _session(self, st, h, o, now, dry):
+        if not h.get('has_session'):
+            return 'no discord session (a fresh start may be running)'
+        if now - max(st.get('fresh', 0), h.get('session_created', 0)) < GRACE_S:
+            return 'grace after (re)start'
+        text = h.get('pane', '')
+        sig = hashlib.md5(text.encode()).hexdigest()
+        if sig != st.get('hash'):
+            st['hash'], st['changed'] = sig, now
+        if busy(text):
+            if now - st.get('changed', now) > FROZEN_S:
+                if dry:
+                    return 'FROZEN for 20 min (would fresh start)'
+                if self._fresh(st, now, h, [], '🛠️ **Claude watchdog**: the Discord Claude session has been frozen for 20 min. Restarting it (fresh start). Claude status: {inc}'):
+                    return 'frozen -> fresh start'
+                return 'frozen, fresh start already used in last 2 h'
+            return 'busy'
+        turn = last_turn(text)
+        if LOGIN_RE.search(turn):
+            if dry:
+                return 'LOGIN EXPIRED (would post one step for Andrew, no retry)'
+            if not st.get('login_posted'):
+                st['login_posted'] = True
+                self.notify('⚠️ **Claude watchdog**: the Claude login has expired. Open the Claude Code add-on terminal, type /login in the Discord Claude session (tmux "discord") and follow the link. I do not retry or restart for this.')
+            return 'login expired, reported, no retry'
+        st.pop('login_posted', None)
+        failed = bool(FAIL_RE.search(turn))
+        try:
+            age, where, details = self._unanswered(st, o, h)
+        except Exception:
+            age, where, details = 0, '', []
+        self._persona_alerts(st, details, dry)
+        limit = o.get('claude_unanswered_minutes', 5) * 60
+        if not (failed or age > limit):
+            if st.get('retries') and (st.get('gave_up') or st.get('posted')) and not dry:
+                self.notify('✅ **Claude watchdog**: the Discord Claude session is answering again.')
+            for k in ('retries', 'gave_up', 'posted', 'gap_logged'):
+                st.pop(k, None)
+            return 'ok'
+        reason = 'API/permission-check failure on screen' if failed else '%s message unanswered %d min' % (where, age // 60)
+        if dry:
+            return 'STUCK: %s (would retry)' % reason
+        st['retries'] = [t for t in st.get('retries', []) if now - t < WINDOW_S]
+        if st.get('last_retry') and now - st['last_retry'] < 240:
+            return 'stuck, waiting for last retry'
+        if len(st['retries']) >= MAX_RETRIES:
+            if age > limit and self._fresh(st, now, h, details, '🛠️ **Claude watchdog**: retries did not work and a message is still unanswered (%s). Restarting the Discord Claude (fresh start). Claude status: {inc}' % where):
+                return 'retries exhausted -> fresh start'
+            self._give_up(st)
+            return 'stuck, gave up'
+        if not st.get('posted'):
+            st['posted'] = True
+            self.notify('⏳ **Claude watchdog**: the Discord Claude is stuck (%s). Retrying.\n• Claude status: %s' % (reason, self.incident()))
+        st['retries'].append(now); st['last_retry'] = now
+        r = self.host.send('retry', reason=reason)
+        if not r.get('ok'):
+            if self._fresh(st, now, h, details, '🛠️ **Claude watchdog**: the Discord Claude session ignores typed input (the retry stayed in the input box). Restarting it (fresh start). Claude status: {inc}'):
+                return 'input stuck -> fresh start'
+            self._give_up(st)
+            return 'input stuck, fresh start already used in last 2 h, gave up'
+        return 'stuck -> retry %d' % len(st['retries'])
+
+    def _give_up(self, st):
+        if not st.get('gave_up'):
+            st['gave_up'] = True
+            self.notify('⚠️ **Claude watchdog**: 3 retries in 30 min did not work, so I have stopped retrying.\n• Claude status: %s\n• Andrew: run `bash /homeassistant/claude_scripts/fresh_start.sh`, or wait for the incident to clear.' % self.incident())
+            try:
+                self.tasks.add('Discord Claude session is stuck and retries gave up', 'The watchdog retried 3 times in 30 min and could not get an answer. Claude status: %s' % self.incident())
+            except Exception:
+                pass
+
+    def _fresh(self, st, now, h, details, text):
+        """Rewind persona cursors, post, fresh start through the host helper. False when the 2 h gap blocks it."""
+        if now - st.get('fresh', 0) <= FRESH_GAP_S:
+            return False
+        st['fresh'] = now
+        self.notify(text.replace('{inc}', self.incident()))
+        self.host.send('fresh', details=[{'bot': d['bot'], 'msg_id': d['msg_id'], 'age': d['age'], 'managed': d.get('managed', False)} for d in details if d.get('bot')])
+        for k in ('retries', 'gave_up', 'last_retry', 'gap_logged'):
+            st.pop(k, None)
+        return True
+
+    def _persona_alerts(self, st, details, dry):
+        """One post per waiting message for a runner-managed persona DM. Alert only: no retry, no restart."""
+        seen, keep = st.get('persona_alerted', {}), {}
+        for d in details:
+            if not d.get('managed') or not d.get('msg_id') or d['age'] <= PERSONA_ALERT_S:
+                continue
+            key = PERSONA_KEY[d['bot']]; keep[key] = d['msg_id']
+            if seen.get(key) != d['msg_id'] and not dry:
+                self.notify('⚠️ **Claude watchdog**: %s has not answered a DM for %d min.\n• Its own runner (persona_runner.py %s) owns that chat, so I did not retry or restart anything.' % (LABELS.get(d['bot'], d['bot']), d['age'] // 60, key))
+        if keep or seen:
+            st['persona_alerted'] = keep
+
+    def _unanswered(self, st, o, h):
+        """(age s, where, details) of the longest-waiting message in #claude or the watched DM chats; only chats the Discord session answers can make it stuck."""
+        out, now = [], self.clock()
+        ids = st.setdefault('ids', {})
+        try:
+            hearth = ids.get('house') or self.discord.me(o['discord_bot_token']); ids['house'] = hearth
+            age, mid = waiting_info(self.discord.messages(o['claude_channel_id'], o['discord_bot_token']), lambda m: m['author'].get('bot') and m['author']['id'] != hearth, now)
+            out.append({'age': age, 'where': '#claude', 'bot': None, 'msg_id': mid})
+        except Exception:
+            pass
+        for chat in o.get('claude_dm_chats', []):
+            try:
+                uid, bot = chat.split(':', 1)
+                tok = o['discord_bot_token'] if bot == 'house' else o.get('token_' + bot, '')
+                if not tok:
+                    continue
+                key = 'dm_%s_%s' % (uid, bot)
+                ids[key] = ids.get(key) or self.discord.dm_channel(tok, uid)
+                age, mid = waiting_info(self.discord.messages(ids[key], tok), lambda m, uid=uid: m['author']['id'] != uid and HOLDING not in m.get('content', ''), now)
+                out.append({'age': age, 'where': 'DM %s/%s' % (LABELS.get(bot, bot), uid[-4:]), 'bot': bot, 'msg_id': mid,
+                            'managed': PERSONA_KEY.get(bot) in h.get('managed', [])})
+            except Exception:
+                continue
+        own = [d for d in out if not d.get('managed')]
+        if not own:
+            return 0, '', out
+        top = max(own, key=lambda d: d['age'])
+        return top['age'], top['where'], out
 
     # ---- media probe (live mode only, once per 30 min) ----
     def media_cycle(self):

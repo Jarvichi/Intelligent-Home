@@ -12,8 +12,10 @@
 - Media check (LIVE only, once per 30 min per player): plays a silent clip on each `media_players` entity and expects `playing` within 10 s. If not, it reloads that player's config entry and retries once. Uses `/media/ih_watchdog/silence.wav`, made on first use.
 - `/healthz` on port 8851 feeds the Supervisor watchdog.
 
-## Discord Claude session check (task #658)
-Set `claude_channel_id` to the #claude channel (the bot in `discord_bot_token` must be able to read it). Every cycle the add-on reads the last 10 messages. A message from a person that no Claude bot has answered after `claude_unanswered_minutes` (default 5) is reported once: a note in the Discord channel and one high-priority task (DRY: only an incident on the page). Acks ("thanks") and messages with a reaction from the bot need no reply. A reply written only in the terminal counts as no answer. Alert only: the add-on cannot reach the Pi's tmux session, so retries and restarts stay with `claude_scripts/discord_watchdog` (tmux `discordwd`). It shows as the row "Discord Claude session (#claude)" with its own Watch switch.
+## Discord Claude session (task #658)
+Replaces the Pi script's brain. Needs `claude_channel_id` (#claude; the `discord_bot_token` bot must read it) and, for DM chats, `claude_dm_chats` entries `userid:bot` with bot one of `house`, `clara`, `assistant_rob`, `assistant_claire` plus that bot's `token_*` option. Rules: grace 5 min after a (re)start; frozen = busy and unchanged 20 min -> fresh start; "Please run /login" -> one notice, never a retry; API error on screen, or a message unanswered for `claude_unanswered_minutes` (default 5) -> typed retry (3 in 30 min, one per 4 min), then a fresh start (one per 2 h) or a give-up note and a task; persona DMs owned by a persona runner only alert (20 min). A reply written only in the terminal counts as no answer. DRY reports only.
+
+**Host helper (required).** An add-on cannot see tmux. `claude_scripts/discord_watchdog/hands.py` (tmux `discordwd`) writes `/share/ih_discord_watchdog/status.json` every 5 s (pane text, session start, persona runner list) and runs two commands from `cmd.json`: `retry` and `fresh`. It has no decision logic. If its status is older than 2 min the add-on says so and cannot act. The old `watchdog.py` must not run at the same time (it is no longer started).
 
 ## DRY and LIVE
 Starts in DRY: logs and files tasks marked `[DRY]`, restarts nothing, no media check. The page has a DRY/LIVE switch (it overrides the `mode` option).

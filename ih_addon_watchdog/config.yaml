@@ -1,7 +1,7 @@
 name: "Intelligent Home - Add-on Watchdog"
 version: "0.2.0"
 slug: ih_addon_watchdog
-description: "Watches every add-on: finds stopped or hung ones, restarts them safely (cool-down, hourly limit, never-restart list), saves the log lines and files one high-priority task. Also checks that a HomePod AirPlay link still plays, and alerts when a message in #claude gets no Discord reply. DRY mode by default: it only logs what it would do."
+description: "Watches every add-on: finds stopped or hung ones, restarts them safely (cool-down, hourly limit, never-restart list), saves the log lines and files one high-priority task. Also checks that a HomePod AirPlay link still plays, and looks after the Discord Claude session (frozen, login expired, unanswered messages: retry, then fresh start). DRY mode by default: it only logs what it would do."
 arch:
   - aarch64
   - amd64
@@ -13,6 +13,7 @@ hassio_role: manager
 homeassistant_api: true
 map:
   - media:rw
+  - share:rw
 ingress: true
 ingress_port: 8850
 panel_title: "IH · Watchdog"
@@ -46,6 +47,10 @@ options:
   discord_channel_id: ""
   claude_channel_id: ""
   claude_unanswered_minutes: 5
+  claude_dm_chats: []
+  token_clara: ""
+  token_assistant_rob: ""
+  token_assistant_claire: ""
 schema:
   mode: list(dry|live)
   interval_seconds: int(15,3600)
@@ -65,3 +70,8 @@ schema:
   discord_channel_id: str
   claude_channel_id: str
   claude_unanswered_minutes: int(1,120)
+  claude_dm_chats:
+    - str
+  token_clara: password
+  token_assistant_rob: password
+  token_assistant_claire: password
