@@ -2,6 +2,7 @@
 
 ## [0.8.7] - 2026-12-12
 - Kindle page: wall height is now 80, the same maximum as the web page (it was 44).
+- Kindle page: the drawing sits in a fixed 800 px area (scaled to fit, centred) so the room rows below it always start at the same height, whichever floor or mode.
 - Kindle page: a room with no sensors for the chosen mode no longer says "No data": its label shows just the name and it is left out of the summary rows.
 
 ## [0.8.6] - 2026-12-12
