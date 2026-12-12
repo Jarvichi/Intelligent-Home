@@ -124,7 +124,7 @@
     const mode = o.mode || 'heat', hot = kioskAlert(info, mode), txt = kioskText(info, mode), g = mk('g', { class: 'iso-lab kz-lab' + (hot ? ' kz-alert' : '') });
     g.append(mk('text', { class: 'iso-name' + (small ? ' sm' : ''), x: p[0], y: p[1] - 6 * K, 'text-anchor': 'middle' }, name));
     if (txt === null) g.append(mk('text', { class: 'iso-temp', x: p[0], y: p[1] + 9 * K, 'text-anchor': 'middle' }, o.fmt(info.temp, '°') + (info.heating ? ' ▲' : '')));
-    else g.append(mk('text', { class: 'iso-temp kz-val' + (txt === 'No data' ? ' none' : ''), x: p[0], y: p[1] + 8 * K, 'text-anchor': 'middle' }, txt));
+    else if (txt !== 'No data') g.append(mk('text', { class: 'iso-temp kz-val' + (txt === 'No data' ? ' none' : ''), x: p[0], y: p[1] + 8 * K, 'text-anchor': 'middle' }, txt));
     lab.append(g);
   }
   // Floors of api/house `floor` as drawable data (rooms with polygon + label point, door/window nodes, stairs). Needs a DOM; used by the page and the Kindle page.

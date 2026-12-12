@@ -15,16 +15,16 @@
   function summary(info, m) {
     const ops = info.openings || [], out = [];
     if (m === 'heat') {
-      if (info.temp === null || info.temp === undefined) return { bad: false, parts: ['No data'] };
+      if (info.temp === null || info.temp === undefined) return { bad: false, none: true, parts: [] };
       out.push(fmt(info.temp, '°')); if (info.target !== null && info.target !== undefined) out.push('target ' + fmt(info.target, '°'));
       out.push(info.heating ? 'heating' : 'not heating'); if (info.status === 'check') out.push('valve may be stuck');
       return { bad: false, parts: out };
     }
     const door = word(ops, 'door', 'door shut', 'DOOR OPEN'), win = word(ops, 'window', 'window shut', 'WINDOW OPEN'), lock = kind(ops, 'lock').length ? (kind(ops, 'lock').some((x) => x.unlocked) ? 'UNLOCKED' : 'locked') : null;
     if (m === 'doors') { [door, lock].forEach((v) => { if (v) out.push(v); }); }
-    else if (!ops.length && !info.motion && !info.fire) return { bad: false, parts: ['No data'] };
+    else if (!ops.length && !info.motion && !info.fire) return { bad: false, none: true, parts: [] };
     else { if (info.fire) out.push('FIRE'); out.push(info.motion ? 'MOTION' : 'no motion'); [door, win].forEach((v) => { if (v) out.push(v); }); }
-    if (m === 'doors' && !out.length) return { bad: false, parts: ['No data'] };
+    if (m === 'doors' && !out.length) return { bad: false, none: true, parts: [] };
     return { bad: window.HouseIso.kioskAlert(info, m), parts: out };
   }
   const alarmText = (s) => { const a = (((s || {}).data || {}).security || {}).alarms || []; return a.length ? a.map((x) => (x.name || 'Alarm') + ': ' + (x.available === false ? 'No data' : String(x.state || 'No data').replace(/_/g, ' '))).join(' · ') : 'Alarm: No data'; };
@@ -44,7 +44,7 @@
     if (mode === 'alarm') rows.append(el('p', 'kz-alarm', alarmText(j)));
     shown.forEach((f) => {
       if (shown.length > 1) rows.append(el('h2', 'kz-floor', f.title));
-      f.rooms.forEach((r) => { const sm = summary(rooms[r.key] || {}, mode), row = el('p', 'kz-row' + (sm.bad ? ' bad' : ''));
+      f.rooms.forEach((r) => { const sm = summary(rooms[r.key] || {}, mode); if (sm.none) return; const row = el('p', 'kz-row' + (sm.bad ? ' bad' : ''));
         row.append(el('b', '', r.name), el('span', '', ' · ' + sm.parts.join(' · '))); rows.append(row); });
     });
     done();
