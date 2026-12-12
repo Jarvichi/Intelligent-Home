@@ -17,6 +17,14 @@ def node(expr):
     return json.loads(r.stdout)
 
 
+def node_code(stmts, expr):
+    code = "const I=require(%s);console.log(JSON.stringify((()=>{%s;return %s})()))" % (json.dumps(os.path.abspath(JS)), stmts, expr)
+    r = subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=30)
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    return json.loads(r.stdout)
+
+
 @unittest.skipUnless(shutil.which('node'), 'node not installed')
 class Iso(unittest.TestCase):
     def test_projection(self):
@@ -53,7 +61,7 @@ class Iso(unittest.TestCase):
         gap = node('I.explodedGap(%s)' % json.dumps(pts))
         self.assertGreater(gap, 50)
         self.assertEqual(node('I.levelZ(0,%d)' % gap), 0)
-        self.assertEqual(node('I.levelZ(1,%d)' % gap), 27 + gap)
+        self.assertEqual(node('I.levelZ(1,%d)' % gap), 49 + gap)
         self.assertEqual(node('I.explodedGap([])'), 0)
 
     def test_bad_points_are_dropped(self):
@@ -63,6 +71,56 @@ class Iso(unittest.TestCase):
         edges = 'I.edgesOf([[0,0],[200,0],[200,230],[0,230]])'
         self.assertIsNotNone(node('I.edgeFor([[215,230],[255,230]],%s.concat(I.edgesOf([[200,0],[270,0],[270,230],[200,230]])),4)' % edges))
         self.assertIsNone(node('I.edgeFor([[50,100],[90,100]],%s,4)' % edges))
+
+
+    def test_yaw_projection(self):
+        import math
+        x, y = node('I.project(10,0,0,%r)' % (math.pi / 2))        # a quarter turn: +x becomes +y
+        ex, ey = node('I.project(0,10,0)')
+        self.assertAlmostEqual(x, ex, 5); self.assertAlmostEqual(y, ey, 5)
+        self.assertEqual(node('I.project(7,3,5,0)'), node('I.project(7,3,5)'))
+        c = node('I.project(100,50,0,%r,100,50)' % 1.234)           # the centre stays put at any yaw
+        self.assertAlmostEqual(c[0], node('I.project(100,50,0)')[0], 5)
+        v = node('I.viewDir(0)'); self.assertEqual([round(q, 6) for q in v], [1, 1])
+        v = node('I.viewDir(%r)' % (math.pi / 2)); self.assertEqual([round(q, 6) for q in v], [1, -1])
+
+    def test_front_walls_follow_yaw(self):
+        import math
+        sq = '[[0,0],[10,0],[10,10],[0,10]]'
+        seen = set()
+        for k in range(4):
+            fr = node('I.edgesOf(%s,%r).filter(e=>e.front).map(e=>[Math.round(e.nx),Math.round(e.ny)])' % (sq, k * math.pi / 2))
+            self.assertEqual(len(fr), 2)
+            seen.add(tuple(sorted(map(tuple, fr))))
+        self.assertEqual(len(seen), 4)                              # a different pair of walls faces you at each quarter turn
+
+    def test_order_correct_at_every_yaw(self):
+        import math
+        with open(PLAN) as fh:
+            plan = json.load(fh)
+        import re
+        for fl in plan['floors']:
+            polys = [[[float(n) for n in q.split(',')] for q in m.split()] for m in re.findall(r'<polygon[^>]*data-room[^>]*points="([^"]+)"', fl['svg'])]
+            if len(polys) < 2:
+                continue
+            for deg in range(0, 360, 15):
+                yaw = deg * math.pi / 180
+                code = ("const P=%s,Y=%r;const R=P.map((pts,i)=>Object.assign({i,pts,edges:I.edgesOf(pts,Y)},I.boundsOf(pts)));"
+                        "const o=I.orderRoomsYaw(R,Y).map(r=>r.i);const bad=[];"
+                        "for(let a=0;a<R.length;a++)for(let b=0;b<R.length;b++){if(a!==b&&I.precedes(R[a],R[b],Y)===1&&o.indexOf(a)>o.indexOf(b))bad.push([a,b]);}"
+                        "") % (json.dumps(polys), yaw)
+                n, bad, uniq = node_code(code, "[o.length,bad.length,new Set(o).size]")
+                self.assertEqual((n, uniq), (len(polys), len(polys)))
+                self.assertEqual(bad, 0, 'yaw %d' % deg)
+
+    def test_two_squares_swap_when_turned(self):
+        import math
+        a = [[0, 0], [10, 0], [10, 10], [0, 10]]; b = [[10, 0], [20, 0], [20, 10], [10, 10]]
+        for deg, first in ((0, 0), (90, 0), (180, 1), (270, 1)):
+            yaw = deg * math.pi / 180
+            code = ("const P=%s,Y=%r;const R=P.map((pts,i)=>Object.assign({i,pts,edges:I.edgesOf(pts,Y)},I.boundsOf(pts)));") % (json.dumps([a, b]), yaw)
+            got = node_code(code, "I.orderRoomsYaw(R,Y).map(r=>r.i)")
+            self.assertEqual(got[0], first, 'yaw %d' % deg)
 
 
 if __name__ == '__main__':

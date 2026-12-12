@@ -151,7 +151,8 @@
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const bbox = (points) => { const xs = [], ys = []; points.split(' ').forEach((q) => { const a = q.split(','); xs.push(+a[0]); ys.push(+a[1]); }); return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)]; };
   const OPEN_ICON = { door: '🚪', window: '🪟', lock: '🔒' };
-  let floorSlug = 'ground', planMode = '2d', isoFloor = 'all', isoRoom = null, isoSpread = true, isoT = 1;
+  let floorSlug = 'ground', planMode = '2d', isoFloor = 'all', isoRoom = null, isoSpread = true, isoT = 1, isoYaw = 0, isoYawGoal = 0, isoWall = 44, isoCut = 'clear';
+  const MAXZ = 8, QUARTER = Math.PI / 2;
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function floor(d) {
     const plan = ((d.plan || {}).floors || []).map((f) => {
@@ -163,28 +164,89 @@
       return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks };
     }).filter((f) => f.rooms.length);
     if (!plan.length) return unavailable('The floor plan');
-    const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows how warm each room is. Pictures show who is likely in the room.');
+    const wrap = el('div', 'hs-view'), c = card('Floor plan', 'Colour shows warmth; pictures show who is in.');
+    c.querySelector('.hs-sub').classList.add('fp-intro');
     const rooms = d.rooms || {}, notes = d.notes || [];
     const bar = el('div', 'fp-floors'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Floor');
     const holder = el('div', 'fp-holder'), list = el('div', 'fp-notes');
     plan.forEach((f) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', f.title); b.type = 'button'; b.setAttribute('aria-pressed', f.slug === floorSlug ? 'true' : 'false');
       b.addEventListener('click', () => { floorSlug = f.slug; bar.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', plan[i].slug === floorSlug ? 'true' : 'false')); drawFloor(); }); bar.append(b); });
     // 2D / 3D switch. The 2D drawing below is unchanged and is the default; 3D (house-iso.js) only replaces what is inside `holder`.
-    const modes = el('div', 'fp-modes'); modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'View');
-    const bar3 = el('div', 'fp-floors'), detail = el('div', 'fp-detail'), help = el('p', 'ih-metadata fp-iso-help');
+    const modes = el('div', 'fp-modes fp-seg'); modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'View');
+    const bar3 = el('div', 'fp-floors fp-seg'), detail = el('div', 'fp-detail'), help = el('p', 'ih-metadata fp-iso-help');
     bar3.setAttribute('role', 'group'); bar3.setAttribute('aria-label', 'Floors shown in 3D'); detail.setAttribute('aria-live', 'polite');
-    help.textContent = 'Click or tap a room for its details. Green door = shut, red = open or unlocked. Blue panes are windows. Walls nearest you are see-through.';
+    help.textContent = 'Tap a room to focus it. Drag to move, pinch or scroll to zoom. Green door = shut, red = open or unlocked.';
     const setMode = (m) => { planMode = m; modes.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.mode === m ? 'true' : 'false')); drawFloor(); };
     ['2d', '3d'].forEach((m) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', m.toUpperCase()); b.type = 'button'; b.dataset.mode = m; b.setAttribute('aria-pressed', m === planMode ? 'true' : 'false'); b.addEventListener('click', () => setMode(m)); modes.append(b); });
     const drawBar3 = () => { bar3.replaceChildren();
-      [['all', 'All floors']].concat(plan.map((f) => [f.slug, f.title])).forEach(([slug, t]) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', t); b.type = 'button'; b.setAttribute('aria-pressed', slug === isoFloor ? 'true' : 'false'); b.addEventListener('click', () => { isoFloor = slug; drawFloor(); }); bar3.append(b); });
-      if (isoFloor === 'all' && plan.length > 1) { const b = el('button', 'hs-btn hs-btn-text fp-floor', 'Exploded'); b.type = 'button'; b.setAttribute('aria-pressed', isoSpread ? 'true' : 'false'); b.addEventListener('click', () => spread(!isoSpread)); bar3.append(b); } };
+      const short = (slug, t) => slug === 'all' ? 'All' : /^first/i.test(t) ? '1st' : /^second/i.test(t) ? '2nd' : /^third/i.test(t) ? '3rd' : t.replace(/ floor$/i, '');
+      [['all', 'All floors']].concat(plan.map((f) => [f.slug, f.title])).forEach(([slug, t]) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', short(slug, t)); b.title = t; b.setAttribute('aria-label', t); b.type = 'button'; b.setAttribute('aria-pressed', slug === isoFloor ? 'true' : 'false'); b.addEventListener('click', () => { isoFloor = slug; isoRoom = null; lock = false; view = { z: 1, dx: 0, dy: 0 }; drawFloor(); }); bar3.append(b); });
+      spreadBtn.hidden = !(isoFloor === 'all' && plan.length > 1); spreadBtn.setAttribute('aria-pressed', isoSpread ? 'true' : 'false'); };
+    const spreadBtn = el('button', 'hs-btn hs-btn-text fp-floor', 'Exploded'); spreadBtn.type = 'button'; spreadBtn.addEventListener('click', () => spread(!isoSpread));
+    const emo = el('p', 'fp-emoji'), EMO2 = '♨️ heating   🔥 fire lit   🚶 motion   ⚠️ needs a look   🚪 door   🪟 window   🔓 unlocked   Red circle = open or unlocked', EMO3 = '♨️ heating   🔥 fire lit   🚶 motion   🔋 battery   ⚠️ stuck valve   🚪 door   🪟 window   🔓 unlocked   Red circle = open or unlocked';
+    let viewOpen = false; const viewBtn = el('button', 'hs-btn hs-btn-text fp-floor fp-viewbtn', 'View'); viewBtn.type = 'button'; viewBtn.setAttribute('aria-expanded', 'false'); viewBtn.title = 'Rotate, zoom, exploded, walls';
+    viewBtn.addEventListener('click', () => { viewOpen = !viewOpen; viewBtn.setAttribute('aria-expanded', String(viewOpen)); viewBtn.setAttribute('aria-pressed', String(viewOpen)); ctl.hidden = !viewOpen; });
+    const ctl = el('div', 'fp-viewctl'); ctl.setAttribute('role', 'group'); ctl.setAttribute('aria-label', 'Move the 3D view');
+    let view = { z: 1, dx: 0, dy: 0 }, lock = false, curSvg = null, vraf = 0, yraf = 0, suppressUntil = 0;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const applyView = () => { const f = curSvg && curSvg.fit; if (!f) return;
+      view.z = clamp(view.z, 1, MAXZ); if (view.z <= 1.001) view = { z: 1, dx: 0, dy: 0 };
+      const w = f[2] / view.z, h = f[3] / view.z, lx = (f[2] - w) / 2 + 0.3 * w, ly = (f[3] - h) / 2 + 0.3 * h; view.dx = clamp(view.dx, -lx, lx); view.dy = clamp(view.dy, -ly, ly);
+      curSvg.setAttribute('viewBox', [f[0] + f[2] / 2 + view.dx - w / 2, f[1] + f[3] / 2 + view.dy - h / 2, w, h].map((v) => Math.round(v * 100) / 100).join(' ')); holder.classList.toggle('zoomed', view.z > 1.001); };
+    const focusTarget = () => { const f = curSvg && curSvg.fit, b = curSvg && curSvg.boxes && curSvg.boxes[isoRoom]; if (!f || !b) return null;
+      const bw = Math.max(b[2] - b[0], 1) + 24, bh = Math.max(b[3] - b[1], 1) + 24;
+      return { z: clamp(Math.min(0.7 * f[2] / bw, 0.7 * f[3] / bh), 1.3, MAXZ), dx: (b[0] + b[2]) / 2 - (f[0] + f[2] / 2), dy: (b[1] + b[3]) / 2 - (f[1] + f[3] / 2) }; };
+    function animateView(to) { cancelAnimationFrame(vraf); lock = false; if (!to) return; const done = () => { lock = !!isoRoom; };
+      if (calm()) { view = Object.assign({}, to); applyView(); done(); return; }
+      const from = Object.assign({}, view), t0 = performance.now();
+      const tick = (t) => { const k = Math.min(1, (t - t0) / 300), e = k * k * (3 - 2 * k); view = { z: from.z + (to.z - from.z) * e, dx: from.dx + (to.dx - from.dx) * e, dy: from.dy + (to.dy - from.dy) * e }; applyView(); if (k < 1) vraf = requestAnimationFrame(tick); else done(); }; vraf = requestAnimationFrame(tick); }
+    function zoomAt(factor, cx, cy) { if (!curSvg || !curSvg.fit) return; cancelAnimationFrame(vraf); lock = false;
+      const f = curSvg.fit, r = curSvg.getBoundingClientRect(), vb = curSvg.viewBox.baseVal; if (!r.width) return;
+      const px = clamp((cx - r.left) / r.width, 0, 1), py = clamp((cy - r.top) / r.height, 0, 1), ux = vb.x + px * vb.width, uy = vb.y + py * vb.height, z = clamp(view.z * factor, 1, MAXZ), w = f[2] / z, h = f[3] / z;
+      view = { z: z, dx: ux - px * w + w / 2 - (f[0] + f[2] / 2), dy: uy - py * h + h / 2 - (f[1] + f[3] / 2) }; applyView(); }
+    function zoomCentre(factor) { const r = holder.getBoundingClientRect(); zoomAt(factor, r.left + r.width / 2, r.top + r.height / 2); }
+    function panPx(dxp, dyp) { if (!curSvg || !curSvg.fit || view.z <= 1.001) return; const r = curSvg.getBoundingClientRect(), vb = curSvg.viewBox.baseVal; if (!r.width) return; cancelAnimationFrame(vraf); lock = false; view.dx -= dxp * vb.width / r.width; view.dy -= dyp * vb.height / r.height; applyView(); }
+    function rotateTo(goal) { isoYawGoal = goal; cancelAnimationFrame(yraf);
+      if (calm()) { isoYaw = goal; drawIso(); return; }
+      const from = isoYaw, t0 = performance.now(); const tick = (t) => { const k = Math.min(1, (t - t0) / 350); isoYaw = from + (goal - from) * (k * k * (3 - 2 * k)); drawIso(); if (k < 1) yraf = requestAnimationFrame(tick); }; yraf = requestAnimationFrame(tick); }
+    const turn = (dir, fine) => { const st = fine ? Math.PI / 12 : QUARTER; rotateTo(fine ? isoYawGoal + dir * st : Math.round(isoYawGoal / QUARTER) * QUARTER + dir * st); };
+    function resetView() { isoRoom = null; cancelAnimationFrame(vraf); lock = false; rotateTo(Math.round(isoYawGoal / (4 * QUARTER)) * 4 * QUARTER); animateView({ z: 1, dx: 0, dy: 0 }); roomDetail(); }
+    function selectRoom(k) { isoRoom = k && isoRoom !== k ? k : null; drawIso(); roomDetail(); animateView(isoRoom ? focusTarget() : { z: 1, dx: 0, dy: 0 }); }
+    [['Turn left', 'Rotate left (Q)', () => turn(-1)], ['Turn right', 'Rotate right (E)', () => turn(1)], ['−', 'Zoom out (minus)', () => zoomCentre(1 / 1.4)], ['+', 'Zoom in (plus)', () => zoomCentre(1.4)], ['Reset view', 'Reset zoom, position, rotation and focus', resetView]].forEach(([t, tip, fn]) => {
+      const b = el('button', 'hs-btn hs-btn-text fp-floor', t); b.type = 'button'; b.title = tip; b.setAttribute('aria-label', tip); b.addEventListener('click', fn); ctl.append(b); });
+    const cutBtns = {}, cutGroup = el('span', 'fp-cut fp-seg'); cutGroup.setAttribute('role', 'group'); cutGroup.setAttribute('aria-label', 'Walls facing you');
+    [['clear', 'See-through'], ['low', 'Low'], ['full', 'Full']].forEach(([k, t]) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', t); b.type = 'button'; b.setAttribute('aria-pressed', k === isoCut ? 'true' : 'false'); b.title = 'Walls facing you: ' + t.toLowerCase();
+      b.addEventListener('click', () => { isoCut = k; Object.keys(cutBtns).forEach((x) => cutBtns[x].setAttribute('aria-pressed', x === k ? 'true' : 'false')); drawIso(); }); cutBtns[k] = b; cutGroup.append(b); });
+    const wl = el('label', 'fp-wall'), wr = el('input'); wr.type = 'range'; wr.min = '16'; wr.max = '80'; wr.step = '2'; wr.value = String(isoWall); wr.setAttribute('aria-label', 'Wall height');
+    wr.addEventListener('input', () => { isoWall = +wr.value; drawIso(); }); wl.append(el('span', '', 'Wall height'), wr);
+    ctl.append(spreadBtn, cutGroup, wl);
+    holder.setAttribute('aria-label', '3D floor plan. Arrow keys move, plus and minus zoom, Q and E rotate, zero resets.');
+    // pointers: one finger or the left button moves, two fingers pinch, the right button turns
+    const ptrs = new Map(); let moved = 0, pinch = null;
+    const onMove = (e) => { const p = ptrs.get(e.pointerId); if (!p) return; const ddx = e.clientX - p.x, ddy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (ptrs.size >= 2) { const [a, b] = Array.from(ptrs.values()), d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        if (pinch) { moved += 99; zoomAt(d / pinch.d, mx, my); panPx(mx - pinch.x, my - pinch.y); } pinch = { d: d, x: mx, y: my }; return; }
+      moved += Math.abs(ddx) + Math.abs(ddy); if (moved <= 5) return; holder.classList.add('dragging');
+      if (p.b === 2) { isoYaw += ddx * 0.01; isoYawGoal = isoYaw; cancelAnimationFrame(yraf); drawIso(); } else panPx(ddx, ddy); };
+    const onUp = (e) => { ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) { if (moved > 5) suppressUntil = performance.now() + 120; holder.classList.remove('dragging'); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); } };
+    holder.addEventListener('pointerdown', (e) => { if (planMode !== '3d' || (e.pointerType === 'mouse' && e.button === 1)) return;
+      if (!ptrs.size) { moved = 0; pinch = null; window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp); } ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); });
+    holder.addEventListener('click', (e) => { if (performance.now() < suppressUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+    holder.addEventListener('contextmenu', (e) => { if (planMode === '3d') e.preventDefault(); });
+    holder.addEventListener('wheel', (e) => { if (planMode !== '3d') return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
+    holder.addEventListener('keydown', (e) => { if (planMode !== '3d' || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key, st = 60; let hit = true;
+      if (k === 'ArrowLeft') panPx(st, 0); else if (k === 'ArrowRight') panPx(-st, 0); else if (k === 'ArrowUp') panPx(0, st); else if (k === 'ArrowDown') panPx(0, -st);
+      else if (k === '+' || k === '=') zoomCentre(1.4); else if (k === '-' || k === '_') zoomCentre(1 / 1.4);
+      else if (k === 'q' || k === 'Q') turn(-1, e.shiftKey); else if (k === 'e' || k === 'E') turn(1, e.shiftKey);
+      else if (k === '0' || k === 'Escape') resetView(); else hit = false;
+      if (hit) e.preventDefault(); });
+    let lastW = 0; if (window.ResizeObserver) new ResizeObserver(() => { const w = holder.clientWidth; if (planMode === '3d' && w && Math.abs(w - lastW) > 2) { lastW = w; drawIso(); } }).observe(holder);
     let raf = 0;
     function spread(on) { isoSpread = on; const goal = on ? 1 : 0; cancelAnimationFrame(raf); drawBar3();
       if (calm()) { isoT = goal; drawIso(); return; }
       const from = isoT, t0 = performance.now(); const tick = (t) => { const k = Math.min(1, (t - t0) / 350); isoT = from + (goal - from) * (k * k * (3 - 2 * k)); drawIso(); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
     function roomDetail() {
-      detail.replaceChildren(); if (!isoRoom) { detail.append(el('p', 'ih-metadata', 'Choose a room on the plan to see its details.')); return; }
+      detail.replaceChildren(); if (!isoRoom) return;
       const nm = {}; plan.forEach((f) => f.rooms.forEach((r) => { nm[r.key] = r.name; })); const o = rooms[isoRoom];
       const box = el('div', 'fp-detail-box'); box.append(el('h3', '', nm[isoRoom] || isoRoom));
       if (!o) { box.append(el('p', 'hs-muted', 'No data for this room.')); detail.append(box); return; }
@@ -198,18 +260,27 @@
       notes.filter((n) => n.room === isoRoom).forEach((n) => box.append(el('p', 'fp-note', n.text)));
       detail.append(box);
     }
-    function drawIso() {
-      if (!window.HouseIso) { holder.replaceChildren(el('p', 'hs-placeholder', 'The 3D view could not load. Use 2D.')); return; }
-      const s = window.HouseIso.render({ floors: plan, data: d, floor: isoFloor, explode: isoT, room: isoRoom, fmt: fmt, initials: initials, base: base,
-        onSelect: (k) => { isoRoom = isoRoom === k ? null : k; drawIso(); roomDetail(); } });
-      holder.replaceChildren(s);
+    function drawList() {
       const shownFloors = isoFloor === 'all' ? plan : plan.filter((x) => x.slug === isoFloor), keys = {}; shownFloors.forEach((f) => f.rooms.forEach((r) => { keys[r.key] = r.name; }));
       const here = notes.filter((n) => keys[n.room]);
-      list.replaceChildren(); if (here.length) { list.append(el('h3', '', 'To look at')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + keys[n.room] + ': ' + n.text))); }
+      list.replaceChildren(); if (here.length) { list.append(el('h3', '', 'To look at')); here.forEach((n) => { const b = el('button', 'fp-note fp-note-btn', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + keys[n.room] + ': ' + n.text); b.type = 'button'; b.addEventListener('click', () => { if (isoRoom !== n.room) selectRoom(n.room); }); list.append(b); }); }
+    }
+    function drawIso() {
+      if (!window.HouseIso) { holder.replaceChildren(el('p', 'hs-placeholder', 'The 3D view could not load. Use 2D.')); return; }
+      const ae = document.activeElement, again = ae && holder.contains(ae) && ae.getAttribute && ae.getAttribute('data-room');
+      const opts = { floors: plan, data: d, floor: isoFloor, explode: isoT, yaw: isoYaw, wall: isoWall, cut: isoCut, room: isoRoom, fmt: fmt, initials: initials, base: base, k: 1, onSelect: selectRoom };
+      const W = Math.min(holder.clientWidth || 360, 820); let s = window.HouseIso.render(opts);
+      // keep labels about 10 px tall on screen: scale label sizes (in plan units) by how much the drawing is shrunk to fit
+      const K = clamp(10 / (9 * (W / s.fit[2])), s.unit, s.unit * 4); if (K > s.kEff * 1.02) { opts.k = K; s = window.HouseIso.render(opts); }
+      s.style.setProperty('--k', String(Math.round(s.kEff * 100) / 100)); if (isoRoom) s.classList.add('iso-focus');
+      holder.replaceChildren(s); curSvg = s; lastW = holder.clientWidth;
+      if (lock && isoRoom) { const t = focusTarget(); if (t) view = t; }
+      applyView();
+      if (again) { const n = holder.querySelector('[data-room="' + again + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); }
     }
     function drawFloor() {
-      const three = planMode === '3d'; bar.hidden = three; bar3.hidden = !three; detail.hidden = !three; help.hidden = !three; holder.classList.toggle('iso', three);
-      if (three) { drawBar3(); if (isoFloor !== 'all' && !plan.some((x) => x.slug === isoFloor)) isoFloor = 'all'; if (isoFloor === 'all') isoT = isoSpread ? 1 : 0; drawIso(); roomDetail(); return; }
+      const three = planMode === '3d'; bar.hidden = three; bar3.hidden = !three; ctl.hidden = !(three && viewOpen); viewBtn.hidden = !three; emo.textContent = three ? EMO3 : EMO2; if (three) { holder.tabIndex = 0; holder.setAttribute('role', 'group'); } else { holder.removeAttribute('tabindex'); holder.removeAttribute('role'); } detail.hidden = !three; help.hidden = !three; holder.classList.toggle('iso', three);
+      if (three) { drawBar3(); if (isoFloor !== 'all' && !plan.some((x) => x.slug === isoFloor)) isoFloor = 'all'; if (isoFloor === 'all') isoT = isoSpread ? 1 : 0; drawIso(); drawList(); roomDetail(); return; }
       const f = plan.find((x) => x.slug === floorSlug) || plan[0];
       const all = f.rooms.map((r) => bbox(r.points)), x0 = Math.min.apply(null, all.map((b) => b[0])) - 8, y0 = Math.min.apply(null, all.map((b) => b[1])) - 8;
       const s = svg('svg', { viewBox: [x0, y0, Math.max.apply(null, all.map((b) => b[2])) - x0 + 8, Math.max.apply(null, all.map((b) => b[3])) - y0 + 8].join(' '), class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
@@ -252,9 +323,10 @@
       if (here.length) { list.append(el('h3', '', 'To look at on this floor')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + names[n.room] + ': ' + n.text))); }
     }
     drawFloor();
-    c.append(modes, bar, bar3, holder, help, detail, list);
+    const head = el('div', 'fp-head'), row2 = el('div', 'fp-row'); head.append(c.querySelector('h2'), modes); row2.append(bar, bar3, viewBtn);
+    c.prepend(head); c.append(row2, ctl, holder, help, detail, list);
     const legend = el('div', 'fp-legend'); [['cold', 'Cold'], ['warm', 'Warm'], ['hot', 'Hot'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
-    c.append(legend, el('p', 'fp-emoji', '♨️ heating   🔥 fire lit   🚶 motion   ⚠️ needs a look   🚪 door   🪟 window   🔓 unlocked   Red circle = open or unlocked'));
+    c.append(legend, emo);
     const miss = (d.people_home || 0) - (d.people_placed || 0);
     if (miss > 0) c.append(el('p', 'ih-metadata', miss + ' ' + (miss === 1 ? 'person is' : 'people are') + ' home but not placed in a room.'));
     c.append(el('p', 'ih-metadata', 'Rooms come from Home Assistant areas, climate, door, lock and motion sensors, the Where add-on and the battery forecast. Read-only.'));

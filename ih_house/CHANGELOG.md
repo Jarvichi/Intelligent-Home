@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0] - 2026-12-12
+- 3D floor plan now fits the screen width on a phone (viewBox scaling, no sideways scroll). Labels, people and icons grow when the drawing is shrunk so they stay readable (about 10 px).
+- 3D view: drag to pan, mouse wheel or pinch to zoom (clamped), turn the plan with the Turn left / Turn right buttons (90 degree steps), Q / E keys (Shift for 15 degrees) or the right mouse button for any angle. The projection takes a yaw and the back-to-front sort works at every angle. Arrow keys pan, + / - zoom, 0 or Escape resets. Fit to width stays the default; Reset view puts everything back. Respects reduced motion.
+- Focus: tap a room, or a row in "To look at", to zoom and centre on it and dim the others; tap it again to leave.
+- Walls are about twice as tall. Walls facing you are see-through with a crisp top line (choose See-through, Low or Full); a Wall height slider changes the height. Doors and windows on faded walls stay visible.
+- Less clutter above the plan: one caption line, heading with a segmented 2D | 3D, floors as one short row (All, Ground, 1st, 2nd) and the rotate, zoom, reset, exploded, cutaway and wall controls behind a View button. The duplicate help line is now one short line; the 3D legend names the battery and stuck-valve icons (the 2D legend is unchanged).
+
 ## [0.7.0] - 2026-12-12
 - Floor plan: new 2D / 3D switch. 2D stays the default and is unchanged. 3D draws the same plan file (room polygons, doors, windows, stairs) as an isometric block model in plain SVG (no WebGL, works in any browser): floor slab and walls per room, nearest walls see-through, rooms sorted back to front.
 - 3D keeps the heating colours and temperatures (rooms without a reading say "No data"), people, flags (heating, fire, motion, battery, stuck valve), door and lock icons, and door/window state: shut sensed doors are green, open or unlocked doors show a dark gap and a red swung leaf, windows are blue panes.
