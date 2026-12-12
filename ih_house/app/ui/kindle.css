@@ -2,7 +2,7 @@
 :root{--ih-surface:#fff;--ih-line:#000;--ih-text:#000;--ih-muted:#222;--ih-ok:#fff}
 html,body{margin:0;background:#fff;color:#000}
 .kz-body{width:1072px;min-height:1448px;font:28px/1.25 "DejaVu Sans",Arial,sans-serif;overflow:hidden}
-.kz-draw{width:1072px}
+.kz-draw{width:1072px;height:800px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .kz.iso-svg{--k:1;display:block;max-width:none}
 .kz .iso-room{cursor:default;--h:#fff}
 .kz .iso-room.cold{--h:#e6e6e6}.kz .iso-room.warm{--h:#bdbdbd}.kz .iso-room.hot{--h:#8a8a8a}
