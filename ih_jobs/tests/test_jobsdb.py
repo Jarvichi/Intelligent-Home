@@ -67,6 +67,31 @@ class TestStore(Base):
         self.assertEqual(j.overrides(), {'5': 'single'})
 
 
+class TestMaintain(Base):
+    def test_housekeeping_finds_the_newest_snapshot_by_full_path(self):
+        j = self.make()
+        j.set_override('5', 'single')                     # opens the database
+        j.snapshot()
+        self.assertEqual(len(os.listdir(j.backup_dir)), 1)
+        j._maint_at = 0
+        self.logs[:] = []
+        j.maintain()                                     # 0.42.0 failed here: getmtime() got the bare file name
+        self.assertFalse([m for m in self.logs if 'housekeeping failed' in m], self.logs)
+        self.assertEqual(len(os.listdir(j.backup_dir)), 1)      # the snapshot is fresh: no second one
+
+    def test_housekeeping_takes_a_snapshot_when_the_newest_is_old(self):
+        j = self.make()
+        j.set_override('5', 'single')                     # opens the database
+        j.snapshot()
+        name = os.listdir(j.backup_dir)[0]
+        old = os.path.join(j.backup_dir, name)
+        os.utime(old, (1, 1))
+        j._maint_at = 0
+        j.maintain()
+        self.assertFalse([m for m in self.logs if 'failed' in m], self.logs)
+        self.assertGreaterEqual(os.path.getmtime(os.path.join(j.backup_dir, sorted(os.listdir(j.backup_dir))[-1])), os.path.getmtime(old))
+
+
 class TestLegacyImport(Base):
     def test_live_imports_once_and_moves_the_file_to_the_trash(self):
         self.legacy({'12346': 'single', '12347': 'double', '1': 'unknown', '2': 'junk'})
