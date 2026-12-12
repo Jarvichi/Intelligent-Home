@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-12
+- Floor plan: new 2D / 3D switch. 2D stays the default and is unchanged. 3D draws the same plan file (room polygons, doors, windows, stairs) as an isometric block model in plain SVG (no WebGL, works in any browser): floor slab and walls per room, nearest walls see-through, rooms sorted back to front.
+- 3D keeps the heating colours and temperatures (rooms without a reading say "No data"), people, flags (heating, fire, motion, battery, stuck valve), door and lock icons, and door/window state: shut sensed doors are green, open or unlocked doors show a dark gap and a red swung leaf, windows are blue panes.
+- 3D floor chooser: All floors (with an Exploded / stacked toggle, animated unless reduced motion is on), or one floor. Hover or focus highlights a room; click, tap or Enter opens a detail card (temperature, target, heating, people, batteries, doors/locks, notes). The "To look at" list follows the floors shown.
+- New file `app/ui/house-iso.js` (geometry helpers tested by `tests/test_house_iso.py` under node).
+
 ## [0.6.2] - 2026-12-11
 - Floor plan: doors and windows are drawn from the plan file (`<g data-door="id">` with leaf, swing arc and closed line; `<line data-window="id">`). A door listed under the floor's `openings` with a contact sensor and/or lock turns green when shut and shows its open swing in red when open or unlocked, and is listed under "To look at".
 

@@ -151,7 +151,8 @@
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const bbox = (points) => { const xs = [], ys = []; points.split(' ').forEach((q) => { const a = q.split(','); xs.push(+a[0]); ys.push(+a[1]); }); return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)]; };
   const OPEN_ICON = { door: '🚪', window: '🪟', lock: '🔒' };
-  let floorSlug = 'ground';
+  let floorSlug = 'ground', planMode = '2d', isoFloor = 'all', isoRoom = null, isoSpread = true, isoT = 1;
+  const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function floor(d) {
     const plan = ((d.plan || {}).floors || []).map((f) => {
       const doc = new DOMParser().parseFromString(f.svg, 'image/svg+xml'), names = d.plan.rooms || {};
@@ -168,7 +169,47 @@
     const holder = el('div', 'fp-holder'), list = el('div', 'fp-notes');
     plan.forEach((f) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', f.title); b.type = 'button'; b.setAttribute('aria-pressed', f.slug === floorSlug ? 'true' : 'false');
       b.addEventListener('click', () => { floorSlug = f.slug; bar.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', plan[i].slug === floorSlug ? 'true' : 'false')); drawFloor(); }); bar.append(b); });
+    // 2D / 3D switch. The 2D drawing below is unchanged and is the default; 3D (house-iso.js) only replaces what is inside `holder`.
+    const modes = el('div', 'fp-modes'); modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'View');
+    const bar3 = el('div', 'fp-floors'), detail = el('div', 'fp-detail'), help = el('p', 'ih-metadata fp-iso-help');
+    bar3.setAttribute('role', 'group'); bar3.setAttribute('aria-label', 'Floors shown in 3D'); detail.setAttribute('aria-live', 'polite');
+    help.textContent = 'Click or tap a room for its details. Green door = shut, red = open or unlocked. Blue panes are windows. Walls nearest you are see-through.';
+    const setMode = (m) => { planMode = m; modes.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.mode === m ? 'true' : 'false')); drawFloor(); };
+    ['2d', '3d'].forEach((m) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', m.toUpperCase()); b.type = 'button'; b.dataset.mode = m; b.setAttribute('aria-pressed', m === planMode ? 'true' : 'false'); b.addEventListener('click', () => setMode(m)); modes.append(b); });
+    const drawBar3 = () => { bar3.replaceChildren();
+      [['all', 'All floors']].concat(plan.map((f) => [f.slug, f.title])).forEach(([slug, t]) => { const b = el('button', 'hs-btn hs-btn-text fp-floor', t); b.type = 'button'; b.setAttribute('aria-pressed', slug === isoFloor ? 'true' : 'false'); b.addEventListener('click', () => { isoFloor = slug; drawFloor(); }); bar3.append(b); });
+      if (isoFloor === 'all' && plan.length > 1) { const b = el('button', 'hs-btn hs-btn-text fp-floor', 'Exploded'); b.type = 'button'; b.setAttribute('aria-pressed', isoSpread ? 'true' : 'false'); b.addEventListener('click', () => spread(!isoSpread)); bar3.append(b); } };
+    let raf = 0;
+    function spread(on) { isoSpread = on; const goal = on ? 1 : 0; cancelAnimationFrame(raf); drawBar3();
+      if (calm()) { isoT = goal; drawIso(); return; }
+      const from = isoT, t0 = performance.now(); const tick = (t) => { const k = Math.min(1, (t - t0) / 350); isoT = from + (goal - from) * (k * k * (3 - 2 * k)); drawIso(); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
+    function roomDetail() {
+      detail.replaceChildren(); if (!isoRoom) { detail.append(el('p', 'ih-metadata', 'Choose a room on the plan to see its details.')); return; }
+      const nm = {}; plan.forEach((f) => f.rooms.forEach((r) => { nm[r.key] = r.name; })); const o = rooms[isoRoom];
+      const box = el('div', 'fp-detail-box'); box.append(el('h3', '', nm[isoRoom] || isoRoom));
+      if (!o) { box.append(el('p', 'hs-muted', 'No data for this room.')); detail.append(box); return; }
+      const HEAT = { cold: 'Cold', warm: 'Warm', hot: 'Hot' }, row = (k, v) => { const r = el('div', 'hs-row'); r.append(el('span', '', k), el('b', '', v)); box.append(r); };
+      row('Temperature', o.temp === null || o.temp === undefined ? 'No data' : fmt(o.temp, '°') + (HEAT[o.heat] ? ' (' + HEAT[o.heat].toLowerCase() + ')' : ''));
+      if (o.target !== null && o.target !== undefined) row('Target', fmt(o.target, '°'));
+      row('Heating', o.heating ? 'On' : 'Not heating'); if (o.fire) row('Fire', 'Lit'); if (o.motion) row('Motion', 'Seen now');
+      row('People', (o.people || []).length ? o.people.map((p) => p.name + (p.confidence && p.confidence !== 'high' ? ' (likely)' : '')).join(', ') : 'None placed here');
+      (o.batteries || []).forEach((b) => row('Battery', b.name + (b.pct === null || b.pct === undefined ? '' : ' ' + Math.round(b.pct) + '%')));
+      (o.openings || []).forEach((op) => row(op.name, op.kind === 'lock' ? (op.unlocked ? 'Unlocked' : 'Locked') : op.open ? 'Open' : 'Closed'));
+      notes.filter((n) => n.room === isoRoom).forEach((n) => box.append(el('p', 'fp-note', n.text)));
+      detail.append(box);
+    }
+    function drawIso() {
+      if (!window.HouseIso) { holder.replaceChildren(el('p', 'hs-placeholder', 'The 3D view could not load. Use 2D.')); return; }
+      const s = window.HouseIso.render({ floors: plan, data: d, floor: isoFloor, explode: isoT, room: isoRoom, fmt: fmt, initials: initials, base: base,
+        onSelect: (k) => { isoRoom = isoRoom === k ? null : k; drawIso(); roomDetail(); } });
+      holder.replaceChildren(s);
+      const shownFloors = isoFloor === 'all' ? plan : plan.filter((x) => x.slug === isoFloor), keys = {}; shownFloors.forEach((f) => f.rooms.forEach((r) => { keys[r.key] = r.name; }));
+      const here = notes.filter((n) => keys[n.room]);
+      list.replaceChildren(); if (here.length) { list.append(el('h3', '', 'To look at')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + keys[n.room] + ': ' + n.text))); }
+    }
     function drawFloor() {
+      const three = planMode === '3d'; bar.hidden = three; bar3.hidden = !three; detail.hidden = !three; help.hidden = !three; holder.classList.toggle('iso', three);
+      if (three) { drawBar3(); if (isoFloor !== 'all' && !plan.some((x) => x.slug === isoFloor)) isoFloor = 'all'; if (isoFloor === 'all') isoT = isoSpread ? 1 : 0; drawIso(); roomDetail(); return; }
       const f = plan.find((x) => x.slug === floorSlug) || plan[0];
       const all = f.rooms.map((r) => bbox(r.points)), x0 = Math.min.apply(null, all.map((b) => b[0])) - 8, y0 = Math.min.apply(null, all.map((b) => b[1])) - 8;
       const s = svg('svg', { viewBox: [x0, y0, Math.max.apply(null, all.map((b) => b[2])) - x0 + 8, Math.max.apply(null, all.map((b) => b[3])) - y0 + 8].join(' '), class: 'fp-svg', role: 'img', 'aria-label': f.title + ' plan' });
@@ -211,7 +252,7 @@
       if (here.length) { list.append(el('h3', '', 'To look at on this floor')); here.forEach((n) => list.append(el('p', 'fp-note', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + names[n.room] + ': ' + n.text))); }
     }
     drawFloor();
-    c.append(bar, holder, list);
+    c.append(modes, bar, bar3, holder, help, detail, list);
     const legend = el('div', 'fp-legend'); [['cold', 'Cold'], ['warm', 'Warm'], ['hot', 'Hot'], ['none', 'No reading']].forEach(([k, t]) => { const i = el('span', 'fp-key'); i.append(el('i', 'fp-sw ' + k), document.createTextNode(t)); legend.append(i); });
     c.append(legend, el('p', 'fp-emoji', '♨️ heating   🔥 fire lit   🚶 motion   ⚠️ needs a look   🚪 door   🪟 window   🔓 unlocked   Red circle = open or unlocked'));
     const miss = (d.people_home || 0) - (d.people_placed || 0);

@@ -37,3 +37,6 @@ The Floor plan tab reads `floorplan.json`. Start from the shipped default (`app/
 - `floors[].svg`: one `<polygon data-room="KEY" points="...">` per room; stairs are `<rect class="stairs">`.
 - `rooms.KEY.name`, `label` ([x, y] for the name), `areas` (HA area names or Where room names that belong to the room).
 - `rooms.KEY.entities`: optional `climate` [ids], `temperature` id, `fire` id, `motion` [ids], `openings` [{entity, kind: door|window}]. Sensors in an HA area are found without listing them.
+
+## 3D floor plan
+The Floor plan tab has a 2D / 3D switch (2D is the default and unchanged). 3D is drawn by `app/ui/house-iso.js` from the same `floorplan.json`: each `<polygon data-room>` becomes a slab with walls (one wall height), `rect.stairs` become treads, `data-door` and `data-window` marks sit on the wall they touch. Walls on the sides nearest the viewer are see-through. Data sources are the same as 2D (api/house floor tab). No WebGL or canvas, so any browser works. Clicking a room shows its detail card. Doors or windows whose line is not on a room edge are not drawn in 3D.
