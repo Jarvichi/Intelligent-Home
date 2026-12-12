@@ -15,6 +15,8 @@
   const view = $('view');
   // the status pill lives in the top bar (the bar draws itself once; put the pill in after it is defined)
   customElements.whenDefined('ih-nav').then(() => { const nav = document.querySelector('ih-nav'), pl = $('pill'); if (nav && pl) nav.append(pl); });
+  { const pl = $('pill'), go = () => { if (model) select('status'); window.scrollTo(0, 0); };   // tap the pill: the Status tab lists what needs checking
+    pl.setAttribute('role', 'button'); pl.tabIndex = 0; pl.setAttribute('aria-label', 'Show what needs checking'); pl.addEventListener('click', go); pl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); }
 
   const ISSUE_TAB = (t) => /valve|heating room|mould/i.test(t) ? ['heating', 'Heating'] : /Zigbee/i.test(t) ? ['networks', 'Networks'] : /lock/i.test(t) ? ['security', 'Security'] : /batter/i.test(t) ? ['batteries', 'Batteries'] : /Where/i.test(t) ? ['where', 'Where'] : null;
   /* ---- Status ---- */
