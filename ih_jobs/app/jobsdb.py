@@ -158,7 +158,7 @@ class JobsDB:
         try:
             ihdb.purge_trash(self.trash_dir, clock=self.clock)
             names = ihdb._snapshot_names(self.backup_dir, os.path.splitext(DB_NAME)[0])
-            newest = os.path.getmtime(names[-1]) if names else 0
+            newest = os.path.getmtime(os.path.join(self.backup_dir, names[-1])) if names else 0   # names are bare file names
             if self.clock() - newest > SNAPSHOT_MIN_AGE_S:
                 self.snapshot()
         except Exception as e:

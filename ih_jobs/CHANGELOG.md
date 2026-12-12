@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.42.1] - 2026-12-12
+- Fix: the hourly housekeeping of ih_jobs' own database (jobsdb.maintain) failed every hour since 14 Nov with `FileNotFoundError ... 'ih-<date>.db'`. It read the age of the newest snapshot from the bare file name instead of the full path, so it never saw a snapshot and could never take the nightly one. The log showed this under bus_watch (451 lines in the go-live compare report). It now joins the backup folder. New tests (TestMaintain). The same line exists in ih_transport/app/jobsdb.py (separate add-on, not changed here).
+
 ## [0.42.0] - 2026-12-11
 - ih-filter-panel: the reset control is now a fixed 44px ↺ button in the bar (disabled until a search or filter is active), so the search box no longer shrinks and the panel no longer jumps when a filter is set (Andrew, 11 Dec).
 
