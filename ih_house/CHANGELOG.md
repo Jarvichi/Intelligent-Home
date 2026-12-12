@@ -1,12 +1,16 @@
 # Changelog
 
+## [0.8.6] - 2026-12-12
+- The status pill ("3 to check") moves up into the top bar, and tapping it opens the Status tab, which lists what needs checking.
+- 2D/3D, the floor buttons and View share one row (the empty strip is gone).
+
 ## [0.8.5] - 2026-12-12
 - Kindle page for the display add-on: `/kindle?mode=alarm|doors|heat&floor=<plan floor slug>` (`floor=all` draws every floor exploded). It draws one floor of the same 3D plan engine (`house-iso.js` in a new kiosk mode, plan parsing moved to `HouseIso.parsePlan`, shared with the main page) as a still, high-contrast picture for a greyscale e-ink screen (1072 px wide, no handlers, no emoji, no people pictures, no nav), plus one summary row per room (heat: temperature, target, heating; doors: door shut/open, locked/unlocked; alarm: alarm panel state, motion, doors and windows). Empty values say "No data".
 - Served on its own port 8882 (new, "trusted network only") and only when the new option `kindle_token` is set. Needs the token as `?t=` or `Authorization: Bearer`; constant-time compare; GET only (never POST); serves just `/kindle`, its three assets and `/api/house` cut down to the floor plan overlay and the alarm panels.
 - The ingress page is unchanged.
 
 ## [0.8.4] - 2026-12-12
-- Less clutter: removed the "House" page heading, the Floor plan card title and subtitle, and the tap/drag/zoom/door-colour hint under the 3D drawing. The status pill moves up into the top bar, and 2D/3D, the floor buttons and View share one row. Tapping the pill opens the Status tab, which lists what needs checking.
+- Less clutter: removed the "House" page heading, the Floor plan card title and subtitle, and the tap/drag/zoom/door-colour hint under the 3D drawing.
 
 ## [0.8.3] - 2026-12-12
 - The Floor plan tab remembers how you left it on this device (browser storage): 2D or 3D, the floor shown in each, All floors or one, Exploded, the turn angle, See-through / Low / Full and the wall height.  Zoom, pan and the focused room are remembered too (as a share of the drawing, so it still fits on another screen size). A saved floor that no longer exists falls back to the default.
