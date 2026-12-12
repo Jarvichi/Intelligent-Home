@@ -45,6 +45,11 @@ class Guard(unittest.TestCase):
         sh(self.clone, "push", "-q", "origin", "f1:f1")
         r = P.scan("dry", "", self.root, self.gh(prs)); self.assertEqual(r["attention"], [])
 
+    def test_tip_merged_under_another_branch_name_is_quiet(self):
+        self.branch("f1"); tip1 = P.tip(self.clone, "f1")
+        prs = [{"number": 9, "state": "MERGED", "headRefName": "other-name", "headRefOid": tip1, "mergeable": "UNKNOWN"}]
+        r = P.scan("dry", "", self.root, self.gh(prs)); self.assertEqual(r["attention"], [])
+
     def test_unpushed_commits_on_open_pr_reported(self):
         self.branch("f1"); prs = [{"number": 1, "state": "OPEN", "headRefName": "f1", "headRefOid": "x", "mergeable": "MERGEABLE"}]
         r = P.scan("dry", "", self.root, self.gh(prs)); self.assertTrue(any("unpushed" in a for a in r["attention"]))
