@@ -122,6 +122,22 @@ class Iso(unittest.TestCase):
             got = node_code(code, "I.orderRoomsYaw(R,Y).map(r=>r.i)")
             self.assertEqual(got[0], first, 'yaw %d' % deg)
 
+    def test_wall_order_concave_room(self):
+        # An L-shaped room: its inner wall (x=10..20 at y=10) stands in front of the far wall at y=0 for a viewer at +x,+y.
+        # Whole-room sorting cannot get both right; per-wall sorting must put every wall after the walls it hides.
+        segs = '[{a:[0,0],b:[20,0]},{a:[10,10],b:[20,10]},{a:[0,20],b:[10,20]},{a:[10,10],b:[10,20]}]'
+        order = node_code('', 'I.orderWalls(%s,0).map(w=>w.a.join("_")+"-"+w.b.join("_"))' % segs)
+        self.assertLess(order.index('0_0-20_0'), order.index('10_10-20_10'))     # far wall before the wall in front of it
+        self.assertLess(order.index('10_10-20_10'), order.index('0_20-10_20'))
+        self.assertEqual(node_code('', 'I.wallPrecedes({a:[0,0],b:[20,0]},{a:[10,10],b:[20,10]},0)'), 1)
+        self.assertEqual(node_code('', 'I.wallPrecedes({a:[10,10],b:[20,10]},{a:[0,0],b:[20,0]},0)'), -1)
+        self.assertEqual(node_code('', 'I.orderWalls([],0).length'), 0)
+
+    def test_wall_order_any_yaw_is_a_permutation(self):
+        out = node_code('const s=[[0,0,9,0],[9,0,9,9],[9,9,0,9],[0,9,0,0],[3,3,6,3]].map(q=>({a:[q[0],q[1]],b:[q[2],q[3]]}));',
+                        '[0,0.5,1.7,3.1,4.4].map(y=>I.orderWalls(s,y).length)')
+        self.assertEqual(out, [5] * 5)
+
 
 if __name__ == '__main__':
     unittest.main()

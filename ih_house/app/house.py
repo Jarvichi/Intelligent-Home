@@ -424,24 +424,37 @@ def _heat_class(cur, tgt):
     return 'cold' if cur < lo else 'hot' if cur > hi else 'warm'
 
 
+PROFILE_DIR = '/local/house-wall-profiles/'   # the round photos the wall display uses for "who is home" (www/house-wall-profiles/<first name>.png)
+
+
+def _first(eid):
+    return eid[7:].split('_')[0]
+
+
 def _avatar(by_id, person_name):
-    """URL of the profile picture for a Where person name (matched to person.* by first name), or None."""
+    """URL of the profile picture for a Where person name (matched to person.* by first name), or None.
+    A person.* picture is used when HA has one, else the wall display's round photo for that first name."""
     first = str(person_name or '').strip().lower().split(' ')[0]
-    if not first:
+    if not first or not first.isalnum():
         return None
     for eid in sorted(by_id or {}):
         if eid.startswith('person.'):
             a = _attrs(by_id[eid])
             fn = str(a.get('friendly_name') or eid[7:]).lower()
-            if (fn.split(' ')[0] == first or eid[7:].split('_')[0] == first) and str(a.get('entity_picture') or '').startswith('/api/image/serve/'):
+            if fn.split(' ')[0] == first or _first(eid) == first:
                 return 'api/avatar/' + eid[7:]
     return None
 
 
 def avatar_path(by_id, object_id):
-    """HA path of a person's picture for the avatar route, or None (only person.* pictures under /api/image/serve or /local)."""
-    pic = str(_attrs((by_id or {}).get('person.' + str(object_id))).get('entity_picture') or '')
-    return pic if pic.startswith('/api/image/serve/') and '..' not in pic else None
+    """HA paths to try, in order, for a person's picture (the person.* picture under /api/image/serve, then the wall display photo), or []."""
+    oid = str(object_id)
+    pic = str(_attrs((by_id or {}).get('person.' + oid)).get('entity_picture') or '')
+    out = [pic] if pic.startswith('/api/image/serve/') and '..' not in pic else []
+    first = oid.split('_')[0]
+    if (by_id or {}).get('person.' + oid) is not None and first.isalnum():
+        out.append(PROFILE_DIR + first + '.png')
+    return out
 
 
 def _entity_room(eid, plan):
