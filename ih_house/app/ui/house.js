@@ -152,6 +152,17 @@
   const bbox = (points) => { const xs = [], ys = []; points.split(' ').forEach((q) => { const a = q.split(','); xs.push(+a[0]); ys.push(+a[1]); }); return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)]; };
   const OPEN_ICON = { door: '🚪', window: '🪟', lock: '🔒' };
   let floorSlug = 'ground', planMode = '2d', isoFloor = 'all', isoRoom = null, isoSpread = true, isoT = 1, isoYaw = 0, isoYawGoal = 0, isoWall = 44, isoCut = 'clear';
+  // remember the last used floor-plan view on this device (2D/3D, floors, turn, exploded, wall cutaway and height)
+  const VIEW_KEY = 'ih_house_floor_view';
+  (() => { try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null'); if (!v || typeof v !== 'object') return;
+    if (v.mode === '2d' || v.mode === '3d') planMode = v.mode;
+    if (typeof v.floor === 'string' && v.floor.length < 40) floorSlug = v.floor;
+    if (typeof v.isoFloor === 'string' && v.isoFloor.length < 40) isoFloor = v.isoFloor;
+    if (typeof v.spread === 'boolean') isoSpread = v.spread, isoT = v.spread ? 1 : 0;
+    if (isFinite(v.yaw)) isoYaw = isoYawGoal = Math.max(-100, Math.min(100, +v.yaw));
+    if (isFinite(v.wall)) isoWall = Math.max(16, Math.min(80, +v.wall));
+    if (['clear', 'low', 'full'].indexOf(v.cut) >= 0) isoCut = v.cut; } catch (_) {} })();
+  const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ mode: planMode, floor: floorSlug, isoFloor: isoFloor, spread: isoSpread, yaw: Math.round(isoYawGoal * 1000) / 1000, wall: isoWall, cut: isoCut })); } catch (_) {} };
   const MAXZ = 8, QUARTER = Math.PI / 2;
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function floor(d) {
@@ -266,6 +277,7 @@
       list.replaceChildren(); if (here.length) { list.append(el('h3', '', 'To look at')); here.forEach((n) => { const b = el('button', 'fp-note fp-note-btn', (n.kind === 'battery' ? '🔋 ' : n.kind === 'valve' ? '♨️ ' : n.kind === 'unlocked' ? '🔓 ' : '🚪 ') + keys[n.room] + ': ' + n.text); b.type = 'button'; b.addEventListener('click', () => { if (isoRoom !== n.room) selectRoom(n.room); }); list.append(b); }); }
     }
     function drawIso() {
+      saveView();
       if (!window.HouseIso) { holder.replaceChildren(el('p', 'hs-placeholder', 'The 3D view could not load. Use 2D.')); return; }
       const ae = document.activeElement, again = ae && holder.contains(ae) && ae.getAttribute && ae.getAttribute('data-room');
       const opts = { floors: plan, data: d, floor: isoFloor, explode: isoT, yaw: isoYaw, wall: isoWall, cut: isoCut, room: isoRoom, fmt: fmt, initials: initials, base: base, k: 1, onSelect: selectRoom };
@@ -279,6 +291,7 @@
       if (again) { const n = holder.querySelector('[data-room="' + again + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); }
     }
     function drawFloor() {
+      saveView();
       const three = planMode === '3d'; bar.hidden = three; bar3.hidden = !three; ctl.hidden = !(three && viewOpen); viewBtn.hidden = !three; emo.textContent = three ? EMO3 : EMO2; if (three) { holder.tabIndex = 0; holder.setAttribute('role', 'group'); } else { holder.removeAttribute('tabindex'); holder.removeAttribute('role'); } detail.hidden = !three; help.hidden = !three; holder.classList.toggle('iso', three);
       if (three) { drawBar3(); if (isoFloor !== 'all' && !plan.some((x) => x.slug === isoFloor)) isoFloor = 'all'; if (isoFloor === 'all') isoT = isoSpread ? 1 : 0; drawIso(); drawList(); roomDetail(); return; }
       const f = plan.find((x) => x.slug === floorSlug) || plan[0];
