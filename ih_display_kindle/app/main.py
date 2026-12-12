@@ -24,6 +24,7 @@ import template_editor
 import news_client
 import news_pages
 import news_speaker
+import house_floors
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
@@ -187,6 +188,7 @@ def main():
     ha=render.HA(os.environ.get('SUPERVISOR_TOKEN',''))
     cooking=cooking_client.CookingClient(opts.get('cooking_url',''),opts.get('cooking_token',''))
     news=news_client.NewsClient(opts.get('news_url',''),opts.get('news_token',''))
+    house=house_floors.HouseFloors(opts.get('house_url',''),opts.get('house_token',''))   # the floor plans behind the ALARM, DOORS and HEAT tiles (off without both)
     speaker=news_speaker.NewsSpeaker(opts.get('speaker_url',''),opts.get('speaker_token',''),opts.get('news_voice','en_gb-jarvis-high'),opts.get('news_persona','hearth'))
     shared=profile_client.ProfileClient(opts.get('displays_url',''),opts.get('displays_token',''),'')
     def snapshot():
@@ -224,9 +226,9 @@ def main():
     if opts.get('device_enabled') is True:
         # The device client obtains a new owner snapshot after this action.
         actions=kindle_actions.KindleActions(ha,sources.read,alerts=alert_reader,refresh=lambda:None)
-        surface=device_surface.DeviceSurface(snapshot,alert_reader or (lambda:None),cooking.menu,cooking,actions,png,ha,sources.read,html=html,news=news,speaker=speaker)
+        surface=device_surface.DeviceSurface(snapshot,alert_reader or (lambda:None),cooking.menu,cooking,actions,png,ha,sources.read,html=html,news=news,speaker=speaker,house=house)
         device_store=device_frames.DeviceFrames(surface.dispatch,dispatch_many=surface.dispatch_many)
-        handler=device_http.make_handler(device_store,surface.build,opts.get('device_token',''),(html.card if html else None))
+        handler=device_http.make_handler(device_store,surface.build,opts.get('device_token',''),(html.card if html else None),surface.prefetch_screens)
         class DeviceHandler(handler):
             def do_GET(self):
                 if self.path=='/healthz':return self.send(200,'{"ok":true}','application/json')

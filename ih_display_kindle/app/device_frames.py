@@ -10,6 +10,8 @@ import secrets
 import threading
 import time
 
+import house_floors
+
 PNG = b'\x89PNG\r\n\x1a\n'
 MAX_IMAGE = 8 * 1024 * 1024
 ID = re.compile(r'^[0-9a-f]{32}$')
@@ -51,7 +53,7 @@ class DeviceFrames:
             power=zone.get('power','mains')
             if power not in ('mains','battery'):raise ValueError('invalid power capability')
             preview=zone.get('preview','none')
-            if preview not in ('none','dinner','home','birthdays','batch'):raise ValueError('invalid preview capability')
+            if preview not in ('none','dinner','home','birthdays','batch') and not house_floors.parse(preview):raise ValueError('invalid preview capability')
             box = zone.get('box')
             if not isinstance(box, (list, tuple)) or len(box) != 4 or any(type(x) is not int for x in box):
                 raise ValueError('invalid box')

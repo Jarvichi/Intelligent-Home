@@ -330,6 +330,32 @@ class Renderer:
             self.note(exc)
             return None
 
+    def shoot_url(self, url, size=None):
+        """A picture of a web page (the ih_house floor page): greyscale PNG bytes, or None on any failure. Never raises; the url is not logged."""
+        try:
+            with tempfile.TemporaryDirectory(prefix='kindle-url-') as folder:
+                shot = os.path.join(folder, 'shot.png')
+                args = self.ARGS if not size else [a if not a.startswith('--window-size') else '--window-size=%d,%d' % size for a in self.ARGS]
+                if not self.busy.acquire(timeout=self.queue_wait):
+                    raise TimeoutError('no free Chromium slot after %ss' % self.queue_wait)
+                try:
+                    self.run([self.chromium, *args, '--screenshot=' + shot, url], capture_output=True, timeout=self.timeout, check=True,
+                             env=dict(os.environ, HOME=folder))
+                finally:
+                    self.busy.release()
+                grey = self.grey(shot)
+                if not grey:
+                    return None
+                with open(grey, 'rb') as f:
+                    value = f.read()
+            return value if value.startswith(b'\x89PNG\r\n\x1a\n') and 4096 < len(value) < 8 * 1024 * 1024 else None
+        except subprocess.CalledProcessError:
+            self.note(RuntimeError('page picture failed'))   # the command line holds the token: never log it
+            return None
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            self.note(RuntimeError('page picture failed: ' + type(exc).__name__))
+            return None
+
     def build(self, make, size=None):
         """Run a page builder; a broken template or odd data means 'use the SVG', never an error."""
         try:

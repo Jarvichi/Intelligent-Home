@@ -6,10 +6,11 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 import device_frames
+import house_floors
 import pressed
 
 
-def make_handler(frames, build, token, card=None):
+def make_handler(frames, build, token, card=None, prefetch=None):
     if not isinstance(token, str) or len(token) < 32:
         raise ValueError('a device token of at least 32 characters is required')
     class Handler(BaseHTTPRequestHandler):
@@ -36,7 +37,7 @@ def make_handler(frames, build, token, card=None):
                 screen = (query.get('screen') or ['main'])[0]
                 page = (query.get('page') or ['0'])[0]
                 eat = (query.get('eat') or ['asap'])[0]
-                if screen not in ('main', 'menu', 'dinner', 'home', 'birthdays', 'news', 'story') or not re.fullmatch(r'\d{1,3}', page) or eat not in ('asap','1230','1330','1830'):
+                if (screen not in ('main', 'menu', 'dinner', 'home', 'birthdays', 'news', 'story') and not house_floors.parse(screen)) or not re.fullmatch(r'\d{1,3}', page) or eat not in ('asap','1230','1330','1830'):
                     return self.send(400, 'Invalid screen')
                 try:
                     image, zones = build(screen, int(page), eat)
@@ -49,6 +50,9 @@ def make_handler(frames, build, token, card=None):
                     return self.send(200, '\n'.join(lines) + '\n')
                 except Exception:
                     return self.send(503, 'Frame unavailable')
+            if request.path == '/device/v1/prefetch':   # one screen id a line: what to keep as cached pictures while charging
+                try: return self.send(200, ''.join(s + '\n' for s in (prefetch() if prefetch else ['dinner', 'home', 'birthdays'])))
+                except Exception: return self.send(503, 'Prefetch list unavailable')
             if request.path == '/device/v1/card/tyres':
                 if not card: return self.send(404, 'Not found')
                 query = parse_qs(request.query)
@@ -88,7 +92,7 @@ def make_handler(frames, build, token, card=None):
                 navigation=result.get('navigate') if result.get('ok') is True else None
                 if isinstance(navigation,dict):
                     screen=navigation.get('screen');page=navigation.get('page',0);eat=navigation.get('eat','asap')
-                    if screen in ('main','menu','dinner','home','birthdays','wifi','news','story') and type(page) is int and 0<=page<=999 and eat in ('asap','1230','1330','1830'):
+                    if (screen in ('main','menu','dinner','home','birthdays','wifi','news','story') or house_floors.parse(screen)) and type(page) is int and 0<=page<=999 and eat in ('asap','1230','1330','1830'):
                         return self.send(200, f'navigate {screen} {page} {eat}\n')
                 if result.get('ok') is not True:
                     why = result.get('why')
