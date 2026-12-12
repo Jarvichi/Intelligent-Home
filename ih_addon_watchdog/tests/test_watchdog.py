@@ -36,6 +36,20 @@ class Media:
     def reload_entry(self, e): self.reloaded += 1
 
 
+class Chat:
+    def __init__(self): self.msgs = []; self.fail = False
+    def me(self): return 'HEARTH'
+    def messages(self, ch):
+        if self.fail: raise OSError('x')
+        return self.msgs
+
+
+def msg(i, author='U1', bot=False, content='please check the thing', ago=0, now=1000000.0, react=False):
+    from datetime import datetime, timezone
+    return {'id': i, 'author': {'id': author, 'bot': bot}, 'content': content, 'reactions': [{'me': True}] if react else [],
+            'timestamp': datetime.fromtimestamp(now - ago, timezone.utc).isoformat()}
+
+
 class Page(unittest.TestCase):
     def test_shared_ui_assets_are_served_to_ingress(self):
         import main
@@ -162,6 +176,60 @@ class T(unittest.TestCase):
 
     def test_media_not_in_dry(self):
         self.opts['mode'] = 'dry'; self.assertEqual(self.wd.media_cycle(), [])
+
+
+class DiscordCheck(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        self.db = ihdb.open_db(os.path.join(d, 'ih.db'), core.MIGRATIONS); self.kv = ihdb.KV(self.db, 'w')
+        self.tasks, self.notes, self.now, self.chat = Tasks(), [], [1000000.0], Chat()
+        self.opts = dict(OPTS, claude_channel_id='123', claude_unanswered_minutes=5)
+        self.wd = core.Watchdog(self.db, self.kv, Sup(), lambda u: (True, 'x'), self.tasks, self.notes.append, Media(), lambda: self.opts, lambda: self.now[0], discord=self.chat)
+
+    def test_off_without_channel(self):
+        self.opts['claude_channel_id'] = ''; self.chat.msgs = [msg('1', ago=3600)]
+        self.assertIsNone(self.wd.discord_check()); self.assertEqual(self.notes, [])
+
+    def test_recent_message_is_waiting_not_alerted(self):
+        self.chat.msgs = [msg('1', ago=60)]; r = self.wd.discord_check()
+        self.assertEqual(r['state'], 'started'); self.assertEqual(self.notes, [])
+
+    def test_old_unanswered_message_alerts_once_with_one_task(self):
+        self.chat.msgs = [msg('1', ago=600)]
+        r = self.wd.discord_check(); self.assertEqual(r['state'], 'waiting')
+        self.wd.discord_check(); self.now[0] += 60; self.wd.discord_check()
+        self.assertEqual(len(self.notes), 1); self.assertEqual(len(self.tasks.added), 1)
+        self.assertEqual(self.db.query("SELECT COUNT(*) FROM incidents WHERE slug='discord.claude'")[0][0], 1)
+
+    def test_new_unanswered_message_alerts_again(self):
+        self.chat.msgs = [msg('1', ago=600)]; self.wd.discord_check()
+        self.chat.msgs = [msg('2', ago=600)]; self.wd.discord_check()
+        self.assertEqual(len(self.notes), 2)
+
+    def test_answered_by_another_bot_is_quiet(self):
+        self.chat.msgs = [msg('2', author='CLAUDEBOT', bot=True, ago=500), msg('1', ago=600)]
+        self.assertEqual(self.wd.discord_check()['state'], 'started'); self.assertEqual(self.notes, [])
+
+    def test_own_bot_message_is_not_an_answer(self):
+        self.chat.msgs = [msg('2', author='HEARTH', bot=True, ago=500), msg('1', ago=600)]
+        self.assertEqual(self.wd.discord_check()['state'], 'waiting')
+
+    def test_ack_and_reacted_messages_need_no_reply(self):
+        self.chat.msgs = [msg('2', content='thanks', ago=900)]; self.assertEqual(self.wd.discord_check()['state'], 'started')
+        self.chat.msgs = [msg('3', ago=900, react=True)]; self.assertEqual(self.wd.discord_check()['state'], 'started')
+
+    def test_dry_records_incident_only(self):
+        self.opts['mode'] = 'dry'; self.chat.msgs = [msg('1', ago=600)]; self.wd.discord_check()
+        self.assertEqual((self.notes, self.tasks.added), ([], []))
+        self.assertEqual(self.db.query("SELECT dry,action FROM incidents WHERE slug='discord.claude'")[0], (1, 'DRY: would alert'))
+
+    def test_read_failure_is_reported_in_the_row_not_raised(self):
+        self.chat.fail = True; r = self.wd.discord_check()
+        self.assertIn('could not read', r['probe']); self.assertEqual(self.notes, [])
+
+    def test_watch_switch_off(self):
+        s = self.wd.st('discord.claude'); s['enabled'] = False; self.wd.save('discord.claude', s)
+        self.chat.msgs = [msg('1', ago=600)]; self.wd.discord_check(); self.assertEqual(self.notes, [])
 
 
 if __name__ == '__main__':

@@ -78,6 +78,20 @@ def _bot_req(o, text):
     urllib.request.urlopen(r, timeout=15).read()
 
 
+class Discord:
+    """Reads the last messages of a channel with the bot token (read only)."""
+    def __init__(self, get_opts): self.o = get_opts
+
+    def _get(self, path):
+        r = urllib.request.Request('https://discord.com/api/v10' + path, headers={'Authorization': 'Bot ' + self.o()['discord_bot_token'],
+                                   'User-Agent': 'DiscordBot (ih_addon_watchdog, 0.1)'})
+        return json.loads(urllib.request.urlopen(r, timeout=15).read())
+
+    def me(self): return self._get('/users/@me')['id']
+
+    def messages(self, channel): return self._get('/channels/%s/messages?limit=10' % channel)
+
+
 def discord_notifier(get_opts):
     def notify(text):
         o = get_opts()

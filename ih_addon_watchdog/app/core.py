@@ -1,6 +1,7 @@
 """Add-on watchdog logic. Everything that talks to the outside (Supervisor, HTTP probes, Tasks add-on, Discord, clock) is injected,
 so the tests run with fakes. Why: the HA Codex terminal hung on 22 Nov 2026 and nothing restarted it (brain projects/ih-addon-watchdog)."""
 import re, time
+from datetime import datetime
 
 REDACT = [
     (re.compile(r'(?i)(authorization|bearer)[:= ]+\S+'), r'\1 [secret]'),
@@ -19,6 +20,28 @@ MIGRATIONS = [
 ]
 
 
+ACKS = re.compile(r"^\W*(ok(ay)?|k|thanks?|thank you|ty|cheers|ta|nice|great|cool|lol|yes|no|night|👍|🙏|❤️|😂)\W*$", re.I)
+
+
+def waiting_info(msgs, me, now):
+    """(age s, message id) of the oldest message from a person with no Claude-bot answer after it; (0, None) if none.
+    msgs newest first; a bot other than ourselves (`me`, the id of the bot we read with) counts as the answer. Acks and messages
+    already reacted to need no reply."""
+    oldest = None
+    for m in msgs:
+        a = m.get('author', {})
+        if a.get('bot') and a.get('id') != me:
+            break
+        if a.get('bot'):
+            continue
+        if ACKS.match(m.get('content', '')) or any(r.get('me') for r in m.get('reactions', [])):
+            break
+        oldest = m
+    if not oldest:
+        return 0, None
+    return max(0, now - datetime.fromisoformat(oldest['timestamp'].replace('Z', '+00:00')).timestamp()), oldest.get('id')
+
+
 def redact(text):
     for rx, rep in REDACT:
         text = rx.sub(rep, text)
@@ -35,8 +58,9 @@ def listed(slug, entries):
 
 
 class Watchdog:
-    def __init__(self, db, kv, sup, http_probe, tasks, notify, media, get_opts, clock=time.time):
+    def __init__(self, db, kv, sup, http_probe, tasks, notify, media, get_opts, clock=time.time, discord=None):
         self.db, self.kv, self.sup, self.http_probe = db, kv, sup, http_probe
+        self.discord = discord
         self.tasks, self.notify, self.media = tasks, notify, media
         self.opts, self.clock = get_opts, clock
         self.health = {}          # slug -> row shown on the page
@@ -173,6 +197,52 @@ class Watchdog:
             return n
         except Exception:
             return None
+
+    # ---- Discord Claude session: a message nobody answered (alert only; task #658) ----
+    def discord_check(self):
+        """Looks at the last messages in #claude. A message from a person that no Claude bot answered within claude_unanswered_minutes
+        is reported once (Discord note + one task; DRY: incident only). It never types into or restarts the Pi's tmux session:
+        a container cannot reach it, so the Pi script claude_scripts/discord_watchdog stays the one that retries."""
+        o = self.opts(); slug = 'discord.claude'
+        ch = o.get('claude_channel_id', '')
+        if not ch or self.discord is None:
+            self.health.pop(slug, None); return None
+        s = self.kv.load('claude_chat', {'alerted': None, 'task': None, 'enabled': True})
+        s['enabled'] = self.st(slug).get('enabled', True)    # the page's Watch switch (POST /api/toggle)
+        row = {'slug': slug, 'name': 'Discord Claude session (#claude)', 'state': 'started', 'probe': 'every message answered', 'last_probe': self.clock(),
+               'enabled': s['enabled'], 'restarts_today': 0, 'fails': 0}
+        self.health[slug] = row
+        if not s['enabled']:
+            row['probe'] = 'watch switched off'; return row
+        try:
+            me = self.discord.me()
+            age, mid = waiting_info(self.discord.messages(ch), me, self.clock())
+        except Exception as e:
+            row['probe'] = 'could not read #claude (%s)' % type(e).__name__; return row
+        limit = o.get('claude_unanswered_minutes', 5) * 60
+        if mid is None or age < limit:
+            if mid is not None: row['probe'] = 'message waiting %d s (alert after %d s)' % (age, limit)
+            return row
+        row['state'] = 'waiting'; row['fails'] = 1
+        row['probe'] = 'a message has had no reply for %d min' % (age // 60)
+        if s.get('alerted') == mid:
+            return row
+        live = o['mode'] == 'live'
+        action = 'alert sent' if live else 'DRY: would alert'
+        text = 'A message in #claude has had no Discord reply for %d min (message %s). The session may be stuck, or it answered in the terminal only.' % (age // 60, mid)
+        task = None
+        if live:
+            try:
+                task = self.tasks.add('Discord Claude session has not answered #claude (%d min)' % (age // 60), text + '\nCheck tmux session discord on the Pi; the Pi watchdog (tmux discordwd) should be running.')
+            except Exception:
+                task = None
+            self.notify('Add-on watchdog: ' + text + (' Task #%s filed.' % task if task else ''))
+        self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
+                        (self.clock(), slug, row['name'], row['probe'], action, 0 if live else 1, task, text))
+        s['alerted'] = mid; s['task'] = task
+        self.kv.save('claude_chat', s)
+        row['action'] = action
+        return row
 
     # ---- media probe (live mode only, once per 30 min) ----
     def media_cycle(self):
