@@ -34,7 +34,7 @@
     rows.replaceChildren(); host.replaceChildren();
     if (!plan.length) { rows.append(el('p', 'kz-empty', 'No data')); return done(); }
     const pick = floorWant === 'all' ? 'all' : (plan.find((f) => f.slug === floorWant) || plan[0]).slug, shown = pick === 'all' ? plan : plan.filter((f) => f.slug === pick);
-    const opts = { kiosk: true, mode: mode, floors: plan, data: d, floor: pick, explode: 1, yaw: 0, wall: 44, cut: 'clear', fmt: fmt, initials: () => '', base: '', k: 1, onSelect: () => {} };
+    const opts = { kiosk: true, mode: mode, floors: plan, data: d, floor: pick, explode: 1, yaw: 0, wall: 80, cut: 'clear', fmt: fmt, initials: () => '', base: '', k: 1, onSelect: () => {} };
     let s = window.HouseIso.render(opts);
     // label text about 17 px tall on the 1072 px wide screen
     const K = Math.max(s.unit, Math.min(s.unit * 4, 17 / (9 * (W / s.fit[2])))); if (K > s.kEff * 1.02) { opts.k = K; s = window.HouseIso.render(opts); }

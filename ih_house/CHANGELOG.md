@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.7] - 2026-12-12
+- Kindle page: wall height is now 80, the same maximum as the web page (it was 44).
+
 ## [0.8.6] - 2026-12-12
 - The status pill ("3 to check") moves up into the top bar, and tapping it opens the Status tab, which lists what needs checking.
 - 2D/3D, the floor buttons and View share one row (the empty strip is gone).
