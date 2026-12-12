@@ -59,8 +59,6 @@ For a full walk-through of a clean install, read [docs/clean-install-walkthrough
 | Add-on | What it does | Needs | Docs |
 |---|---|---|---|
 | **Intelligent Home - Jobs** (`ih_jobs`) | PARENT of the Jobs family. | nothing else | [DOCS](ih_jobs/DOCS.md) |
-| **Intelligent Home - Jobs - Backup** (`ih_jobs_backup`) | Child of Intelligent Home - Jobs. | nothing else | [DOCS](ih_jobs_backup/DOCS.md) |
-| **Intelligent Home - Jobs - Met Office** (`ih_jobs_metoffice`) | Child of Intelligent Home - Jobs. | nothing else | [DOCS](ih_jobs_metoffice/DOCS.md) |
 | **Intelligent Home - Jobs - AI Trust Test** (`ih_jobs_trust`) | Child of Intelligent Home - Jobs. | nothing else | [DOCS](ih_jobs_trust/DOCS.md) |
 
 ### AI layer

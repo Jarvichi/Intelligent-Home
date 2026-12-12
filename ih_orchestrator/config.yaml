@@ -1,5 +1,5 @@
 name: "Intelligent Home"
-version: "0.18.2"
+version: "0.18.3"
 slug: ih_orchestrator
 image: "ghcr.io/jarvichi/{arch}-ih_orchestrator"
 description: "Status page (modules may push with a source name). The host pushes status to it (POST /ingest, bearer token). Maps no folders, holds no secrets. Old register/approve broker parked (off). Secrets, settings and add-on lookup broker for add-ons (enable_broker_api, off). Scheduler (MQTT, messages signed per module with module_keys) off unless enable_scheduler and the mqtt_* options are set."
@@ -20,7 +20,6 @@ panel_title: Intelligent Home
 options:
   log_payloads: false
   ingest_token: ""
-  enable_broker: false
   enable_broker_api: false
   broker_secrets: []
   broker_settings: []
@@ -48,7 +47,6 @@ options:
 schema:
   log_payloads: bool?
   ingest_token: password
-  enable_broker: bool
   enable_broker_api: bool?
   broker_secrets:
     - name: str

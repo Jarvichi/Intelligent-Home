@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.3] - 2026-12-12
+- Removed the dead `enable_broker` option (old parked register/approve broker; it was always false). `enable_broker_api` is unchanged.
+
 ## [0.18.2] - 2026-12-10
 - Provisioner: when `api_token`, `outbox_token` or `signing_key` is empty in another ih_* add-on, it now makes a random value per add-on (not shared, never logged) and saves it in the hub store so it stays the same later. Existing values are never changed. Only runs when `provision` is true; the default of `provision` is unchanged (false).
 

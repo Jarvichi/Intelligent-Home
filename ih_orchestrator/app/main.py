@@ -442,7 +442,7 @@ def load_options(path=None):
         o = {}
     load_options.last = o
     TOKEN = str(o.get("ingest_token") or "").strip()
-    ENABLE_BROKER = bool(o.get("enable_broker", False))
+    ENABLE_BROKER = False   # the parked register/approve broker has no option any more (removed 0.18.3)
     LOG_PAYLOADS = o.get("log_payloads") is True
     FACTS = facts.build(o, DATA, LOG)
     PROGRESS = consumer_progress.Monitor(os.path.join(DATA, "consumer-progress.json"), stall_after=300,

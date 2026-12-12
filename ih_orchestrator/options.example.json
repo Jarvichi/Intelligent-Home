@@ -1,7 +1,6 @@
 {
   "log_payloads": false,
   "ingest_token": "",
-  "enable_broker": false,
   "enable_broker_api": false,
   "broker_secrets": [{"name": "usage_trace_api_token", "from": "ih_usage_trace.api_token", "allow": "ih_work_runner"}],
   "broker_settings": [{"name": "example_setting", "value": "example"}],
