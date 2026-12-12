@@ -169,14 +169,7 @@
   const MAXZ = 8, QUARTER = Math.PI / 2;
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function floor(d) {
-    const plan = ((d.plan || {}).floors || []).map((f) => {
-      const doc = new DOMParser().parseFromString(f.svg, 'image/svg+xml'), names = d.plan.rooms || {};
-      const rooms = Array.from(doc.querySelectorAll('polygon[data-room]')).map((p) => { const key = p.getAttribute('data-room'), pts = p.getAttribute('points') || '', b = bbox(pts), cfg = names[key] || {};
-        return { key: key, name: cfg.name || key, points: pts, cx: cfg.label ? cfg.label[0] : Math.round((b[0] + b[2]) / 2), cy: cfg.label ? cfg.label[1] : Math.round((b[1] + b[3]) / 2), w: b[2] - b[0] }; });
-      const marks = Array.from(doc.querySelectorAll('g[data-door], line[data-window]')).map((n) => ({ id: n.getAttribute('data-door') || n.getAttribute('data-window'), win: n.localName === 'line', node: n }));
-      const stairs = Array.from(doc.querySelectorAll('rect.stairs')).map((r) => ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)));
-      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks };
-    }).filter((f) => f.rooms.length);
+    const plan = window.HouseIso ? window.HouseIso.parsePlan(d) : [];
     if (!plan.length) return unavailable('The floor plan');
     const wrap = el('div', 'hs-view'), c = card();
     const rooms = d.rooms || {}, notes = d.notes || [];

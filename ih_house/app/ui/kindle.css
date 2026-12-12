@@ -1,0 +1,34 @@
+/* Kindle page (greyscale e-ink, 1072x1448): black on white, thick lines, no colour reliance, no motion. */
+:root{--ih-surface:#fff;--ih-line:#000;--ih-text:#000;--ih-muted:#222;--ih-ok:#fff}
+html,body{margin:0;background:#fff;color:#000}
+.kz-body{width:1072px;min-height:1448px;font:28px/1.25 "DejaVu Sans",Arial,sans-serif;overflow:hidden}
+.kz-draw{width:1072px}
+.kz.iso-svg{--k:1;display:block;max-width:none}
+.kz .iso-room{cursor:default;--h:#fff}
+.kz .iso-room.cold{--h:#e6e6e6}.kz .iso-room.warm{--h:#bdbdbd}.kz .iso-room.hot{--h:#8a8a8a}
+.kz.mode-doors .iso-room,.kz.mode-alarm .iso-room{--h:#fff}
+.kz .iso-top{fill:var(--h);stroke:#000;stroke-width:calc(1.4px * var(--k))}
+.kz .iso-side{fill:#666;stroke:#000;stroke-width:calc(1px * var(--k))}
+.kz .iso-wall{stroke:#000;stroke-width:calc(1px * var(--k))}.kz .iso-wall.wx{fill:#d4d4d4}.kz .iso-wall.wy{fill:#b0b0b0}
+.kz .iso-wall.front.clear{fill-opacity:.06;stroke-opacity:.5}
+.kz .iso-edge{stroke:#000;stroke-opacity:1;stroke-width:calc(1.6px * var(--k))}
+.kz .iso-room.kz-alert .iso-top{fill:#000}
+.kz .iso-room.kz-alert .iso-wall{stroke-width:calc(2px * var(--k))}
+.kz .iso-stairs polyline,.kz .iso-stairs-box{stroke:#000;stroke-width:calc(1px * var(--k))}
+.kz .iso-pane{fill:#fff;fill-opacity:.8;stroke:#000;stroke-width:calc(1.2px * var(--k))}.kz .iso-bar{stroke:#000;stroke-width:calc(1.2px * var(--k))}
+.kz .iso-leaf-shut{fill:#fff;fill-opacity:.9;stroke:#000;stroke-width:calc(1.2px * var(--k))}
+.kz .iso-gap{fill:#000;fill-opacity:1}.kz .iso-leaf{fill:#fff;fill-opacity:1;stroke:#000;stroke-width:calc(2.4px * var(--k))}
+/* heat mode: openings fade; doors and alarm modes: openings stay strong */
+.kz.mode-heat .iso-mark{opacity:.35}
+.kz-lab text{paint-order:stroke;stroke:#fff;stroke-width:calc(3.4px * var(--k));stroke-linejoin:round;fill:#000}
+.kz-lab.kz-alert text{stroke:#000;fill:#fff}
+.kz .iso-name{font-size:calc(9px * var(--k));font-weight:700}.kz .iso-name.sm{font-size:calc(7.5px * var(--k))}
+.kz .iso-temp{font-size:calc(12px * var(--k));font-weight:800}.kz .iso-temp.kz-val{font-size:calc(9px * var(--k))}.kz .iso-temp.none{font-size:calc(8px * var(--k));font-weight:600}
+.kz .iso-floor-title{fill:#000;font-size:calc(10px * var(--k));font-weight:700}
+.kz-rows{padding:8px 36px}
+.kz-row,.kz-alarm,.kz-empty{margin:0;padding:7px 12px;border-bottom:2px solid #000}
+.kz-row b{font-weight:800}
+.kz-row.bad{background:#000;color:#fff}
+.kz-alarm{font-weight:800;border:3px solid #000;margin-bottom:6px}
+.kz-floor{margin:14px 0 4px;font-size:26px;border-bottom:4px solid #000}
+.kz-empty{font-size:40px;text-align:center;padding:60px}

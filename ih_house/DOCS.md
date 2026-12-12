@@ -22,6 +22,11 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 - `exclude`: words; a climate whose entity id contains one is left out of Heating (for example the car climate).
 - `where_url` (default the Where add-on's internal address) and `where_token` (its `api_token`). Empty token = the Where tab shows home/away from `person.*` only.
 
+- `kindle_token` (optional password). Empty = the Kindle page is off (port 8882 not opened). Set it to any long random string; the display add-on sends it as `?t=` or a bearer header.
+
+## Kindle page
+`http://<this add-on>:8882/kindle?mode=heat|doors|alarm&floor=ground|first|second&t=<kindle_token>` (floor slugs come from the plan file; `floor=all` shows every floor exploded). One isometric floor, rotation locked, black on white, with one summary row per room under it; the floor buttons and Back are drawn by the display add-on. Read-only: the port answers GET for `/kindle`, three assets and `/api/house` (floor plan overlay and alarm panels only). Keep the port on the home network; never forward it.
+
 ## After install (Andrew)
 Set `where_token`, turn on auto_update in the Supervisor page of the add-on. Boot auto and the watchdog are in config.yaml.
 

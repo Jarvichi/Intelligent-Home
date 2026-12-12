@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.5] - 2026-12-12
+- Kindle page for the display add-on: `/kindle?mode=alarm|doors|heat&floor=<plan floor slug>` (`floor=all` draws every floor exploded). It draws one floor of the same 3D plan engine (`house-iso.js` in a new kiosk mode, plan parsing moved to `HouseIso.parsePlan`, shared with the main page) as a still, high-contrast picture for a greyscale e-ink screen (1072 px wide, no handlers, no emoji, no people pictures, no nav), plus one summary row per room (heat: temperature, target, heating; doors: door shut/open, locked/unlocked; alarm: alarm panel state, motion, doors and windows). Empty values say "No data".
+- Served on its own port 8882 (new, "trusted network only") and only when the new option `kindle_token` is set. Needs the token as `?t=` or `Authorization: Bearer`; constant-time compare; GET only (never POST); serves just `/kindle`, its three assets and `/api/house` cut down to the floor plan overlay and the alarm panels.
+- The ingress page is unchanged.
+
 ## [0.8.4] - 2026-12-12
 - Less clutter: removed the "House" page heading, the Floor plan card title and subtitle, and the tap/drag/zoom/door-colour hint under the 3D drawing. The status pill and the 2D/3D switch stay.
 
