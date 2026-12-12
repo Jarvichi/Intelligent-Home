@@ -1,7 +1,10 @@
-"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock."""
+"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock.
+A second, read-only listener (KindleHandler, option kindle_token) serves the Kindle page to a trusted network."""
+import hmac
 import json
 import os
 import time
+import urllib.parse
 import urllib.request
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -209,3 +212,72 @@ class QuietServer(ThreadingHTTPServer):
 
 def make_server(port, host='0.0.0.0'):
     return QuietServer((host, port), Handler)
+
+
+# ---------------------------------------------------------------- Kindle listener (separate port, token required, GET only)
+KINDLE_ASSETS = {'/house-iso.js': 'house-iso.js', '/house-kindle.js': 'house-kindle.js', '/kindle.css': 'kindle.css'}
+KINDLE_DATA = ('floor', 'security')   # nothing else (no networks, batteries, energy ...) leaves the add-on on this port
+
+
+def kindle_payload(full):
+    """The /api/house body for the Kindle page: the floor plan overlay and the alarm panels only."""
+    full = full if isinstance(full, dict) else {}
+    data = full.get('data') or {}
+    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': {k: data[k] for k in KINDLE_DATA if k in data}}
+
+
+def kindle_token_ok(given, wanted):
+    """Constant-time compare. No token configured means nobody gets in."""
+    wanted = str(wanted or '')
+    return bool(wanted) and hmac.compare_digest(str(given or '').encode(), wanted.encode())
+
+
+class KindleHandler(BaseHTTPRequestHandler):
+    def _token(self):
+        qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        auth = self.headers.get('Authorization') or ''
+        return auth[7:].strip() if auth[:7].lower() == 'bearer ' else (qs.get('t') or [''])[0]
+
+    def do_GET(self):
+        try:
+            self._get()
+        except (ConnectionResetError, BrokenPipeError):
+            pass
+
+    def _get(self):
+        wanted = options().get('kindle_token')
+        got = self._token()
+        if not kindle_token_ok(got, wanted):
+            return self.send_error(403)
+        path = urllib.parse.urlsplit(self.path).path
+        if path == '/api/house':
+            return self.reply(200, json.dumps(kindle_payload(cached_all())).encode(), JSON)
+        if path == '/kindle':
+            q = '?t=' + urllib.parse.quote(got, safe='')   # the assets cannot send a header, so the page passes the token on
+            try:
+                body = (ROOT / 'kindle.html').read_text().replace('__Q__', q).encode()
+            except OSError:
+                return self.send_error(404)
+            return self.reply(200, body, TYPES['.html'])
+        name = KINDLE_ASSETS.get(path)
+        if not name:
+            return self.send_error(404)
+        try:
+            body = (ROOT / name).read_bytes()
+        except OSError:
+            return self.send_error(404)
+        self.reply(200, body, TYPES[os.path.splitext(name)[1]])
+
+    def _no(self):
+        self.send_error(405)
+
+    do_POST = do_PUT = do_DELETE = do_PATCH = _no
+
+    reply = Handler.reply
+
+    def log_message(self, *a):
+        pass
+
+
+def make_kindle_server(port, host='0.0.0.0'):
+    return QuietServer((host, port), KindleHandler)

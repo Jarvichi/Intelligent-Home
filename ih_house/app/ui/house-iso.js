@@ -110,6 +110,35 @@
   const num = (n, k) => Number(n.getAttribute(k));
   const OPEN_ICON = { door: '🚪', window: '🪟', lock: '🔒' };
 
+  // ---- Kindle (kiosk) drawing: still picture for greyscale e-ink; text only (no emoji, no people pictures), emphasis depends on o.mode (heat | doors | alarm).
+  const bads = (info) => (info.openings || []).filter((x) => x.open || x.unlocked);
+  const kioskAlert = (info, mode) => mode === 'heat' ? false : mode === 'alarm' ? !!(bads(info).length || info.motion || info.fire) : bads(info).length > 0;
+  // one short line for the room label on the drawing
+  function kioskText(info, mode) {
+    const b = bads(info), has = (info.openings || []).length > 0;
+    if (mode === 'doors') return b.length ? b.map((x) => (x.unlocked ? 'UNLOCKED' : 'OPEN')).filter((v, i, a) => a.indexOf(v) === i).join(' ') : has ? 'shut' : 'No data';
+    if (mode === 'alarm') return info.fire ? 'FIRE' : b.length ? 'OPEN' : info.motion ? 'MOTION' : has ? 'quiet' : 'No data';
+    return info.temp !== null && info.temp !== undefined ? null : 'No data';
+  }
+  function kioskLabel(lab, info, name, p, o, K, small) {
+    const mode = o.mode || 'heat', hot = kioskAlert(info, mode), txt = kioskText(info, mode), g = mk('g', { class: 'iso-lab kz-lab' + (hot ? ' kz-alert' : '') });
+    g.append(mk('text', { class: 'iso-name' + (small ? ' sm' : ''), x: p[0], y: p[1] - 6 * K, 'text-anchor': 'middle' }, name));
+    if (txt === null) g.append(mk('text', { class: 'iso-temp', x: p[0], y: p[1] + 9 * K, 'text-anchor': 'middle' }, o.fmt(info.temp, '°') + (info.heating ? ' ▲' : '')));
+    else g.append(mk('text', { class: 'iso-temp kz-val' + (txt === 'No data' ? ' none' : ''), x: p[0], y: p[1] + 8 * K, 'text-anchor': 'middle' }, txt));
+    lab.append(g);
+  }
+  // Floors of api/house `floor` as drawable data (rooms with polygon + label point, door/window nodes, stairs). Needs a DOM; used by the page and the Kindle page.
+  function parsePlan(d) {
+    return ((d.plan || {}).floors || []).map((f) => {
+      const doc = new DOMParser().parseFromString(f.svg, 'image/svg+xml'), names = d.plan.rooms || {};
+      const rooms = Array.from(doc.querySelectorAll('polygon[data-room]')).map((p) => { const key = p.getAttribute('data-room'), pts = p.getAttribute('points') || '', b = boundsOf(parsePoints(pts)), cfg = names[key] || {};
+        return { key: key, name: cfg.name || key, points: pts, cx: cfg.label ? cfg.label[0] : Math.round((b.minX + b.maxX) / 2), cy: cfg.label ? cfg.label[1] : Math.round((b.minY + b.maxY) / 2), w: b.maxX - b.minX }; });
+      const marks = Array.from(doc.querySelectorAll('g[data-door], line[data-window]')).map((n) => ({ id: n.getAttribute('data-door') || n.getAttribute('data-window'), win: n.localName === 'line', node: n }));
+      const stairs = Array.from(doc.querySelectorAll('rect.stairs')).map((r) => ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)));
+      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks };
+    }).filter((f) => f.rooms.length);
+  }
+
   /* o: { floors (parsed plan floors), data (api/house floor tab), floor ('all' or slug), explode (0..1), room (selected key), onSelect(key), fmt, initials, base }  ->  <svg> */
   function render(o) {
     const d = o.data || {}, rooms = d.rooms || {}, notes = d.notes || [];
@@ -123,7 +152,7 @@
     const boxes = {}; let cur = null;
     // cutaway: walls facing the viewer are 'clear' (faint, with a crisp top line), 'low' (cut to a sill) or 'full'
     const WH = Math.max(12, o.wall || WALL) * P, cut = o.cut === 'low' || o.cut === 'full' ? o.cut : 'clear', DOOR = WH * 0.84, FH = cut === 'low' ? Math.min(SILL * P, WH) : WH;
-    const svg = mk('svg', { class: 'iso-svg', role: 'group', 'aria-label': 'Isometric floor plan' });
+    const kiosk = !!o.kiosk, svg = mk('svg', { class: 'iso-svg' + (kiosk ? ' kz mode-' + (o.mode || 'heat') : ''), role: kiosk ? 'img' : 'group', 'aria-label': 'Isometric floor plan' });
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     const pt = (x, y, z) => { const p = project(x, y, z, yaw, cx, cy); if (cur) { if (p[0] < cur[0]) cur[0] = p[0]; if (p[0] > cur[2]) cur[2] = p[0]; if (p[1] < cur[1]) cur[1] = p[1]; if (p[1] > cur[3]) cur[3] = p[1]; } if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; return p; };
     const poly = (cls, pts3, host) => { const n = mk('polygon', { class: cls, points: pts3.map((q) => pt(q[0], q[1], q[2]).map((v) => Math.round(v * 10) / 10).join(',')).join(' ') }); host.append(n); return n; };
@@ -134,10 +163,13 @@
       const rs = orderRoomsYaw(f.rooms.map((r) => { const pts = parsePoints(r.points); return Object.assign({ pts: pts, edges: edgesOf(pts, yaw), room: r }, boundsOf(pts)); }).filter((r) => r.pts.length >= 3), yaw);
       const groups = new Map(), wallsOut = [];
       rs.forEach((r) => {
-        const info = rooms[r.room.key] || {}, g = mk('g', { class: 'iso-room ' + (info.heat || 'none') + (o.room === r.room.key ? ' sel' : '') + ((info.lights || 0) > 0 ? ' lit' : ''), 'data-room': r.room.key, tabindex: 0, role: 'button' });
-        g.setAttribute('aria-label', r.room.name + (info.temp !== null && info.temp !== undefined ? ', ' + o.fmt(info.temp, ' degrees') : ', no temperature'));
-        const pick = () => o.onSelect(r.room.key); g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
-        g.append(mk('title', {}, r.room.name));
+        const info = rooms[r.room.key] || {}, g = mk('g', { class: 'iso-room ' + (info.heat || 'none') + (o.room === r.room.key ? ' sel' : '') + (!kiosk && (info.lights || 0) > 0 ? ' lit' : '') + (kiosk && kioskAlert(info, o.mode) ? ' kz-alert' : ''), 'data-room': r.room.key });
+        if (!kiosk) {   // the Kindle page is a still picture: no focus, no click, no tooltip
+          g.setAttribute('tabindex', 0); g.setAttribute('role', 'button');
+          g.setAttribute('aria-label', r.room.name + (info.temp !== null && info.temp !== undefined ? ', ' + o.fmt(info.temp, ' degrees') : ', no temperature'));
+          const pick = () => o.onSelect(r.room.key); g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+          g.append(mk('title', {}, r.room.name));
+        }
         cur = boxes[r.room.key] = [1e9, 1e9, -1e9, -1e9];
         r.edges.filter((e) => e.front).forEach((e) => quad('iso-side', e.a, e.b, z0, zt, g));
         poly('iso-top', r.pts.map((p) => [p[0], p[1], zt]), g);
@@ -148,8 +180,8 @@
       const wallG = new Map(), pieces = [];
       rs.forEach((r) => r.edges.forEach((e) => { pieces.push({ a: e.a, b: e.b, front: e.front, e: e, r: r }); }));
       orderWalls(pieces, yaw).forEach((w) => {
-        const r = w.r, e = w.e, key = r.room.key, info = rooms[key] || {}, wg = mk('g', { class: 'iso-room iso-wallpiece ' + (info.heat || 'none') + (o.room === key ? ' sel' : '') + ((info.lights || 0) > 0 ? ' lit' : ''), 'data-room': key });
-        wg.addEventListener('click', () => o.onSelect(key));
+        const r = w.r, e = w.e, key = r.room.key, info = rooms[key] || {}, wg = mk('g', { class: 'iso-room iso-wallpiece ' + (info.heat || 'none') + (o.room === key ? ' sel' : '') + (!kiosk && (info.lights || 0) > 0 ? ' lit' : '') + (kiosk && kioskAlert(info, o.mode) ? ' kz-alert' : ''), 'data-room': key });
+        if (!kiosk) wg.addEventListener('click', () => o.onSelect(key));
         cur = boxes[key];
         const dir = Math.abs(e.nx) > Math.abs(e.ny) ? 'wx' : 'wy';
         if (e.front) { quad('iso-wall front ' + cut + ' ' + dir, e.a, e.b, zt, zt + FH, wg);
@@ -167,7 +199,7 @@
         if (!host) return;
         const cutH = hedge.front && cut === 'low' ? FH : WH, dH = Math.min(DOOR, cutH);
         const st = (d.openings || {})[m.id] || {}, bad = !!(st.open || st.unlocked), name = m.id.replace(/^door_/, '').replace(/_/g, ' '), mg = mk('g', { class: 'iso-mark ' + (m.win ? 'win' : 'door') + (st.known ? ' sensed' : '') + (bad ? ' bad' : '') });
-        mg.append(mk('title', {}, name + (bad ? (st.open ? ' (open)' : ' (unlocked)') : '')));
+        if (!kiosk) mg.append(mk('title', {}, name + (bad ? (st.open ? ' (open)' : ' (unlocked)') : '')));
         if (m.win) { quad('iso-pane', seg[0], seg[1], zt + Math.min(WH * 0.3, cutH - 1), zt + Math.min(WH * 0.78, cutH), mg); const mid = [(seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2]; quad('iso-bar', mid, mid, zt + Math.min(WH * 0.3, cutH - 1), zt + Math.min(WH * 0.78, cutH), mg); }
         else if (bad) { quad('iso-gap', seg[0], seg[1], zt, zt + dH, mg); const lf = nd.querySelector('.dleaf'); if (lf) quad('iso-leaf', [num(lf, 'x1'), num(lf, 'y1')], [num(lf, 'x2'), num(lf, 'y2')], zt, zt + dH, mg); }
         else quad('iso-leaf-shut', seg[0], seg[1], zt, zt + dH, mg);
@@ -180,6 +212,7 @@
       const lab = mk('g', { class: 'iso-labels' });
       rs.forEach((r) => {
         const key = r.room.key; cur = boxes[key];
+        if (kiosk) { const kp = pt(r.room.cx, r.room.cy, zt); kioskLabel(lab, rooms[key] || {}, r.room.name, kp, o, K, r.maxX - r.minX < 110); cur = null; return; }
         const info = rooms[key] || {}, p = pt(r.room.cx, r.room.cy, zt), people = (info.people || []).slice(0, 3), hasTemp = info.temp !== null && info.temp !== undefined;
         const flags = [info.heating ? '♨️' : '', info.fire ? '🔥' : '', info.motion ? '🚶' : '', (info.lights || 0) > 0 ? '💡' : '', (info.batteries || []).length ? '🔋' : '', notes.some((n) => n.room === key && n.kind === 'valve') ? '⚠️' : ''].filter(Boolean);
         const g = mk('g', { class: 'iso-lab' + (o.room === key ? ' sel' : ''), 'data-room': key }), small = r.maxX - r.minX < 110, R = 9 * K;
@@ -208,6 +241,6 @@
     return svg;
   }
 
-  const api = { project: project, parsePoints: parsePoints, boundsOf: boundsOf, edgesOf: edgesOf, orderRooms: orderRooms, orderRoomsYaw: orderRoomsYaw, precedes: precedes, wallPrecedes: wallPrecedes, orderWalls: orderWalls, viewDir: viewDir, levelZ: levelZ, explodedGap: explodedGap, edgeFor: edgeFor, WALL: WALL, SLAB: SLAB, render: render };
+  const api = { project: project, parsePoints: parsePoints, boundsOf: boundsOf, edgesOf: edgesOf, orderRooms: orderRooms, orderRoomsYaw: orderRoomsYaw, precedes: precedes, wallPrecedes: wallPrecedes, orderWalls: orderWalls, viewDir: viewDir, levelZ: levelZ, explodedGap: explodedGap, parsePlan: parsePlan, kioskAlert: kioskAlert, kioskText: kioskText, edgeFor: edgeFor, WALL: WALL, SLAB: SLAB, render: render };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.HouseIso = api;
 })();

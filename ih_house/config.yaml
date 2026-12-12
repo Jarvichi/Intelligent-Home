@@ -1,5 +1,5 @@
 name: "Intelligent Home - House"
-version: "0.8.4"
+version: "0.8.5"
 slug: ih_house
 image: "ghcr.io/jarvichi/{arch}-ih_house"
 description: "PROTOTYPE. One read-mostly page for the house: Status, Heating, Where and Batteries. Reads Home Assistant states and the Where add-on; the only write is the spare battery stock stepper (input_number.battery_stock_* only). No automations, no notifications."
@@ -22,14 +22,18 @@ map:
   - media:ro
 ports:
   8880/tcp: 8880
+  8882/tcp: 8882
 ports_description:
   8880/tcp: "Health only (/healthz)"
+  8882/tcp: "Kindle page, trusted network only (needs kindle_token)"
 options:
   exclude: []
   where_url: "http://32c8114c-ih-where:8862"
   where_token: ""
+  kindle_token: ""
 schema:
   exclude:
     - str
   where_url: str?
   where_token: password?
+  kindle_token: password?
