@@ -2,6 +2,7 @@
 
 ## [0.8.7] - 2026-12-12
 - Kindle page: wall height is now 80, the same maximum as the web page (it was 44).
+- Kindle page: a room with no sensors for the chosen mode no longer says "No data": its label shows just the name and it is left out of the summary rows.
 
 ## [0.8.6] - 2026-12-12
 - The status pill ("3 to check") moves up into the top bar, and tapping it opens the Status tab, which lists what needs checking.
