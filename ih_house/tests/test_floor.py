@@ -101,3 +101,12 @@ def test_openings_state_from_plan():
     assert out['openings']['front'] == {'open': True, 'unlocked': True, 'known': True}
     assert out['openings']['back'] == {'open': False, 'unlocked': False, 'known': False}
     assert any(n['text'] == 'Front door is open.' for n in out['notes'])
+
+
+def test_lights_on_counted_per_room():
+    plan = {'rooms': {'bedroom': {'name': 'Bedroom', 'areas': ['Bedroom']}, 'hallway': {'name': 'Hallway', 'areas': ['Hallway'], 'entities': {'lights': ['light.stairs']}}}, 'floors': []}
+    by_id = {'light.bed': {'state': 'on', 'attributes': {}}, 'light.bed2': {'state': 'off', 'attributes': {}}, 'light.stairs': {'state': 'on', 'attributes': {}},
+             'light.t_roc_x': {'state': 'on', 'attributes': {}}}
+    areas = {'light.bed': 'Bedroom', 'light.bed2': 'Bedroom', 'light.t_roc_x': 'Bedroom'}
+    r = house.floor_payload({}, {}, {}, by_id, areas, plan)['rooms']
+    assert r['bedroom']['lights'] == 1 and r['hallway']['lights'] == 1

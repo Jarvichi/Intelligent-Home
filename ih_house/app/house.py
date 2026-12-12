@@ -461,7 +461,7 @@ def _entity_room(eid, plan):
     """Room whose `entities` in the plan lists this entity explicitly (climate, motion, openings), else None."""
     for k, rc in ((plan or {}).get('rooms') or {}).items():
         ent = rc.get('entities') or {}
-        listed = list(ent.get('climate') or []) + list(ent.get('motion') or []) + [o.get('entity') if isinstance(o, dict) else o for o in ent.get('openings') or []]
+        listed = list(ent.get('climate') or []) + list(ent.get('motion') or []) + list(ent.get('lights') or []) + [o.get('entity') if isinstance(o, dict) else o for o in ent.get('openings') or []]
         if eid in listed:
             return k
     return None
@@ -473,7 +473,7 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
     by_id, areas = by_id or {}, areas or {}
     plan_rooms = (plan or {}).get('rooms') or {}
     rooms, notes = {}, []
-    get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'heat': None, 'heating': False, 'fire': False, 'motion': False,
+    get = lambda k: rooms.setdefault(k, {'temp': None, 'target': None, 'status': None, 'heat': None, 'heating': False, 'fire': False, 'motion': False, 'lights': 0,
                                          'people': [], 'batteries': [], 'openings': []})
     for r in (heating.get('rooms') if isinstance(heating, dict) else None) or []:
         k = _entity_room(r.get('id'), plan) or _room_key(areas.get(r.get('id')), plan) or _room_key(str(r.get('id') or '').replace('climate.', ''), plan)
@@ -512,6 +512,10 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
             notes.append({'room': k, 'kind': 'battery', 'text': why + tail})
     for eid, st in sorted(by_id.items()):
         k = _entity_room(eid, plan) or _room_key(areas.get(eid), plan)
+        if k and eid.startswith('light.') and not any(w in eid.lower() for w in FLOOR_SKIP):
+            if st.get('state') == 'on':
+                get(k)['lights'] += 1   # lights on in the room (HA area, or the room's listed `lights`)
+            continue
         if not k or any(w in eid.lower() for w in FLOOR_SKIP) or not eid.startswith(('binary_sensor.', 'lock.')):
             continue
         a = _attrs(st)

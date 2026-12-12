@@ -1,6 +1,8 @@
 # Changelog
 
 ## [0.8.1] - 2026-12-12
+- 3D view: a room with lights on glows yellow (floor tint and glow, 💡 flag, in the legend). Lights belong to a room by their Home Assistant area, or by a `lights` list under the room's `entities` in the plan file.
+- 3D view: doors are drawn at 84% of the wall height (they were capped at 34 units, so they looked too short on tall walls and out of scale with the wall).
 - 3D view: walls are now sorted one by one across the whole floor (after all floor slabs) instead of room by room, so walls of L-shaped and other complex rooms no longer draw in front of walls that should hide them. Heat colour, hover, selection, click and focus dimming work as before; doors and windows sit with their own wall piece.
 - People pictures: someone with no Home Assistant picture (Rob) now gets the round photo the wall display uses for "who is home" (`www/house-wall-profiles/<first name>.png`, read through Home Assistant `/local`). A person.* picture still wins when there is one. If no picture can be found the circle shows initials.
 

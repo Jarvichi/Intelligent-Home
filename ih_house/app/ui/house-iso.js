@@ -122,7 +122,7 @@
     const gap = shown.length > 1 ? explodedGap(allPts, yaw, cx, cy) * (o.explode || 0) : 0;
     const boxes = {}; let cur = null;
     // cutaway: walls facing the viewer are 'clear' (faint, with a crisp top line), 'low' (cut to a sill) or 'full'
-    const WH = Math.max(12, o.wall || WALL) * P, cut = o.cut === 'low' || o.cut === 'full' ? o.cut : 'clear', DOOR = Math.min(WH * 0.72, 34), FH = cut === 'low' ? Math.min(SILL * P, WH) : WH;
+    const WH = Math.max(12, o.wall || WALL) * P, cut = o.cut === 'low' || o.cut === 'full' ? o.cut : 'clear', DOOR = WH * 0.84, FH = cut === 'low' ? Math.min(SILL * P, WH) : WH;
     const svg = mk('svg', { class: 'iso-svg', role: 'group', 'aria-label': 'Isometric floor plan' });
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     const pt = (x, y, z) => { const p = project(x, y, z, yaw, cx, cy); if (cur) { if (p[0] < cur[0]) cur[0] = p[0]; if (p[0] > cur[2]) cur[2] = p[0]; if (p[1] < cur[1]) cur[1] = p[1]; if (p[1] > cur[3]) cur[3] = p[1]; } if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; return p; };
@@ -134,7 +134,7 @@
       const rs = orderRoomsYaw(f.rooms.map((r) => { const pts = parsePoints(r.points); return Object.assign({ pts: pts, edges: edgesOf(pts, yaw), room: r }, boundsOf(pts)); }).filter((r) => r.pts.length >= 3), yaw);
       const groups = new Map(), wallsOut = [];
       rs.forEach((r) => {
-        const info = rooms[r.room.key] || {}, g = mk('g', { class: 'iso-room ' + (info.heat || 'none') + (o.room === r.room.key ? ' sel' : ''), 'data-room': r.room.key, tabindex: 0, role: 'button' });
+        const info = rooms[r.room.key] || {}, g = mk('g', { class: 'iso-room ' + (info.heat || 'none') + (o.room === r.room.key ? ' sel' : '') + ((info.lights || 0) > 0 ? ' lit' : ''), 'data-room': r.room.key, tabindex: 0, role: 'button' });
         g.setAttribute('aria-label', r.room.name + (info.temp !== null && info.temp !== undefined ? ', ' + o.fmt(info.temp, ' degrees') : ', no temperature'));
         const pick = () => o.onSelect(r.room.key); g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
         g.append(mk('title', {}, r.room.name));
@@ -148,7 +148,7 @@
       const wallG = new Map(), pieces = [];
       rs.forEach((r) => r.edges.forEach((e) => { pieces.push({ a: e.a, b: e.b, front: e.front, e: e, r: r }); }));
       orderWalls(pieces, yaw).forEach((w) => {
-        const r = w.r, e = w.e, key = r.room.key, info = rooms[key] || {}, wg = mk('g', { class: 'iso-room iso-wallpiece ' + (info.heat || 'none') + (o.room === key ? ' sel' : ''), 'data-room': key });
+        const r = w.r, e = w.e, key = r.room.key, info = rooms[key] || {}, wg = mk('g', { class: 'iso-room iso-wallpiece ' + (info.heat || 'none') + (o.room === key ? ' sel' : '') + ((info.lights || 0) > 0 ? ' lit' : ''), 'data-room': key });
         wg.addEventListener('click', () => o.onSelect(key));
         cur = boxes[key];
         const dir = Math.abs(e.nx) > Math.abs(e.ny) ? 'wx' : 'wy';
@@ -181,7 +181,7 @@
       rs.forEach((r) => {
         const key = r.room.key; cur = boxes[key];
         const info = rooms[key] || {}, p = pt(r.room.cx, r.room.cy, zt), people = (info.people || []).slice(0, 3), hasTemp = info.temp !== null && info.temp !== undefined;
-        const flags = [info.heating ? '♨️' : '', info.fire ? '🔥' : '', info.motion ? '🚶' : '', (info.batteries || []).length ? '🔋' : '', notes.some((n) => n.room === key && n.kind === 'valve') ? '⚠️' : ''].filter(Boolean);
+        const flags = [info.heating ? '♨️' : '', info.fire ? '🔥' : '', info.motion ? '🚶' : '', (info.lights || 0) > 0 ? '💡' : '', (info.batteries || []).length ? '🔋' : '', notes.some((n) => n.room === key && n.kind === 'valve') ? '⚠️' : ''].filter(Boolean);
         const g = mk('g', { class: 'iso-lab' + (o.room === key ? ' sel' : ''), 'data-room': key }), small = r.maxX - r.minX < 110, R = 9 * K;
         let y = p[1] - (people.length ? 12 * K : 4 * K);
         if (flags.length) g.append(mk('text', { class: 'iso-flags', x: p[0], y: y - 20 * K, 'text-anchor': 'middle' }, flags.join(' ')));
