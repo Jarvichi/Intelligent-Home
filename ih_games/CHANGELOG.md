@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.24.0] - 2026-12-13
+- New game tool `re7` (Resident Evil 7 biohazard, task #549): hand-ticked checklist by area plus statue and coin counters, ticked in chat. Names are spoiler-free; the list is not verified in game. Play time stays automatic from the Xbox feed. No per-achievement tracking.
+
 ## [0.23.1] - 2026-12-11
 - Steam library, Destiny (Bungie) and PSN trophy titles now ask the ih_data hub first (`GET /data/games/<steam|bungie|psn>`, task #640, part of #579) and fall back to the old direct fetch when the hub is off, down or has nothing. New options `data_url` (hub address) and `data_token` (this add-on's own hub token; empty = hub not used, behaviour as before). The player `key` must match a key in the hub's `games_players`. The old keys (`steam_api_key`, `bungie_api_key`, `psn_npsso`) stay until task #583 removes them. The hub serves its last good answer flagged stale when an upstream is down.
 
