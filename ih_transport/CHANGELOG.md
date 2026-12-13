@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.2] - 2026-12-13
+- The "This is my car" button moved from the Cars page into Settings > Cars ("Make my car" per car). Same device-local setting, so an existing choice is kept.
+
 ## [0.12.1] - 2026-12-13
 - Cars page tidy (Andrew's UI feedback, 13 Dec 2026): the car picture now replaces the red dot on the map (and is shown beside nothing else when a map is present); the latitude and longitude text under Location is gone, since the map shows it; the Reorder button moved out of the tab bar into Settings > Cars (up and down buttons per car, still saved on this device). Cars with no location keep the picture as before.
 
