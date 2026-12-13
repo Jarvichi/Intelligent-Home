@@ -76,3 +76,14 @@ For installations using the legacy generated dashboard, `tools/import_legacy_sou
 The compatibility proxy is disabled by default. It is intended for an existing unauthenticated LAN image client whose URL cannot be changed. When enabled, the listener on container port 8839 forwards requests to `legacy_proxy_upstream`, an HTTP origin for the existing screensaver. It accepts the client's cache-busting query and forwards other paths and methods to that origin. With `legacy_proxy_wall: false`, `/7` also stays on the existing screensaver; with `legacy_proxy_wall: true`, `/7` serves the Wall renderer and falls back to the existing picture if rendering fails. The `X-IH-Image-Source` response header identifies `wall` or `legacy`.
 
 The listener is unauthenticated, like the legacy client, and can expose household pictures and the upstream's other routes. Enable and publish it only on a trusted network after reviewing the upstream's access. Keep port 8839 unpublished during testing. Configure the upstream using the screensaver's private add-on hostname and container port rather than the public address being replaced: pointing it back at this proxy would create a loop. Before moving a host port, verify all existing Kindle and other clients, their paths, and the upstream route. <!-- privacy-scan: ignore LOCAL_TERM --> A port cannot belong to both add-ons; moving it requires changing the screensaver's host port and restarting services. If the Wall add-on is stopped, the proxy cannot serve any forwarded route. To roll back, restore the original host-port mapping to the screensaver; keep the existing service and its configuration available until the rollback is proven. A switch in options requires restarting Wall.
+
+## Wall card generator
+
+The admin page has a **Wall card config** box. It holds one JSON document, stored privately in this add-on (not in the repository):
+
+- `rules_text` and `rules_class`: element id to `{"e": entity or null, "b": JavaScript body}`.
+- `todo_js` and `urgent_js`: the task and alert scripts the card runs.
+- `people`: `[{"name", "entity"}]` presence switches. `rooms`: up to 10 room names for the room temperature tiles.
+- `actions`: entity ids for the tap actions (`warning_dismissed`, `msg_prefix`, `dishwasher`, `wheel`).
+
+Import a file or edit the JSON and press Save; invalid shapes are refused. **Check** lists rule ids the card expects but the config lacks. **Open generated card** shows the generated module. The config contains code that runs in the admin's browser, so only import files you trust. Deploying the card to Home Assistant is not part of this version.
