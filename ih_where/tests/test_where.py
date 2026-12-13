@@ -958,5 +958,67 @@ class OddsBetweenPeopleTests(unittest.TestCase):
         E.exclude_between_people(people)
         self.assertEqual(people['b']['rooms'][0]['p'], 0.5)
 
+
+class EliminationTests(unittest.TestCase):
+    LINKS = ['kitchen=hall', 'hall=upstairs_hallway', 'upstairs_hallway=bathroom_approach', 'upstairs_hallway=bedroom',
+             'bathroom_approach=bathroom', 'bathroom_approach=guest_bedroom']
+    ADJ = E.adjacency({'room_links': LINKS})
+    A = {'kitchen': 'aa:bb:cc:00:00:01', 'bedroom': 'aa:bb:cc:00:00:02', 'hall': 'aa:bb:cc:00:00:03'}
+
+    def test_pure_single_candidate_chains_along_links(self):
+        pos = {'a': ('kitchen', NOW - 400), 'b': ('bedroom', NOW - 900)}
+        ev = [{'room': 'hall', 'at': NOW - 262}, {'room': 'upstairs_hallway', 'at': NOW - 245}, {'room': 'bathroom_approach', 'at': NOW - 193}]
+        moved = E.eliminate(pos, ev, self.ADJ, {}, W, NOW)
+        self.assertEqual(moved, {'a': ('bathroom_approach', NOW - 193)})
+
+    def test_pure_someone_already_there_explains_motion(self):
+        pos = {'a': ('kitchen', NOW - 400), 'b': ('hall', NOW - 900)}
+        self.assertEqual(E.eliminate(pos, [{'room': 'hall', 'at': NOW - 100}], self.ADJ, {}, W, NOW), {})
+
+    def test_pure_two_candidates_wifi_picks(self):
+        pos = {'a': ('hall', NOW - 400), 'b': ('bedroom', NOW - 400)}
+        ev = [{'room': 'upstairs_hallway', 'at': NOW - 100}]
+        self.assertEqual(E.eliminate(pos, ev, self.ADJ, {}, W, NOW), {})   # nothing separates them
+        moved = E.eliminate(pos, ev, self.ADJ, {'a': 'hall', 'b': 'kitchen'}, W, NOW)  # only a's Wi-Fi room is next to the motion
+        self.assertEqual(moved, {'a': ('upstairs_hallway', NOW - 100)})
+
+    def test_pure_stale_wifi_does_not_pull_back(self):
+        # positions are max(last_known, wifi): the later one wins, so a reading older than the motion moves nobody back
+        pos = {'a': ('bathroom_approach', NOW - 193), 'b': ('bedroom', NOW - 900)}
+        self.assertEqual(E.eliminate(pos, [], self.ADJ, {'a': 'kitchen'}, W, NOW), {})
+
+    def run13(self, extra_people=('person_a', 'person_b', 'person_c'), ret=None):
+        tmp = tempfile.mkdtemp()
+        db = ihdb.open(os.path.join(tmp, 'ih.db'), E.MIGRATIONS)
+        rooms = ['hall', 'upstairs_hallway', 'bathroom_approach']
+        ents = {r: 'binary_sensor.%s_motion' % r for r in rooms}
+        s = states(home=extra_people, extra={'sensor.pa': st(self.A['kitchen'], lc=NOW - 420), 'sensor.pb': st(self.A['bedroom'], lc=NOW - 1200),
+                                              'sensor.pc': st(self.A['bedroom'], lc=NOW - 1200)})
+        for r, e in ents.items():
+            s[e] = st('off', lc=NOW - 100)
+        for r, at in (('hall', NOW - 262), ('upstairs_hallway', NOW - 245), ('bathroom_approach', NOW - 193)):
+            db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (r, at, 'observed'))
+            db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?)', (r, at if r != 'bathroom_approach' else NOW - 130, ents[r]))
+        opts = {'window_min': 10, 'room_links': self.LINKS, 'room_motion_entities': ['%s=%s' % kv for kv in ents.items()],
+                'person_bssid_entities': ['person_a=sensor.pa', 'person_b=sensor.pb', 'person_c=sensor.pc'],
+                'bssid_rooms': ['%s=%s' % (v, k) for k, v in self.A.items()]}
+        e = E.Engine(db, FakeHA(s), opts, clock=lambda: NOW)
+        return e.run_once()['people']
+
+    def test_replay_walk_to_landing_with_others_home(self):
+        out = self.run13()
+        a = out['person_a']
+        self.assertEqual(a['room'], 'bathroom_approach')  # not hall, and not the stale kitchen node reading
+        self.assertEqual(a['confidence'], 'weak')
+        odds = {o['room']: o['p'] for o in a['rooms']}
+        self.assertGreater(odds.get('bathroom', 0) + odds.get('guest_bedroom', 0), 0)  # onward prediction kept in the odds
+        self.assertNotEqual(out['person_b']['room'], 'bathroom_approach')  # the landing motion is not shared out to the others
+
+    def test_replay_alone_unchanged_and_stale_reading_stays_behind(self):
+        self.t = NOW
+        a = self.run13(extra_people=('person_a',))['person_a']
+        self.assertEqual(a['room'], 'bathroom_approach')  # alone: motion newer than the reading already won before this rule
+
+
 if __name__ == '__main__':
     unittest.main()

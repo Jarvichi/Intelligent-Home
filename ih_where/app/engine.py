@@ -380,6 +380,29 @@ def best_room_guess(answer, odds, now, motion=None, last_known=None):
 
 
 
+TRANSIT_S = 120  # a person moved by motion this recently is "in transit": the likeliest owner of the next linked-room motion
+
+
+def eliminate(positions, events, adj, wifi=None, window_s=600, now=0.0):
+    """Elimination rule (Andrew, 13 Dec 2026). Pure. `positions` {person: (room, at)} (last firm place or Wi-Fi reading), `events` [{room, at}].
+    Each motion event, oldest first: someone already placed in that room explains it (stay-put). Otherwise the candidates are
+    the people placed in a room linked to it (before the event). One candidate: the motion is theirs, they move there. Several:
+    the one moved by motion in the last TRANSIT_S wins, else the one whose Wi-Fi room is next to the motion room, else nobody moves.
+    -> {person: (room, at)} of those moved (later events chain from the new place)."""
+    pos, moved = dict(positions), {}
+    for ev in sorted(events, key=lambda e: e['at']):
+        room, at = ev['room'], ev['at']
+        if now - at > window_s or any(r == room for r, _ in pos.values()):
+            continue
+        cands = [p for p, (r, t) in pos.items() if t < at and room in adj.get(r, ())]
+        if len(cands) > 1:
+            transit = [p for p in cands if p in moved and at - moved[p][1] <= TRANSIT_S]
+            cands = transit if len(transit) == 1 else [p for p in cands if (wifi or {}).get(p) in adj.get(room, ())] if not transit else []
+        if len(cands) == 1:
+            pos[cands[0]] = moved[cands[0]] = (room, at)
+    return moved
+
+
 STAY_QUIET_S = 120      # a sensor room quiet this long: the person has probably moved into a sensorless neighbour
 DARK_DEDUCE_W = 0.8     # weight a dark neighbour gets from quiet motion next door
 STAY_ROOM_SHARE = 0.15  # what the sensor room itself keeps once it has been quiet
@@ -753,6 +776,7 @@ class Engine:
                                'age_s': int(now - item['at']),
                                'text': '%s: home, probably in the %s (followed from the %s; assumed from the last known position or identity rule and the motion path, not confirmed).' % (who.capitalize(), nice(item['room']), nice(item['path'][0]))}
         by_person = {item['person']: item for item in tracks}
+        adj = adjacency(self.opts)
         # Remember each person's last firm position (a followed path end, or a person-linked report timed from its CHANGE).
         for item in tracks:
             if homes.get(item['person']) is True:
@@ -762,7 +786,29 @@ class Engine:
                 at = min(now - ages.get(who, 0), self.changed.get(who, now - ages.get(who, 0)))
                 if who not in by_person and (who not in self.last_known or self.last_known[who][1] <= at):
                     self.last_known[who] = (room, at)
-        adj = adjacency(self.opts)
+        # Elimination (only with others home; alone, motion is already theirs): fresh motion beats a stale Wi-Fi reading along room links.
+        moved, elim_set = {}, set()
+        if sum(1 for h in homes.values() if h is True) > 1 and adj:
+            positions = {}
+            for who in self.people:
+                if homes.get(who) is not True:
+                    continue
+                cand = [self.last_known[who]] if who in self.last_known else []
+                if who in signals:
+                    cand.append((signals[who], now - ages.get(who, 0)))
+                if cand:
+                    positions[who] = max(cand, key=lambda c: c[1])
+            moved = eliminate(positions, events, adj, signals, self.window_s(), now)
+            for who, (room, at) in {**positions, **moved}.items():
+                if who in moved:
+                    self.last_known[who] = (room, at)
+                a = people[who]
+                if at > now - ages.get(who, float('inf')) + 5 and a['room'] != room and (kinds.get(who) == 'wifi_node' or (who in moved and a['confidence'] != 'likely')):
+                    elim_set.add(who)
+                    people[who] = {'person': who, 'home': True, 'room': room, 'confidence': 'weak',
+                                   'evidence': a['evidence'] + [{'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(now - at), 'detail': 'elimination: the others are accounted for, so this motion is theirs; newer than any Wi-Fi node reading'}],
+                                   'age_s': int(now - at),
+                                   'text': '%s: home, probably in the %s (motion %s; the other residents are accounted for elsewhere, so this motion is most likely them).' % (who.capitalize(), nice(room), mins(now - at))}
         # A TV room only has a sensor while its TV is awake; with the TV off nobody there can be seen, so it is a dark room.
         sensor_rooms = sensor_room_set(self.rooms, tvs, states)
         # Rooms with a sign of use: a TV that is awake, or any room_hint_entities entry that is on / playing (a fire switch, a speaker).
@@ -786,8 +832,10 @@ class Engine:
                 del self.last_known[who]; continue
             # Only fills a gap: any answer that already names a room keeps priority. Exception: a sticky Wi-Fi node
             # reading (no motion since) yields to a sensorless neighbour that shows signs of use.
+            # Elimination moved them (or did earlier, and the stale Wi-Fi node reading still names the old room): the stay-put rule predicts onward.
+            override = who in elim_set
             node_only = a['room'] is not None and kinds.get(who) == 'wifi_node' and a['evidence'] and a['evidence'][-1]['kind'] == 'wifi_node'
-            if a['room'] is not None and not (node_only and hint_rooms & (set(sp['dist']) - {a['room']}) and max(sp['dist'].items(), key=lambda x: x[1])[0] != a['room'] and max(sp['dist'].values()) >= 0.5):
+            if a['room'] is not None and not override and not (node_only and hint_rooms & (set(sp['dist']) - {a['room']}) and max(sp['dist'].items(), key=lambda x: x[1])[0] != a['room'] and max(sp['dist'].values()) >= 0.5):
                 continue
             stay[who] = (sp, lk)
             best = max(sp['dist'].items(), key=lambda x: x[1])
@@ -797,7 +845,7 @@ class Engine:
                           'text': '%s: home, probably in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), nice(best[0]), nice(lk[0]), mins(now - lk[1]))})
             else:
                 names = ' or '.join(nice(r) for r in sorted(sp['dist']))
-                a.update({'text': '%s: home, in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), names, nice(lk[0]), mins(now - lk[1]))})
+                a.update({**({'room': lk[0], 'confidence': 'weak', 'age_s': int(now - lk[1])} if override else {}), 'text': '%s: home, in the %s (last placed in the %s %s; no exit sensor has fired since).' % (who.capitalize(), names, nice(lk[0]), mins(now - lk[1]))})
         for who, a in people.items():
             others_home = any(h is not False for q, h in homes.items() if q != who)
             a.update(room_probabilities(who, homes.get(who), sensor_motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
