@@ -9,6 +9,7 @@ The last good answer and per-client request counts live in /data/ih.db; tokens a
 import hmac, json, time
 
 import health
+from ihlib import log as ihlog
 from sources import SOURCES, ready
 from providers import bus, car, costs, fires, games, lookup, news, places, rail, route, showtimes, weather, metoffice
 
@@ -74,7 +75,7 @@ class Hub:
             self.db.execute('INSERT INTO usage(client,topic,day,n,last) VALUES(?,?,?,1,?) ON CONFLICT(client,topic,day) DO UPDATE SET n=n+1,last=excluded.last',
                             (client, topic, day, now))
         except Exception as e:
-            self.log('usage count failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'usage count', e)
 
     def get(self, topic, params, client, count=True):
         """-> (status, body dict). Never raises."""
@@ -133,15 +134,15 @@ class Hub:
             try:
                 self.db.execute('INSERT INTO last_good(key,at,body) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET at=excluded.at,body=excluded.body', (key, now, json.dumps(data)))
             except Exception as e:
-                self.log('last_good save failed (%s)' % type(e).__name__)
+                ihlog.report(self.log, 'last_good save', e)
             return 200, body
         except ValueError as e:
             if topic in ('rail', 'bus', 'car', 'fires', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup', 'games'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
-            self.log('%s failed (%s)' % (topic, type(e).__name__))
+            ihlog.report(self.log, topic, e)
             self.health.error(topic, e)
         except Exception as e:
-            self.log('%s failed (%s)' % (topic, type(e).__name__))
+            ihlog.report(self.log, topic, e)
             self.health.error(topic, e)
         rows = []
         try:

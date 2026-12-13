@@ -50,6 +50,11 @@ if token is None:
 
 The client never raises. It caches for 60 seconds, keeps the last good value if the Orchestrator is briefly down, and waits 30 seconds after a failure before asking again.
 
+## Logging (standard for every add-on)
+- Log failures with `ihlib.log.report(log, 'what', exc)`: one line with the error **type and message** (`usage count failed: OperationalError: database is locked`), secrets scrubbed, at most once a minute per kind with a `(+N more)` count. Never log only `type(e).__name__`: a blank page on 13 Dec 2026 could not be diagnosed from `OperationalError` alone.
+- First line at start-up: `ihlib.log.startup(log, 'ih_xxx', VERSION, data=..., db=...)`. Never put a secret-named value in it (they are dropped automatically).
+- ih_data 0.14.4 is the reference. Every other add-on moves to this when it next changes (task on the IH Tasks list).
+
 ## If it does not work
 
 | Answer | Meaning |
