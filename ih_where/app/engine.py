@@ -87,6 +87,17 @@ def light_entities(opts):
     return out
 
 
+def wifi_reach(opts):
+    """{node_room: [rooms it also covers]} from option wifi_reach ('kitchen=bathroom', repeat the node room for several)."""
+    out = {}
+    for item in opts.get('wifi_reach') or []:
+        if isinstance(item, str) and '=' in item:
+            node, room = (valid_room(x) for x in item.split('=', 1))
+            if node and room and node != room and room not in out.setdefault(node, []):
+                out[node].append(room)
+    return out
+
+
 def restart_buckets(states):
     """30 s time buckets in which many non-light entities changed at once: that is HA starting, not a person."""
     counts = {}
@@ -392,7 +403,7 @@ def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     return {'dist': dist, 'dark': dark}
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None):
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
@@ -413,7 +424,15 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
         # Sticky reading: weight 1.5 fading to a floor of 0.3 of that; fresher motion in another room outranks it.
         base = 1.5 * max(0.3, fade(ages.get(person, 0)))
         newer = [(1.0 if not others_home else 0.4) * fade(a) for r, a in motion.items() if r != signals[person] and a < ages.get(person, 0)]
-        add(signals[person], min(base, 0.5 * max(newer)) if newer and max(newer) > 0 else base)
+        base = min(base, 0.5 * max(newer)) if newer and max(newer) > 0 else base
+        covered = (reach or {}).get(signals[person]) or []
+        if covered:
+            # The node also reaches these rooms (kitchen node reaches the bathroom above the snug): half stays on the node room, half is shared.
+            add(signals[person], base * 0.5)
+            for r in covered:
+                add(r, base * 0.5 / len(covered))
+        else:
+            add(signals[person], base)
     elif person in signals:
         stale = bool(track and len(track['path']) > 1 and track['path'][0] == signals[person])  # motion has moved on since the report
         add(signals[person], (0.3 if stale else 3.0) * fade(ages.get(person, 0)))
@@ -757,7 +776,7 @@ class Engine:
             others_home = any(h is not False for q, h in homes.items() if q != who)
             a.update(room_probabilities(who, homes.get(who), sensor_motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
                                         stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who),
-                                        {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}))
+                                        {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}, wifi_reach(self.opts)))
         exclude_between_people(people)
         for who in list(people):
             people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))

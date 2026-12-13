@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.0] - 2026-12-13
+- New option `wifi_reach` (`kitchen=bathroom`): a Wi-Fi node reading shares half its weight with the rooms the node also reaches. The kitchen node reaches the bathroom above the snug, so Where put Andrew in the kitchen while he was upstairs.
+
 ## [0.14.1] - 2026-12-13
 - A hint entity (speaker, fire switch) that paused or went idle in the last 30 minutes now counts as a sign of use, as well as on / playing. The snug speaker (AirMusic) pauses while someone is still sitting there, and Where had placed Andrew in the utility room.
 
