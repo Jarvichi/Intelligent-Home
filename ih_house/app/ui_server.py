@@ -15,7 +15,7 @@ import house
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
 DATA = os.environ.get('IHH_DATA', '/data')
-ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/house.js': 'house.js', '/house-iso.js': 'house-iso.js',  '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
+ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/house.js': 'house.js', '/house-iso.js': 'house-iso.js', '/house-sprites.js': 'house-sprites.js',  '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
           '/ih-patterns.css': 'ih-patterns.css', '/ih-section-tabs.css': 'ih-section-tabs.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 JSON = 'application/json; charset=utf-8'
