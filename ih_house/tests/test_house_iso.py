@@ -141,3 +141,16 @@ class Iso(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SpriteTest(unittest.TestCase):
+    """Task #668: the 3D rooms draw pixel-art figures for Andrew, Claire and Rob."""
+    def test_sprites_shipped_and_served(self):
+        import json, pathlib
+        ui = pathlib.Path(__file__).resolve().parent.parent / 'app' / 'ui'
+        js = (ui / 'house-sprites.js').read_text()
+        for n in ('andrew', 'claire', 'rob'):
+            self.assertIn('"%s": "data:image/png;base64,' % n, js)
+        self.assertIn('house-sprites.js', (ui / 'index.html').read_text())
+        self.assertIn("'/house-sprites.js'", (ui.parent / 'ui_server.py').read_text())
+        self.assertIn('IH_SPRITES', (ui / 'house-iso.js').read_text())

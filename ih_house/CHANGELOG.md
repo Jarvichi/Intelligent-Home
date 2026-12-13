@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.0] - 2026-12-13
+- 3D rooms: Andrew, Claire and Rob show as pixel-art figures standing in the room instead of a round photo (task #668). Anyone else keeps the round initials. A figure is dimmed when the room is only a likely guess.
+
 ## [0.8.8] - 2026-12-12
 - Kindle page: the drawing sits in a fixed 800 px area (scaled to fit, centred) so the room rows below it always start at the same height, whichever floor or mode.
 - Kindle page: wall height really is 80 now (the 0.8.7 merge still had 44).

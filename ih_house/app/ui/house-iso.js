@@ -221,13 +221,15 @@
         g.append(mk('text', { class: 'iso-name' + (small ? ' sm' : ''), x: p[0], y: y - 8 * K, 'text-anchor': 'middle' }, r.room.name));
         g.append(mk('text', { class: 'iso-temp' + (hasTemp ? '' : ' none'), x: p[0], y: y + 6 * K, 'text-anchor': 'middle' }, hasTemp ? o.fmt(info.temp, '°') : 'No data'));
         people.forEach((q, i, a) => { const x = p[0] + (i - (a.length - 1) / 2) * 20 * K, cy = y + 22 * K, id = 'iso-' + f.slug + '-' + key + '-' + i, pg = mk('g', { class: 'iso-person' + (q.confidence && q.confidence !== 'high' ? ' likely' : '') });
+          const spr = (window.IH_SPRITES || {})[String(q.name || '').trim().split(/\s+/)[0].toLowerCase()];
+          if (spr) { pg.setAttribute('class', pg.getAttribute('class') + ' sprite'); pg.append(mk('ellipse', { class: 'shadow', cx: x, cy: cy + 25 * K, rx: 8 * K, ry: 2.5 * K }), mk('image', { href: spr, x: x - 8.5 * K, y: cy - 9 * K, width: 17 * K, height: 34 * K, preserveAspectRatio: 'xMidYMid meet', style: 'image-rendering:pixelated' })); g.append(pg); return; }
           pg.append(mk('circle', { cx: x, cy: cy, r: R }));
           if (q.picture) { const cp = mk('clipPath', { id: id }); cp.append(mk('circle', { cx: x, cy: cy, r: R })); const im = mk('image', { href: o.base + q.picture, x: x - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': 'url(#' + id + ')', preserveAspectRatio: 'xMidYMid slice' });
             im.addEventListener('error', () => { im.remove(); pg.insertBefore(mk('text', { x: x, y: cy + 3 * K, 'text-anchor': 'middle' }, o.initials(q.name)), pg.lastChild); }); pg.append(cp, im); }
           else pg.append(mk('text', { x: x, y: cy + 3 * K, 'text-anchor': 'middle' }, o.initials(q.name)));
           pg.append(mk('circle', { class: 'ring', cx: x, cy: cy, r: R })); g.append(pg); });
         const ops = (info.openings || []).slice(0, 5);
-        ops.forEach((op, i, a) => { const bad = op.open || op.unlocked, x = p[0] + (i - (a.length - 1) / 2) * 13 * K, cy = y + (people.length ? 41 : 26) * K;
+        ops.forEach((op, i, a) => { const bad = op.open || op.unlocked, x = p[0] + (i - (a.length - 1) / 2) * 13 * K, cy = y + (people.length ? (people.some((q) => (window.IH_SPRITES || {})[String(q.name || '').trim().split(/\s+/)[0].toLowerCase()]) ? 64 : 41) : 26) * K;
           if (bad) g.append(mk('circle', { class: 'iso-bad', cx: x, cy: cy - 3 * K, r: 6 * K }));
           g.append(mk('text', { class: 'iso-open', x: x, y: cy, 'text-anchor': 'middle' }, op.kind === 'lock' ? (op.unlocked ? '🔓' : '🔒') : OPEN_ICON[op.kind] || '🚪')); });
         lab.append(g); cur = null;

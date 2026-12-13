@@ -119,3 +119,4 @@
 .fp-viewctl{padding:8px;border:1px solid var(--ih-line);border-radius:var(--ih-radius-panel);gap:6px;align-items:center}.fp-viewctl .hs-btn{min-height:40px;padding:0 10px;font-size:14px;min-width:40px}
 .fp-viewctl .fp-seg .fp-floor{min-height:40px}.fp-viewctl [hidden]{display:none}
 @media(max-width:520px){.fp-modes .fp-floor{min-width:0}.fp-seg .fp-floor{padding:0 10px}.fp-card-flat{padding:12px}}
+.iso-person.sprite .shadow{fill:#000;fill-opacity:.25}.iso-person.sprite.likely image{opacity:.6}
