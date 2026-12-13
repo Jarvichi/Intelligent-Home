@@ -72,6 +72,21 @@ class Guard(unittest.TestCase):
         self.assertEqual(P.already_merged(self.clone, "t1", []), "")
         self.assertIn("same title", P.already_merged(self.clone, "t1", [{"state": "MERGED", "title": "feature t1"}]))
 
+    def test_closed_pr_same_tip_not_reopened(self):
+        self.branch("cl1"); t = P.tip(self.clone, "cl1")
+        prs = [{"number": 9, "state": "CLOSED", "title": "x", "headRefName": "cl1", "headRefOid": t, "mergeable": "UNKNOWN"}]
+        r = P.scan("live", "tok", self.root, self.gh(prs)); self.assertEqual(r["actions"], [])
+        self.assertTrue(any("cl1" in a and "closed by a person" in a for a in r["attention"]))
+
+    def test_only_changelog_differs_is_already_merged(self):
+        w = lambda n, t: open(os.path.join(self.clone, "ih_x", n), "w").write(t)
+        sh(self.clone, "checkout", "-q", "-b", "chg", "origin/main"); w("b.txt", "same\n"); w("CHANGELOG.md", "0.8.4 mine\n")
+        sh(self.clone, "add", "-A"); sh(self.clone, "commit", "-qm", "chg feature"); sh(self.clone, "checkout", "-q", "--detach", "origin/main")
+        sh(self.clone, "checkout", "-q", "-B", "tmp", "origin/main"); w("b.txt", "same\n"); w("CHANGELOG.md", "0.8.6 theirs\n")
+        sh(self.clone, "add", "-A"); sh(self.clone, "commit", "-qm", "main version"); sh(self.clone, "push", "-q", "origin", "tmp:main")
+        sh(self.clone, "checkout", "-q", "--detach", "origin/main"); sh(self.clone, "fetch", "-q", "origin")
+        self.assertIn("changelog/version text aside", P.already_merged(self.clone, "chg", []))
+
     def test_unmerged_branch_not_flagged(self):
         self.branch("new1"); self.assertEqual(P.already_merged(self.clone, "new1", []), "")
 
