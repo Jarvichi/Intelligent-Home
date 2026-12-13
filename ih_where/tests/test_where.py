@@ -850,6 +850,18 @@ class BssidNode(unittest.TestCase):
         self.assertNotEqual(r['room'], 'snug')
 
 
+class WifiReachTests(unittest.TestCase):
+    def test_reach_shares_node_weight(self):
+        W = 600
+        plain = E.room_probabilities('p', True, {}, {'p': 'kitchen'}, {'p': 1}, None, False, W, NOW, kind='wifi_node')
+        shared = E.room_probabilities('p', True, {}, {'p': 'kitchen'}, {'p': 1}, None, False, W, NOW, kind='wifi_node', reach=E.wifi_reach({'wifi_reach': ['kitchen=bathroom', 'kitchen=snug', 'bad']}))
+        p = lambda o, r: next((x['p'] for x in o['rooms'] if x['room'] == r), 0)
+        self.assertEqual(p(plain, 'bathroom'), 0)
+        self.assertGreater(p(shared, 'bathroom'), 0.1)
+        self.assertAlmostEqual(p(shared, 'bathroom'), p(shared, 'snug'), places=3)
+        self.assertLess(p(shared, 'kitchen'), p(plain, 'kitchen'))
+
+
 class OddsBetweenPeopleTests(unittest.TestCase):
     def person(self, room, conf, rooms, home=True):
         return {'home': home, 'room': room, 'confidence': conf, 'rooms': rooms}
