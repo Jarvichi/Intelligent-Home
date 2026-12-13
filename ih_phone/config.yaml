@@ -1,0 +1,32 @@
+name: "Intelligent Home - Phone"
+version: "0.1.0"
+slug: ih_phone
+image: "ghcr.io/jarvichi/{arch}-ih_phone"
+description: "Read-only copy of each person's phone and health sensors (HA companion app) in its own database. Serves each assistant only its own person's data, and only for people who said yes. No service calls, nothing leaves the house."
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+watchdog: http://[HOST]:[PORT:8864]/healthz
+init: false
+homeassistant_api: true
+ports:
+  8864/tcp: 8864
+ports_description:
+  8864/tcp: "Health (/healthz open); /phone/<person>/... needs that person's bearer token"
+options:
+  owners: []
+  tokens: []
+  enabled_people: []
+  interval_s: 900
+  keep_days: 90
+schema:
+  owners:
+    - str
+  tokens:
+    - str
+  enabled_people:
+    - str
+  interval_s: int(60,86400)
+  keep_days: int(1,365)
