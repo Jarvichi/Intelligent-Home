@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.0] - 2026-12-13
+- Add a wall card generator: a generic card template plus a stored, importable wall card config (rules, people, tap actions) with a JSON edit box on the admin page. It only builds the card text and a preview; nothing is deployed to Home Assistant.
+
 ## [0.15.1] - 2026-12-10
 - Add icon, logo and `options.example.json` (clean-install check). No code change.
 

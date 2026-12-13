@@ -16,17 +16,18 @@ import render
 import wall_tv
 import wallpaper_feed
 import source_settings
+import wall_card
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
-ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript')}
+ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/wallcard.js':('wallcard.js','text/javascript')}
 
 def png(svg):
     result=subprocess.run(['rsvg-convert','--format=png'],input=svg,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10,check=True)
     if len(result.stdout)>8*1024*1024 or not result.stdout.startswith(b'\x89PNG\r\n\x1a\n'):raise ValueError('Invalid image')
     return result.stdout
 
-def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,alert_preview=False,image_token='',png_encoder=png,allow_url_token=False,sources=None):
+def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,alert_preview=False,image_token='',png_encoder=png,allow_url_token=False,sources=None,wallcard=None):
     image_token=image_token if isinstance(image_token,str) else ''
     class Handler(BaseHTTPRequestHandler):
         def reply(self,code,body,kind='application/json'):
@@ -68,6 +69,25 @@ def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,ale
                     values=json.loads(self.rfile.read(size));sources.save(values)
                     return self.reply(200,{'ok':True,'updated':len(values)})
                 except (OSError,ValueError,TypeError,UnicodeError):return self.reply(400,{'error':'Invalid source mappings.'})
+            if path.startswith('/api/wallcard/'):
+                if not wallcard:return self.reply(503,{'error':'Wall card generator unavailable.'})
+                if method=='GET' and path=='/api/wallcard/config':
+                    value=wallcard.read();return self.reply(200,{'configured':value is not None,'config':value})
+                if method=='POST' and path=='/api/wallcard/import':
+                    try:
+                        if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json':raise ValueError()
+                        size=int(self.headers.get('Content-Length','0'))
+                        if not 0<size<=wall_card.MAX_BYTES:raise ValueError()
+                        value=json.loads(self.rfile.read(size));wallcard.save(value)
+                        return self.reply(200,{'ok':True,'missing':wall_card.missing(value)})
+                    except (OSError,ValueError,TypeError,UnicodeError):return self.reply(400,{'error':'Invalid wall card config.'})
+                if method=='GET' and path in ('/api/wallcard/preview.js','/api/wallcard/status'):
+                    value=wallcard.read()
+                    if value is None:return self.reply(404,{'error':'No wall card config imported.'})
+                    version=(parse_qs(request.query).get('v') or ['preview'])[0]
+                    if path.endswith('status'):return self.reply(200,{'ok':True,'missing':wall_card.missing(value),'rules':len(value['rules_text'])+len(value['rules_class']),'people':len(value['people']),'bytes':len(wall_card.build(value,version).encode('utf-8'))})
+                    return self.reply(200,wall_card.build(value,version).encode('utf-8'),'text/javascript')
+                return self.reply(404,{'error':'Not found.'})
             if method=='GET' and path=='/api/profile':return self.reply(200,profile.read() if profile else {'state':'not_configured'})
             if method=='GET' and path=='/api/diagnostics':
                 if not profile or not render_data:return self.reply(503,{'error':'Renderer unavailable.'})
@@ -107,6 +127,7 @@ def main():
     ha=render.HA(os.environ.get('SUPERVISOR_TOKEN',''))
     cooking=cooking_client.CookingClient(opts.get('cooking_url',''),opts.get('cooking_token',''))
     sources=source_settings.SourceSettings(data/'wall-source-overrides.json')
+    wallcard=wall_card.WallCardConfig(data/'wall-card-config.json')
     def snapshot():
         cfg=dict(opts);updates=sources.read();energy=dict(cfg.get('render_energy') or {});energy.update(updates.get('render_energy') or {});cfg.update(updates);cfg['render_energy']=energy
         return ha.snapshot(cfg.get('render_entities',[]),cfg.get('render_todo_entity',''),cfg.get('render_task_feed_entity',''),profile.message_tasks if cfg.get('render_shared_messages') is True else None,cfg.get('weather_forecast_entity',''),cfg.get('weather_forecast_fallback_entity',''),cfg.get('render_media_entities',[]),cfg.get('render_overlay_entities',[]),cfg.get('render_cooking_entity',''),{'alert':cfg.get('render_intrusion_alert',''),'log':cfg.get('render_intrusion_log',''),'presence':cfg.get('render_intrusion_presence',[])},{'boiler':cfg.get('render_heat_boiler',''),'thermostat':cfg.get('render_heat_thermostat',''),'floors':cfg.get('render_heat_floors',[])},cfg.get('render_doors',[]),cfg.get('render_energy',{}),cfg.get('render_alarm',''),cfg.get('render_presence',[]),cfg.get('render_lights',[]),cfg.get('render_game_entities',[]),cfg.get('weather_current_entity',''),cooking.read if cfg.get('cooking_url') or cfg.get('cooking_token') else None,cfg.get('render_rooms',[]),cfg.get('render_sun_entity',''),cfg.get('render_night_mode','auto'),{'birthdays':cfg.get('render_birthdays_entity',''),'halloween':cfg.get('render_halloween_entity',''),'fixed':cfg.get('render_birthdays_fixed',[])},cfg.get('render_background_path',''))
@@ -118,7 +139,7 @@ def main():
     if opts.get('legacy_proxy_enabled') is True:
         proxy=ThreadingHTTPServer(('0.0.0.0',8839),legacy_proxy.make_handler(opts.get('legacy_proxy_upstream',''),proxy_render,opts.get('legacy_proxy_wall') is True))
         threading.Thread(target=proxy.serve_forever,daemon=True).start()
-    ingress=ThreadingHTTPServer(('0.0.0.0',8828),make_handler(store,True,profile=profile,render_data=snapshot,alert_preview=opts.get('render_shared_alerts') is True,sources=sources))
+    ingress=ThreadingHTTPServer(('0.0.0.0',8828),make_handler(store,True,profile=profile,render_data=snapshot,alert_preview=opts.get('render_shared_alerts') is True,sources=sources,wallcard=wallcard))
     threading.Thread(target=ingress.serve_forever,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8806),make_handler(store,profile=profile,render_data=snapshot,alert_preview=opts.get('render_shared_alerts') is True,image_token=opts.get('image_api_token',''),allow_url_token=opts.get('image_url_access') is True)).serve_forever()
 
