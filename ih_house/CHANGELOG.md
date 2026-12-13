@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.2] - 2026-12-13
+- Floor plan: a room's own temperature sensor (`rooms.KEY.entities.temperature`) now beats the radiator valve reading, which sits by the radiator and reads low when a fire is heating the room; and while the room's fire is lit the tile is judged against the fixed limits (cold below 18, hot above 23) instead of the boiler target. Living room showed Cold with the fire going (valve 17.3, target 21, room sensor 19.3). Set the living room's `temperature` and `fire` entities in `/share/ih_house/floorplan.json`.
+
 ## [0.9.1] - 2026-12-13
 - Where tab and floor plan room details show the Where add-on's rough odds per room (bar chart, open by default) and the moving line for each person, as the Where page does.
 
