@@ -9,7 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.5.3"
+VERSION = "0.6.0"
 CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
 UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
@@ -341,7 +341,28 @@ def scan(opts, done, log_path):
             STATE["seen"] = len(done)
             STATE["last"] = rec
             STATE["checks"][chk["name"]] = rec  # latest verdict per check, shown on /status
-            # dry mode: nothing is posted. Live posting is not implemented.
+            if not STATE.get("dry", True) and rec["verdict"] == "yes":
+                post_alert(opts, chk, n)
+
+
+def post_alert(opts, chk, name):
+    """Live mode only: one short text line to the Discord channel when a check says yes. Never raises; failures go to the error list."""
+    token, chan = opts.get("discord_bot_token", ""), str(opts.get("discord_channel_id", ""))
+    if not token or not chan:
+        set_error("live but discord_bot_token / discord_channel_id not set")
+        return False
+    cam = camera_of(name, chk["cams"]).replace("_", " ")
+    text = "\U0001F4E6 %s (%s camera): %s" % (chk["name"], cam, chk.get("yes_means") or "yes")
+    try:
+        req = urllib.request.Request("https://discord.com/api/v10/channels/%s/messages" % chan, method="POST",
+                                     data=json.dumps({"content": text[:1900]}).encode(),
+                                     headers={"Authorization": "Bot " + token, "Content-Type": "application/json",
+                                              "User-Agent": "DiscordBot (ih_parcel_check, 0.6)"})
+        urllib.request.urlopen(req, timeout=15).read()
+        return True
+    except Exception as e:
+        set_error("discord post failed: " + type(e).__name__)
+        return False
 
 
 def make_handler(ui):
@@ -394,11 +415,11 @@ def make_handler(ui):
 def main():
     opts = load_options()
     defaults = {"dry": True, "snapshot_dir": "/media/eufy_snapshots", "cameras": "front_door,side_door", "checks": [],
-                "ai_layer_url": "http://172.30.32.1:8801", "api_token": "",
+                "ai_layer_url": "http://172.30.32.1:8801", "api_token": "", "discord_bot_token": "", "discord_channel_id": "",
                 "poll_seconds": 5, "recheck_after_seconds": 0, "timeout_seconds": 300,
                 "max_age_seconds": 600, "max_calls_per_day": 30}
     opts = {**defaults, **opts}
-    STATE["dry"] = True  # 0.1.0 is dry whatever the option says
+    STATE["dry"] = bool(opts["dry"])  # live only when the option dry is false
     log_path = "/data/verdicts.jsonl"
     done = set()
     try:

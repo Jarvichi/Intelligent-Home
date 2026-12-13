@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.0] - 2026-12-13
+- Live mode. With `dry: false`, a yes verdict posts one text line to the Discord channel `discord_channel_id` using `discord_bot_token` (new options). No picture is sent. Stays DRY (posts nothing) while `dry` is true, the default.
+
 ## [0.5.3] - 2026-12-10
 - The AI call may now take up to `timeout_seconds` (default 300; the old fixed 20 s cap is gone). `max_age_seconds` default 600 so pictures waiting behind a slow call are still checked. Every call is timed (new table `timings`; fastest, average, 95%, slowest, timeouts) and shown on the page ("AI answer times") and at `GET /timings` on 8816, to tune the timeout from real data.
 
