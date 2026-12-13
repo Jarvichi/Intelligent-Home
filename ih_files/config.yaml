@@ -1,8 +1,8 @@
 name: "Intelligent Home - Files"
-version: "0.2.8"
+version: "0.3.0"
 slug: ih_files
 image: "ghcr.io/jarvichi/{arch}-ih_files"
-description: "Per-person Samba logins, family and guest folders, Andrew-only brain share"
+description: "Per-person Samba logins, family and guest folders, owner-only brain share"
 arch:
   - aarch64
 startup: services
@@ -26,12 +26,11 @@ options:
   guest_cap_gb: 5
   guest_days: 30
   users:
-    - name: andrew
+    - name: person_a
       password: REPLACE_ME
-    - name: claire
+    - name: person_b
       password: REPLACE_ME
-    - name: rob
-      password: REPLACE_ME
+  brain_user: ""
   guest_password: REPLACE_ME
 schema:
   allow_hosts:
@@ -39,6 +38,7 @@ schema:
   guest_cap_gb: int(1,50)
   guest_days: int(1,365)
   users:
-    - name: match(^(andrew|claire|rob)$)
+    - name: match(^[a-z][a-z0-9_]{0,30}$)
       password: password
+  brain_user: str?
   guest_password: password

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.0] - 2026-12-13
+- The login names are now the `users` option (any lower-case names) instead of three names fixed in the code; the example uses `person_a` and `person_b`. New option `brain_user` names the one login that may open the `brain` share (empty = no brain share). The share config is built by `app/make_conf.py`, with tests. Existing installs: set `brain_user` after updating or the brain share goes away.
+
 ## [0.2.8] - 2026-12-10
 - Add `DOCS.md` and `options.example.json` (clean-install check). No code change.
 
@@ -35,5 +38,5 @@
 ### Added
 - First IH release, ported from the local House files add-on 0.1.7.
 - Apple settings: `vfs objects = catia fruit streams_xattr`, `fruit:metadata = stream`, `fruit:model = MacSamba`, `ea support = yes`.
-- `setfacl -R -b` on `andrew` and `family` at start.
+- `setfacl -R -b` on the login folders and `family` at start.
 - `samba-vfs-modules` and `acl` packages in the image.
