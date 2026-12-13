@@ -86,7 +86,10 @@ def already_merged(clone, b, prs):
     if lines and all(l.startswith("-") for l in lines): return "every commit is already in main"
     rc, out, _ = git(clone, "diff", "--name-only", "origin/main..." + b)
     files = [f for f in out.splitlines() if f] if rc == 0 else []
-    if files and git(clone, "diff", "--quiet", "origin/main", b, "--", *files)[0] == 0: return "no difference from main on the files it touches"
+    # changelog / version text differs when main got the same change under another version (PRs 604, 605): compare the other files
+    code = [f for f in files if not f.endswith(("CHANGELOG.md", "config.yaml", "manifest.json"))]
+    if files and code and git(clone, "diff", "--quiet", "origin/main", b, "--", *code)[0] == 0:
+        return "no difference from main on the files it touches" + (" (changelog/version text aside)" if code != files else "")
     title = subject(clone, b)
     if any(p.get("state") == "MERGED" and p.get("title") == title for p in prs): return "a PR with the same title is already merged"
     return ""
@@ -142,6 +145,8 @@ def scan(mode, token, root=None, gh=None):
             mine = by_head.get(b, [])
             opened = [p for p in mine if p["state"] == "OPEN"]
             if tip(clone, b) in merged_tips: continue
+            if not opened and any(p["state"] == "CLOSED" and p.get("headRefOid") == tip(clone, b) for p in mine):
+                res["attention"].append("%s: its PR was closed by a person: not reopened (delete the branch, or add a commit to raise a new PR)" % b); continue
             if not opened:
                 why = already_merged(clone, b, prs)
                 if why: res["attention"].append("%s: already merged: delete branch (%s)" % (b, why)); continue
