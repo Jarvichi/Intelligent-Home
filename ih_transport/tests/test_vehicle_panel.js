@@ -90,12 +90,11 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  // tabs: Beta has no location so there is no map
  let tabsEl=root.children[0].children[0];const names=()=>{const o=[];(function f(n){if(n.attributes&&n.attributes.role==='tab')o.push(n.textContent);(n.children||[]).forEach(f);})(root.children[0].children[0]);return o;};
  assert.deepEqual(names(),['Alpha','Beta','Gamma']);
- // reorder: move Gamma left twice
- walk(root,n=>n.textContent==='Reorder').onclick();
- const move=(label)=>walk(root,n=>n.attributes&&n.attributes['aria-label']===label).onclick();
- move('Move Gamma left');move('Move Gamma left');assert.deepEqual(names(),['Gamma','Alpha','Beta']);
+ // reorder now lives in Settings > Cars: it calls moveCar, then the panel refreshes
+ const pool=[{id:'a'},{id:'b'},{id:'c'}];
+ window.IHVehiclePanel.moveCar('c',-1,pool);window.IHVehiclePanel.moveCar('c',-1,pool);await window.IHVehiclePanel.refresh(root);assert.deepEqual(names(),['Gamma','Alpha','Beta']);
  assert.equal(JSON.parse(store['iht.cars.order']).join(''),'cab');
- walk(root,n=>n.textContent==='Done').onclick();
+ assert(!walk(root,n=>n.textContent==='Reorder'),'no Reorder button on the Cars page');
  // my car: Beta opens first after a fresh load
  walk(root,n=>n.attributes&&n.attributes.role==='tab'&&n.textContent==='Beta').onclick();
  walk(root,n=>n.textContent==='☆ This is my car').onclick();assert.equal(JSON.parse(store['iht.cars.mine']),'b');

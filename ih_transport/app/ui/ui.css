@@ -59,9 +59,7 @@ ih-app{width:100%;padding:0}.transport{width:100%;padding:12px 20px 48px;box-siz
 .vp-fuelgraph{max-height:130px}.vp-info .vp-spark{max-width:300px;margin-left:auto;margin-right:auto}
 
 /* car map, reorder and "my car" (task #615) */
-.vp-media{display:block}.vp-media.vp-has-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}
-.vp-media.vp-has-map .vp-pic.vehicle-image{width:100%;max-width:100%}
-.vp-map{position:relative;height:140px;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--muted)}
+.vp-media{display:block}.vp-map{position:relative;height:140px;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--muted)}
 .vp-map-grid{position:absolute;width:768px;height:768px}.vp-map-grid img{position:absolute;width:256px;height:256px;max-width:none}
 .vp-map-dot{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#e5322d;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)}
 .vp-map-credit,.vp-map-link{position:absolute;font-size:10px;line-height:1.4;padding:1px 5px;background:rgba(255,255,255,.85);color:#1a1a1a;text-decoration:none}
@@ -86,3 +84,6 @@ ih-app{width:100%;padding:0}.transport{width:100%;padding:12px 20px 48px;box-siz
 .bus-new-stop{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.bus-new-stop[hidden]{display:none}.bus-new-stop input{min-height:44px;box-sizing:border-box}
 .bus-section form,.bus-section>.bus-field{max-width:520px}.bus-results h4{margin:14px 0 6px}
 @media(max-width:480px){.bus-view-tabs button{flex:1 1 40%}}
+
+/* car picture as the map marker (Andrew 13 Dec 2026) */
+.vp-map-car{position:absolute;left:50%;top:50%;width:64px;height:auto;transform:translate(-50%,-60%);filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));pointer-events:none}
