@@ -18,12 +18,14 @@ import battery_tasks
 import household_tasks
 import alerts
 import bus_alert
+import dashboard_gen
+from urllib.parse import parse_qs
 
 ROOT = Path(__file__).parent / 'ui'
-ASSETS = {'/': ('index.html','text/html'), '/ih-ui.css': ('ih-ui.css','text/css'), '/ih-ui.js': ('ih-ui.js','text/javascript'), '/ui.css': ('ui.css','text/css'), '/ui.js': ('ui.js','text/javascript'), '/ui.json': ('ui.json','application/json')}
+ASSETS = {'/': ('index.html','text/html'), '/ih-ui.css': ('ih-ui.css','text/css'), '/ih-ui.js': ('ih-ui.js','text/javascript'), '/ui.css': ('ui.css','text/css'), '/ui.js': ('ui.js','text/javascript'), '/ui.json': ('ui.json','application/json'), '/dashgen.js': ('dashgen.js','text/javascript')}
 PEER = '172.30.32.2'
 
-def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, task_feed=None, alert_feed=None):
+def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, task_feed=None, alert_feed=None, dashgen=None):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, data, kind='application/json'):
             body = data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
@@ -41,6 +43,26 @@ def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, ta
                 if path=='/healthz' and method=='GET': return self.reply(200,{'ok':True})
                 if not token or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+token): return self.reply(401,{'error':'Unauthorised.'})
                 if method!='GET': return self.reply(405,{'error':'Read-only API.'})
+            if ingress and path.startswith('/dashgen/'):
+                if not dashgen: return self.reply(503,{'error':'Dashboard generators unavailable.'})
+                if method=='GET' and path=='/dashgen/config':
+                    value=dashgen.read(); return self.reply(200,{'configured':value is not None,'config':value})
+                if method=='POST' and path=='/dashgen/import':
+                    try:
+                        if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json': raise ValueError()
+                        n=int(self.headers.get('Content-Length','0'))
+                        if not 0<n<=dashboard_gen.MAX_BYTES: raise ValueError()
+                        value=json.loads(self.rfile.read(n)); dashgen.save(value)
+                        return self.reply(200,{'ok':True,'views':dashboard_gen.paths(value)})
+                    except (OSError,ValueError,TypeError,UnicodeError): return self.reply(400,{'error':'Invalid dashboard config.'})
+                if method=='GET' and path in ('/dashgen/status','/dashgen/preview'):
+                    value=dashgen.read()
+                    if value is None: return self.reply(404,{'error':'No dashboard config imported.'})
+                    if path.endswith('status'): return self.reply(200,{'ok':True,'views':dashboard_gen.paths(value)})
+                    name=(parse_qs(urlparse(self.path).query).get('name') or [''])[0]
+                    try: return self.reply(200,dashboard_gen.build(value,name))
+                    except ValueError: return self.reply(404,{'error':'Unknown generator.'})
+                return self.reply(404,{'error':'Not found.'})
             body=None
             if method in ('POST','PUT','DELETE'):
                 try:
@@ -95,7 +117,8 @@ def main():
     tomorrow=household_tasks.Tomorrow(opts.get('tomorrow_event_entity',''),dish._get)
     tasks=dishwasher.Combined(feed,dish,power,energy,robots,health,battery,tomorrow,bins,groups=('message','task','task','task','task','task','task','task','collection'))
     warning=alerts.Alerts(opts.get('alerts_enabled',False),opts.get('alert_smoke_entities',[]),opts.get('alert_co_entity',''),opts.get('robots',[]),opts.get('robot_mower_stored_entity',''),opts.get('alert_saving_calendar',''),opts.get('free_power_event',''),opts.get('alert_dismissed_entity',''),dish._get,bus=bus_alert.Bus(opts.get('alert_bus_url',''),opts.get('alert_bus_token',''),opts.get('alert_bus_route',''),opts.get('alert_bus_stops',[])))
-    ingress=ThreadingHTTPServer(('0.0.0.0',8827),make_handler(db_path,opts.get('api_token') or '',True,message_feed=feed,task_feed=tasks,alert_feed=warning))
+    dashgen=dashboard_gen.DashboardConfig(data/'dashboard-gen-config.json')
+    ingress=ThreadingHTTPServer(('0.0.0.0',8827),make_handler(db_path,opts.get('api_token') or '',True,message_feed=feed,task_feed=tasks,alert_feed=warning,dashgen=dashgen))
     threading.Thread(target=ingress.serve_forever,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8805),make_handler(db_path,opts.get('api_token') or '',message_feed=feed,task_feed=tasks,alert_feed=warning)).serve_forever()
 

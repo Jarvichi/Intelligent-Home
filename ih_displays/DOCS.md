@@ -41,3 +41,7 @@ Optional entity settings provide free-hour booking failures, wheel results, oven
 ## Urgent alert preview
 
 The optional `alerts_enabled` feed reads configured smoke, carbon-monoxide, robot, saving-session and free-power sources, and reports incomplete input explicitly. Existing robot and winter-storage settings are reused. The optional dismissal timestamp filters energy banners only; smoke, carbon-monoxide and robot warnings are never filtered by it. The API is read-only and does not dismiss alarms, operate devices or send notifications. No alert sources are enabled by default. This is a staged projection, not a safety alarm or a replacement for the current live display.
+
+## Dashboard generators
+
+The admin page can build dashboard views from a config you import (Config JSON box). Shape: `{"generators": {"<name>": {...}}}` with names `assets`, `family`, `spend`, `share`, `static_view`. Each has `title`, `path`, `icon` plus its own entities (for example `low_entity`, `high_entity`); `static_view` takes `{"view": {...}}`. The config is stored in the add-on's private data folder, not in the repository. Preview shows the generated view JSON. This version only builds and previews; it does not save to Home Assistant.
