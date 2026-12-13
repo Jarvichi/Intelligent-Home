@@ -125,3 +125,7 @@
 .hs-odds-row{display:grid;grid-template-columns:minmax(80px,1fr) 2fr 40px;gap:8px;align-items:center;padding:3px 0;font-size:13px}
 .hs-odds-bar{display:block;height:8px;border-radius:999px;background:var(--ih-surface-raised);overflow:hidden}
 .hs-odds-bar i{display:block;height:100%;background:var(--ih-accent)}.hs-odds-pct{text-align:right;color:var(--ih-muted)}
+.hs-story{margin-top:14px}.hs-story-title{font-size:15px;margin:0 0 6px}.hs-story-list{list-style:none;margin:0;padding:0}
+.hs-story-list li{display:flex;flex-wrap:wrap;gap:2px 10px;padding:5px 0;border-top:1px solid var(--ih-border,rgba(128,128,128,.25));font-size:14px}
+.hs-story-time{font-variant-numeric:tabular-nums;color:var(--ih-muted);min-width:44px}.hs-story-text{flex:1 1 200px;overflow-wrap:anywhere}
+.hs-story-prediction .hs-story-text{font-style:italic}.hs-story-was{flex-basis:100%;padding-left:54px;font-size:12px}

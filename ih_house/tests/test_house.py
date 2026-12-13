@@ -63,6 +63,17 @@ class Where(unittest.TestCase):
         self.assertEqual(pe['moving'], 'to the hall')
         self.assertEqual(H.where_payload({'people': [{'person': 'a', 'home': True}]})['people'][0]['odds'], [])
 
+    def test_story_cut_down_and_sorted(self):
+        raw = {'people': [{'person': 'a', 'home': True}], 'story': [
+            {'at': 100, 'updated_at': 100, 'kind': 'either', 'text': 'Motion: A or B.'},
+            {'at': 100, 'updated_at': 160, 'kind': 'seen', 'text': 'B was in the bedroom, so it was A.', 'was': 'Motion: A or B.'},
+            {'at': 'x', 'text': 'bad'}, {'text': ''}, 'junk']}
+        st_ = H.where_payload(raw)['story']
+        self.assertEqual([x['at'] for x in st_], [160, 100])
+        self.assertEqual(st_[0]['was'], 'Motion: A or B.')
+        self.assertEqual(H.where_payload({'people': []})['story'], [])
+        self.assertEqual(H.where_payload(None, {})['story'], [])
+
     def test_fallback_person_states(self):
         w = H.where_payload(None, H.index_states([st('person.sam', 'home', friendly_name='Sam')]))
         self.assertEqual(w['source'], 'person')

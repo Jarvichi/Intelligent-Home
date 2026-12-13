@@ -128,6 +128,17 @@ def _odds(rooms):
     return out[:8]
 
 
+def _story(rows):
+    """The Where add-on's movement story [{at, updated_at, kind, text, was}] cut down: newest first, at most 40, epoch seconds."""
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, dict) and r.get('text') and _num(r.get('updated_at') if r.get('updated_at') is not None else r.get('at')) is not None:
+            at = _num(r.get('updated_at') if r.get('updated_at') is not None else r.get('at'))
+            out.append({'at': at, 'kind': str(r.get('kind') or '')[:12], 'text': str(r['text'])[:200], 'was': str(r['was'])[:200] if r.get('was') else ''})
+    out.sort(key=lambda x: -x['at'])
+    return out[:40]
+
+
 def where_payload(raw, by_id=None, now=None):
     """`raw` = the Where add-on's /where answer (dict with `people`) or None. Falls back to person.* states (home or away, no room)."""
     people = []
@@ -163,7 +174,8 @@ def where_payload(raw, by_id=None, now=None):
             'stale': bool(raw.get('stale')) if isinstance(raw, dict) else False,
             'activity': [str(a)[:80] if not isinstance(a, dict) else str(a.get('room') or '')[:40] for a in (raw.get('activity') or [])][:12]
             if isinstance(raw, dict) and isinstance(raw.get('activity'), list) else [],
-            'notes': [n[:160] for n in (raw.get('notes') or []) if isinstance(n, str)][:5] if isinstance(raw, dict) else []}
+            'notes': [n[:160] for n in (raw.get('notes') or []) if isinstance(n, str)][:5] if isinstance(raw, dict) else [],
+            'story': _story(raw.get('story')) if isinstance(raw, dict) else []}
 
 
 # ---------------------------------------------------------------- batteries (ported from ih_jobs ui_server.py)

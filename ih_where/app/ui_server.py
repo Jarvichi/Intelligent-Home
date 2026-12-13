@@ -34,6 +34,7 @@ def public_data(eng, version):
         'activity': last.get('activity', []),
         'context': last.get('context', []),
         'timeline': last.get('timeline', []),
+        'story': last.get('story', []),
         'preview': last.get('preview', []),
         'preview_configured': bool(last.get('preview_configured')),
         'recent': eng.recent(30) if hasattr(eng, 'recent') else [],

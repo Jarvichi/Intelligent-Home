@@ -81,7 +81,17 @@
       row.append(l, tagIcon(el('span', 'hs-tag ' + (p.home ? 'ok' : ''), tag))); c.append(row);
       if (p.home !== false && (p.odds || []).length) c.append(oddsBox(p));
     }
+    c.append(storyBox(d.story || []));
     return c;
+  }
+  const hhmm = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  function storyBox(story) {
+    const box = el('div', 'hs-story'); box.append(el('h3', 'hs-story-title', 'Movement story'));
+    if (!story.length) box.append(el('p', 'hs-muted', 'No movement yet'));
+    else { const ul = el('ul', 'hs-story-list'); story.forEach((s) => { const li = el('li', 'hs-story-' + (s.kind || 'seen')), t = el('span', 'hs-story-time', hhmm(s.at));
+      li.append(t, el('span', 'hs-story-text', s.text)); if (s.was) li.append(el('span', 'hs-muted hs-story-was', 'Was: ' + s.was)); ul.append(li); }); box.append(ul); }
+    box.append(el('p', 'ih-metadata', 'Source: Where add-on (motion, Wi-Fi nodes and the room links). Newest first; a guess is rewritten when later evidence settles it.'));
+    return box;
   }
 
   /* ---- Batteries ---- */

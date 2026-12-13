@@ -5,11 +5,12 @@ Person-linked device reports are fallible; anonymous motion never identifies a p
 from datetime import datetime, timezone
 import math
 
-VERSION = '0.14.0'
+VERSION = '0.18.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
     (3, 'CREATE TABLE motion_events(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, at REAL NOT NULL, source TEXT NOT NULL)'),
+    (4, 'CREATE TABLE story(key TEXT PRIMARY KEY, at REAL NOT NULL, updated_at REAL NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, was TEXT)'),
 ]
 # Empty generic defaults. Household-specific mappings belong in add-on options.
 PEOPLE = ()
@@ -17,6 +18,7 @@ SWITCH = 'switch.%s_home'
 ROOMS = {}
 DEFAULT_NODE_ATTRS = ('node', 'ap', 'ap_name', 'access_point', 'connected_to', 'connected_node', 'access_host')
 KEEP_DAYS = 14
+STORY_KEEP = 200  # movement story rows kept (and at most 24 h)
 HOLD_S = 360  # motion sensors hold 'on' ~4 min after the last movement; an 'on' older than this is a sensor still being retriggered
 WIFI_NODE_MAX_S = 6 * 3600  # a phone stays on its Wi-Fi node (sticky) and reports only on change: an old reading is still a weak sign
 RESTART_GRACE_S = 300  # a light change this close to the add-on start is probably an HA restart artefact, not a person
@@ -383,21 +385,37 @@ def best_room_guess(answer, odds, now, motion=None, last_known=None):
 TRANSIT_S = 120  # a person moved by motion this recently is "in transit": the likeliest owner of the next linked-room motion
 
 
-def eliminate(positions, events, adj, wifi=None, window_s=600, now=0.0):
+def eliminate(positions, events, adj, wifi=None, window_s=600, now=0.0, trace=None):
     """Elimination rule (Andrew, 13 Dec 2026). Pure. `positions` {person: (room, at)} (last firm place or Wi-Fi reading), `events` [{room, at}].
     Each motion event, oldest first: someone already placed in that room explains it (stay-put). Otherwise the candidates are
     the people placed in a room linked to it (before the event). One candidate: the motion is theirs, they move there. Several:
     the one moved by motion in the last TRANSIT_S wins, else the one whose Wi-Fi room is next to the motion room, else nobody moves.
-    -> {person: (room, at)} of those moved (later events chain from the new place)."""
+    -> {person: (room, at)} of those moved (later events chain from the new place).
+    `trace` (a list) gets one dict per explained event: {room, at, kind: stay|moved|either, who: [...], by: how it was settled, placed: {person: room}}."""
     pos, moved = dict(positions), {}
     for ev in sorted(events, key=lambda e: e['at']):
         room, at = ev['room'], ev['at']
-        if now - at > window_s or any(r == room for r, _ in pos.values()):
+        if now - at > window_s:
+            continue
+        here = [p for p, (r, _) in pos.items() if r == room]
+        if here:
+            if trace is not None:
+                trace.append({'room': room, 'at': at, 'kind': 'stay', 'who': sorted(here), 'by': 'stay', 'placed': {}})
             continue
         cands = [p for p, (r, t) in pos.items() if t < at and room in adj.get(r, ())]
+        first, by = list(cands), 'only'
         if len(cands) > 1:
             transit = [p for p in cands if p in moved and at - moved[p][1] <= TRANSIT_S]
-            cands = transit if len(transit) == 1 else [p for p in cands if (wifi or {}).get(p) in adj.get(room, ())] if not transit else []
+            if len(transit) == 1:
+                cands, by = transit, 'transit'
+            elif transit:
+                cands = []
+            else:
+                cands = [p for p in cands if (wifi or {}).get(p) in adj.get(room, ())]
+                by = 'wifi'
+        if trace is not None and first:
+            placed = {p: pos[p][0] for p in first}
+            trace.append({'room': room, 'at': at, 'kind': 'moved' if len(cands) == 1 else 'either', 'who': sorted(cands if len(cands) == 1 else first), 'by': by, 'placed': placed})
         if len(cands) == 1:
             pos[cands[0]] = moved[cands[0]] = (room, at)
     return moved
@@ -406,6 +424,31 @@ def eliminate(positions, events, adj, wifi=None, window_s=600, now=0.0):
 STAY_QUIET_S = 120      # a sensor room quiet this long: the person has probably moved into a sensorless neighbour
 DARK_DEDUCE_W = 0.8     # weight a dark neighbour gets from quiet motion next door
 STAY_ROOM_SHARE = 0.15  # what the sensor room itself keeps once it has been quiet
+
+
+def story_text(item):
+    """Wording for one eliminate() trace item. Names come from the data, never from here."""
+    room, who, placed = nice(item['room']), [w.capitalize() for w in item['who']], item['placed']
+    if item['kind'] == 'stay':
+        return 'Motion in the %s: %s (already there).' % (room, ' or '.join(who))
+    if item['kind'] == 'either':
+        return 'Motion in the %s: %s.' % (room, ' or '.join(who))
+    if item['by'] == 'only':
+        return 'Motion in the %s: %s (the only one placed next door).' % (room, who[0])
+    others = [w for w in sorted(placed) if w.capitalize() != who[0]]
+    if item['by'] == 'transit':
+        return '%s was already moving through the house, so the %s motion was %s.' % (who[0], room, who[0])
+    if others:
+        return '%s was in the %s, so it was %s (motion in the %s).' % (' and '.join(o.capitalize() for o in others), ' and '.join(nice(placed[o]) for o in others), who[0], room)
+    return 'Motion in the %s: %s.' % (room, who[0])
+
+
+def predict_text(who, came_from, room, adj, sensor_rooms):
+    """'<Who>, next probably the X or Y (prediction).' from the rooms next to where they were last placed, or None."""
+    nxt = sorted(nice(r) for r in adj.get(room, ()) if r != came_from)[:3]
+    if not nxt:
+        return None
+    return 'Motion in the %s: %s, next probably the %s (prediction).' % (nice(room), who.capitalize(), ' or '.join(nxt))
 
 
 def adjacency(opts):
@@ -798,7 +841,9 @@ class Engine:
                     cand.append((signals[who], now - ages.get(who, 0)))
                 if cand:
                     positions[who] = max(cand, key=lambda c: c[1])
-            moved = eliminate(positions, events, adj, signals, self.window_s(), now)
+            trace = []
+            moved = eliminate(positions, events, adj, signals, self.window_s(), now, trace)
+            self._record_story(now, trace, moved, positions, adj)
             for who, (room, at) in {**positions, **moved}.items():
                 if who in moved:
                     self.last_known[who] = (room, at)
@@ -865,7 +910,7 @@ class Engine:
         unavailable = [room for room, ent in self.rooms.items() if (states.get(ent) or {}).get('state') not in ('on', 'off')]
         self.last = {'at': now, 'version': VERSION, 'window_min': self.window_s() // 60, 'wifi_available': available,
                      'notes': ([] if self.people else ['Configure household members in the add-on settings.']) + ([] if available else ['No recent usable Wi-Fi node reports; room activity is anonymous.']),
-                     'unavailable_rooms': unavailable, 'activity': activity, 'context': room_context(states, self.opts), 'timeline': events, 'preview': preview, 'preview_configured': bool(self.opts.get('room_links')), 'people': people}
+                     'unavailable_rooms': unavailable, 'activity': activity, 'context': room_context(states, self.opts), 'timeline': events, 'story': self.story(), 'preview': preview, 'preview_configured': bool(self.opts.get('room_links')), 'people': people}
         return self.last
 
     def _last_on_start(self, ent, now):
@@ -883,6 +928,31 @@ class Engine:
                 if nxt and begin and nxt <= now:
                     end = min(begin, nxt)
         return end
+
+    def _record_story(self, now, trace, moved, positions, adj):
+        """Movement story: one row per motion event. Later evidence replaces an 'either' row's text by the resolved one (the old text is kept in `was`)."""
+        rows = {r[0]: (r[1], r[2]) for r in self.db.query('SELECT key, kind, text FROM story')}
+        for item in trace:
+            key = '%s@%d' % (item['room'], int(item['at']))
+            kind, text = ('either' if item['kind'] == 'either' else 'seen'), story_text(item)
+            old = rows.get(key)
+            if old is None:
+                self.db.execute('INSERT INTO story(key,at,updated_at,kind,text) VALUES(?,?,?,?,?)', (key, item['at'], item['at'], kind, text))
+            elif old[0] == 'either' and kind == 'seen' and item['kind'] == 'moved' and old[1] != text:
+                self.db.execute('UPDATE story SET kind=?, text=?, was=?, updated_at=? WHERE key=?', (kind, text, old[1], now, key))
+        for who, (room, at) in moved.items():
+            came = positions.get(who, (None,))[0]
+            text = predict_text(who, came, room, adj, None)
+            key = 'next:%s@%d' % (who, int(at))
+            if text and key not in rows:
+                self.db.execute('DELETE FROM story WHERE key LIKE ?', ('next:%s@%%' % who,))
+                self.db.execute('INSERT INTO story(key,at,updated_at,kind,text) VALUES(?,?,?,?,?)', (key, at, at, 'prediction', text))
+        self.db.execute('DELETE FROM story WHERE updated_at<? AND at<?', (now - 86400, now - 86400))
+        self.db.execute('DELETE FROM story WHERE key NOT IN (SELECT key FROM story ORDER BY updated_at DESC LIMIT ?)', (STORY_KEEP,))
+
+    def story(self, limit=60):
+        return [{'at': r[0], 'updated_at': r[1], 'kind': r[2], 'text': r[3], 'was': r[4]} for r in
+                self.db.query('SELECT at, updated_at, kind, text, was FROM story ORDER BY updated_at DESC, at DESC LIMIT ?', (int(limit),))]
 
     def _log_changes(self, now, people):
         for p, a in people.items():
