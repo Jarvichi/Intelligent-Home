@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.44.0] - 2026-12-13
+- New event plugin `apple_music` (task 664): receives playlists from an iPhone Shortcut at POST /plugin/apple_music/event (Bearer files_token). Body {"playlist": name, "songs": "Title || Artist" lines}; each line is split once on ' || '. Stored in its own database /data/apple_music/apple_music.db (a playlist is replaced on each send). Logs counts only. Dry stores nothing. Add `apple_music` to the `plugins` option to use it.
+
 ## [0.43.0] - 2026-12-12
 - fire_advisor: second way to spot a fire. A room (setting `ref_entity` = a thermostat, `above_c`) that is at least `above_c` degrees above the higher of that thermostat's setpoint and the outside temperature now counts as a lit fire, so a slow warm-up the 'quick rise' check misses (Snug, 12 Dec: 21.1 to 23.0 over 80 min, no fire shown on the floor plan) is still recorded. Off while `above_c` is 0. New tests.
 
