@@ -877,6 +877,19 @@ class NearLightTests(unittest.TestCase):
         self.assertGreater(p(b), p(a))
 
 
+class TvDarkRoomTests(unittest.TestCase):
+    def test_tv_room_is_dark_while_tv_off(self):
+        tvs = {'snug': 'media_player.tv'}
+        self.assertEqual(E.sensor_room_set({'kitchen': 'x'}, tvs, {'media_player.tv': {'state': 'off'}}), {'kitchen'})
+        self.assertEqual(E.sensor_room_set({'kitchen': 'x'}, tvs, {'media_player.tv': {'state': 'playing'}}), {'kitchen', 'snug'})
+        self.assertEqual(E.sensor_room_set({'kitchen': 'x'}, tvs, {}), {'kitchen'})
+
+    def test_stay_put_reaches_the_tv_room_when_tv_off(self):
+        adj = {'utility_room': {'kitchen', 'snug'}}
+        dark = E.stay_put('utility_room', NOW - 300, NOW, adj, E.sensor_room_set({'utility_room': 'x', 'kitchen': 'y'}, {'snug': 't'}, {'t': {'state': 'off'}}), {})
+        self.assertGreater(dark['dist']['snug'], 0.8)
+
+
 class OddsBetweenPeopleTests(unittest.TestCase):
     def person(self, room, conf, rooms, home=True):
         return {'home': home, 'room': room, 'confidence': conf, 'rooms': rooms}
