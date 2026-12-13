@@ -106,6 +106,11 @@
         const mv = el('button', text, 'btn btn-outline'); mv.type = 'button'; mv.disabled = at + step < 0 || at + step >= ranked.length;
         mv.setAttribute('aria-label', 'Move ' + car.name + ' ' + label + ' on the Cars page'); mv.onclick = () => { window.IHVehiclePanel.moveCar(car.id, step, ranked); draw(); onChange(); }; actions.append(mv);
       }
+      if (window.IHVehiclePanel && car.enabled !== false) {
+        const isMine = window.IHVehiclePanel.getMine() === car.id, mine = el('button', isMine ? '★ My car' : '☆ Make my car', 'btn btn-outline'); mine.type = 'button';
+        mine.setAttribute('aria-pressed', String(isMine)); mine.title = isMine ? 'This car opens first on this device. Tap to undo.' : 'Open this car first on this device.';
+        mine.onclick = () => { window.IHVehiclePanel.setMine(isMine ? '' : car.id); draw(); }; actions.append(mine);
+      }
       actions.append(on, edit, del); row.append(info, actions); root.append(row);
     }
   }

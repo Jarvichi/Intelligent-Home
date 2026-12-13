@@ -259,9 +259,6 @@
     const m=car.metrics || {}, electric=car.fuel_type==='electric'||(car.fuel_type!=='petrol'&&car.fuel_type!=='diesel'&&!!m.battery);
     const top=node('div',null,'vp-top'), title=node('div',null,'vp-title');title.append(node('span',car.name));
     if(car.fixture)title.append(node('span','Sample data','badge'));if(stale)title.append(node('span','Unavailable','badge'));
-    const mineId=loadPref(KEY_MINE,''), isMine=mineId===car.id, mine=node('button',isMine?'★ My car':'☆ This is my car','vp-mine'+(isMine?' vp-mine-on':''));mine.type='button';
-    mine.setAttribute('aria-pressed',String(isMine));mine.title=isMine?'This tab opens first on this device. Tap to undo.':'Open this car first on this device.';
-    mine.onclick=()=>{savePref(KEY_MINE,isMine?'':car.id);draw();};title.append(mine);
     top.append(title);if(car.plate)top.append(plate(car.plate));
     const loc=m.location, hasMap=!!loc&&Number.isFinite(loc.latitude)&&Number.isFinite(loc.longitude);
     const media=node('div',null,'vp-media');
@@ -323,5 +320,5 @@
     try {const response=await fetch('api/cars');const data=await response.json();if(!response.ok||!Array.isArray(data.cars))throw new Error();lastCars=data.cars;redrawIfNeeded();return lastCars.length>0;}
     catch(_){if(lastCars.length)redrawIfNeeded();else root.replaceChildren(node('p','Vehicle information is temporarily unavailable.','muted'));return false;}
   }
-  window.IHVehiclePanel={refresh, moveCar, orderedCars, hasLiveCars:()=>lastCars.some(car=>!car.fixture && !isStale(car)), tick:()=>{if(root && lastCars.length)redrawIfNeeded();}};
+  window.IHVehiclePanel={refresh, moveCar, orderedCars, getMine:()=>loadPref(KEY_MINE,''), setMine:(id)=>savePref(KEY_MINE,id||''), hasLiveCars:()=>lastCars.some(car=>!car.fixture && !isStale(car)), tick:()=>{if(root && lastCars.length)redrawIfNeeded();}};
 })();

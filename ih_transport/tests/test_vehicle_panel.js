@@ -97,7 +97,7 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  assert(!walk(root,n=>n.textContent==='Reorder'),'no Reorder button on the Cars page');
  // my car: Beta opens first after a fresh load
  walk(root,n=>n.attributes&&n.attributes.role==='tab'&&n.textContent==='Beta').onclick();
- walk(root,n=>n.textContent==='☆ This is my car').onclick();assert.equal(JSON.parse(store['iht.cars.mine']),'b');
+ assert(!walk(root,n=>/my car/i.test(n.textContent||'')),'no My car button on the Cars page');window.IHVehiclePanel.setMine('b');assert.equal(JSON.parse(store['iht.cars.mine']),'b');
  const root2=new Element('root2');
  // new panel instance state: reload the script
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','app','ui','vehicle-panel.js'),'utf8'),{window:window2,document,fetch,Date:Clock,Number,JSON,Math,String,localStorage,encodeURIComponent});
