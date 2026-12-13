@@ -118,6 +118,16 @@ def _tracker_age_h(by_id, person_state, now):
     return best
 
 
+def _odds(rooms):
+    """The Where add-on's per-room odds [{room, p}] cut down: p 0..1, biggest first, at most 8 rooms."""
+    out = []
+    for o in rooms if isinstance(rooms, list) else []:
+        if isinstance(o, dict) and o.get('room') and _num(o.get('p')) is not None:
+            out.append({'room': str(o['room'])[:40], 'p': max(0.0, min(1.0, _num(o['p'])))})
+    out.sort(key=lambda o: -o['p'])
+    return out[:8]
+
+
 def where_payload(raw, by_id=None, now=None):
     """`raw` = the Where add-on's /where answer (dict with `people`) or None. Falls back to person.* states (home or away, no room)."""
     people = []
@@ -134,7 +144,8 @@ def where_payload(raw, by_id=None, now=None):
             people.append({'person': str(x.get('person') or '')[:40], 'home': home if isinstance(home, bool) else None,
                            'room': str(x['room'])[:40] if x.get('room') else None,
                            'confidence': str(x.get('confidence') or '')[:12], 'text': str(x.get('text') or '')[:160],
-                           'age_s': _num(x.get('age_s'))})
+                           'age_s': _num(x.get('age_s')), 'odds': _odds(x.get('rooms')),
+                           'moving': str(x['moving'].get('text') or '')[:120] if isinstance(x.get('moving'), dict) else ''})
     else:
         for eid in sorted(by_id or {}):
             if eid.startswith('person.'):
@@ -511,7 +522,8 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
     for p in (where.get('people') if isinstance(where, dict) else None) or []:
         k = _room_key(p.get('room'), plan) if p.get('home') else None
         if k:
-            get(k)['people'].append({'name': str(p.get('person') or '')[:40], 'confidence': str(p.get('confidence') or '')[:12], 'picture': _avatar(by_id, p.get('person'))})
+            get(k)['people'].append({'name': str(p.get('person') or '')[:40], 'confidence': str(p.get('confidence') or '')[:12], 'picture': _avatar(by_id, p.get('person')),
+                                  'odds': p.get('odds') or []})
     for b in (batteries.get('forecast') if isinstance(batteries, dict) else None) or []:
         k = _room_key(b.get('area'), plan)
         if k and b.get('due'):

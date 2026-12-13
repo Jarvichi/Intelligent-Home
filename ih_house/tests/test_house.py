@@ -56,6 +56,13 @@ class Where(unittest.TestCase):
         self.assertEqual(w['source'], 'where')
         self.assertEqual(w['people'][0]['room'], 'kitchen')
 
+    def test_odds_cut_down(self):
+        raw = {'people': [{'person': 'a', 'home': True, 'room': 'snug', 'rooms': [{'room': 'hall', 'p': 0.1}, {'room': 'snug', 'p': 1.7}, {'room': '', 'p': 0.5}, {'room': 'x', 'p': 'bad'}], 'moving': {'text': 'to the hall'}}]}
+        pe = H.where_payload(raw)['people'][0]
+        self.assertEqual(pe['odds'], [{'room': 'snug', 'p': 1.0}, {'room': 'hall', 'p': 0.1}])
+        self.assertEqual(pe['moving'], 'to the hall')
+        self.assertEqual(H.where_payload({'people': [{'person': 'a', 'home': True}]})['people'][0]['odds'], [])
+
     def test_fallback_person_states(self):
         w = H.where_payload(None, H.index_states([st('person.sam', 'home', friendly_name='Sam')]))
         self.assertEqual(w['source'], 'person')

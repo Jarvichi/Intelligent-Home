@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.1] - 2026-12-13
+- Where tab and floor plan room details show the Where add-on's rough odds per room (bar chart, open by default) and the moving line for each person, as the Where page does.
+
 ## [0.9.0] - 2026-12-13
 - 3D rooms: Andrew, Claire and Rob show as pixel-art figures standing in the room instead of a round photo (task #668). Anyone else keeps the round initials. A figure is dimmed when the room is only a likely guess.
 
