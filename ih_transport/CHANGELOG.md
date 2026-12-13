@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.1] - 2026-12-13
+- Cars page tidy (Andrew's UI feedback, 13 Dec 2026): the car picture now replaces the red dot on the map (and is shown beside nothing else when a map is present); the latitude and longitude text under Location is gone, since the map shows it; the Reorder button moved out of the tab bar into Settings > Cars (up and down buttons per car, still saved on this device). Cars with no location keep the picture as before.
+
 ## [0.12.0] - 2026-12-11
 - Buses tab redesign (task #646, Andrew 11 Dec 2026). The tab is split into four views: **College bus** (live status for the morning bus and the bus home with the same plain sentence the old Transport dashboard showed, a Details fold-out, and the usual weekly buses with search, Journey and Day filters and Clear), **Double-decker** (promise summary, filterable journey history with coloured results, and the record-a-bus-type controls), **Look up** and **Watches**.
 - Look up: choose a stop to see the next usual buses there (marking closed days), and/or enter a route number to see the buses on the road now (through the ih_data hub topic `bus`; shows why when the hub is not set). New `GET api/bus/lookup`; new `Hub.bus()`. Transport never calls the Bus Open Data service for this.

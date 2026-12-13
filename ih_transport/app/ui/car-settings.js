@@ -93,6 +93,7 @@
   function draw() {
     root.replaceChildren();
     if (!cars.length) root.append(el('p', 'No cars yet. Add one and choose how its data reaches Home Assistant.', 'muted'));
+    const ranked = window.IHVehiclePanel ? window.IHVehiclePanel.orderedCars(cars.filter(x => x.enabled !== false)) : [];
     for (const car of cars) {
       const row = el('div', null, 'config-item'), info = el('div'), actions = el('div', null, 'actions');
       info.append(el('strong', car.name), el('p', sourceOf(car.source).label || car.source, 'muted'));
@@ -100,6 +101,11 @@
       const on = el('button', car.enabled === false ? 'Turn on' : 'Turn off', 'btn btn-outline'), edit = el('button', 'Edit', 'btn btn-outline'), del = el('button', 'Remove', 'btn btn-outline');
       for (const b of [on, edit, del]) b.type = 'button';
       on.onclick = () => toggle(car); edit.onclick = () => openEditor(car); del.onclick = () => remove(car);
+      const at = ranked.indexOf(ranked.find(x => x.id === car.id));
+      if (ranked.length > 1 && at >= 0) for (const [label, step, text] of [['up', -1, '▲'], ['down', 1, '▼']]) {
+        const mv = el('button', text, 'btn btn-outline'); mv.type = 'button'; mv.disabled = at + step < 0 || at + step >= ranked.length;
+        mv.setAttribute('aria-label', 'Move ' + car.name + ' ' + label + ' on the Cars page'); mv.onclick = () => { window.IHVehiclePanel.moveCar(car.id, step, ranked); draw(); onChange(); }; actions.append(mv);
+      }
       actions.append(on, edit, del); row.append(info, actions); root.append(row);
     }
   }
