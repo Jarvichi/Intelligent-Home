@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.0] - 2026-12-13
+- Deduction: motion in a sensor room that has been quiet for 2 minutes, with none of its sensored exits fired since and a sensorless room next door, now gives that sensorless room weight (0.8, fading over the window) in the normal odds too, not only in the stay-put rule. Utility room motion, then silence from the kitchen and hall, now points to the snug.
+
 ## [0.15.2] - 2026-12-13
 - A room whose only signal is a TV is now a dark (sensorless) room while the TV is off, so the stay-put rule can place someone there when the sensor rooms around it have gone quiet. Before, the snug TV made the snug count as a sensor room and Where kept Andrew and Claire in the utility room while they sat in the snug.
 
