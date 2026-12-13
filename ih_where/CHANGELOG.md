@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.1] - 2026-12-13
+- A light that has been on a long time now counts more (0.8, still capped at half the strongest other room) for a person last placed in that room or next to it. Rob's bedroom light was on while Where had him in the upstairs hallway.
+
 ## [0.15.0] - 2026-12-13
 - New option `wifi_reach` (`kitchen=bathroom`): a Wi-Fi node reading shares half its weight with the rooms the node also reaches. The kitchen node reaches the bathroom above the snug, so Where put Andrew in the kitchen while he was upstairs.
 
