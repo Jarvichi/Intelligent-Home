@@ -19,27 +19,27 @@ CONF = """[global]
   workgroup = WORKGROUP
   smb ports = 445
   hosts allow = 127.0.0.1 10.0.0.0/8
-[andrew]
-  path = /share/files/andrew
-  valid users = andrew
+[person_a]
+  path = /share/files/person_a
+  valid users = person_a
   read only = no
 [family]
   comment = Family folder
   path = /share/files/family
-  valid users = andrew claire rob
+  valid users = person_a person_b person_c
   read only = no
 [docs]
   path = /share/docs
-  valid users = andrew claire
+  valid users = person_a person_b
   read only = yes
-  write list = andrew
+  write list = person_a
 """
-NAMES = "andrew:1000:\nclaire:1001:\nrob:1002:\n"
+NAMES = "person_a:1000:\nperson_b:1001:\nperson_c:1002:\n"
 PROCS = """
 Samba version 4.19
 PID     Username     Group        Machine                                   Protocol Version  Encryption           Signing
 ----------------------------------------------------------------------------------------------------------------------------------------
-1234    claire       claire       10.0.0.7 (ipv4:10.0.0.7:5555)             SMB3_11           -                    partial(AES-128-CMAC)
+1234    person_b       person_b       10.0.0.7 (ipv4:10.0.0.7:5555)             SMB3_11           -                    partial(AES-128-CMAC)
 """
 SHARES = """
 Service      pid     Machine       Connected at                     Encryption   Signing
@@ -56,30 +56,30 @@ class Parsing(unittest.TestCase):
     def test_shares_and_access(self):
         c = files_info.parse_smb_conf(CONF)
         self.assertEqual(c['port'], 445)
-        self.assertEqual([s['name'] for s in c['shares']], ['andrew', 'family', 'docs'])
+        self.assertEqual([s['name'] for s in c['shares']], ['person_a', 'family', 'docs'])
         fam = c['shares'][1]
         self.assertEqual(fam['path'], '/share/files/family')
         self.assertTrue(all(a['mode'] == 'read-write' for a in fam['access']))
         docs = {a['user']: a['mode'] for a in c['shares'][2]['access']}
-        self.assertEqual(docs, {'andrew': 'read-write', 'claire': 'read-only'})
+        self.assertEqual(docs, {'person_a': 'read-write', 'person_b': 'read-only'})
 
     def test_sessions(self):
         s = files_info.parse_smbstatus(PROCS, SHARES)
         self.assertEqual(len(s), 1)
-        self.assertEqual((s[0]['share'], s[0]['user']), ('family', 'claire'))
+        self.assertEqual((s[0]['share'], s[0]['user']), ('family', 'person_b'))
         self.assertIn('Nov 25 10:15:03 2026', s[0]['since'])
 
     def test_status_shape(self):
         j = fake_status()
         self.assertTrue(j['healthy'])
         self.assertEqual(j['version'], files_info.VERSION)
-        self.assertEqual([l['name'] for l in j['logins']], ['andrew', 'claire', 'rob'])
+        self.assertEqual([l['name'] for l in j['logins']], ['person_a', 'person_b', 'person_c'])
         self.assertTrue(j['sessions_known'])
 
     def test_no_secret_text_possible(self):
         # Hostile input: password-like lines in the pdbedit/smb.conf text must not be copied through.
         conf = CONF + "[x]\n  path = /p\n  smb passwd file = /nope\n  password = %s\n" % SECRET
-        names = "andrew:1000:\nandrew:LM:%s:NT:%s\n" % (SECRET, SECRET)
+        names = "person_a:1000:\nperson_b:LM:%s:NT:%s\n" % (SECRET, SECRET)
         j = files_info.build_status(conf, names, PROCS, SHARES, True, None)
         self.assertNotIn(SECRET, json.dumps(j))
         for key in ('password', 'hash', 'token'):
@@ -144,7 +144,7 @@ class Server(unittest.TestCase):
         code, body = self.get('/api/status')
         j = json.loads(body)
         self.assertEqual(code, 200)
-        self.assertEqual(j['sessions'][0]['user'], 'claire')
+        self.assertEqual(j['sessions'][0]['user'], 'person_b')
         self.assertIsInstance(j['checked_at'], int)
         self.assertEqual(j['disk']['free'], 60)
 
