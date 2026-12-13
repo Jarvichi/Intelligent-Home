@@ -117,3 +117,16 @@ def test_arrival_photo_files():
     assert house.avatar_files(by, 'rob') == ['/media/arrivals/rob/rob_26_round.png', '/media/arrivals/rob/rob_1_round.png']
     assert house.avatar_files({'person.rob': {'attributes': {}}}, 'rob') == ['/media/arrivals/rob/rob_1_round.png']
     assert house.avatar_files({}, 'rob') == []
+
+
+def test_room_sensor_and_fire_beat_the_radiator_valve():
+    """Living room, fire lit: the valve by the radiator reads 17.3 (target 21) but the room sensor says 19.3. The tile should be warm, not cold."""
+    plan = json.loads(json.dumps(PLAN))
+    plan['rooms']['living_room']['entities'] = {'temperature': 'sensor.lr', 'fire': 'input_boolean.lr_fire'}
+    heating = {'rooms': [{'id': 'climate.living_room_thermostat', 'current': 17.3, 'target': 21, 'status': 'cold'}]}
+    by_id = {'sensor.lr': {'state': '19.3'}, 'input_boolean.lr_fire': {'state': 'on'}}
+    r = house.floor_payload(heating, {}, {}, by_id, None, plan)['rooms']['living_room']
+    assert r['temp'] == 19.3 and r['fire'] and r['heat'] == 'warm'
+    by_id['input_boolean.lr_fire']['state'] = 'off'
+    r = house.floor_payload(heating, {}, {}, by_id, None, plan)['rooms']['living_room']
+    assert r['temp'] == 19.3 and r['heat'] == 'cold'   # no fire: still judged against the target of 21

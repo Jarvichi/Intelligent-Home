@@ -511,14 +511,14 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
     for k, rc in plan_rooms.items():
         ent = rc.get('entities') or {}
         tg = by_id.get(ent.get('temperature'))
-        if _state_ok(tg) and _num(tg.get('state')) is not None and get(k)['temp'] is None:
-            rooms[k]['temp'] = _num(tg.get('state'))
+        if _state_ok(tg) and _num(tg.get('state')) is not None:
+            get(k)['temp'] = _num(tg.get('state'))   # the room's own sensor beats the radiator valve, which sits by the radiator and reads low when a fire heats the room
         if ent.get('fire') and (by_id.get(ent['fire']) or {}).get('state') == 'on':
             get(k)['fire'] = True
         if any((by_id.get(m) or {}).get('state') == 'on' for m in ent.get('motion') or []):
             get(k)['motion'] = True
     for k, g in list(rooms.items()):
-        g['heat'] = _heat_class(g['temp'], g['target'])
+        g['heat'] = _heat_class(g['temp'], None if g['fire'] else g['target'])   # fire lit: the boiler target does not apply, use the fixed limits
     for p in (where.get('people') if isinstance(where, dict) else None) or []:
         k = _room_key(p.get('room'), plan) if p.get('home') else None
         if k:
