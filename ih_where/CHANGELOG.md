@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.1] - 2026-12-13
+- `wifi_reach`: when the node room has its own motion sensor and it has been silent for 2 minutes or more, the node room keeps only 20 % of the reading (was 50 %) and the rooms it also reaches share the rest. Andrew sat still in the snug while the kitchen node (kitchen sensor silent) kept saying kitchen.
+
 ## [0.16.0] - 2026-12-13
 - Deduction: motion in a sensor room that has been quiet for 2 minutes, with none of its sensored exits fired since and a sensorless room next door, now gives that sensorless room weight (0.8, fading over the window) in the normal odds too, not only in the stay-put rule. Utility room motion, then silence from the kitchen and hall, now points to the snug.
 

@@ -905,6 +905,17 @@ class DarkDeductionTests(unittest.TestCase):
         self.assertEqual(p(moved, 'snug'), 0)
 
 
+class QuietNodeReachTests(unittest.TestCase):
+    def test_silent_sensored_node_room_gives_weight_to_reach_rooms(self):
+        W, reach = 600, E.wifi_reach({'wifi_reach': ['kitchen=snug']})
+        p = lambda o, r: next((x['p'] for x in o['rooms'] if x['room'] == r), 0)
+        args = ('p', True, {}, {'p': 'kitchen'}, {'p': 1}, None, False, W, NOW)
+        a = E.room_probabilities(*args, kind='wifi_node', reach=reach)
+        b = E.room_probabilities(*args, kind='wifi_node', reach=reach, sensored={'kitchen'})
+        self.assertGreater(p(b, 'snug'), p(b, 'kitchen'))
+        self.assertGreater(p(b, 'snug'), p(a, 'snug'))
+
+
 class OddsBetweenPeopleTests(unittest.TestCase):
     def person(self, room, conf, rooms, home=True):
         return {'home': home, 'room': room, 'confidence': conf, 'rooms': rooms}

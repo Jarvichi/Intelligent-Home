@@ -417,7 +417,7 @@ def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     return {'dist': dist, 'dark': dark}
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None, near=None, dark_exits=None):
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None, near=None, dark_exits=None, sensored=None):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
@@ -442,9 +442,12 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
         covered = (reach or {}).get(signals[person]) or []
         if covered:
             # The node also reaches these rooms (kitchen node reaches the bathroom above the snug): half stays on the node room, half is shared.
-            add(signals[person], base * 0.5)
+            # A node room with a motion sensor that has been silent for a while is unlikely: most of the weight goes to the rooms it reaches.
+            quiet_node = signals[person] in (sensored or ()) and motion.get(signals[person], float('inf')) >= STAY_QUIET_S
+            keep = 0.2 if quiet_node else 0.5
+            add(signals[person], base * keep)
             for r in covered:
-                add(r, base * 0.5 / len(covered))
+                add(r, base * (1.0 - keep) / len(covered))
         else:
             add(signals[person], base)
     elif person in signals:
@@ -802,7 +805,7 @@ class Engine:
                                         {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}, wifi_reach(self.opts),
                                         near_stale_lights(self.last_known.get(who), lights['stale'], adj),
                                         {r: ([n for n in adj.get(r, ()) if n not in sensor_rooms], [n for n in adj.get(r, ()) if n in sensor_rooms])
-                                         for r in sensor_motion}))
+                                         for r in sensor_motion}, set(self.rooms)))
         exclude_between_people(people)
         for who in list(people):
             people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))
