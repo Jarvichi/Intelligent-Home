@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.2] - 2026-12-13
+- A room whose only signal is a TV is now a dark (sensorless) room while the TV is off, so the stay-put rule can place someone there when the sensor rooms around it have gone quiet. Before, the snug TV made the snug count as a sensor room and Where kept Andrew and Claire in the utility room while they sat in the snug.
+
 ## [0.15.1] - 2026-12-13
 - A light that has been on a long time now counts more (0.8, still capped at half the strongest other room) for a person last placed in that room or next to it. Rob's bedroom light was on while Where had him in the upstairs hallway.
 

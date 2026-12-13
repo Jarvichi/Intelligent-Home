@@ -342,6 +342,11 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
             'text': '%s: home, room unknown. Recent motion cannot identify who moved.' % name}
 
 
+def sensor_room_set(rooms, tvs, states):
+    """Rooms where someone can be seen: motion rooms, plus TV rooms while their TV is awake."""
+    return set(rooms) | {r for r, ent in tvs.items() if (states.get(ent) or {}).get('state') in TV_ON}
+
+
 def near_stale_lights(last, stale, adj):
     """Rooms with a long-on light that are where `last` (room, epoch) says the person was last firmly placed, or next to it."""
     if not last:
@@ -747,7 +752,8 @@ class Engine:
                 if who not in by_person and (who not in self.last_known or self.last_known[who][1] <= at):
                     self.last_known[who] = (room, at)
         adj = adjacency(self.opts)
-        sensor_rooms = set(self.rooms) | set(tvs)
+        # A TV room only has a sensor while its TV is awake; with the TV off nobody there can be seen, so it is a dark room.
+        sensor_rooms = sensor_room_set(self.rooms, tvs, states)
         # Rooms with a sign of use: a TV that is awake, or any room_hint_entities entry that is on / playing (a fire switch, a speaker).
         hint_rooms = {r for r, ent in tvs.items() if (states.get(ent) or {}).get('state') in TV_ON}
         for r, ent in pairs(self.opts.get('room_hint_entities')).items():
