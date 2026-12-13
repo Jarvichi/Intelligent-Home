@@ -1020,5 +1020,76 @@ class EliminationTests(unittest.TestCase):
         self.assertEqual(a['room'], 'bathroom_approach')  # alone: motion newer than the reading already won before this rule
 
 
+class MovementStoryTests(unittest.TestCase):
+    """Story log: text per motion event, 'A or B' until later evidence settles it, onward prediction, capped DB, API."""
+    ADJ = EliminationTests.ADJ
+
+    def trace(self, pos, ev, wifi=None):
+        t = []
+        E.eliminate(pos, ev, self.ADJ, wifi or {}, W, NOW, t)
+        return t
+
+    def test_trace_either_then_resolved_text(self):
+        pos = {'a': ('hall', NOW - 400), 'b': ('bedroom', NOW - 400)}
+        ev = [{'room': 'upstairs_hallway', 'at': NOW - 100}]
+        t = self.trace(pos, ev)
+        self.assertEqual(E.story_text(t[0]), 'Motion in the upstairs hallway: A or B.')
+        t = self.trace(pos, ev, {'a': 'hall', 'b': 'kitchen'})
+        self.assertEqual(E.story_text(t[0]), 'B was in the bedroom, so it was A (motion in the upstairs hallway).')
+
+    def test_story_text_variants(self):
+        stay = self.trace({'a': ('hall', NOW - 900)}, [{'room': 'hall', 'at': NOW - 100}])
+        self.assertEqual(E.story_text(stay[0]), 'Motion in the hall: A (already there).')
+        self.assertEqual(E.predict_text('a', 'hall', 'upstairs_hallway', self.ADJ, None), 'Motion in the upstairs hallway: A, next probably the bathroom approach or bedroom (prediction).')
+        self.assertIsNone(E.predict_text('a', 'x', 'nowhere', self.ADJ, None))
+
+    def engine(self):
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        return E.Engine(db, FakeHA({}), {'window_min': 10}, clock=lambda: NOW)
+
+    def test_record_updates_either_to_resolved_and_keeps_old_text(self):
+        e = self.engine()
+        pos = {'a': ('hall', NOW - 400), 'b': ('bedroom', NOW - 400)}
+        ev = [{'room': 'upstairs_hallway', 'at': NOW - 100}]
+        e._record_story(NOW - 90, self.trace(pos, ev), {}, pos, self.ADJ)
+        s = e.story()
+        self.assertEqual([x['text'] for x in s], ['Motion in the upstairs hallway: A or B.'])
+        self.assertIsNone(s[0]['was'])
+        wifi = {'a': 'hall', 'b': 'kitchen'}
+        moved = E.eliminate(pos, ev, self.ADJ, wifi, W, NOW)
+        e._record_story(NOW - 60, self.trace(pos, ev, wifi), moved, pos, self.ADJ)
+        s = e.story()
+        self.assertEqual(len(s), 2)
+        resolved = [x for x in s if x['kind'] == 'seen'][0]
+        self.assertTrue(resolved['text'].startswith('B was in the bedroom, so it was A'))
+        self.assertEqual(resolved['was'], 'Motion in the upstairs hallway: A or B.')
+        self.assertEqual(resolved['updated_at'], NOW - 60)
+        pred = [x for x in s if x['kind'] == 'prediction'][0]
+        self.assertIn('next probably', pred['text'])
+        self.assertIn('(prediction)', pred['text'])
+        # a later 'already there' reading of the same event never overwrites the resolved text
+        e._record_story(NOW - 30, self.trace({'a': ('upstairs_hallway', NOW - 100), 'b': ('bedroom', NOW - 400)}, ev), {}, pos, self.ADJ)
+        self.assertEqual([x['text'] for x in e.story() if x['kind'] == 'seen'], [resolved['text']])
+
+    def test_story_capped_and_pruned(self):
+        e = self.engine()
+        for i in range(E.STORY_KEEP + 30):
+            e.db.execute('INSERT INTO story(key,at,updated_at,kind,text) VALUES(?,?,?,?,?)', ('k%d' % i, NOW - 1000 + i, NOW - 1000 + i, 'seen', 't'))
+        e.db.execute('INSERT INTO story(key,at,updated_at,kind,text) VALUES(?,?,?,?,?)', ('old', NOW - 90000, NOW - 90000, 'seen', 'old'))
+        e._record_story(NOW, [], {}, {}, self.ADJ)
+        n = e.db.query('SELECT COUNT(*), SUM(key="old") FROM story')[0]
+        self.assertEqual(n[0], E.STORY_KEEP)
+        self.assertFalse(n[1])
+
+    def test_run_once_and_api_expose_story(self):
+        e = self.engine()
+        e.db.execute('INSERT INTO story(key,at,updated_at,kind,text) VALUES(?,?,?,?,?)', ('hall@1', NOW - 60, NOW - 60, 'seen', 'Motion in the hall: A (already there).'))
+        e.run_once()
+        self.assertEqual(e.last['story'][0]['text'], 'Motion in the hall: A (already there).')
+        code, body = MAIN.answer(e, '')
+        self.assertEqual(body['story'][0]['kind'], 'seen')
+        self.assertEqual(ui_server.public_data(e, E.VERSION)['story'][0]['updated_at'], NOW - 60)
+
+
 if __name__ == '__main__':
     unittest.main()

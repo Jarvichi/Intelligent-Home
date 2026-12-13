@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.0] - 2026-12-13
+- Movement story: every explained motion event is logged (own table in `ih.db`, newest 200, at most 24 h) as "Motion in the hall: A or B." and rewritten to the resolved story when later evidence (elimination, Wi-Fi node, who was already moving) settles it, keeping the old text. After a person is moved by elimination, a prediction row names the rooms next to it. Returned as `story` in `/where` and `/api/where`.
+
 ## [0.17.0] - 2026-12-13
 - Elimination rule: with others home, each motion event is explained first by people already placed in that room (stay-put); otherwise the people placed in a linked room are the candidates. One candidate left: the motion is theirs and they move there, chaining along the room links, with the stay-put rule then predicting the sensorless rooms beyond. Several left: the person moved by motion in the last 2 minutes, else the one whose Wi-Fi node room is next to the motion room. Fresh motion now beats a stale Wi-Fi node reading, and the reading no longer drags them back, unless it is newer than the motion. Alone at home is unchanged.
 
