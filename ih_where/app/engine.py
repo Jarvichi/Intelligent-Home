@@ -724,7 +724,10 @@ class Engine:
         hint_rooms = {r for r, ent in tvs.items() if (states.get(ent) or {}).get('state') in TV_ON}
         for r, ent in pairs(self.opts.get('room_hint_entities')).items():
             r = valid_room(r)
-            if r and (states.get(ent) or {}).get('state') in ('on', 'playing'):
+            hs = states.get(ent) or {}
+            lc = _epoch(hs.get('last_changed'))
+            # on / playing, or a speaker that paused or went idle in the last 30 min (someone was just using it)
+            if r and (hs.get('state') in ('on', 'playing') or (hs.get('state') in ('paused', 'idle') and lc is not None and now - lc <= 1800)):
                 hint_rooms.add(r)
         stay = {}
         for who, a in people.items():

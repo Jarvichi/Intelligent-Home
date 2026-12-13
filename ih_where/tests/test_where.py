@@ -842,6 +842,12 @@ class BssidNode(unittest.TestCase):
                        extra={'input_boolean.snug_fire': st('on')})
         self.assertEqual(r['room'], 'snug')
 
+    def test_recently_paused_speaker_is_a_hint_but_an_old_one_is_not(self):
+        o = {'room_links': ['kitchen=snug'], 'room_hint_entities': ['snug=media_player.snug']}
+        r = self.run_a(self.A1, age=600, home=('person_a',), opts=o, extra={'media_player.snug': st('paused', lc=NOW - 300)})
+        self.assertEqual(r['room'], 'snug')
+        r = self.run_a(self.A1, age=600, home=('person_a',), opts=o, extra={'media_player.snug': st('paused', lc=NOW - 7200)})
+        self.assertNotEqual(r['room'], 'snug')
 
 
 class OddsBetweenPeopleTests(unittest.TestCase):

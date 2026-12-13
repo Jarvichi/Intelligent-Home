@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.1] - 2026-12-13
+- A hint entity (speaker, fire switch) that paused or went idle in the last 30 minutes now counts as a sign of use, as well as on / playing. The snug speaker (AirMusic) pauses while someone is still sitting there, and Where had placed Andrew in the utility room.
+
 ## [0.14.0] - 2026-12-02
 - Odds between people and on the floor plan (Andrew, 30 Nov 2026). A person confirmed (likely/certain) in a room now explains the motion there: every other person's odds for that room are scaled down (x0.3) and renormalised to 1. Every room is capped at 95 % (the rest goes to unknown). Away people get `p_away` 1.0 and no rooms. The Floor plan tab draws one avatar per room with odds above 5 %, opacity = odds, percent on hover, and lists the percentages below the plan. TVs, Apple TV and the snug TV already count as anyone-motion for every person. Not in this version: learning walking times from history, HomeKit/phone data.
 
