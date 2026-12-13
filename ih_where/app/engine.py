@@ -381,6 +381,7 @@ def best_room_guess(answer, odds, now, motion=None, last_known=None):
 
 
 STAY_QUIET_S = 120      # a sensor room quiet this long: the person has probably moved into a sensorless neighbour
+DARK_DEDUCE_W = 0.8     # weight a dark neighbour gets from quiet motion next door
 STAY_ROOM_SHARE = 0.15  # what the sensor room itself keeps once it has been quiet
 
 
@@ -416,7 +417,7 @@ def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     return {'dist': dist, 'dark': dark}
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None, near=None):
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None, near=None, dark_exits=None):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
@@ -453,6 +454,13 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
         add(track['room'], 2.0 * fade(max(0.0, now - track['at'])))
     for room, age in motion.items():
         add(room, (0.4 if others_home else 1.0) * fade(age))
+    # Deduction: motion in a sensor room that has gone quiet, with no sensored exit fired since, and a dark (sensorless) room next door:
+    # the person has probably stepped into the dark room.
+    for room, age in motion.items():
+        dark, watched = (dark_exits or {}).get(room, ([], []))
+        if dark and age >= STAY_QUIET_S and all(motion.get(x, float('inf')) >= age for x in watched):
+            for n in dark:
+                add(n, DARK_DEDUCE_W * (0.4 if others_home else 1.0) * fade(age) / len(dark))
     # Room lights: half the motion weight, fading over the window. A light that is merely still on adds a small flat weight,
     # capped at half the strongest other room so it never beats fresher motion, Wi-Fi or device reports.
     for room, age in ((lights or {}).get('fresh') or {}).items():
@@ -792,7 +800,9 @@ class Engine:
             a.update(room_probabilities(who, homes.get(who), sensor_motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
                                         stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who),
                                         {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}, wifi_reach(self.opts),
-                                        near_stale_lights(self.last_known.get(who), lights['stale'], adj)))
+                                        near_stale_lights(self.last_known.get(who), lights['stale'], adj),
+                                        {r: ([n for n in adj.get(r, ()) if n not in sensor_rooms], [n for n in adj.get(r, ()) if n in sensor_rooms])
+                                         for r in sensor_motion}))
         exclude_between_people(people)
         for who in list(people):
             people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))

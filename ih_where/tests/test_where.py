@@ -890,6 +890,21 @@ class TvDarkRoomTests(unittest.TestCase):
         self.assertGreater(dark['dist']['snug'], 0.8)
 
 
+class DarkDeductionTests(unittest.TestCase):
+    def test_quiet_motion_points_to_the_dark_neighbour(self):
+        W = 600
+        de = {'utility_room': (['snug'], ['kitchen'])}
+        p = lambda o, r: next((x['p'] for x in o['rooms'] if x['room'] == r), 0)
+        base = E.room_probabilities('p', True, {'utility_room': 300}, {}, {}, None, False, W, NOW)
+        ded = E.room_probabilities('p', True, {'utility_room': 300}, {}, {}, None, False, W, NOW, dark_exits=de)
+        self.assertEqual(p(base, 'snug'), 0)
+        self.assertGreater(p(ded, 'snug'), 0.1)
+        fresh = E.room_probabilities('p', True, {'utility_room': 60}, {}, {}, None, False, W, NOW, dark_exits=de)
+        self.assertEqual(p(fresh, 'snug'), 0)
+        moved = E.room_probabilities('p', True, {'utility_room': 300, 'kitchen': 100}, {}, {}, None, False, W, NOW, dark_exits=de)
+        self.assertEqual(p(moved, 'snug'), 0)
+
+
 class OddsBetweenPeopleTests(unittest.TestCase):
     def person(self, room, conf, rooms, home=True):
         return {'home': home, 'room': room, 'confidence': conf, 'rooms': rooms}
