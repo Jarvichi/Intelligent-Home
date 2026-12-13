@@ -120,3 +120,8 @@
 .fp-viewctl .fp-seg .fp-floor{min-height:40px}.fp-viewctl [hidden]{display:none}
 @media(max-width:520px){.fp-modes .fp-floor{min-width:0}.fp-seg .fp-floor{padding:0 10px}.fp-card-flat{padding:12px}}
 .iso-person.sprite .shadow{fill:#000;fill-opacity:.25}.iso-person.sprite.likely image{opacity:.6}
+
+.hs-odds{margin:2px 0 10px;padding-left:4px}.hs-odds summary{cursor:pointer;color:var(--ih-muted);font-size:13px}
+.hs-odds-row{display:grid;grid-template-columns:minmax(80px,1fr) 2fr 40px;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.hs-odds-bar{display:block;height:8px;border-radius:999px;background:var(--ih-surface-raised);overflow:hidden}
+.hs-odds-bar i{display:block;height:100%;background:var(--ih-accent)}.hs-odds-pct{text-align:right;color:var(--ih-muted)}

@@ -64,6 +64,13 @@
   }
 
   /* ---- Where ---- */
+  function oddsBox(p) {
+    const det = el('details', 'hs-odds'); det.open = true; det.append(el('summary', '', 'Where might ' + (p.person || p.name) + ' be? (rough odds)'));
+    p.odds.forEach((o) => { const r = el('div', 'hs-odds-row'), bar = el('span', 'hs-odds-bar'), fill = el('i'), pct = Math.round(o.p * 100);
+      fill.style.width = pct + '%'; bar.append(fill); r.append(el('span', 'hs-odds-name', o.room.replace(/_/g, ' ')), bar, el('span', 'hs-odds-pct', pct + '%')); det.append(r); });
+    if (p.moving) det.append(el('p', 'hs-muted', '→ ' + p.moving));
+    return det;
+  }
   function where(d) {
     if (!d.available) return unavailable('Where');
     const c = card('Who is home', d.source === 'where' ? 'Best guess from the house sensors; never certain.' : 'Home or away only. Rooms are not known yet.');
@@ -72,6 +79,7 @@
       const row = el('div', 'hs-row'), l = el('div'); l.append(el('b', '', p.person), el('div', 'hs-muted', p.text || (p.home === false ? 'Away' : '')));
       const tag = p.home === true ? (p.room ? p.room.replace(/_/g, ' ') + (p.confidence ? ' (' + p.confidence + ')' : '') : 'Home') : p.home === false ? 'Away' : 'Unknown';
       row.append(l, tagIcon(el('span', 'hs-tag ' + (p.home ? 'ok' : ''), tag))); c.append(row);
+      if (p.home !== false && (p.odds || []).length) c.append(oddsBox(p));
     }
     return c;
   }
@@ -263,6 +271,7 @@
       row('Temperature', o.temp === null || o.temp === undefined ? 'No data' : fmt(o.temp, '°') + (HEAT[o.heat] ? ' (' + HEAT[o.heat].toLowerCase() + ')' : ''));
       if (o.target !== null && o.target !== undefined) row('Target', fmt(o.target, '°'));
       row('Heating', o.heating ? 'On' : 'Not heating'); if (o.fire) row('Fire', 'Lit'); if (o.motion) row('Motion', 'Seen now');
+      (o.people || []).forEach((p) => { if ((p.odds || []).length) box.append(oddsBox(p)); });
       row('People', (o.people || []).length ? o.people.map((p) => p.name + (p.confidence && p.confidence !== 'high' ? ' (likely)' : '')).join(', ') : 'None placed here');
       (o.batteries || []).forEach((b) => row('Battery', b.name + (b.pct === null || b.pct === undefined ? '' : ' ' + Math.round(b.pct) + '%')));
       (o.openings || []).forEach((op) => row(op.name, op.kind === 'lock' ? (op.unlocked ? 'Unlocked' : 'Locked') : op.open ? 'Open' : 'Closed'));
