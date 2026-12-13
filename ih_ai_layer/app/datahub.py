@@ -31,3 +31,20 @@ class Hub:
             return out or None
         except (OSError, ValueError, AttributeError, TypeError):
             return None
+
+    def get(self, topic, params=None, timeout=20):
+        """0.13.0: generic GET <url>/data/<topic>?<params> with this add-on's token. -> the `data` object, or None when the hub cannot supply an answer
+        (not set up, hub down, 4xx/5xx, ok false, bad JSON). Never raises."""
+        topic = str(topic or '')
+        if not self.enabled or not topic.isalnum():
+            return None
+        q = {str(k): str(v)[:80] for k, v in (params or {}).items() if v not in (None, '')}
+        try:
+            url = '%s/data/%s%s' % (self.url, topic, '?' + urllib.parse.urlencode(q) if q else '')
+            req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + self.token})
+            with self.opener(req, timeout=timeout) as r:
+                doc = json.loads(r.read(MAX_BYTES))
+            data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+            return data if isinstance(data, dict) else None
+        except (OSError, ValueError, AttributeError, TypeError):
+            return None

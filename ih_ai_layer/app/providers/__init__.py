@@ -17,8 +17,9 @@ from .publicapis import PublicApis
 from .mcp import Mcp
 from .housemail import Email
 from .ollama import Ollama
+from .ih_data import IhData
 
-REGISTRY = {c.NAME: c for c in (Gemini, Groq, OpenRouter, Mistral, OpenAI, Pollinations, SerpApi, Serper, SteamStore, Igdb, Grok, Claude, PublicApis, Mcp, Email, Ollama)}
+REGISTRY = {c.NAME: c for c in (Gemini, Groq, OpenRouter, Mistral, OpenAI, Pollinations, SerpApi, Serper, SteamStore, Igdb, Grok, Claude, PublicApis, Mcp, Email, Ollama, IhData)}
 KEY_OPTIONS = {c.NAME: c.KEY_OPTION for c in REGISTRY.values()}      # provider -> flat option name that can hold its key (the settings hub fills these)
 
 

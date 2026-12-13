@@ -55,6 +55,8 @@ def _tag(v, default='-'):
 # only ('now' must not match 'know'). It sits BEFORE web_search so it wins ties; showtimes and api_search stay first.
 KEYWORDS = {
     'showtimes': ('showtime', 'showing', 'cinema', 'film', 'movie', 'odeon', 'screening', "what's on at", 'whats on at'),
+    'news': ('news', 'headline', 'headlines', 'top stories'),
+    'rail': ('train', 'trains', 'rail', 'railway', 'departures'),
     'api_search': ('public api', 'free api', 'open api', 'rest api', 'api for', 'an api', 'api that', 'api to'),
     'current_facts': ('price', 'cost', 'how much', 'release date', 'released', 'release', 'launch', 'when does', 'when will', 'when is', 'latest', 'news',
                       'today', 'tonight', 'this week', 'this month', 'this year', 'current', 'currently', 'now', 'still', 'upcoming', 'rumour', 'rumor',
@@ -62,11 +64,15 @@ KEYWORDS = {
     'web_search': ('search', 'look up', 'lookup', 'google', 'find out', 'latest', 'news', 'who is', 'what is', 'how much', 'when is'),
 }
 
+HUB_CAPS = ('news', 'rail')       # 0.13.0: answered by the ih_data hub provider first; the web-search path is the fallback
+NEWS_RE = re.compile(r'(?<![a-z0-9])(?:news|headlines?)(?![a-z0-9])', re.I)
+
+
 def _words(ws):
     return {w: re.compile(r'(?<![a-z0-9])' + re.escape(w) + r'(?![a-z0-9])') for w in ws}
 
 
-WORD_MATCH = {'current_facts': _words(KEYWORDS['current_facts'])}
+WORD_MATCH = {c: _words(KEYWORDS[c]) for c in ('current_facts', 'news', 'rail')}      # whole words: 'train' must not match 'training'
 BASE_KEYWORDS, BASE_WORD_MATCH = dict(KEYWORDS), dict(WORD_MATCH)
 
 
@@ -548,6 +554,10 @@ class Layer:
             w = self.agent_why.pop(rid, None)
             return out(False, "The agent for model '%s' did not answer%s." % (model, ' (%s)' % w if w else ''), owners[0],
                        dict({'model': model}, **({'error': w} if w else {})))
+        if cap == 'current_facts' and classified and NEWS_RE.search(text) and self.ranked('news'):
+            cap = 'news'                  # 0.13.0: a news question goes to the ih_data hub first
+        if cap in HUB_CAPS:
+            return self._hub_first(cap, text, rid, ctx or {}, caller, route, trace_spans if trace_id else None, route_span_id, out)
         if cap == 'current_facts':
             return self._current_facts(text, rid, ctx or {}, caller, route, trace_spans if trace_id else None, route_span_id, out)
         if cap is None:
@@ -576,6 +586,24 @@ class Layer:
         self.counts['agents_failed'] += 1
         w = self.agent_why.pop(rid, None)
         return out(False, "The agents for '%s' did not answer (%d tried)." % (cap, tried), None, {'error': w} if w else None)
+
+    def _hub_first(self, cap, text, rid, ctx, caller, route, spans, parent, out):
+        """0.13.0: ask the ih_data hub provider once; anything but a live answer (no provider, shadow, hub down, nothing relevant) falls back to the old
+        path (web search, then general_qa)."""
+        order = [] if self.opts['shadow'] else self.ranked(cap)[:1]
+        for name in order:
+            a0 = self.clock()
+            route.update(candidates=1, tries=1, agent=name)
+            ans = self._ask(name, text, cap, ctx, rid, None, caller, spans, parent)
+            self._record(cap, name, ans is not None, (self.clock() - a0) * 1000)
+            if ans is not None:
+                with self.lock:
+                    self.recent[rid] = (cap, name)
+                    while len(self.recent) > 500:
+                        self.recent.popitem(last=False)
+                return out(True, ans, name, {'mode': 'live', 'source': 'ih_data'})
+            self.agent_why.pop(rid, None)
+        return self._current_facts(text, rid, ctx, caller, route, spans, parent, out)
 
     def _search(self, query, rid, caller, spans, parent):
         """Ask the best live web_search agent (Serper first, then the others by score). -> (rows, agent name or None). One 'search' span; the query is never logged."""
