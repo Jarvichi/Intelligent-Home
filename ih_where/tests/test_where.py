@@ -862,6 +862,21 @@ class WifiReachTests(unittest.TestCase):
         self.assertLess(p(shared, 'kitchen'), p(plain, 'kitchen'))
 
 
+class NearLightTests(unittest.TestCase):
+    def test_near_helper(self):
+        adj = {'hall': {'robs_room'}}
+        self.assertEqual(E.near_stale_lights(('hall', 1), {'robs_room', 'kitchen'}, adj), {'robs_room'})
+        self.assertEqual(E.near_stale_lights(None, {'kitchen'}, adj), set())
+
+    def test_near_light_weighs_more(self):
+        W = 600
+        lt = {'fresh': {}, 'stale': {'robs_room'}}
+        a = E.room_probabilities('p', True, {'hall': 30}, {}, {}, None, False, W, NOW, lights=lt)
+        b = E.room_probabilities('p', True, {'hall': 30}, {}, {}, None, False, W, NOW, lights=lt, near={'robs_room'})
+        p = lambda o: next(x['p'] for x in o['rooms'] if x['room'] == 'robs_room')
+        self.assertGreater(p(b), p(a))
+
+
 class OddsBetweenPeopleTests(unittest.TestCase):
     def person(self, room, conf, rooms, home=True):
         return {'home': home, 'room': room, 'confidence': conf, 'rooms': rooms}

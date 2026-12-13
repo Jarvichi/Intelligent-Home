@@ -22,6 +22,7 @@ WIFI_NODE_MAX_S = 6 * 3600  # a phone stays on its Wi-Fi node (sticky) and repor
 RESTART_GRACE_S = 300  # a light change this close to the add-on start is probably an HA restart artefact, not a person
 RESTART_BURST = 20     # this many non-light entities changing within ~30 s of a light = an HA restart, not a person
 LIGHT_FACTOR = 0.5     # a light is weaker evidence than motion: half the motion weight
+LIGHT_NEAR_W = 0.8     # a long-on light in the room (or beside the room) where this person was last firmly placed
 LIGHT_STALE_W = 0.2    # a light that has simply been on for longer than the window
 TV_ON = ('on', 'playing', 'paused', 'idle', 'buffering')  # a TV that is awake; 'off', 'standby', 'unavailable' give no signal
 
@@ -341,6 +342,13 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
             'text': '%s: home, room unknown. Recent motion cannot identify who moved.' % name}
 
 
+def near_stale_lights(last, stale, adj):
+    """Rooms with a long-on light that are where `last` (room, epoch) says the person was last firmly placed, or next to it."""
+    if not last:
+        return set()
+    return {r for r in stale if r == last[0] or r in adj.get(last[0], set())}
+
+
 def best_room_guess(answer, odds, now, motion=None, last_known=None):
     """A room beats 'unknown' (Andrew, 30 Nov 2026). If the person is home but the answer names no room, and the rough odds
     hold any room with p > 0 (even when 'unknown' has the higher share), name the best one, weak. Pure; returns a new answer or the
@@ -403,7 +411,7 @@ def stay_put(room, at, now, adj, sensor_rooms, seen, hints=None):
     return {'dist': dist, 'dark': dark}
 
 
-def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None):
+def room_probabilities(person, home, motion, signals, ages, track, others_home, window_s, now, stay=None, stay_age=0, kind=None, lights=None, reach=None, near=None):
     """Rough, rule-of-thumb odds per room for one person: {'rooms': [{'room','p'}...], 'moving': {...} or None}.
     NOT a measured probability. Weights: a device report 3, a followed path end 2, recent motion 1 (0.4 when other
     residents are home, as motion cannot say who), each fading to 0 over the window; 'unknown' always keeps 1."""
@@ -446,7 +454,8 @@ def room_probabilities(person, home, motion, signals, ages, track, others_home, 
         add(room, LIGHT_FACTOR * (0.4 if others_home else 1.0) * fade(age))
     cap = 0.5 * max(w.values()) if w else None
     for room in sorted((lights or {}).get('stale') or ()):
-        add(room, LIGHT_STALE_W if cap is None else min(LIGHT_STALE_W, cap))
+        weight = LIGHT_NEAR_W if room in (near or ()) else LIGHT_STALE_W
+        add(room, weight if cap is None else min(weight, cap))
     total = sum(w.values()) + 1.0
     rooms = [{'room': r, 'p': round(v / total, 3)} for r, v in sorted(w.items(), key=lambda x: -x[1])]
     rooms.append({'room': 'unknown', 'p': round(1.0 / total, 3)})
@@ -776,7 +785,8 @@ class Engine:
             others_home = any(h is not False for q, h in homes.items() if q != who)
             a.update(room_probabilities(who, homes.get(who), sensor_motion, signals, ages, by_person.get(who), others_home, self.window_s(), now,
                                         stay[who][0]['dist'] if who in stay else None, now - stay[who][1][1] if who in stay else 0, kinds.get(who),
-                                        {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}, wifi_reach(self.opts)))
+                                        {'fresh': {r: f['age'] for r, f in lights['fresh'].items()}, 'stale': set(lights['stale'])}, wifi_reach(self.opts),
+                                        near_stale_lights(self.last_known.get(who), lights['stale'], adj)))
         exclude_between_people(people)
         for who in list(people):
             people[who] = best_room_guess(people[who], people[who].get('rooms'), now, motion, self.last_known.get(who))
