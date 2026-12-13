@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.4] - 2026-12-13
+- Logging: every failure line now carries the error message, not just its type (`usage count failed: OperationalError: database is locked`), limited to one line a minute per kind with a `(+N more)` count, and the start-up line gives the data path, database and topics. Uses the new `ihlib.log.report` and `ihlib.log.startup` (standard for all add-ons). Found when the page went blank on 13 Dec 2026 and the log only said `OperationalError`.
+
 ## [0.14.3] - 2026-12-11
 - Health page: `GET /health` (client token needed) and a new Topic health card on the ingress page list every topic with the last good time, age, limit, stale flag, status (`ok`, `failing`, `stale`, `no data yet`) and the last provider problem (the error TYPE only, never a URL or token). The topic list is read from the provider list, so new providers appear by themselves. Outcomes are kept in a new table `health` (migration 4); the costs collector reports too. A topic is stale when it had a good answer, its newest outcome is a failure and the last good answer is older than its limit (`stale_limit_h`, default 6; per topic `stale_limits` lines `topic:hours`). A topic nobody asks for is never stale.
 - Stale alerts, OFF by default (`stale_alerts: false`): when on, with `alert_bot_token` and `alert_channel_id` set, one Discord message per topic per stale episode (reminder at most every 24 h, nothing on recovery). The check runs every 10 minutes. Nothing else changes.

@@ -4,11 +4,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from ihlib import db as ihdb
+from ihlib import log as ihlog
 from ihlib.ha import HA
 import hub as H
 import ui_server
 
-VERSION = '0.14.3'
+VERSION = '0.14.4'
 DATA = os.environ.get('IHDATA_DATA', '/data')
 PORT = int(os.environ.get('IHDATA_PORT', '8870'))
 UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
@@ -77,14 +78,14 @@ def main():
     hub = H.Hub(d, HA(), opts, log=lg.info, rail_db=os.path.join(DATA, 'rail.sqlite'), showtimes_cache=os.path.join(DATA, 'showtimes.json'),
                  places_cache=os.path.join(DATA, 'places.json'), lookup_cache=os.path.join(DATA, 'lookup.json'),
                  metoffice_path=os.path.join(DATA, 'metoffice_shadow.json'))
-    lg.info('ih_data %s starting (read-only; %d client token(s); topics: %s)', VERSION, len(hub.clients), ', '.join(t['topic'] for t in hub.topics()))
+    ihlog.startup(lg.info, 'ih_data', VERSION, data=DATA, db=os.path.join(DATA, 'ih.db'), clients=len(hub.clients), topics=','.join(t['topic'] for t in hub.topics()))
 
     def nightly():
         while True:
             try:
                 ihdb.snapshot(os.path.join(DATA, 'ih.db'), os.path.join(DATA, 'backup'))
             except Exception as e:
-                lg.info('snapshot failed (%s)', type(e).__name__)
+                ihlog.report(lg.info, 'snapshot', e)
             time.sleep(86400)
     threading.Thread(target=nightly, daemon=True).start()
 
@@ -95,7 +96,7 @@ def main():
                 hub.health.ok('costs')
             except Exception as e:
                 hub.health.error('costs', e)
-                lg.info('costs collect failed (%s)', type(e).__name__)
+                ihlog.report(lg.info, 'costs collect', e)
             time.sleep(900)
     threading.Thread(target=collect_costs, daemon=True).start()
 
@@ -106,7 +107,7 @@ def main():
                 for t in hub.health.check_alerts():
                     lg.info('stale alert sent for %s', t)
             except Exception as e:
-                lg.info('stale check failed (%s)', type(e).__name__)
+                ihlog.report(lg.info, 'stale check', e)
     threading.Thread(target=watch_stale, daemon=True).start()
     threading.Thread(target=ui_server.make_server(hub, VERSION, UI_PORT, PORT).serve_forever, daemon=True).start()
     Server(('0.0.0.0', PORT), make_handler(hub)).serve_forever()

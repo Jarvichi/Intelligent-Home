@@ -10,6 +10,7 @@ a reminder at most every ALERT_REPEAT_S; nothing is sent when a topic recovers.
 import time
 
 from ihlib import discord
+from ihlib import log as ihlog
 
 MIGRATION = 'CREATE TABLE health(topic TEXT PRIMARY KEY, last_ok REAL, last_error REAL, last_error_kind TEXT, errors_total INTEGER NOT NULL DEFAULT 0, alerted_at REAL)'
 DEFAULT_LIMIT_S = 6 * 3600
@@ -54,7 +55,7 @@ class Health:
         try:
             self.db.execute(sql, args)
         except Exception as e:
-            self.log('health save failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'health save', e)
 
     def limit(self, topic):
         return self.limits.get(topic, self.default_limit)
@@ -99,7 +100,7 @@ class Health:
             try:
                 discord.post(self.token, self.channel, text, self.opener)
             except Exception as e:
-                self.log('stale alert failed (%s)' % type(e).__name__)
+                ihlog.report(self.log, 'stale alert', e)
                 continue
             self._write(x['topic'], 'UPDATE health SET alerted_at=? WHERE topic=?', (now, x['topic']))
             sent.append(x['topic'])
