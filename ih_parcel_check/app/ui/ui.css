@@ -50,3 +50,4 @@
 .pc-yes{color:var(--ih-ok,inherit)}
 .pc-unsure{color:var(--ih-warn,inherit)}
 @media(max-width:700px){.pc-table th,.pc-table td{padding:7px 6px;font-size:13px}}
+.pc-pic{display:block;width:120px;max-width:100%;height:auto;border-radius:var(--ih-radius-control);border:1px solid var(--ih-line)}

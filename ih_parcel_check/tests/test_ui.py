@@ -74,6 +74,33 @@ class Server(unittest.TestCase):
         st = json.loads(get(port, "/status")[1])
         self.assertIn("seen", st); self.assertTrue(st["dry"])
 
+    def test_picture_sent_to_the_ai_is_kept_listed_and_served_to_the_page_only(self):
+        main.PICS_DIR = os.path.join(self.d, "pics"); now = int(time.time()); cams = ["side_door"]
+        rec = {"time": now, "check": "parcel", "file": "side_door_20261214_192108.jpg", "verdict": "yes", "raw": "Yes.", "seconds": 2}
+        rec["pic"] = main.save_pic(b"JPEGDATA", rec, cams)
+        self.assertEqual(rec["pic"], "%d-side_door.jpg" % now)
+        main.db_add_verdict(rec, cams, "gemini")
+        main.db_add_verdict({"time": now - 60, "check": "parcel", "file": "side_door_1.jpg", "verdict": "no", "raw": "No", "seconds": 1}, cams)  # no picture kept
+        ui, api = self.start(True), self.start(False)
+        v = json.loads(get(ui, "/api/data")[1])["verdicts"]
+        self.assertEqual(v[0]["pic"], rec["pic"]); self.assertEqual(v[1]["pic"], "")
+        self.assertEqual(get(ui, "/api/pic/" + rec["pic"]), (200, b"JPEGDATA"))
+        for bad in ("../ih.db", "..%2Fih.db", "nope.jpg", "1-x.png", rec["pic"] + "/x"):
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                get(ui, "/api/pic/" + bad)
+            self.assertEqual(cm.exception.code, 404)
+        self.assertNotIn(b"JPEGDATA", get(api, "/api/pic/" + rec["pic"])[1])   # the API port never serves pictures
+
+    def test_only_the_newest_pictures_are_kept(self):
+        main.PICS_DIR = os.path.join(self.d, "pics2"); main.KEEP_PICS = 3
+        try:
+            for i in range(6):
+                name = main.save_pic(b"x", {"time": 1800000000 + i, "file": "side_door_1.jpg"}, ["side_door"])
+        finally:
+            main.KEEP_PICS = 200
+        self.assertEqual(len(os.listdir(main.PICS_DIR)), 3)
+        self.assertIn("1800000005-side_door.jpg", os.listdir(main.PICS_DIR))
+
     def test_non_gateway_refused(self):
         port = self.start(True, peer="172.30.32.2")
         for path in ("/", "/api/data"):

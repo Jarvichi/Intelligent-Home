@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0] - 2026-12-14
+- The verdicts table has a new "Picture sent" column: a small copy of the exact picture the AI was shown for each verdict; tap it to open it full size. Copies are kept in the add-on's own `/data/pics` (newest 200), because the original pictures are cleaned up after a few days. Verdicts from before this version show "No picture kept".
+- Pictures are only served to the add-on's own ingress page (`/api/pic/<name>`, names checked), never on the API port.
+
 ## [0.6.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
