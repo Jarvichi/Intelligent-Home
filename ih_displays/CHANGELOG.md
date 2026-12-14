@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.5] - 2026-12-14
+- Fixed a memory/file-descriptor leak (about 5 MB per minute while polled). `last_good.LastGood` used the shared `ihlib.db` cache, which keeps one SQLite connection per thread, but feeds are read on a fresh pool/request thread every poll, so every poll left an open connection behind until the process hit its file limit and `sqlite3.OperationalError: unable to open database file` made the feeds return `complete: false`. Each cache call now releases its thread's connection. Regression test: `tests/test_no_leak.py`.
+
 ## [0.13.4] - 2026-12-14
 - The battery "dropping out, battery?" task now needs 4 solo drop-outs in 2 days (was 2). A reboot or cloud blip made the Eufy cameras show it. Constant `DROPOUT_WARN` in `app/battery_tasks.py`.
 
