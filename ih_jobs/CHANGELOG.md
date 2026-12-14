@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.45.2] - 2026-12-14
+- `property_alert` honours the pause flag from the ih_data Property page (ih_data 0.20.0): while the hub answer has `paused: true` no DM is sent, and new and pending listings are recorded as seen, so resuming never floods. Dry mode logs what it would record. No new option, token or access. Nothing else changes.
+
 ## [0.45.1] - 2026-12-14
 - Fix: the add-on options `data_url` and `data_token` now reach the plugins (`ctx.option`). They were in the schema but never copied into the options the plugin host passes on, so `property_alert` always said "not set". Side effect to know: `bus_watch` and `car_charge`, which already read these two options, now use the Data hub for their route and places lookups when both are set (as their docs describe), instead of their direct fallback.
 

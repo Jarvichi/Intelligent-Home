@@ -50,6 +50,34 @@ class T(unittest.TestCase):
         self.assertEqual(self.dc.sent, [])
         self.assertEqual(self.states(), {'1': 'baseline', '2': 'baseline'})
 
+    def test_paused_sends_nothing_records_seen_and_resume_does_not_flood(self):
+        pa.run(self.ctx(Http([L(1)])))
+        h = Http([L(1), L(2), L(3)]); h.doc['data']['paused'] = True
+        self.assertTrue(pa.run(self.ctx(h)))
+        self.assertEqual(self.dc.sent, [])
+        self.assertEqual(self.states(), {'1': 'baseline', '2': 'baseline', '3': 'baseline'})
+        self.assertTrue(pa.run(self.ctx(Http([L(1), L(2), L(3)]))))                    # resumed: the same listings are not new
+        self.assertEqual(self.dc.sent, [])
+        pa.run(self.ctx(Http([L(1), L(2), L(3), L(4)])))
+        self.assertEqual(len(self.dc.sent), 1)                                          # only the genuinely new one
+
+    def test_paused_covers_pending_retries_and_dry_writes_nothing(self):
+        pa.run(self.ctx(Http([L(1)])))
+        d = Discord(); d.fail = True
+        pa.run(self.ctx(Http([L(1), L(2)]), discord=d))
+        self.assertEqual(self.states()['2'], 'pending')
+        h = Http([L(1), L(2)]); h.doc['data']['paused'] = True
+        pa.run(self.ctx(h, dry=True))
+        self.assertEqual(self.states()['2'], 'pending')
+        pa.run(self.ctx(h))
+        self.assertEqual((self.states()['2'], self.dc.sent), ('baseline', []))
+
+    def test_search_change_while_paused_still_baselines_quietly(self):
+        pa.run(self.ctx(Http([L(1)], sid='a')))
+        h = Http([L(8), L(9)], sid='b'); h.doc['data']['paused'] = True
+        pa.run(self.ctx(h))
+        self.assertEqual(self.states(), {'8': 'baseline', '9': 'baseline'})
+
     def test_new_listing_alerted_once_only(self):
         pa.run(self.ctx(Http([L(1)])))
         h = Http([L(1), L(2, price=375000, beds=4, addr='Silver Street')])

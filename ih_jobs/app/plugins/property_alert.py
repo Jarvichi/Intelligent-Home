@@ -3,6 +3,7 @@ The search itself (area, max price, min bedrooms, radius) and the RapidAPI key a
 the hub (add-on options data_url + data_token; the hub client needs the topic) and remembers which listing ids it has already seen.
 Rules:
   * The FIRST run (and the first run after the saved search changes: the hub's search_id differs) records what is there as seen and sends NOTHING (no flood).
+  * While the hub says `paused: true` (the toggle on the ih_data Property page) nothing is sent: new and pending listings are recorded as seen, so resuming does not flood.
   * A listing id is alerted at most once, ever. Its row is marked sent BEFORE the DM goes out and put back to pending only if the send fails (a crash loses an
     alert, it never repeats one). A pending listing is retried on the next run while it is still in the hub answer.
   * One short DM per new listing (price, bedrooms, type, address, Rightmove link). More than max_per_run new at once: the newest max_per_run are sent and one
@@ -118,6 +119,14 @@ def run(ctx):
     new = [r for r in todo if r['id'] not in known]
     ctx.log('%d listings, %d new, %d to retry' % (len(rows), len(new), len(todo) - len(new)))
     if not todo:
+        return True
+    if data.get('paused') is True:               # paused on the ih_data Property page: record as seen, send nothing, so resuming never floods
+        if ctx.dry:
+            ctx.log('[DRY] paused: would record %d listings as seen and send nothing' % len(todo))
+            return True
+        with db.tx() as c:
+            c.executemany('INSERT OR REPLACE INTO seen(id, first_seen, state, price) VALUES (?,?,?,?)', [(r['id'], now, 'baseline', r.get('price')) for r in todo])
+        ctx.log('paused: recorded %d listings as seen, no DMs' % len(todo))
         return True
     cap = max(1, int(s['max_per_run']))
     send, extra = todo[-cap:], todo[:-cap]      # rows are oldest first: keep the newest `cap`

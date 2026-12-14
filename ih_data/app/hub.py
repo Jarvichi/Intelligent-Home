@@ -50,7 +50,7 @@ def parse_client_topics(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None, streaming_opener=None, streaming_cache=None, apple_music_opener=None, apple_music_cache=None, property_opener=None, property_cache=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None, streaming_opener=None, streaming_cache=None, apple_music_opener=None, apple_music_cache=None, property_opener=None, property_cache=None, property_settings=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
@@ -64,7 +64,7 @@ class Hub:
         self.flight_schedule = flight_schedule.FlightSchedule(opts, clock=clock, opener=flight_schedule_opener)
         self.streaming = streaming.Streaming(opts, clock=clock, opener=streaming_opener, cache_path=streaming_cache)
         self.apple_music = apple_music_search.AppleMusic(opts, clock=clock, opener=apple_music_opener, cache_path=apple_music_cache)
-        self.property = property_search.PropertySearch(opts, clock=clock, opener=property_opener, cache_path=property_cache)
+        self.property = property_search.PropertySearch(opts, clock=clock, opener=property_opener, cache_path=property_cache, settings_path=property_settings)
         self.games = games.Games(opts, clock=clock, opener=games_opener, psn_titles=games_psn)
         self._cache = {}
         self.health = health.Health(db, opts, lambda: list(PROVIDERS), clock=clock, log=log)
@@ -195,13 +195,21 @@ class Hub:
         except Exception:
             pass
         if rows and now - rows[0][0] <= getattr(p, 'STALE_KEEP_S', STALE_KEEP_S):
-            return 200, {'topic': topic, 'ok': True, 'data': json.loads(rows[0][1]), 'fetched_at': rows[0][0], 'age_s': int(now - rows[0][0]), 'cached': True, 'stale': True}
+            kept = json.loads(rows[0][1])
+            if topic == 'property_search' and isinstance(kept, dict):
+                kept['paused'] = self.property.paused         # the pause flag is never taken from an old answer
+            return 200, {'topic': topic, 'ok': True, 'data': kept, 'fetched_at': rows[0][0], 'age_s': int(now - rows[0][0]), 'cached': True, 'stale': True}
         return 503, {'topic': topic, 'ok': False, 'error': 'no data available'}
 
     def text(self, topic, body):
         p = PROVIDERS.get(topic.partition('/')[0])
         fn = getattr(p, 'text', None)
         return fn(body['data']) if fn and body.get('ok') else json.dumps(body)
+
+    def property_changed(self):
+        """The saved property search or the alert pause flag changed: forget the short answer cache so the next ask sees it at once."""
+        for k in [k for k in self._cache if k.startswith('property_search?')]:
+            self._cache.pop(k, None)
 
     def card(self):
         """Weather card for the ingress page, or None."""

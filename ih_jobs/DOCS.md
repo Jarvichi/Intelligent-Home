@@ -463,6 +463,7 @@ List it in `plugins`: `{"name": "property_alert", "live": false, "settings": "{\
 - Needs the add-on options `data_url` and `data_token` (an ih_data client, not limited by `client_topics` to other topics) and the option named by `token_option` (Discord bot token).
 - Settings (JSON): `user_id` (required), `token_option` (`discord_token`), `minutes` (720), `max_per_run` (5), `sample` (1; dry run only: sample messages shown before the baseline exists).
 - Dry (default): reads the hub, logs `[DRY] ...` lines with the message it would send (or the baseline it would record), writes and sends nothing. Go live by setting `live: true` after a dry run looks right.
+- Paused (0.45.2): the Property tab of the ih_data page has a pause switch. While the hub says `paused: true` this plugin sends nothing and records new and pending listings as seen (so resuming does not flood). The switch lives in ih_data's own storage; this add-on never writes ih_data.
 - Storage: `/data/property_alert/property_alert.db` (listing ids, state, price; no addresses, no secrets). Rollback: set the plugin dry or remove it; to start over delete that file (the next live run records a new baseline).
 - Example values here are fake; the real postcode and limits live only in the ih_data options.
 

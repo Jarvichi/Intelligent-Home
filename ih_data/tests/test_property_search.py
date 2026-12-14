@@ -155,6 +155,127 @@ class T(unittest.TestCase):
         o = P.PropertySearch({'rapidapi_key': 'k', 'property_area': 'x', 'property_radius': 2.2, 'property_added_days': 5, 'property_max_pages': 9})
         self.assertEqual((o.radius, o.added, o.pages), (3.0, 7, 3))
 
+    # ---- Property tab: saved search override, pause flag, page endpoints (fake values only) ----
+    def make_s(self, opts=None):
+        h = self.make(opts)
+        d = os.path.dirname(self.path)
+        self.sp = os.path.join(d, 'property_settings.json')
+        return H.Hub(h.db, None, dict({'clients': ['t:' + TOK], 'rapidapi_key': 'rapid-secret', 'property_area': 'XX19', 'property_max_price': 450000, 'property_min_beds': 3}, **(opts or {})),
+                     clock=lambda: self.t[0], property_opener=self.op, property_cache=self.path, property_settings=self.sp)
+
+    FORM = {'area': 'ZZ9', 'max_price': 275000, 'min_beds': 2, 'radius': 5, 'added_days': 3}
+
+    def test_save_overrides_options_and_changes_search_id(self):
+        h = self.make_s()
+        a = self.ask(h)[1]['data']
+        self.assertEqual(h.property.get_settings()['source'], 'options')
+        h.property.save_search(self.FORM)
+        h.property_changed()
+        b = self.ask(h)[1]['data']
+        self.assertNotEqual(a['search']['search_id'], b['search']['search_id'])                 # the alert plugin re-baselines on this
+        self.assertEqual((b['search']['max_price'], b['search']['min_beds'], b['search']['radius_miles'], b['search']['added_days']), (275000, 2, 5.0, 3))
+        self.assertEqual(h.property.get_settings()['source'], 'page')
+        urls = [r.full_url for r in self.op.reqs]
+        self.assertTrue(any('location=ZZ9' in u for u in urls))                                 # the new area, looked up once
+        self.assertTrue(any('max_price=275000' in u and 'search_radius=5.0' in u for u in urls))
+        self.assertNotIn('ZZ9', json.dumps(b))                                                   # the area is never in the topic answer
+
+    def test_override_survives_restart_and_reset_restores_options(self):
+        h = self.make_s()
+        sid0 = self.ask(h)[1]['data']['search']['search_id']
+        h.property.save_search(dict(self.FORM, area='outcode^77'))
+        h2 = H.Hub(h.db, None, {'clients': ['t:' + TOK], 'rapidapi_key': 'k', 'property_area': 'XX19', 'property_max_price': 450000, 'property_min_beds': 3},
+                   clock=lambda: self.t[0], property_opener=self.op, property_cache=self.path, property_settings=self.sp)
+        self.assertEqual((h2.property.ident, h2.property.area, h2.property.max_price), ('OUTCODE^77', '', 275000))     # an identifier needs no lookup
+        h2.property.reset_search()
+        self.assertFalse(os.path.exists(self.sp) and json.load(open(self.sp))['search'])
+        self.assertEqual(self.ask(h2)[1]['data']['search']['search_id'], sid0)                      # same as the options search: same id, cache reused
+
+    def test_save_validates(self):
+        ps = self.make_s().property
+        for bad in ({}, dict(self.FORM, area='  '), dict(self.FORM, radius=2), dict(self.FORM, added_days=5), dict(self.FORM, max_price=-1), dict(self.FORM, min_beds=99),
+                    dict(self.FORM, max_price='abc'), dict(self.FORM, min_beds=True), 'x'):
+            with self.assertRaises(ValueError):
+                ps.save_search(bad)
+        self.assertEqual(ps.get_settings()['source'], 'options')
+        self.assertFalse(os.path.exists(self.sp))
+        ps.save_search(dict(self.FORM, area='Fake\x00 Town\n'))
+        self.assertEqual(ps.area, 'Fake Town')
+
+    def test_pause_flag_in_answer_survives_restart_and_keeps_search_id(self):
+        h = self.make_s()
+        d = self.ask(h)[1]['data']
+        self.assertIs(d['paused'], False)
+        h.property.set_paused(True); h.property_changed()
+        e = self.ask(h)[1]['data']
+        self.assertIs(e['paused'], True)
+        self.assertEqual(d['search']['search_id'], e['search']['search_id'])                       # pausing is not a new search
+        self.assertEqual(e['count'], d['count'])
+        h2 = H.Hub(h.db, None, {'clients': ['t:' + TOK], 'rapidapi_key': 'k', 'property_area': 'XX19'}, clock=lambda: self.t[0], property_opener=self.op, property_cache=self.path, property_settings=self.sp)
+        self.assertTrue(h2.property.paused)
+        self.assertTrue(self.make(opts={'property_area': ''}) and self.ask(self.make({'property_area': ''}))[1]['data']['paused'] is False)    # not-configured answers carry it too
+
+    def test_pause_not_taken_from_an_old_kept_answer(self):
+        h = self.make_s()
+        self.ask(h)
+        h.property.set_paused(True); h.property_changed()
+        self.t[0] += 5 * 3600
+        self.op.fail = {'/buy/property-for-sale': 500}
+        h.property.cache.clear()                                                               # force the provider to fail, so the hub serves its last good answer
+        st, b = self.ask(h)
+        self.assertEqual((st, b['stale']), (200, True))
+        self.assertIs(b['data']['paused'], True)
+
+    def test_view_never_calls_upstream_and_shows_usage(self):
+        h = self.make_s()
+        v = h.property.view(self.t[0])
+        self.assertEqual((v['listings'], v['updated_at'], v['configured']), ([], None, True))
+        self.assertEqual(self.op.reqs, [])
+        self.ask(h); n = len(self.op.reqs)
+        self.t[0] += 3 * 86400                                                                   # older than the cache time: still shown, still no call
+        v = h.property.view(self.t[0])
+        self.assertEqual((len(v['listings']), len(self.op.reqs)), (2, n))
+        self.assertEqual((v['usage']['used'], v['usage']['cap']), (n, 150))
+        self.assertEqual(h.property.usage(self.t[0] + 40 * 86400)['used'], 0)                     # a new month counts from zero
+
+    def test_ui_endpoints(self):
+        import threading, ui_server, urllib.request
+        h = self.make_s()
+        srv = ui_server.make_server(h, 'x', 0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def call(path, body=None, ctype='application/json', method=None):
+                data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
+                req = urllib.request.Request('http://127.0.0.1:%d%s' % (port, path), data=data, headers={'Content-Type': ctype}, method=method)
+                try:
+                    with urllib.request.urlopen(req) as r:
+                        return r.status, json.loads(r.read())
+                except urllib.error.HTTPError as e:
+                    return e.code, None
+            # the test client is 127.0.0.1, not the ingress peer: everything is refused, nothing is written
+            self.assertEqual(call('/api/property')[0], 403)
+            self.assertEqual(call('/api/property/search', self.FORM)[0], 403)
+            self.assertFalse(os.path.exists(self.sp))
+            ui_server.PEER = '127.0.0.1'
+            st, v = call('/api/property')
+            self.assertEqual((st, v['settings']['source'], v['usage']['cap']), (200, 'options', 150))
+            self.assertEqual(call('/api/property/search', self.FORM)[0], 200)
+            self.assertEqual(call('/api/property/search', dict(self.FORM, radius=2))[0], 400)
+            self.assertEqual(call('/api/property/search', b'not json')[0], 400)
+            self.assertEqual(call('/api/property/search', self.FORM, ctype='text/plain')[0], 415)
+            self.assertEqual(call('/api/property/search', b'{"area":"' + b'x' * 5000 + b'"}')[0], 413)
+            self.assertEqual(call('/api/property/pause', {'paused': 'yes'})[0], 400)
+            self.assertEqual(call('/api/property/pause', {'paused': True})[0], 200)
+            self.assertIs(call('/api/property')[1]['settings']['paused'], True)
+            self.assertIs(self.ask(h)[1]['data']['paused'], True)                              # the hub's short cache was cleared
+            self.assertEqual(call('/api/property/refresh', {})[0], 200)
+            self.assertEqual(call('/api/property/reset', {})[0], 200)
+            self.assertEqual(call('/api/property/nope', {})[0], 404)
+        finally:
+            ui_server.PEER = '172.30.32.2'
+            srv.shutdown()
+
 
 if __name__ == '__main__':
     unittest.main()
