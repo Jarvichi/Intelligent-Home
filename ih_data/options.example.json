@@ -39,6 +39,7 @@
   "flight_schedule_monthly_cap": 150,
   "rapidapi_key": "",
   "streaming_monthly_cap": 900,
+  "apple_music_monthly_cap": 90,
   "timezone": "Europe/London",
   "serpapi_key": "",
   "showtimes_default_cinema": "",

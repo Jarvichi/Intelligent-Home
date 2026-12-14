@@ -134,7 +134,7 @@ def parse_data_tokens(v):
 
 # What an assistant may ask the Data hub unless the owner lists topics for it in `data_topics` (default deny: anything not named here is refused
 # in this add-on BEFORE the hub is called; the hub's own client_topics list is the second lock). House and private topics (car, fires, costs, games) are NOT here.
-DEFAULT_DATA_TOPICS = ('weather', 'news', 'rail', 'bus', 'flights', 'flight_schedule', 'streaming', 'showtimes', 'places', 'route', 'lookup')
+DEFAULT_DATA_TOPICS = ('weather', 'news', 'rail', 'bus', 'flights', 'flight_schedule', 'streaming', 'apple_music_search', 'showtimes', 'places', 'route', 'lookup')
 _DAY, _CODE, _NUM = r'\d{4}-\d{2}-\d{2}', r'[A-Za-z0-9]{2,8}', r'\d{1,2}'
 # Per topic: allowed params -> value pattern, and the required ones. A topic with a spec accepts nothing else (no booking reference, no free fields).
 # Topics without a spec (granted later by the owner) keep the generic check only. `how` is the one-line hint shown by the topic list.
@@ -146,6 +146,7 @@ DATA_SPECS = {
     'flights': ({'callsign': _CODE, 'flight': _CODE}, (), 'callsign=<BAW123 or flight number BA123>: live position only'),
     'flight_schedule': ({'flight': _CODE, 'date': _DAY}, ('flight', 'date'), 'flight=<BA2037>, date=<YYYY-MM-DD>: times, terminal, gate, status'),
     'streaming': ({'title': r"[\w .,:'&!?-]{1,100}", 'country': r'[a-z]{2}'}, ('title',), 'title=<film or series>, country=gb'),
+    'apple_music_search': ({'q': r"[\w .,'&!?+-]{1,80}"}, ('q',), 'q=<artist name>: top Apple Music match, genre, origin, latest albums'),
     'showtimes': ({'cinema': r"[\w .,'&-]{1,60}", 'film': r"[\w .,:'&!?-]{1,100}", 'date': _DAY}, (), 'cinema=<name>, film=<name>, date=<YYYY-MM-DD>'),
     'places': ({'q': r"[\w .,'&-]{1,80}"}, ('q',), 'q=<place or postcode>'),
     'route': ({'from': r"[\w .,'&:-]{1,60}", 'to': r"[\w .,'&:-]{1,60}"}, ('from', 'to'), 'from=<place>, to=<place>'),

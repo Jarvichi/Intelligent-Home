@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.0] - 2026-12-14
+- New topic `apple_music_search`: `GET /data/apple_music_search?q=Adele` finds the top Apple Music artist for a name and returns genre, origin, born or formed, a short bio and the latest albums (newest first), from the Apple Music Scraper API on RapidAPI (fixed host). One question costs up to 3 upstream calls. Strict input (`q` 1 to 80 characters). New option `apple_music_monthly_cap` (default 90, 1 to 10000; the free plan is about 100 a month); every upstream call counts. Answers are cached 12 h per query, and the cache and monthly count survive restarts (`/data/apple_music.json`). On the cap, HTTP 429 or errors the last answer is served with `stale: true` and a notice. No `rapidapi_key` = `configured: false`. Uses the same generic `rapidapi_key` as streaming. Nothing existing changes.
+
 ## [0.17.0] - 2026-12-14
 - Per-client topic list: new option `client_topics`, lines `client:topic,topic` (or `client:*`). A client with a line may ask ONLY the topics named there: any other topic answers 403 (`not allowed for this client`, nothing counted), `GET /data` lists only its topics, an unknown-topic 404 lists only its topics, and `GET /health` shows only its topics. A client WITHOUT a line keeps exactly what it had (every topic), so nothing changes until you add a line. `*` does not override `costs_clients` or `games_clients`, which still apply on top. Use it to give an assistant only the public-world topics (see DOCS.md, "Per-client topics").
 - `flight_schedule` plain text (`?format=text`) now includes terminal and gate and uses the revised time when there is one.

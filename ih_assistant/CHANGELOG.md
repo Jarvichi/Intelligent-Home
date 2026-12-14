@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.47.0] - 2026-12-14
+- The assistants may ask the new Data hub topic `apple_music_search` (artist name in `q`, 1 to 80 characters: top Apple Music match, genre, origin, latest albums; ih_data 0.18.0). It is in the default topic list and has a checked shape (`q` only). To grant it for a persona with its own `data_topics` line, add it there and in ih_data `client_topics`.
+
 ## [0.46.0] - 2026-12-14
 - The assistants can query all the Data hub topics they are allowed (Andrew, 14 Dec 2026), with scopes. Default deny: a persona may ask only `weather, news, rail, bus, flights, flight_schedule, streaming, showtimes, places, route, lookup`. House and private topics (`car`, `fires`, `costs`, `games`) are refused here before the hub is called, unless the owner names them for that persona in the new option `data_topics` (lines `persona:topic,topic`; the line is the exact list for that persona and replaces the default). The hub's own `client_topics` list (ih_data 0.17.0) is the second lock.
 - Questions are checked per topic before they leave: a topic with a known shape takes only its own params with valid values (flight_schedule: `flight`, `date`; streaming: `title`, `country`; and so on), so no booking reference or free text can be passed on. Hub 403 gives "not allowed", hub 400 gives its short reason.
