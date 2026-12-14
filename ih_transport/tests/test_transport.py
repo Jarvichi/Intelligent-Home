@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import bus
 import busplan
+import flightdate
 import cars
 import datahub
 import entities
@@ -188,25 +189,63 @@ class StoreTests(unittest.TestCase):
             with self.assertRaises(store.Invalid): s.save({'kind':[],'name':'Car','entities':{}})
 
 class FlightStoreTests(unittest.TestCase):
-    def test_callsign_flight_needs_no_entities_and_is_normalised(self):
+    def test_callsign_flight_is_normalised_and_takes_no_entities(self):
         with tempfile.TemporaryDirectory() as d:
             s=store.Store(Path(d)/'test.db')
-            item=s.save({'kind':'flight','name':'Trip','entities':{},'callsign':' ba-123 '})
+            item=s.save({'kind':'flight','name':'Trip','callsign':' ba-123 '})
             self.assertEqual((item['callsign'],item['entities']),('BA123',{}))
-            self.assertEqual(s.list()[0]['callsign'],'BA123')
-            s.save({'kind':'flight','name':'Trip 2','entities':{'status':'sensor.x'},'callsign':''}); self.assertNotIn('callsign',[i for i in s.list() if i['name']=='Trip 2'][0])
+            self.assertEqual(s.list()[0]['callsign'],'BA123'); self.assertNotIn('date',s.list()[0])
+            old=s.save({'kind':'flight','name':'Old client','entities':{'status':'sensor.x'},'callsign':'BAW1'}); self.assertEqual(old['entities'],{})   # entities from an old client are dropped
+    def test_flight_date_saved_validated_and_clearable(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=store.Store(Path(d)/'test.db')
+            item=s.save({'kind':'flight','name':'Trip','callsign':'BA123','date':'2027-07-30'}); self.assertEqual(s.list()[0]['date'],'2027-07-30')
+            s.save({'kind':'flight','name':'Trip','callsign':'BA123','date':''},item['id']); self.assertNotIn('date',s.list()[0])
+            for bad in ('2027-02-30','2027-7-3','30/07/2027','2027-13-01','abc',7,'2027-07-30T10:00'):
+                with self.assertRaises(store.Invalid): s.save({'kind':'flight','name':'x','callsign':'BA123','date':bad})
     def test_flight_invalid_input(self):
         with tempfile.TemporaryDirectory() as d:
             s=store.Store(Path(d)/'test.db')
-            for bad in ({'kind':'flight','name':'x','entities':{},'callsign':'a/b'},{'kind':'flight','name':'x','entities':{},'callsign':'AB'},{'kind':'flight','name':'x','entities':{}},{'kind':'flight','name':'x','entities':{},'callsign':7},
-                        {'kind':'vehicle','name':'x','entities':{'battery':'sensor.a'},'callsign':'BAW123'},{'kind':'flight','name':'x','entities':{},'callsign':'BAW123','extra':1}):
+            for bad in ({'kind':'flight','name':'x','callsign':'a/b'},{'kind':'flight','name':'x','callsign':'AB'},{'kind':'flight','name':'x'},{'kind':'flight','name':'x','entities':{'status':'sensor.f'}},{'kind':'flight','name':'x','callsign':7},
+                        {'kind':'vehicle','name':'x','entities':{'battery':'sensor.a'},'callsign':'BAW123'},{'kind':'vehicle','name':'x','entities':{'battery':'sensor.a'},'date':'2027-07-30'},{'kind':'flight','name':'x','callsign':'BAW123','extra':1},{'kind':'vehicle','name':'x'}):
                 with self.assertRaises(store.Invalid): s.save(bad)
-    def test_legacy_entity_flight_still_saves_and_lists(self):
+    def test_legacy_entity_flight_loads_migrated_and_is_not_lost(self):
         with tempfile.TemporaryDirectory() as d:
             s=store.Store(Path(d)/'test.db')
-            with s.db() as db: db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',('a'*32,'flight','Old',json.dumps({'kind':'flight','name':'Old','entities':{'status':'sensor.f','arrival':'sensor.a'}})))
-            self.assertEqual(s.list()[0]['entities']['arrival'],'sensor.a')
-            self.assertEqual(s.save({'kind':'flight','name':'Old','entities':{'status':'sensor.f'}},'a'*32)['entities'],{'status':'sensor.f'})
+            with s.db() as db:
+                db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',('a'*32,'flight','Old',json.dumps({'kind':'flight','name':'Old','entities':{'status':'sensor.f','arrival':'sensor.a'}})))
+                db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',('b'*32,'flight','Older',json.dumps({'kind':'flight','name':'Older','entities':{'status':'sensor.g'},'callsign':'BAW9'})))
+            got={i['name']:i for i in s.list()}
+            self.assertEqual((got['Old']['entities'],got['Old'].get('callsign')),({},None)); self.assertEqual(got['Older']['callsign'],'BAW9'); self.assertEqual(got['Older']['entities'],{})
+            with self.assertRaises(store.Invalid): s.save({'kind':'flight','name':'Old'},'a'*32)        # needs a callsign to save
+            self.assertEqual(s.save({'kind':'flight','name':'Old','callsign':'ba1'},'a'*32)['callsign'],'BA1')
+
+class FlightDateTests(unittest.TestCase):
+    def at(self,iso): return datetime.fromisoformat(iso)
+    def test_undated(self):
+        self.assertEqual(flightdate.phase('',self.at('2027-07-30T10:00:00+00:00')),('undated',None)); self.assertEqual(flightdate.phase(None),('undated',None))
+    def test_phases_and_boundaries_summer(self):          # BST: London midnight is 23:00 UTC the day before
+        p=lambda iso: flightdate.phase('2027-07-30',self.at(iso))
+        self.assertEqual(p('2027-07-28T22:59:00+00:00'),('upcoming',2))
+        self.assertEqual(p('2027-07-29T22:59:59+00:00'),('upcoming',1))
+        self.assertEqual(p('2027-07-29T23:00:00+00:00'),('active',0))     # 00:00 London on the day
+        self.assertEqual(p('2027-07-30T12:00:00+00:00'),('active',0))
+        self.assertEqual(p('2027-07-31T22:59:59+00:00'),('active',-1))    # still the day after, overnight flights covered
+        self.assertEqual(p('2027-07-31T23:00:00+00:00'),('past',-2))
+    def test_winter_boundaries_use_utc_offset_zero(self):
+        p=lambda iso: flightdate.phase('2027-01-15',self.at(iso))
+        self.assertEqual(p('2027-01-14T23:59:59+00:00'),('upcoming',1)); self.assertEqual(p('2027-01-15T00:00:00+00:00'),('active',0))
+        self.assertEqual(p('2027-01-16T23:59:59+00:00')[0],'active'); self.assertEqual(p('2027-01-17T00:00:00+00:00')[0],'past')
+    def test_other_timezone_input_is_converted_to_london(self):
+        self.assertEqual(flightdate.phase('2027-07-30',self.at('2027-07-29T19:30:00-04:00'))[0],'active')   # 00:30 London on the 30th
+        self.assertEqual(flightdate.phase('2027-07-30',self.at('2027-07-30T08:00:00+10:00'))[0],'upcoming')  # still 23:00 on the 29th in London
+    def test_dst_change_days(self):
+        self.assertEqual(flightdate.phase('2027-03-28',self.at('2027-03-28T00:30:00+00:00'))[0],'active')     # clocks go forward at 01:00
+        self.assertEqual(flightdate.phase('2027-10-31',self.at('2027-10-30T23:30:00+00:00'))[0],'active')     # 00:30 BST on the 31st
+    def test_invalid(self):
+        for bad in ('2027-02-30','2027-7-3','x',7,'2027-07-30 ','٢٠٢٧-٠٧-٣٠'):
+            with self.assertRaises(ValueError): flightdate.phase(bad,self.at('2027-07-30T10:00:00+00:00'))
+        with self.assertRaises(ValueError): flightdate.phase('2027-07-30',datetime(2027,7,30,10))
 
 class BusTests(unittest.TestCase):
     def test_live_blocks_when_jobs_unknown_or_live(self):
@@ -544,14 +583,23 @@ class DataHubTests(unittest.TestCase):
     def test_services_flights_list_and_status(self):
         import tempfile, main
         svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
-        svc.hub.opener=HubOpener(self.FLIGHT)
-        svc.store.save({'kind':'flight','name':'Holiday','entities':{},'callsign':'ba 123'})
-        svc.store.save({'kind':'flight','name':'Old','entities':{'status':'sensor.f'}})      # entity-only flight: no hub call
-        out=svc.flights(); self.assertTrue(out['configured']); self.assertEqual([f['name'] for f in out['flights']],['Holiday'])
-        self.assertEqual(out['flights'][0]['callsign'],'BA123'); self.assertTrue(out['flights'][0]['flight']['found'])
+        svc.hub.opener=HubOpener(self.FLIGHT); now=datetime(2027,7,30,10,tzinfo=timezone.utc)
+        svc.store.save({'kind':'flight','name':'Holiday','callsign':'ba 123'})
+        svc.store.save({'kind':'flight','name':'Soon','callsign':'BA124','date':'2027-07-30'})
+        svc.store.save({'kind':'flight','name':'Later','callsign':'BA125','date':'2027-09-01'})
+        svc.store.save({'kind':'flight','name':'Gone','callsign':'BA126','date':'2027-07-01'})
+        with svc.store.db() as db: db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',('a'*32,'flight','Old',json.dumps({'kind':'flight','name':'Old','entities':{'status':'sensor.f'}})))   # no callsign: not listed, no hub call
+        out=svc.flights(now); self.assertTrue(out['configured']); by={f['name']:f for f in out['flights']}
+        self.assertEqual(sorted(by),['Gone','Holiday','Later','Soon'])
+        self.assertEqual((by['Holiday']['callsign'],by['Holiday']['phase'],by['Holiday']['date']),('BA123','undated','')); self.assertTrue(by['Holiday']['flight']['found'])
+        self.assertEqual((by['Soon']['phase'],by['Soon']['days_until']),('active',0)); self.assertTrue(by['Soon']['available'])
+        self.assertEqual((by['Later']['phase'],by['Later']['days_until'],by['Later']['available'],by['Later']['flight']),('upcoming',33,False,None))
+        self.assertEqual((by['Gone']['phase'],by['Gone']['available']),('past',False))
+        asked=[r.full_url for r in svc.hub.opener.requests]; self.assertEqual(sorted(asked),['http://hub:8870/data/flights?callsign=BA123','http://hub:8870/data/flights?callsign=BA124'])   # upcoming and past never reach the hub
         svc.hub.opener=HubOpener(None,fail=True); svc.hub._cache.clear()
-        self.assertEqual(svc.flight_status('BAW123'),{'configured':True,'available':False,'flight':None})
-        self.assertEqual(main.Services(tempfile.mkdtemp(),{},ha=object()).flight_status('BAW123'),{'configured':False,'available':False,'flight':None})
+        self.assertEqual(svc.flight_status('BAW123'),{'configured':True,'available':False,'flight':None,'date':'','phase':'undated','days_until':None})
+        self.assertEqual(main.Services(tempfile.mkdtemp(),{},ha=object()).flight_status('BAW123'),{'configured':False,'available':False,'flight':None,'date':'','phase':'undated','days_until':None})
+        with self.assertRaises(ValueError): svc.flight_status('BAW123','2027-02-30')
     def test_departures_hub_first_then_local(self):
         import tempfile, main
         svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())

@@ -16,6 +16,7 @@ import busplan
 import cars
 import datahub
 import entities
+import flightdate
 import fuel
 import maptiles
 import rail
@@ -23,7 +24,7 @@ import store
 from ihlib import ha as ha_lib, state as state_lib
 
 ROOT = Path(__file__).parent / 'ui'
-ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/cars-dashboard.js':('cars-dashboard.js','text/javascript'),'/vehicle-panel.js':('vehicle-panel.js','text/javascript'),'/car-settings.js':('car-settings.js','text/javascript'),'/bus-dashboard.js':('bus-dashboard.js','text/javascript'),'/ui.json':('ui.json','application/json')}
+ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/cars-dashboard.js':('cars-dashboard.js','text/javascript'),'/vehicle-panel.js':('vehicle-panel.js','text/javascript'),'/car-settings.js':('car-settings.js','text/javascript'),'/bus-dashboard.js':('bus-dashboard.js','text/javascript'),'/flight-date.js':('flight-date.js','text/javascript'),'/ui.json':('ui.json','application/json')}
 PEER = '172.30.32.2'
 BUS_FIELDS = ('operator_ref','line_ref','sweep_stop','promise_stop','direction','morning_entity','publish_entity','promise_entity','schedule_entity')
 
@@ -48,17 +49,19 @@ class Services:
             if answer is not None:
                 return answer
         return self.rail.search(station, destination)
-    def flight_status(self, callsign):
-        """Live position of one flight from the ih_data hub (OpenSky). Returns {configured, available, flight}: `configured` false = the hub is not set here, `available` false = the hub could not answer."""
+    def flight_status(self, callsign, date='', now=None):
+        """Live position of one flight from the ih_data hub (OpenSky). Returns {configured, available, flight, date, phase, days_until}: `configured` false = the hub is not set here, `available` false = the hub could not answer or was not asked.
+        With a flight date the hub is only asked on the flight day and the day after (Europe/London dates, see flightdate.phase); before that (upcoming) and after (past) no hub call is made, which saves OpenSky credits."""
+        phase, days = flightdate.phase(date, now)
         configured = self.hub.enabled
-        flight = self.hub.flight(callsign) if configured else None
-        return {'configured': configured, 'available': flight is not None, 'flight': flight}
-    def flights(self):
-        """Saved flights that have a callsign, each with its live status (the hub caches per callsign for 30 s, so repeated calls do not repeat requests)."""
+        flight = self.hub.flight(callsign) if configured and phase in ('active', 'undated') else None
+        return {'configured': configured, 'available': flight is not None, 'flight': flight, 'date': date or '', 'phase': phase, 'days_until': days}
+    def flights(self, now=None):
+        """Saved flights that have a callsign, each with its date, phase and live status (the hub caches per callsign for 30 s, so repeated calls do not repeat requests)."""
         out = []
         for item in self.store.list():
             if item['kind'] != 'flight' or not item.get('callsign'): continue
-            out.append(dict(id=item['id'], name=item['name'], callsign=item['callsign'], **self.flight_status(item['callsign'])))
+            out.append(dict(id=item['id'], name=item['name'], callsign=item['callsign'], **self.flight_status(item['callsign'], item.get('date', ''), now)))
         return {'configured': self.hub.enabled, 'flights': out}
     def overview(self):
         items=self.store.list()
@@ -222,7 +225,9 @@ class Handler(BaseHTTPRequestHandler):
             if method=='GET' and path=='/flights/status':
                 query=parse_qs(parsed.query); code=re.sub(r'[\s-]+','',(query.get('callsign') or [''])[0]).upper()
                 if not re.fullmatch(r'[A-Z0-9]{3,8}',code): raise ValueError('Enter a callsign such as BAW123 or a flight number such as BA123.')
-                return self.reply(200,self.svc.flight_status(code))
+                try: day=store.Store.date((query.get('date') or [''])[0])
+                except store.Invalid as e: raise ValueError(str(e))
+                return self.reply(200,self.svc.flight_status(code,day))
             if method=='GET' and path=='/rail/stations': return self.reply(200,self.svc.rail.stations())
             if method=='GET' and path=='/rail/departures':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.departures((query.get('from') or [''])[0],(query.get('to') or [''])[0]))
