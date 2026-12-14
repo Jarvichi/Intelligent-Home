@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-12-13
+- News and rail from the ih_data hub (task #644). New in-process provider `ih_data` (capabilities `news` and `rail`, no key; it uses the same `data_url` and `data_token` as showtimes). A news question ("news", "headlines") asks the hub's BBC/Guardian headlines first; if the question names a topic, only matching headlines are returned, and when nothing matches the old web-search path answers. A rail question with station codes ("trains from KGX to EDB", or `context` from/to) asks the hub for departures; without codes it falls back to web search. Any hub problem (not set, down, error, empty) falls back to the old path, which is unchanged. The provider starts in shadow mode: the hub is asked and the answer size logged, nothing is returned, until its settings say `{"shadow": false}`. Add an `ih_data` entry to `providers` to turn it on; remove it to turn it off. New keyword rules `news` and `rail` (whole words). `datahub.Hub.get(topic, params)` is a generic hub call. No old keys removed (that is #583).
+
 ## [0.12.0] - 2026-12-07
 - Showtimes can come from the ih_data hub (task #580). New optional options `data_url` (the hub, for example its host port 8870) and `data_token` (this add-on's entry in the hub's `clients`). When both are set, the SerpApi provider asks `GET /data/showtimes` for a `showtimes` request first (cinema and film from the request, or `default_cinema`); a hub answer costs no SerpApi call and uses none of the daily cap. If the hub is unset, down, has no SerpApi key, or finds nothing, SerpApi is called directly as before (cache and caps unchanged). `/status` shows `hub_hits` per provider. This add-on fetches no rail, bus, weather or places data itself, so nothing else changes.
 

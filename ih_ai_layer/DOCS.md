@@ -185,3 +185,6 @@ The ingress page has an "AI scores" card: IQ, test, live, made-things-up and tes
 
 ### Status
 Version 0.3.1: request usage log (`/usage`); 0.3.0: built-in providers added; tests use fake network calls only. Scores live in `/data/scores.json`.
+
+## ih_data provider (news, rail)
+A `providers` entry named `ih_data` (no key) answers `news` and `rail` from the IH Data hub (needs `data_url` and `data_token`). Shadow by default; set `settings` to `{"shadow": false}` to go live. On any failure the request goes to the web-search path as before.
