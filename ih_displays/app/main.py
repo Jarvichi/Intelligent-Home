@@ -109,7 +109,7 @@ def main():
     db_path=str(data/'displays.db'); db=profiles.connect(db_path); db.close()
     feed=messages.Messages(opts.get('message_entities',[]),os.environ.get('SUPERVISOR_TOKEN',''))
     dish=dishwasher.Dishwasher(opts.get('dishwasher_pending_entity',''),opts.get('dishwasher_finished_entity',''),os.environ.get('SUPERVISOR_TOKEN',''))
-    bins=collection_tasks.Collections(opts.get('collection_sources',[]),opts.get('collection_calendar',''),dish._get,cache=last_good.open_cache(str(data/'ih.db')))
+    bins=collection_tasks.Collections(opts.get('collection_sources',[]),opts.get('collection_calendar',''),dish._get,cache=last_good.open_cache(str(data/'ih.db')),seed=opts.get('collection_seed',[]))
     power=free_power.FreePower(opts.get('free_power_event',''),dish._get)
     robots=robot_tasks.Robots(opts.get('robots',[]),opts.get('robot_weather_entity',''),opts.get('robot_forecast_entity',''),opts.get('robot_recent_rain_entity',''),opts.get('robot_mower_stored_entity',''),dish._get,forecast_fallback=opts.get('robot_forecast_fallback_entity',''))
     health=health_tasks.Health({key:opts.get('health_'+key+'_entity','') for key in health_tasks.FIELDS},opts.get('health_display_name','Display'),dish._get)

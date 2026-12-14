@@ -4,6 +4,7 @@
   "dishwasher_pending_entity": "",
   "dishwasher_finished_entity": "",
   "collection_sources": [],
+  "collection_seed": [],
   "collection_calendar": "",
   "free_power_event": "",
   "energy_provider_name": "Energy",

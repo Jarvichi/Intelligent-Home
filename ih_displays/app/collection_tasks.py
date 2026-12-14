@@ -10,8 +10,8 @@ DAYS=('Mon','Tue','Wed','Thu','Fri','Sat','Sun')
 MONTHS=('Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec')
 
 class Collections:
-    def __init__(self,sources,calendar,get,clock=None,cache=None):
-        self.cache=cache;self.last_status={'stale':False,'stale_sources':[]}
+    def __init__(self,sources,calendar,get,clock=None,cache=None,seed=None):
+        self.cache=cache;self.seed=seed if isinstance(seed,list) else [];self.last_status={'stale':False,'stale_sources':[]}
         self.sources=sources if isinstance(sources,list) else []
         self.calendar=calendar if isinstance(calendar,str) else ''
         self.get=get
@@ -29,6 +29,7 @@ class Collections:
         with ThreadPoolExecutor(max_workers=13) as pool:
             values=list(pool.map(self.get,ids+([self.calendar] if self.calendar else [])))
         now=self.clock();today=now.date();groups={};complete=True
+        if self.cache and self.seed:self.cache.seed(self.seed,set(ids),now)
         stale=[]
         for row,value in zip(self.sources,values):
             dates=[];ok=isinstance(value,dict) and isinstance(value.get('state'),str) and value.get('state')!='unavailable' and isinstance(value.get('attributes'),dict)

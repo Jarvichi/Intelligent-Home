@@ -16,7 +16,7 @@ Set `dishwasher_pending_entity` to the Home Assistant unloading boolean and `dis
 
 ## Collection tasks
 
-Configure `collection_sources` as a list of `{entity, label}` objects for waste-collection sensors, and optionally `collection_calendar` for today's fallback event. The feed groups the next dates, marks today and tomorrow, and moves a collection to collected-today after noon. It reads only configured entities and marks the shared feed incomplete when a source cannot be read. Settings default empty; no household-specific names or entity IDs are shipped. Collection items are preview data, not a control or confirmation that a collection happened.
+Configure `collection_sources` as a list of `{entity, label}` objects for waste-collection sensors, and optionally `collection_calendar` for today's fallback event. The feed groups the next dates, marks today and tomorrow, and moves a collection to collected-today after noon. It reads only configured entities and marks the shared feed incomplete when a source cannot be read. Settings default empty; no household-specific names or entity IDs are shipped. `collection_seed` is a one-off seed: a list of `{entity, dates (YYYY-MM-DD), seen_at (ISO time)}` that primes the bin cache for a configured source whose cache is empty (never overwrites a real entry; the same 14-day max age applies). Clear it once the feed works. Collection items are preview data, not a control or confirmation that a collection happened.
 
 ## Free-electricity events
 

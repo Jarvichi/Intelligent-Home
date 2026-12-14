@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.2] - 2026-12-14
+- New option `collection_seed` (list of `{entity, dates, seen_at}`, default empty) to prime the bin cache when the feed was already broken before 0.13.1. Applied at startup and on each fetch, only to configured collection sources with an empty cache; never overwrites a real entry; the 14-day max age still applies. One-off: clear it once the feed works.
+
 ## [0.13.1] - 2026-12-14
 - Bin collection dates now have a last-good cache in the add-on's own database (`/data/ih.db`, copy of `ihlib.db` added). When a bin sensor is unavailable or missing, the last good dates are used while they are still today or later and under 14 days old; the feed stays `complete: true` and gains `stale: true` and `stale_since`. With no usable cache it stays `complete: false`. Staleness is shown at `GET /v1/status` (`collections`), not on the Kindle row; no layout change. The helper is `app/last_good.py` so other sources can reuse it.
 
