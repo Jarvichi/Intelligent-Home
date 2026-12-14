@@ -99,6 +99,43 @@ class Hub:
         self._cache[key] = (self.clock(), out)
         return out
 
+    SCHEDULE_CACHE_S = 600
+    SCHEDULE_SIDE = ('scheduled_local', 'scheduled_utc', 'revised_local', 'terminal', 'gate', 'baggage_belt')
+
+    def flight_schedule(self, flight, day):
+        """Scheduled times, terminal, gate, status and delay of a flight on a date from the hub (GET <data_url>/data/flight_schedule?flight=..&date=..): the hub's `data` dict reduced to
+        known fields, or None when the hub cannot answer (not set, down, token rejected, bad answer). `configured` false = the hub has no schedule key; `found` false = no schedule for that
+        date. The hub keeps schedules for hours, so this add-on only asks again after 10 minutes (60 s after a failure)."""
+        text = re.sub(r'[\s-]+', '', str(flight or '')).upper()
+        if not self.enabled or not re.fullmatch(r'[A-Z0-9]{3,8}', text) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(day or '')):
+            return None
+        key = 'schedule:%s:%s' % (text, day)
+        hit = self._cache.get(key)
+        if hit and self.clock() - hit[0] < (self.SCHEDULE_CACHE_S if hit[1] is not None else 60):
+            return hit[1]
+        out = None
+        try:
+            request = urllib.request.Request('%s/data/flight_schedule?%s' % (self.url, urllib.parse.urlencode({'flight': text, 'date': day})), headers={'Authorization': 'Bearer ' + self.token})
+            with self.opener(request, timeout=20) as r:
+                doc = json.loads(r.read(MAX_BYTES))
+            data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+            if isinstance(data, dict) and isinstance(data.get('found'), bool):
+                clip = lambda v, n: str(v)[:n] if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+                out = {'flight': text, 'date': day, 'configured': data.get('configured') is not False, 'found': data['found'], 'stale': bool(data.get('stale')),
+                       'cached': bool(data.get('cached')), 'source': clip(data.get('source'), 20), 'updated_at': data.get('updated_at') if isinstance(data.get('updated_at'), (int, float)) else None,
+                       'notice': str(data.get('notice') or '')[:300], 'note': str(data.get('note') or '')[:300]}
+                if data['found']:
+                    out.update(airline=clip(data.get('airline'), 60), status=clip(data.get('status'), 30), status_text=clip(data.get('status_text'), 40), aircraft=clip(data.get('aircraft'), 60),
+                               delay_minutes=data.get('delay_minutes') if isinstance(data.get('delay_minutes'), int) and not isinstance(data.get('delay_minutes'), bool) else None)
+                    for side in ('departure', 'arrival'):
+                        d = data.get(side) if isinstance(data.get(side), dict) else {}
+                        ap = d.get('airport') if isinstance(d.get('airport'), dict) else {}
+                        out[side] = {'airport': {k: clip(ap.get(k), 80) for k in ('iata', 'name', 'city', 'timezone')}, **{k: clip(d.get(k), 40) for k in self.SCHEDULE_SIDE}}
+        except (OSError, ValueError, AttributeError, TypeError):
+            out = None
+        self._cache[key] = (self.clock(), out)
+        return out
+
     def bus(self, route, stop='', direction='', limit=10):
         """Live buses on a line from the hub (GET <data_url>/data/bus?route=..&stop=..&direction=..&limit=..): the hub's `data` dict (route, stop, buses, live, window_open, updated_at, notice?)
         or None when the hub cannot answer (not set, down, token rejected, bods_api_key not set there, stop not one of its bus_stops, bad answer). A stop the hub does not know is

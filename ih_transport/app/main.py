@@ -24,7 +24,7 @@ import store
 from ihlib import ha as ha_lib, state as state_lib
 
 ROOT = Path(__file__).parent / 'ui'
-ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/cars-dashboard.js':('cars-dashboard.js','text/javascript'),'/vehicle-panel.js':('vehicle-panel.js','text/javascript'),'/car-settings.js':('car-settings.js','text/javascript'),'/bus-dashboard.js':('bus-dashboard.js','text/javascript'),'/flight-date.js':('flight-date.js','text/javascript'),'/ui.json':('ui.json','application/json')}
+ASSETS = {'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-patterns.css':('ih-patterns.css','text/css'),'/ih-entity-picker.js':('ih-entity-picker.js','text/javascript'),'/ih-entity-picker.css':('ih-entity-picker.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/cars-dashboard.js':('cars-dashboard.js','text/javascript'),'/vehicle-panel.js':('vehicle-panel.js','text/javascript'),'/car-settings.js':('car-settings.js','text/javascript'),'/bus-dashboard.js':('bus-dashboard.js','text/javascript'),'/flight-date.js':('flight-date.js','text/javascript'),'/flight-schedule.js':('flight-schedule.js','text/javascript'),'/ui.json':('ui.json','application/json')}
 PEER = '172.30.32.2'
 BUS_FIELDS = ('operator_ref','line_ref','sweep_stop','promise_stop','direction','morning_entity','publish_entity','promise_entity','schedule_entity')
 
@@ -50,12 +50,17 @@ class Services:
                 return answer
         return self.rail.search(station, destination)
     def flight_status(self, callsign, date='', now=None):
-        """Live position of one flight from the ih_data hub (OpenSky). Returns {configured, available, flight, date, phase, days_until}: `configured` false = the hub is not set here, `available` false = the hub could not answer or was not asked.
-        With a flight date the hub is only asked on the flight day and the day after (Europe/London dates, see flightdate.phase); before that (upcoming) and after (past) no hub call is made, which saves OpenSky credits."""
+        """One flight from the ih_data hub. Returns {configured, available, flight, schedule, schedule_available, date, phase, days_until}:
+        `flight` is the OpenSky live position (asked only on the flight day and the day after, or with no date; `available` says whether it answered), `schedule` is the scheduled
+        times, terminal, gate and status (asked as soon as a date is set, up to the day after the flight, see flightdate.windows; `schedule_available` says whether it answered).
+        `configured` false = the hub is not set here. Past flights and flights not yet in a window cause no hub call."""
         phase, days = flightdate.phase(date, now)
+        win = flightdate.windows(date, now)
         configured = self.hub.enabled
-        flight = self.hub.flight(callsign) if configured and phase in ('active', 'undated') else None
-        return {'configured': configured, 'available': flight is not None, 'flight': flight, 'date': date or '', 'phase': phase, 'days_until': days}
+        flight = self.hub.flight(callsign) if configured and win['live'] else None
+        schedule = self.hub.flight_schedule(callsign, date) if configured and win['schedule'] else None
+        return {'configured': configured, 'available': flight is not None, 'flight': flight, 'schedule': schedule, 'schedule_available': schedule is not None,
+                'date': date or '', 'phase': phase, 'days_until': days}
     def flights(self, now=None):
         """Saved flights that have a callsign, each with its date, phase and live status (the hub caches per callsign for 30 s, so repeated calls do not repeat requests)."""
         out = []

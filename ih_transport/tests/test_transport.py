@@ -247,6 +247,17 @@ class FlightDateTests(unittest.TestCase):
             with self.assertRaises(ValueError): flightdate.phase(bad,self.at('2027-07-30T10:00:00+00:00'))
         with self.assertRaises(ValueError): flightdate.phase('2027-07-30',datetime(2027,7,30,10))
 
+class FlightWindowTests(unittest.TestCase):
+    def test_windows(self):
+        at=lambda iso: datetime.fromisoformat(iso); w=lambda iso,d='2027-07-30': flightdate.windows(d,at(iso))
+        self.assertEqual(flightdate.windows('',at('2027-07-30T10:00:00+00:00')),{'schedule':False,'live':True})      # undated: live only, as before
+        self.assertEqual(w('2027-05-01T10:00:00+00:00'),{'schedule':True,'live':False})                              # weeks ahead: schedule, no OpenSky
+        self.assertEqual(w('2027-07-29T10:00:00+00:00'),{'schedule':True,'live':False})                              # the day before: no OpenSky yet
+        self.assertEqual(w('2027-07-30T10:00:00+00:00'),{'schedule':True,'live':True})
+        self.assertEqual(w('2027-07-31T22:59:00+00:00'),{'schedule':True,'live':True})                               # day after
+        self.assertEqual(w('2027-07-31T23:00:00+00:00'),{'schedule':False,'live':False})                             # long past: nothing
+        with self.assertRaises(ValueError): flightdate.windows('2027-02-30',at('2027-07-30T10:00:00+00:00'))
+
 class BusTests(unittest.TestCase):
     def test_live_blocks_when_jobs_unknown_or_live(self):
         with tempfile.TemporaryDirectory() as d:
@@ -576,6 +587,26 @@ class DataHubTests(unittest.TestCase):
         self.assertEqual(opener.requests[0].full_url,'http://hub:8870/data/flights?callsign=BA123'); self.assertEqual(opener.requests[0].get_header('Authorization'),'Bearer tok')
         hub.flight('BA123'); self.assertEqual(len(opener.requests),1)
         self.assertEqual(hub.flight('BAW123')['found'],True)
+    SCHEDULE={'ok':True,'data':{'flight':'BA2037','date':'2027-07-30','configured':True,'found':True,'airline':'British Airways','status':'expected','status_text':'Expected','delay_minutes':25,'aircraft':'Airbus A320','legs':1,'source':'aerodatabox','updated_at':5,'stale':False,'cached':True,'notice':'',
+        'departure':{'airport':{'iata':'LHR','name':'London Heathrow','city':'London','timezone':'Europe/London','x':1},'scheduled_local':'2027-07-30T09:00+01:00','scheduled_utc':'2027-07-30T08:00Z','revised_local':None,'terminal':'5','gate':None,'baggage_belt':None,'secret':'x'},
+        'arrival':{'airport':{'iata':'AGP','name':'Malaga','city':'Malaga','timezone':'Europe/Madrid'},'scheduled_local':'2027-07-30T12:10+02:00','scheduled_utc':'2027-07-30T10:10Z','revised_local':'2027-07-30T12:35+02:00','terminal':'2','gate':'B4','baggage_belt':'3'},'secret':'x'}}
+    def test_flight_schedule_from_hub(self):
+        opener=HubOpener(self.SCHEDULE); hub=datahub.Hub('http://hub:8870','tok',opener=opener,clock=lambda:0)
+        got=hub.flight_schedule('ba 2037','2027-07-30'); self.assertTrue(got['found']); self.assertEqual(got['departure']['airport']['iata'],'LHR'); self.assertEqual(got['arrival']['gate'],'B4'); self.assertEqual(got['delay_minutes'],25)
+        self.assertNotIn('secret',got); self.assertNotIn('secret',got['departure']); self.assertNotIn('x',got['departure']['airport'])
+        self.assertEqual(opener.requests[0].full_url,'http://hub:8870/data/flight_schedule?flight=BA2037&date=2027-07-30'); self.assertEqual(opener.requests[0].get_header('Authorization'),'Bearer tok')
+        hub.flight_schedule('BA2037','2027-07-30'); self.assertEqual(len(opener.requests),1)
+        hub.clock=lambda:601; hub.flight_schedule('BA2037','2027-07-30'); self.assertEqual(len(opener.requests),2)
+    def test_flight_schedule_not_configured_and_not_found(self):
+        got=datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'flight':'BA2037','date':'2027-07-30','configured':False,'found':False,'notice':'not set up'}})).flight_schedule('BA2037','2027-07-30')
+        self.assertEqual((got['configured'],got['found'],got['notice']),(False,False,'not set up'))
+        got=datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'found':False,'note':'nothing'}})).flight_schedule('BA2037','2027-07-30'); self.assertEqual((got['configured'],got['found'],got['note']),(True,False,'nothing'))
+    def test_flight_schedule_unusable_gives_none(self):
+        for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.SCHEDULE)),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False})),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'x':1}}))):
+            self.assertIsNone(hub.flight_schedule('BA2037','2027-07-30'))
+        opener=HubOpener(self.SCHEDULE); hub=datahub.Hub('http://hub:8870','tok',opener=opener)
+        for f,d in (('a/b?x=1','2027-07-30'),('BA2037','2027-7-30'),('BA2037',''),('BA2037','2027-07-30&x=1')): self.assertIsNone(hub.flight_schedule(f,d))
+        self.assertEqual(opener.requests,[])
     def test_flight_hub_unusable_gives_none(self):
         for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.FLIGHT)),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False})),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'x':1}}))):
             self.assertIsNone(hub.flight('BAW123'))
@@ -583,22 +614,30 @@ class DataHubTests(unittest.TestCase):
     def test_services_flights_list_and_status(self):
         import tempfile, main
         svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
-        svc.hub.opener=HubOpener(self.FLIGHT); now=datetime(2027,7,30,10,tzinfo=timezone.utc)
+        class Both:
+            requests=[]
+            def __call__(o,request,timeout=0):
+                o.requests.append(request); return Response(self.SCHEDULE if '/flight_schedule' in request.full_url else self.FLIGHT)
+        svc.hub.opener=Both(); now=datetime(2027,7,30,10,tzinfo=timezone.utc)
         svc.store.save({'kind':'flight','name':'Holiday','callsign':'ba 123'})
         svc.store.save({'kind':'flight','name':'Soon','callsign':'BA124','date':'2027-07-30'})
         svc.store.save({'kind':'flight','name':'Later','callsign':'BA125','date':'2027-09-01'})
         svc.store.save({'kind':'flight','name':'Gone','callsign':'BA126','date':'2027-07-01'})
+        svc.store.save({'kind':'flight','name':'Yesterday','callsign':'BA127','date':'2027-07-29'})
         with svc.store.db() as db: db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',('a'*32,'flight','Old',json.dumps({'kind':'flight','name':'Old','entities':{'status':'sensor.f'}})))   # no callsign: not listed, no hub call
         out=svc.flights(now); self.assertTrue(out['configured']); by={f['name']:f for f in out['flights']}
-        self.assertEqual(sorted(by),['Gone','Holiday','Later','Soon'])
-        self.assertEqual((by['Holiday']['callsign'],by['Holiday']['phase'],by['Holiday']['date']),('BA123','undated','')); self.assertTrue(by['Holiday']['flight']['found'])
-        self.assertEqual((by['Soon']['phase'],by['Soon']['days_until']),('active',0)); self.assertTrue(by['Soon']['available'])
-        self.assertEqual((by['Later']['phase'],by['Later']['days_until'],by['Later']['available'],by['Later']['flight']),('upcoming',33,False,None))
-        self.assertEqual((by['Gone']['phase'],by['Gone']['available']),('past',False))
-        asked=[r.full_url for r in svc.hub.opener.requests]; self.assertEqual(sorted(asked),['http://hub:8870/data/flights?callsign=BA123','http://hub:8870/data/flights?callsign=BA124'])   # upcoming and past never reach the hub
+        self.assertEqual(sorted(by),['Gone','Holiday','Later','Soon','Yesterday'])
+        self.assertEqual((by['Holiday']['callsign'],by['Holiday']['phase'],by['Holiday']['date']),('BA123','undated','')); self.assertTrue(by['Holiday']['flight']['found']); self.assertIsNone(by['Holiday']['schedule'])
+        self.assertEqual((by['Soon']['phase'],by['Soon']['days_until']),('active',0)); self.assertTrue(by['Soon']['available']); self.assertTrue(by['Soon']['schedule_available'])
+        self.assertEqual((by['Later']['phase'],by['Later']['days_until'],by['Later']['available'],by['Later']['flight']),('upcoming',33,False,None)); self.assertTrue(by['Later']['schedule']['found'])      # schedule weeks ahead, no OpenSky
+        self.assertEqual((by['Yesterday']['phase'],by['Yesterday']['available'],by['Yesterday']['schedule_available']),('active',True,True))
+        self.assertEqual((by['Gone']['phase'],by['Gone']['available'],by['Gone']['schedule']),('past',False,None))
+        asked=sorted(r.full_url for r in svc.hub.opener.requests)
+        self.assertEqual(asked,['http://hub:8870/data/flight_schedule?flight=BA124&date=2027-07-30','http://hub:8870/data/flight_schedule?flight=BA125&date=2027-09-01','http://hub:8870/data/flight_schedule?flight=BA127&date=2027-07-29',
+                                'http://hub:8870/data/flights?callsign=BA123','http://hub:8870/data/flights?callsign=BA124','http://hub:8870/data/flights?callsign=BA127'])   # long past never reaches the hub; OpenSky only on the day and the day after
         svc.hub.opener=HubOpener(None,fail=True); svc.hub._cache.clear()
-        self.assertEqual(svc.flight_status('BAW123'),{'configured':True,'available':False,'flight':None,'date':'','phase':'undated','days_until':None})
-        self.assertEqual(main.Services(tempfile.mkdtemp(),{},ha=object()).flight_status('BAW123'),{'configured':False,'available':False,'flight':None,'date':'','phase':'undated','days_until':None})
+        self.assertEqual(svc.flight_status('BAW123'),{'configured':True,'available':False,'flight':None,'schedule':None,'schedule_available':False,'date':'','phase':'undated','days_until':None})
+        self.assertEqual(main.Services(tempfile.mkdtemp(),{},ha=object()).flight_status('BAW123'),{'configured':False,'available':False,'flight':None,'schedule':None,'schedule_available':False,'date':'','phase':'undated','days_until':None})
         with self.assertRaises(ValueError): svc.flight_status('BAW123','2027-02-30')
     def test_departures_hub_first_then_local(self):
         import tempfile, main

@@ -23,3 +23,10 @@ def phase(value, now=None):
     if delta > 0: return 'upcoming', delta
     if delta >= -1: return 'active', delta
     return 'past', delta
+
+def windows(value, now=None):
+    """Which hub calls a saved flight date allows: {'schedule': bool, 'live': bool}.
+    schedule (ih_data flight_schedule, times / terminal / gate / status): any date that is set, from the day it is saved up to the day after the flight (so not once it is long past).
+    live (OpenSky position): only on the flight day and the day after (phase 'active'), and for a flight with no date (undated), as before."""
+    ph, _ = phase(value, now)
+    return {'schedule': ph in ('upcoming', 'active'), 'live': ph in ('active', 'undated')}
