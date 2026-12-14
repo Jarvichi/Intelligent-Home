@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-12-13
+- Dashboard generators (task 428): the admin page has a new "Dashboard generators" box. It stores one JSON config in the add-on's private data folder (import a file or edit it there) and builds Lovelace views from it: `assets`, `family`, `spend`, `share` (QR codes) and `static_view` (any hand-made view). Entity ids, titles, view paths and images are all config; none are in the code. A preview shows the generated view. Nothing is deployed and Home Assistant is never called.
+
 ## [0.12.8] - 2026-12-10
 - Bus line in the urgent alerts: new options `alert_bus_url`, `alert_bus_token`, `alert_bus_route`, `alert_bus_stops` (lines `<stop code>:<inbound|outbound>:<label>`). When IH Data says a bus of the route is live inside its poll window, the feed gets one top alert `Today’s bus is N minutes away from <label> bus stop` (kind `bus`, not dismissible). Replaces the old `sensor.rob_bus_ih` rule in the HA Kindle dashboard. When IH Data (0.13+) knows the deck it says `a double deck and is N minutes away`. Nothing configured = no change.
 
