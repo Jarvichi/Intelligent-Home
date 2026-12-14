@@ -30,14 +30,21 @@ def usable(entry,now,max_age_days=MAX_AGE_DAYS):
 class LastGood:
     """Per-key last good list of ISO dates, stored in the add-on's ih.db. Any storage error counts as 'no cache'."""
     def __init__(self,kv):self.kv=kv
+    def _release(self):
+        """ihlib.db keeps one connection per thread. Feeds are read on short-lived pool/request threads, so every
+        public call closes this thread's connection when it finishes (else each thread leaks ~3 fds plus its page cache)."""
+        try:self.kv.db.release()
+        except Exception:pass
     def remember(self,key,dates,now):
         if not dates:return
         try:self.kv.set(key,{'dates':sorted(set(dates)),'seen_at':now.isoformat()})
         except Exception:pass
+        finally:self._release()
     def recall(self,key,now,max_age_days=MAX_AGE_DAYS):
         """-> (dates, seen_at) of a usable cached entry, or ([], None)."""
         try:entry=self.kv.get(key)
         except Exception:return [],None
+        finally:self._release()
         dates=usable(entry,now,max_age_days) if isinstance(entry,dict) else []
         return (dates,entry['seen_at']) if dates else ([],None)
     def seed(self,entries,allowed,now):
@@ -45,6 +52,9 @@ class LastGood:
         allowed and has NO cache entry yet, store it with its own seen_at (same max age as real entries).
         Never overwrites an existing entry. Malformed or expired entries are ignored."""
         if not isinstance(entries,list):return
+        try:self._seed(entries,allowed,now)
+        finally:self._release()
+    def _seed(self,entries,allowed,now):
         for e in entries:
             try:
                 key=e['entity']
