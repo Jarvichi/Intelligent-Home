@@ -25,7 +25,7 @@
     const cols = [$('c1').value];
     if ($('use2').checked) cols.push($('c2').value);
     if ($('use3').checked) cols.push($('c3').value);
-    return { name: $('name').value.trim(), pattern: $('pattern').value, colours: cols, speed: Number($('speed').value) };
+    return { name: $('name').value.trim(), pattern: $('pattern').value, colours: cols, speed: Number($('speed').value), smooth: Number($('smooth').value) };
   }
 
   function render(j) {
@@ -36,7 +36,7 @@
     $('mode').textContent = !s.tree_set ? 'Set tree_host in the add-on options' : s.reachable ? 'Tree is ' + (s.mode === 'off' ? 'off' : 'on (' + s.mode + ')') : 'Tree not reachable';
     $('note').textContent = s.preview_ends ? ' Preview running.' : (s.error ? ' ' + s.error : '');
     const sel = $('pattern');
-    if (!sel.options.length) for (const p of j.patterns || []) sel.appendChild(new Option(p, p));
+    if (!sel.options.length) { for (const p of j.patterns || []) sel.appendChild(new Option(p, p)); hint(); }
     const body = $('saved');
     body.textContent = '';
     for (const e of j.effects || []) {
@@ -47,6 +47,7 @@
       for (const c of e.colours || []) { const sw = el('span', '', 'tw-sw'); if (HEX.test(c)) sw.style.background = c; cols.appendChild(sw); }
       tr.appendChild(cols);
       tr.appendChild(el('td', String(e.speed)));
+      tr.appendChild(el('td', e.pattern === 'fade' || e.pattern === 'rainbow' ? String(e.smooth || 5) : '-'));
       const act = el('td');
       const b1 = el('button', 'Apply', 'ih-button'); b1.type = 'button';
       b1.onclick = () => run(() => call('api/apply', { id: e.id }), 'Applied ' + e.name);
@@ -63,6 +64,7 @@
 
   function fill(e) {
     $('name').value = e.name; $('pattern').value = e.pattern; $('speed').value = e.speed; $('speed-n').textContent = e.speed;
+    $('smooth').value = e.smooth || 5; $('smooth-n').textContent = $('smooth').value; hint();
     [1, 2, 3].forEach((n) => { const c = e.colours[n - 1]; if (c) $('c' + n).value = c; if (n > 1) $('use' + n).checked = !!c; });
     say('Editing ' + e.name + '. Save keeps the same name.');
   }
@@ -77,7 +79,24 @@
     load();
   }
 
-  $('speed').oninput = () => { $('speed-n').textContent = $('speed').value; };
+  let hintSeq = 0;
+  async function hint() {
+    const mine = ++hintSeq;
+    const t = $('smooth-hint');
+    const sp = spec();
+    if (sp.pattern !== 'fade' && sp.pattern !== 'rainbow') { t.textContent = 'Smoothness has no effect on ' + sp.pattern + '.'; return; }
+    try {
+      const p = await call('api/plan', sp);
+      if (mine !== hintSeq) return;
+      let txt = '~' + p.steps + ' steps' + (sp.pattern === 'fade' ? ' per colour change' : ' per cycle') + ', ' + p.ups + ' updates/second';
+      if (p.capped) txt += ' (limited: ' + (p.capped === 'frames' ? 'the tree holds at most 240 frames' : 'frames cannot be shorter than 20 ms') + ')';
+      t.textContent = txt;
+    } catch (e) { if (mine === hintSeq) t.textContent = ''; }
+  }
+  $('speed').oninput = () => { $('speed-n').textContent = $('speed').value; hint(); };
+  $('smooth').oninput = () => { $('smooth-n').textContent = $('smooth').value; hint(); };
+  $('pattern').onchange = hint;
+  ['use2', 'use3'].forEach((id) => { $(id).onchange = hint; });
   $('refresh').onclick = load;
   $('form').onsubmit = (ev) => { ev.preventDefault(); run(() => call('api/save', spec()), 'Saved'); };
   $('preview').onclick = () => run(() => call('api/preview', spec()), 'Preview running for 1 minute');

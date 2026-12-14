@@ -36,19 +36,21 @@
           <label><input id="use2" type="checkbox" checked> Use colour 2</label>
           <label><input id="use3" type="checkbox"> Use colour 3</label>
           <label>Speed <input id="speed" type="range" min="1" max="10" value="5"> <span id="speed-n">5</span></label>
+          <label>Smoothness (update frequency) <input id="smooth" type="range" min="1" max="10" value="5"> <span id="smooth-n">5</span></label>
+          <p id="smooth-hint" class="ih-metadata" role="status" aria-live="polite"></p>
           <div class="tw-buttons">
             <button id="preview" class="ih-button" type="button">Preview for 1 minute</button>
             <button id="stop" class="ih-button" type="button">Stop preview</button>
             <button id="save" class="ih-button" type="submit">Save</button>
           </div>
         </form>
-        <p class="ih-metadata">Preview turns the tree on, then goes back to what it was doing. The rainbow pattern ignores the colours.</p>
+        <p class="ih-metadata">Preview turns the tree on, then goes back to what it was doing. The rainbow pattern ignores the colours. Smoothness applies to fade and rainbow: higher means more, smaller steps and more updates per second, with the same overall speed. Chase and twinkle ignore it.</p>
       </ih-card>
       <ih-card class="status-card">
         <h2>Saved effects</h2>
         <div class="tw-table-wrap">
           <table class="tw-table">
-            <thead><tr><th scope="col">Name</th><th scope="col">Pattern</th><th scope="col">Colours</th><th scope="col">Speed</th><th scope="col"></th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Pattern</th><th scope="col">Colours</th><th scope="col">Speed</th><th scope="col">Smooth</th><th scope="col"></th></tr></thead>
             <tbody id="saved"></tbody>
           </table>
         </div>

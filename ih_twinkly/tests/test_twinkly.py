@@ -68,6 +68,55 @@ class Effects(unittest.TestCase):
         self.assertEqual((effects.delay_ms(1), effects.delay_ms(10)), (500, 50))
 
 
+class Smooth(unittest.TestCase):
+    def fade(self, smooth=None, speed=5, cols=2):
+        d = {"pattern": "fade", "colours": ["#ff0000", "#00ff00", "#0000ff"][:cols], "speed": speed}
+        if smooth is not None: d["smooth"] = smooth
+        return d
+    def test_more_steps_at_higher_smooth(self):
+        n = [len(effects.build_frames(self.fade(s), 3)) for s in range(1, 11)]
+        self.assertEqual(n, sorted(n)); self.assertGreater(n[-1], n[0])
+        self.assertGreater(effects.plan(self.fade(9))["ups"], effects.plan(self.fade(2))["ups"])
+    def test_duration_constant(self):
+        for sp in (1, 5, 10):
+            tot = [effects.plan(self.fade(s, sp))["steps"] * effects.plan(self.fade(s, sp))["delay_ms"] for s in (2, 4, 5, 6)]
+            self.assertLessEqual(max(tot) - min(tot), 2 * 6, (sp, tot))   # rounding of the delay only
+        p = effects.plan(self.fade(5, 5)); self.assertAlmostEqual(p["steps"] * p["delay_ms"], 24 * effects.delay_ms(5), delta=p["steps"])
+    def test_frame_cap_and_min_delay(self):
+        p = effects.plan(self.fade(10, 1, cols=3))
+        self.assertEqual((p["capped"], p["frames"]), ("frames", 240))
+        self.assertEqual(len(effects.build_frames(self.fade(10, 1, cols=3), 2)), 240)
+        p = effects.plan(self.fade(10, 10, cols=2))
+        self.assertEqual(p["capped"], "delay"); self.assertGreaterEqual(p["delay_ms"], effects.MIN_DELAY_MS)
+        for sp in (1, 10):
+            for sm in range(1, 11):
+                for pat in ("fade", "rainbow"):
+                    q = effects.plan({**self.fade(sm, sp, 3), "pattern": pat})
+                    self.assertLessEqual(q["frames"], effects.MAX_FRAMES); self.assertGreaterEqual(q["delay_ms"], effects.MIN_DELAY_MS)
+    def test_rainbow_default_is_unchanged(self):
+        self.assertEqual(len(effects.build_frames({"pattern": "rainbow", "colours": [], "speed": 5}, 3)), 60)
+        self.assertGreater(len(effects.build_frames({"pattern": "rainbow", "colours": [], "speed": 5, "smooth": 8}, 3)), 60)
+    def test_chase_twinkle_ignore(self):
+        for p in ("chase", "twinkle"):
+            a = {"pattern": p, "colours": ["#ff0000"], "speed": 5}
+            self.assertEqual(effects.build_frames(a, 5), effects.build_frames({**a, "smooth": 10}, 5))
+            self.assertIsNone(effects.plan(a)["steps"])
+    def test_old_spec_defaults_and_validation(self):
+        self.assertEqual(effects.clean({"pattern": "fade", "colours": ["#ff0000"]})["smooth"], 5)
+        self.assertGreaterEqual(effects.plan(self.fade())["steps"], 24)   # default is at least as smooth as the old 24 steps
+        for bad in (0, 11, "x"):
+            with self.assertRaises(ValueError): effects.clean({**self.fade(), "smooth": bad})
+    def test_migration_keeps_old_rows(self):
+        d = tempfile.mkdtemp(); path = os.path.join(d, "ih.db")
+        old = ihdb.open_db(path, main.MIGRATIONS[:2])
+        old.execute("INSERT INTO effects(name, pattern, colours, speed, created) VALUES('Old','fade','[\"#ff0000\"]',3,1)")
+        old.close()
+        main.CTX["db"] = ihdb.open_db(path, main.MIGRATIONS)
+        e = main.list_effects()[0]; self.assertEqual((e["name"], e["smooth"]), ("Old", 5))
+        main.save_effect({"name": "Old", "pattern": "fade", "colours": ["#ff0000"], "speed": 3, "smooth": 8})
+        self.assertEqual(main.list_effects()[0]["smooth"], 8)
+
+
 class Client(unittest.TestCase):
     def test_login_and_upload_new_firmware(self):
         f = FakeTree(); t = twinkly.Tree("tree", opener=f)
@@ -142,9 +191,12 @@ class Http(unittest.TestCase):
             except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
         self.assertEqual(post("/api/save", {"name": "A", "pattern": "fade", "colours": ["#112233"], "speed": 2})[0], 200)
         self.assertEqual(post("/api/save", {"name": "A", "pattern": "nope"})[0], 400)
+        self.assertEqual(post("/api/save", {"name": "B", "pattern": "fade", "colours": ["#112233"], "smooth": 99})[0], 400)
+        c, pl = post("/api/plan", {"pattern": "fade", "colours": ["#112233", "#445566"], "speed": 5, "smooth": 7})
+        self.assertEqual((c, pl["steps"]), (200, 70))
         self.assertEqual(post("/api/preview", {"pattern": "fade", "colours": ["#112233"]})[0], 502)   # no tree host
         with urllib.request.urlopen(url + "/api/data", timeout=5) as r: j = json.loads(r.read())
-        self.assertEqual(len(j["effects"]), 1)
+        self.assertEqual(len(j["effects"]), 1); self.assertEqual(j["effects"][0]["smooth"], 5)
         for a in ("index.html", "ui.js", "ui.css", "ih-ui.js", "ih-ui.css", "ih-patterns.css", "ui.json"):
             self.assertTrue((os.path.join(os.path.dirname(main.__file__), "ui", a)) and os.path.isfile(os.path.join(os.path.dirname(main.__file__), "ui", a)), a)
         main.INGRESS_PEER = "172.30.32.2"

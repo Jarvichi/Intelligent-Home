@@ -1,6 +1,6 @@
 {
  "name": "ih_twinkly",
- "version": "0.1.0",
+ "version": "0.2.0",
  "kind": "addon",
  "description": "Own effects for the Twinkly tree: build, save, preview for a minute, apply. Local tree API only; never changes the tree's timer.",
  "owner": "local add-on ih_twinkly",

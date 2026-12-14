@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 from ihlib import db as ihdb
 import effects, twinkly
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 PORT = int(os.environ.get("TW_PORT", "8825"))
 UI_PORT = int(os.environ.get("TW_UI_PORT", "8099"))
 INGRESS_PEER = os.environ.get("TW_UI_PEER", "172.30.32.2")  # Supervisor ingress gateway ('' = allow all, tests only)
@@ -23,6 +23,7 @@ MIGRATIONS = [
     (1, "CREATE TABLE effects(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, pattern TEXT NOT NULL, colours TEXT NOT NULL, "
         "speed INTEGER NOT NULL, created INTEGER NOT NULL)"),
     (2, "CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)"),
+    (3, "ALTER TABLE effects ADD COLUMN smooth INTEGER NOT NULL DEFAULT 5"),
 ]
 CTX = {"db": None, "tree": None, "opts": {}, "leds": 250, "lock": threading.RLock(), "preview": None, "error": None}
 
@@ -37,15 +38,15 @@ def get_kv(k, default=None):
 
 
 def row(r):
-    return {"id": r[0], "name": r[1], "pattern": r[2], "colours": json.loads(r[3]), "speed": r[4], "created": r[5]}
+    return {"id": r[0], "name": r[1], "pattern": r[2], "colours": json.loads(r[3]), "speed": r[4], "created": r[5], "smooth": r[6]}
 
 
 def list_effects():
-    return [row(r) for r in CTX["db"].query("SELECT id, name, pattern, colours, speed, created FROM effects ORDER BY name")]
+    return [row(r) for r in CTX["db"].query("SELECT id, name, pattern, colours, speed, created, smooth FROM effects ORDER BY name")]
 
 
 def get_effect(eid):
-    r = CTX["db"].query("SELECT id, name, pattern, colours, speed, created FROM effects WHERE id=?", (eid,))
+    r = CTX["db"].query("SELECT id, name, pattern, colours, speed, created, smooth FROM effects WHERE id=?", (eid,))
     return row(r[0]) if r else None
 
 
@@ -56,9 +57,9 @@ def save_effect(spec):
     if CTX["db"].query("SELECT COUNT(*) FROM effects")[0][0] >= MAX_SAVED and not CTX["db"].query("SELECT 1 FROM effects WHERE name=?", (s["name"],)):
         raise ValueError("too many saved effects (%d); delete one first" % MAX_SAVED)
     CTX["db"].execute(
-        "INSERT INTO effects(name, pattern, colours, speed, created) VALUES(?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET "
-        "pattern=excluded.pattern, colours=excluded.colours, speed=excluded.speed",
-        (s["name"], s["pattern"], json.dumps(s["colours"]), s["speed"], int(time.time())))
+        "INSERT INTO effects(name, pattern, colours, speed, created, smooth) VALUES(?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET "
+        "pattern=excluded.pattern, colours=excluded.colours, speed=excluded.speed, smooth=excluded.smooth",
+        (s["name"], s["pattern"], json.dumps(s["colours"]), s["speed"], int(time.time()), s["smooth"]))
     return s
 
 
@@ -78,9 +79,10 @@ def tree():
 def push(spec, turn_on=False):
     """Build the frames and upload them. Selects the movie unless the tree is off (and turn_on is False)."""
     t = tree()
+    spec = effects.clean(spec)
     frames = effects.build_frames(spec, CTX["leds"])
     mode = t.mode()
-    t.upload_movie(frames, CTX["leds"], effects.delay_ms(spec["speed"]))
+    t.upload_movie(frames, CTX["leds"], effects.plan(spec)["delay_ms"])
     if mode != "off" or turn_on:
         t.set_mode("movie")
     return mode
@@ -242,6 +244,8 @@ def make_handler(ui):
                     return self._send(200, {"ok": True})
                 if path == "/api/apply":
                     return self._send(200, {"ok": True, "applied": apply_saved(int(body["id"]), bool(body.get("turn_on")))})
+                if path == "/api/plan":
+                    return self._send(200, effects.plan(body))
                 if path == "/api/preview":
                     preview(body)
                     return self._send(200, {"ok": True, "seconds": 60})

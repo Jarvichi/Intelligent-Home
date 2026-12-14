@@ -7,7 +7,8 @@ Builds your own effects for the Twinkly tree and sends them to it as a movie. Th
 2. The tree must be reachable from Home Assistant. The add-on never talks outside the home network.
 
 ## What it does
-- **Build:** pick a pattern (twinkle, chase, rainbow, fade), 1 to 3 colours and a speed (1 slow, 10 fast).
+- **Build:** pick a pattern (twinkle, chase, rainbow, fade), 1 to 3 colours a speed (1 slow, 10 fast) and a smoothness (1 to 10).
+- **Smoothness (update frequency):** for fade and rainbow. Higher means more, smaller steps and more updates per second, with the same overall speed. Fade uses 10 x smoothness steps per colour change (old effects get 5, so 50 steps instead of the old fixed 24); rainbow uses 12 x smoothness frames per cycle (5 = the old 60). The tree holds at most 240 frames, and frames shorter than 20 ms are not used; when either limit applies the page says so under the slider. Chase and twinkle ignore it. The 20 ms floor is an assumption and is untested on the real tree.
 - **Preview:** turns the tree on for one minute, then goes back to what it was doing (off, a built-in effect, or your last applied effect).
 - **Save, Apply, Edit, Delete:** saved effects are kept in the add-on's own database. Apply sends the effect to the tree. If the tree is off it stays off and shows the effect when it next comes on.
 - Up to 50 saved effects.
