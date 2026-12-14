@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.47.1] - 2026-12-14
+- Fix: bridge `data <key> <topic> name=value ...` failed with a TypeError from `urlencode` on Python 3.13 (a list of lists was passed, a list of tuples is needed). Topics that take parameters (route, places, streaming, flight_schedule) work again. Found by Clara.
+
 ## [0.47.0] - 2026-12-14
 - The assistants may ask the new Data hub topic `apple_music_search` (artist name in `q`, 1 to 80 characters: top Apple Music match, genre, origin, latest albums; ih_data 0.18.0). It is in the default topic list and has a checked shape (`q` only). To grant it for a persona with its own `data_topics` line, add it there and in ih_data `client_topics`.
 
