@@ -53,6 +53,15 @@
       if (v.answer) td.appendChild(el('span', ' “' + str(v.answer) + '”', 'ih-metadata'));
       tr.appendChild(td);
       tr.appendChild(el('td', str(v.ai)));
+      const pt = document.createElement('td');
+      if (v.pic && /^[0-9]+-[a-z0-9_]+\.jpg$/.test(v.pic)) {   // the copy of the picture the AI was shown (relative URL: works under ingress)
+        const a = document.createElement('a'), im = document.createElement('img');
+        a.href = 'api/pic/' + v.pic; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open the picture the AI was shown';
+        im.src = 'api/pic/' + v.pic; im.loading = 'lazy'; im.className = 'pc-pic';
+        im.alt = 'Picture sent to the AI for the ' + str(v.camera) + ' check at ' + when(v.time);
+        a.appendChild(im); pt.appendChild(a);
+      } else pt.appendChild(el('span', 'No picture kept', 'ih-metadata'));
+      tr.appendChild(pt);
       vb.appendChild(tr);
     }
     $('verdicts-empty').hidden = vs.length > 0;

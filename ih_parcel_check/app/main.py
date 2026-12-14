@@ -9,7 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
 UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
@@ -19,6 +19,9 @@ ASSETS = {"/": "index.html", "/index.html": "index.html", "/ui.js": "ui.js", "/u
           "/ih-ui.css": "ih-ui.css", "/ih-patterns.css": "ih-patterns.css"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 KEEP_ERRORS = 50
+PICS_DIR = os.environ.get("PC_PICS_DIR", "/data/pics")  # a copy of each picture sent to the AI (the original is cleaned up after a few days)
+KEEP_PICS = 200
+PIC_NAME = re.compile(r"^[0-9]{9,12}-[a-z0-9_]{1,40}\.jpg$")
 RECENT = 20
 AGENT = {"v": None}      # which AI answered the last ask() (the AI layer reply carries 'agent')
 DBH = {"db": None}
@@ -29,6 +32,7 @@ MIGRATIONS = [
     (3, "CREATE TABLE errors(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL)"),
     (4, "CREATE TABLE calls(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL)"),
     (5, "CREATE TABLE timings(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, seconds REAL NOT NULL, outcome TEXT NOT NULL)"),
+    (6, "ALTER TABLE verdicts ADD COLUMN pic TEXT NOT NULL DEFAULT ''"),
 ]
 
 
@@ -57,14 +61,30 @@ def open_db(path="/data/ih.db"):
     return d
 
 
+def save_pic(data, rec, cams=()):
+    """Keep a copy of the exact picture sent to the AI, so the page can show what the verdict was based on.
+    Returns its name ('' if it could not be saved). Only the newest KEEP_PICS copies are kept."""
+    try:
+        cam = re.sub(r"[^a-z0-9_]", "", camera_of(rec.get("file", ""), cams).lower())[:40] or "cam"
+        name = "%d-%s.jpg" % (int(rec["time"]), cam)
+        os.makedirs(PICS_DIR, mode=0o700, exist_ok=True)
+        Path(PICS_DIR, name).write_bytes(data)
+        old = sorted(Path(PICS_DIR).glob("*.jpg"), key=lambda q: q.name, reverse=True)[KEEP_PICS:]   # names start with the verdict time
+        for q in old:
+            q.unlink(missing_ok=True)
+        return name
+    except Exception:
+        return ""  # the page is a convenience: never stops the scan
+
+
 def db_add_verdict(rec, cams=(), ai=""):
     d = DBH["db"]
     if d is None:
         return
     try:
-        d.execute("INSERT INTO verdicts(ts, check_name, camera, verdict, ai, answer, seconds) VALUES (?,?,?,?,?,?,?)",
+        d.execute("INSERT INTO verdicts(ts, check_name, camera, verdict, ai, answer, seconds, pic) VALUES (?,?,?,?,?,?,?,?)",
                   (int(rec["time"]), rec.get("check") or "parcel", camera_of(rec.get("file", ""), cams), rec["verdict"],
-                   ai or "", str(rec.get("raw", ""))[:200], float(rec.get("seconds") or 0)))
+                   ai or "", str(rec.get("raw", ""))[:200], float(rec.get("seconds") or 0), rec.get("pic") or ""))
     except Exception:
         pass  # the page is a convenience: a database problem never stops the scan
 
@@ -190,7 +210,7 @@ LABELS = {"yes": "Parcel", "no": "No parcel", "unsure": "Unsure"}
 
 
 def data_snapshot(now=None):
-    """Everything the page shows. No pictures, no file names, no tokens."""
+    """Everything the page shows. Pictures only by their saved copy's name (served to the ingress page), no source file names, no tokens."""
     now = int(now or time.time())
     out = {"version": VERSION, "mode": "DRY" if STATE.get("dry", True) else "live", "ai_layer_ok": STATE.get("ai_layer_ok"),
            "last_check": None, "timing": None, "calls_today": None, "today": None, "week": None, "verdicts": [], "errors": []}
@@ -202,10 +222,10 @@ def data_snapshot(now=None):
     out["today"], out["week"] = _counts(day_start(now)), _counts(now - 7 * 86400)
     row = d.query("SELECT MAX(ts) FROM verdicts")[0][0]
     out["last_check"] = row
-    for ts, chk, cam, v, ai, ans in d.query("SELECT ts, check_name, camera, verdict, ai, answer FROM verdicts ORDER BY ts DESC, id DESC LIMIT ?", (RECENT,)):
+    for ts, chk, cam, v, ai, ans, pic in d.query("SELECT ts, check_name, camera, verdict, ai, answer, pic FROM verdicts ORDER BY ts DESC, id DESC LIMIT ?", (RECENT,)):
         out["verdicts"].append({"time": ts, "check": chk, "camera": cam, "verdict": v,
                                 "label": LABELS.get(v, "Unsure") if chk == "parcel" else {"yes": "Yes", "no": "No"}.get(v, "Unsure"),
-                                "answer": ans[:80], "ai": ai or "AI layer"})
+                                "answer": ans[:80], "ai": ai or "AI layer", "pic": pic if PIC_NAME.match(pic or "") else ""})
     out["errors"] = [{"time": ts, "text": t} for ts, t in d.query("SELECT ts, text FROM errors ORDER BY id DESC LIMIT 10")]
     return out
 
@@ -323,7 +343,8 @@ def scan(opts, done, log_path):
             note_call()
             try:
                 with open(p, "rb") as f:
-                    ans = ask(opts, f.read(), n, chk["question"])
+                    data = f.read()
+                ans = ask(opts, data, n, chk["question"])
                 STATE["ai_layer_ok"] = True
                 db_add_timing(time.time() - t0, "ok")
             except Exception as e:  # AI layer down, slow, or a spend cap: not retried
@@ -335,6 +356,7 @@ def scan(opts, done, log_path):
                 continue
             rec = {"check": chk["name"], "file": n, "time": int(time.time()), "verdict": parse_verdict(ans),
                    "raw": ans[:200], "seconds": round(time.time() - t0, 1)}
+            rec["pic"] = save_pic(data, rec, chk["cams"])
             with open(log_path, "a") as f:
                 f.write(json.dumps(rec) + "\n")
             db_add_verdict(rec, chk["cams"], AGENT["v"] or "")
@@ -395,6 +417,13 @@ def make_handler(ui):
                 return self.send_error(403)
             if path == "/api/data":
                 return self._send(200, data_snapshot())
+            if path.startswith("/api/pic/"):
+                name = path[len("/api/pic/"):]
+                try:
+                    body = Path(PICS_DIR, name).read_bytes() if PIC_NAME.match(name) else None
+                except OSError:
+                    body = None
+                return self.send_error(404) if body is None else self._send(200, body, "image/jpeg")
             if path == "/ui.json":
                 try:
                     info = json.loads((UI_ROOT / "ui.json").read_text())
