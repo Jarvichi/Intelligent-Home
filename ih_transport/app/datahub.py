@@ -71,6 +71,34 @@ class Hub:
             self._cache[key] = (self.clock(), out)
         return out
 
+    def flight(self, callsign):
+        """Live position of one flight from the hub (GET <data_url>/data/flights?callsign=..): the hub's `data` dict reduced to known fields, or None when the hub cannot
+        answer (not set, down, token rejected, bad answer). A callsign or flight number the hub finds nothing for is still an answer (`found` false). Cached for 30 s."""
+        text = re.sub(r'[\s-]+', '', str(callsign or '')).upper()
+        if not self.enabled or not re.fullmatch(r'[A-Z0-9]{3,8}', text):
+            return None
+        key = 'flight:' + text
+        hit = self._cache.get(key)
+        if hit and self.clock() - hit[0] < CACHE_S:
+            return hit[1]
+        out = None
+        try:
+            request = urllib.request.Request('%s/data/flights?%s' % (self.url, urllib.parse.urlencode({'callsign': text})), headers={'Authorization': 'Bearer ' + self.token})
+            with self.opener(request, timeout=20) as r:
+                doc = json.loads(r.read(MAX_BYTES))
+            data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+            if isinstance(data, dict) and isinstance(data.get('found'), bool):
+                out = {k: data.get(k) for k in ('callsign', 'found', 'state', 'airborne', 'lat', 'lon', 'altitude_m', 'speed_kmh', 'heading_deg', 'last_contact', 'origin_country', 'source', 'updated_at') if k in data}
+                out['stale'] = bool(data.get('stale'))
+                out['notice'] = str(data.get('notice') or '')[:200]
+                out['note'] = str(data.get('note') or '')[:400]
+                for k in ('callsign', 'state', 'last_contact', 'origin_country', 'source'):
+                    if k in out: out[k] = str(out[k] or '')[:40]
+        except (OSError, ValueError, AttributeError, TypeError):
+            out = None
+        self._cache[key] = (self.clock(), out)
+        return out
+
     def bus(self, route, stop='', direction='', limit=10):
         """Live buses on a line from the hub (GET <data_url>/data/bus?route=..&stop=..&direction=..&limit=..): the hub's `data` dict (route, stop, buses, live, window_open, updated_at, notice?)
         or None when the hub cannot answer (not set, down, token rejected, bods_api_key not set there, stop not one of its bus_stops, bad answer). A stop the hub does not know is

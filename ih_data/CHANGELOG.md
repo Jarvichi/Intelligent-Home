@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.15.0] - 2026-12-14
+- New topic `flights`: `GET /data/flights?callsign=BAW123` gives the live position of one flight (lat, lon, altitude, speed, heading, airborne or on the ground, last contact) from the free OpenSky Network anonymous API. No key needed. Accepts an ICAO callsign (`BAW123`) or a flight number with a common airline code (`BA123`, converted with a small built-in table; other callsigns must be entered as the callsign). OpenSky has no schedules, so a flight that has not taken off, has landed or is out of range answers `found: false` with a plain note, never a guess.
+- Limits: the anonymous API cannot filter by callsign, so one call fetches every aircraft (4 of the 400 daily credits) and is shared by all callsigns for `opensky_min_interval_s` (default 60). At most `opensky_daily_cap` calls in 24 h (default 90). On HTTP 429 the hub backs off for the time OpenSky asks. When OpenSky cannot be asked the last snapshot is served with `stale: true` and a `notice` (up to 30 minutes old), then the topic fails. The host is fixed in the code; the callsign is only compared, never put in a URL. The snapshot is held in memory.
+
 ## [0.14.4] - 2026-12-13
 - Logging: every failure line now carries the error message, not just its type (`usage count failed: OperationalError: database is locked`), limited to one line a minute per kind with a `(+N more)` count, and the start-up line gives the data path, database and topics. Uses the new `ihlib.log.report` and `ihlib.log.startup` (standard for all add-ons). Found when the page went blank on 13 Dec 2026 and the log only said `OperationalError`.
 

@@ -29,9 +29,18 @@ class Store:
                 yield db
         finally:
             db.close()
+    @staticmethod
+    def callsign(value):
+        """A saved flight is a callsign (BAW123) or flight number (BA123): letters and digits, 3 to 8, spaces and dashes dropped, upper case. Empty is allowed (entity-only flights)."""
+        if not isinstance(value, str): raise Invalid('Callsign must be text.')
+        text = re.sub(r'[\s-]+', '', value).upper()
+        if text and not re.fullmatch(r'[A-Z0-9]{3,8}', text): raise Invalid('Enter a callsign such as BAW123 or a flight number such as BA123.')
+        return text
     def validate(self, data):
-        if not isinstance(data, dict) or set(data) != {'kind','name','entities'}: raise Invalid('Check the item fields.')
+        if not isinstance(data, dict) or not {'kind','name','entities'} <= set(data) <= {'kind','name','entities','callsign'}: raise Invalid('Check the item fields.')
         kind, name, entities = data['kind'], data['name'], data['entities']
+        callsign = self.callsign(data['callsign']) if 'callsign' in data and kind == 'flight' else ''
+        if 'callsign' in data and kind != 'flight': raise Invalid('Check the item fields.')
         if not isinstance(kind, str) or kind not in FIELDS or not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or any(ord(c)<32 for c in name): raise Invalid('Choose a type and name.')
         if not isinstance(entities, dict) or any(k not in FIELDS[kind] for k in entities): raise Invalid('Check the entity fields.')
         clean = {}
@@ -41,8 +50,11 @@ class Store:
             if value and not (re.fullmatch(r'[A-Z0-9]{3,12}', value) if kind == 'rail' else ENTITY.fullmatch(value)): raise Invalid('Enter a valid station code.' if kind == 'rail' else 'Enter a valid Home Assistant entity ID.')
             if value: clean[key] = value
         if kind == 'rail' and not clean.get('origin'): raise Invalid('Enter a departure station code.')
-        if not clean: raise Invalid('Add at least one Home Assistant entity.')
-        return {'kind':kind,'name':name.strip(),'entities':clean}
+        if kind == 'flight' and not clean and not callsign: raise Invalid('Enter a callsign or flight number, or add a Home Assistant entity.')
+        if kind != 'flight' and not clean: raise Invalid('Add at least one Home Assistant entity.')
+        doc = {'kind':kind,'name':name.strip(),'entities':clean}
+        if callsign: doc['callsign'] = callsign
+        return doc
     def list(self):
         with self.db() as db:
             return [dict(json.loads(data), id=ident) for ident,data in db.execute('SELECT id,data FROM items ORDER BY name COLLATE NOCASE')]

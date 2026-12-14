@@ -187,6 +187,27 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(s.list()[0]['id'],item['id']); self.assertTrue(s.delete(item['id']))
             with self.assertRaises(store.Invalid): s.save({'kind':[],'name':'Car','entities':{}})
 
+class FlightStoreTests(unittest.TestCase):
+    def test_callsign_flight_needs_no_entities_and_is_normalised(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=store.Store(Path(d)/'test.db')
+            item=s.save({'kind':'flight','name':'Trip','entities':{},'callsign':' ba-123 '})
+            self.assertEqual((item['callsign'],item['entities']),('BA123',{}))
+            self.assertEqual(s.list()[0]['callsign'],'BA123')
+            s.save({'kind':'flight','name':'Trip 2','entities':{'status':'sensor.x'},'callsign':''}); self.assertNotIn('callsign',[i for i in s.list() if i['name']=='Trip 2'][0])
+    def test_flight_invalid_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=store.Store(Path(d)/'test.db')
+            for bad in ({'kind':'flight','name':'x','entities':{},'callsign':'a/b'},{'kind':'flight','name':'x','entities':{},'callsign':'AB'},{'kind':'flight','name':'x','entities':{}},{'kind':'flight','name':'x','entities':{},'callsign':7},
+                        {'kind':'vehicle','name':'x','entities':{'battery':'sensor.a'},'callsign':'BAW123'},{'kind':'flight','name':'x','entities':{},'callsign':'BAW123','extra':1}):
+                with self.assertRaises(store.Invalid): s.save(bad)
+    def test_legacy_entity_flight_still_saves_and_lists(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=store.Store(Path(d)/'test.db')
+            with s.db() as db: db.execute('INSERT INTO items(id,kind,name,data) VALUES(?,?,?,?)',('a'*32,'flight','Old',json.dumps({'kind':'flight','name':'Old','entities':{'status':'sensor.f','arrival':'sensor.a'}})))
+            self.assertEqual(s.list()[0]['entities']['arrival'],'sensor.a')
+            self.assertEqual(s.save({'kind':'flight','name':'Old','entities':{'status':'sensor.f'}},'a'*32)['entities'],{'status':'sensor.f'})
+
 class BusTests(unittest.TestCase):
     def test_live_blocks_when_jobs_unknown_or_live(self):
         with tempfile.TemporaryDirectory() as d:
@@ -509,6 +530,28 @@ class DataHubTests(unittest.TestCase):
     def test_rail_hub_unusable_gives_none(self):
         for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.RAIL)),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False})),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'services':'x'}}))):
             self.assertIsNone(hub.rail('ABC'))
+    FLIGHT={'ok':True,'data':{'callsign':'BAW123','found':True,'state':'airborne','airborne':True,'lat':51.47,'lon':-0.45,'altitude_m':10350,'speed_kmh':828,'heading_deg':271,'last_contact':'2026-12-14T10:00:00Z','origin_country':'United Kingdom','source':'opensky','updated_at':5,'stale':True,'notice':'old','note':'n','secret':'x'}}
+    def test_flight_from_hub(self):
+        opener=HubOpener(self.FLIGHT); hub=datahub.Hub('http://hub:8870','tok',opener=opener,clock=lambda:0)
+        got=hub.flight('ba 123'); self.assertEqual(got['callsign'],'BAW123'); self.assertTrue(got['airborne']); self.assertTrue(got['stale']); self.assertEqual(got['notice'],'old'); self.assertNotIn('secret',got)
+        self.assertEqual(opener.requests[0].full_url,'http://hub:8870/data/flights?callsign=BA123'); self.assertEqual(opener.requests[0].get_header('Authorization'),'Bearer tok')
+        hub.flight('BA123'); self.assertEqual(len(opener.requests),1)
+        self.assertEqual(hub.flight('BAW123')['found'],True)
+    def test_flight_hub_unusable_gives_none(self):
+        for hub in (datahub.Hub('http://hub:8870','tok',opener=HubOpener(None,fail=True)),datahub.Hub('','',opener=HubOpener(self.FLIGHT)),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':False})),datahub.Hub('http://hub:8870','tok',opener=HubOpener({'ok':True,'data':{'x':1}}))):
+            self.assertIsNone(hub.flight('BAW123'))
+        opener=HubOpener(self.FLIGHT); self.assertIsNone(datahub.Hub('http://hub:8870','tok',opener=opener).flight('a/b?x=1')); self.assertEqual(opener.requests,[])
+    def test_services_flights_list_and_status(self):
+        import tempfile, main
+        svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
+        svc.hub.opener=HubOpener(self.FLIGHT)
+        svc.store.save({'kind':'flight','name':'Holiday','entities':{},'callsign':'ba 123'})
+        svc.store.save({'kind':'flight','name':'Old','entities':{'status':'sensor.f'}})      # entity-only flight: no hub call
+        out=svc.flights(); self.assertTrue(out['configured']); self.assertEqual([f['name'] for f in out['flights']],['Holiday'])
+        self.assertEqual(out['flights'][0]['callsign'],'BA123'); self.assertTrue(out['flights'][0]['flight']['found'])
+        svc.hub.opener=HubOpener(None,fail=True); svc.hub._cache.clear()
+        self.assertEqual(svc.flight_status('BAW123'),{'configured':True,'available':False,'flight':None})
+        self.assertEqual(main.Services(tempfile.mkdtemp(),{},ha=object()).flight_status('BAW123'),{'configured':False,'available':False,'flight':None})
     def test_departures_hub_first_then_local(self):
         import tempfile, main
         svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
