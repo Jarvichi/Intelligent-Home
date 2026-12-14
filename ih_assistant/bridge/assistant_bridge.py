@@ -509,7 +509,7 @@ def main():
         raw_json = '--json' in sys.argv[4:]
         if not re.fullmatch(r'[a-z0-9_-]{1,32}(/[A-Za-z0-9_.-]{1,32}){0,2}', sys.argv[3]):
             sys.exit('usage: assistant_bridge.py data <key> <topic> [name=value ...] [--json]   e.g. data clara flight_schedule flight=BA2037 date=2026-12-20')
-        pairs = [a.split('=', 1) for a in args if re.fullmatch(r'[a-z_]{1,24}=[^&#=\x00-\x1f]{1,100}', a)]
+        pairs = [tuple(a.split('=', 1)) for a in args if re.fullmatch(r'[a-z_]{1,24}=[^&#=\x00-\x1f]{1,100}', a)]
         q = urllib.parse.urlencode(pairs + ([] if raw_json else [('format', 'text')]))
         code, r = call('GET', '/persona/%s/data/%s%s' % (key, sys.argv[3], '?' + q if q else ''), timeout=15)
         if code != 200:
