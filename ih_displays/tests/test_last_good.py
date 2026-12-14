@@ -56,4 +56,35 @@ class Tests(unittest.TestCase):
         self.cache.kv.set('sensor.one',{'dates':'x','seen_at':'nope'})
         self.assertFalse(read({},day(13),self.cache)['complete'])
 
+class SeedTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.cache=last_good.open_cache(self.tmp.name+'/ih.db')
+    def feed(self,seed,values=None,now=None):
+        return collection_tasks.Collections(SOURCES,'',(values or {}).get,lambda:now or day(14),cache=self.cache,seed=seed).read()
+    def entry(self,**kw):
+        e={'entity':'sensor.one','dates':['2026-12-16'],'seen_at':day(12).isoformat()};e.update(kw);return e
+    def test_seed_fills_empty_cache(self):
+        feed=self.feed([self.entry()])
+        self.assertTrue(feed['complete']);self.assertTrue(feed['stale']);self.assertEqual(len(feed['items']),1)
+        self.assertEqual(self.cache.recall('sensor.one',day(14))[1],day(12).isoformat())
+    def test_seed_does_not_overwrite_real_entry(self):
+        self.cache.remember('sensor.one',['2026-12-20'],day(13))
+        self.feed([self.entry()])
+        self.assertEqual(self.cache.recall('sensor.one',day(14))[0],['2026-12-20'])
+    def test_seed_does_not_overwrite_after_good_read(self):
+        self.feed([self.entry()],{'sensor.one':sensor('2026-12-18')})
+        self.feed([self.entry()])
+        self.assertEqual(self.cache.recall('sensor.one',day(14))[0],['2026-12-18'])
+    def test_expired_seed_ignored(self):
+        feed=self.feed([self.entry(seen_at='2026-11-01T06:00:00+00:00')])
+        self.assertFalse(feed['complete'])
+    def test_unconfigured_entity_ignored(self):
+        self.feed([self.entry(entity='sensor.other')])
+        self.assertEqual(self.cache.recall('sensor.other',day(14)),([],None))
+    def test_malformed_entries_ignored(self):
+        bad=[None,'x',{},{'entity':'sensor.one'},self.entry(dates='2026-12-16'),self.entry(seen_at='nope'),self.entry(dates=[5]),self.entry(seen_at=None)]
+        self.assertFalse(self.feed(bad)['complete'])
+        self.assertFalse(self.feed('junk')['complete'])
+
 if __name__=='__main__':unittest.main()

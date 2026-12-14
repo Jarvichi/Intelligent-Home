@@ -1,5 +1,5 @@
 name: "Intelligent Home - Displays"
-version: "0.13.1"
+version: "0.13.2"
 slug: ih_displays
 image: "ghcr.io/jarvichi/{arch}-ih_displays"
 description: "Shared display profiles for Intelligent Home display adapters."
@@ -26,6 +26,7 @@ options:
   dishwasher_pending_entity: ""
   dishwasher_finished_entity: ""
   collection_sources: []
+  collection_seed: []
   collection_calendar: ""
   free_power_event: ""
   energy_provider_name: "Energy"
@@ -75,6 +76,11 @@ schema:
   collection_sources:
     - entity: str
       label: str
+  collection_seed:
+    - entity: str
+      dates:
+        - str
+      seen_at: str
   collection_calendar: str?
   free_power_event: str?
   energy_provider_name: str

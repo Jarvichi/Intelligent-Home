@@ -20,7 +20,11 @@ def usable(entry,now,max_age_days=MAX_AGE_DAYS):
         if seen.tzinfo is None:seen=seen.replace(tzinfo=now.tzinfo)
         if now-seen>datetime.timedelta(days=max_age_days) or seen>now+datetime.timedelta(minutes=5):return []
         today=now.date().isoformat()
-        return sorted(d for d in entry['dates'] if isinstance(d,str) and d>=today)
+        if not isinstance(entry['dates'],list):return []
+        out=[]
+        for d in entry['dates']:
+            if isinstance(d,str) and d>=today:out.append(datetime.date.fromisoformat(d).isoformat())
+        return sorted(out)
     except (KeyError,TypeError,ValueError,AttributeError):return []
 
 class LastGood:
@@ -36,3 +40,16 @@ class LastGood:
         except Exception:return [],None
         dates=usable(entry,now,max_age_days) if isinstance(entry,dict) else []
         return (dates,entry['seen_at']) if dates else ([],None)
+    def seed(self,entries,allowed,now):
+        """One-off priming from the `collection_seed` option: for each {entity,dates,seen_at} whose entity is in
+        allowed and has NO cache entry yet, store it with its own seen_at (same max age as real entries).
+        Never overwrites an existing entry. Malformed or expired entries are ignored."""
+        if not isinstance(entries,list):return
+        for e in entries:
+            try:
+                key=e['entity']
+                if key not in allowed or self.kv.get(key) is not None:continue
+                dates=usable(e,now)
+                if not dates:continue
+                self.remember(key,dates,datetime.datetime.fromisoformat(e['seen_at']))
+            except Exception:continue
