@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.20.0] - 2026-12-14
 - New **Property** tab on the add-on page (Andrew 14 Dec 2026). It shows the homes the saved Rightmove search returns from the kept `property_search` answer (price, bedrooms, type, address, date added, a Rightmove link, first photo, "New" or "Price cut"), the source (Rightmove via RapidAPI), when the answer was last updated, the calls used this month against the cap, and "No data" when nothing is kept. Sortable table with the shared search and filter panel (type, beds, status).
 - The saved search can be edited on that tab: area or Rightmove identifier, max price, min bedrooms, radius and days added. The edit is saved in ih_data's own `/data/property_settings.json` and overrides the add-on options of the same names (they stay the defaults; "Use the add-on options" deletes the override). A changed search gets a new `search_id`, so the ih_jobs `property_alert` plugin records the new results as already seen and sends nothing. The add-on options and the monthly cap are not editable from the page.

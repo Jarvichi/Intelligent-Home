@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.6] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.13.5] - 2026-12-14
 - Fixed a memory/file-descriptor leak (about 5 MB per minute while polled). `last_good.LastGood` used the shared `ihlib.db` cache, which keeps one SQLite connection per thread, but feeds are read on a fresh pool/request thread every poll, so every poll left an open connection behind until the process hit its file limit and `sqlite3.OperationalError: unable to open database file` made the feeds return `complete: false`. Each cache call now releases its thread's connection. Regression test: `tests/test_no_leak.py`.
 

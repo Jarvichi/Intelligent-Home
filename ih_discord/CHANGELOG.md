@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.7] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.11.6] - 2026-12-07
 - Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
 

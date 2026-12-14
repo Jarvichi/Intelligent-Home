@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.8] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.5.7] - 2026-12-10
 - The staple groups for the cooking meal plan are now an option (staple_groups, comma separated). The built-in list no longer holds household first names. Existing installs that used named groups must set the option to keep them.
 

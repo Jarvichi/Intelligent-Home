@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.3.0] - 2026-12-12
 - Replaces the alert-only check of 0.2.0 with the full watchdog. Discord Claude session watchdog moves in (task #658; full parity with the Pi script claude_scripts/discord_watchdog): frozen session (20 min), login expired (one notice, no retry), API failure on screen, and unanswered messages in #claude and the DM chats (`claude_dm_chats`, entries `userid:bot`). Stuck -> typed retry (max 3 in 30 min) -> fresh start (max one per 2 h, persona cursors rewound first); persona DMs owned by a persona runner are alert-only; recovery and give-up notes; the page row "Discord Claude session" has a Watch switch. DRY only reports.
 - The add-on cannot see tmux, so a tiny host helper (`claude_scripts/discord_watchdog/hands.py`, tmux `discordwd`) publishes the pane to `/share/ih_discord_watchdog/status.json` and runs only two commands from `cmd.json`: retry and fresh start. New `share:rw` map for this. Off until `claude_channel_id` is set.

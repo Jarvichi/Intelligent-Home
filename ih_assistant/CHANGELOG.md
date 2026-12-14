@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.47.2] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.47.1] - 2026-12-14
 - Fix: bridge `data <key> <topic> name=value ...` failed with a TypeError from `urlencode` on Python 3.13 (a list of lists was passed, a list of tuples is needed). Topics that take parameters (route, places, streaming, flight_schedule) work again. Found by Clara.
 

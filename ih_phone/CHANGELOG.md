@@ -1,3 +1,6 @@
+## [0.1.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 # Changelog
 ## 0.1.0
 - First version (task 458). Allow-listed sensors, zone name only (no coordinates), 15-minute samples, 90 days kept.

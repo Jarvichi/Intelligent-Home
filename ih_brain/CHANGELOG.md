@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.9.0] - 2026-12-09
 - Reader parity, slice 1 (task #588): the reader now shows pictures and files stored in the brain, as the old Wiki page did. New read-only routes `GET /api/image?path=` (png, jpg, gif, webp, svg, max 6 MB) and `GET /api/file?path=` (pdf, zip, xlsx, docx, pptx and images, max 20 MB), Home Assistant ingress only. A path or a bare file name is accepted; `..`, hidden folders, links out of the brain folder and other file types are refused. SVG is served with a sandbox policy (no scripts) and never opens inline from `/api/file`. `![](attachments/..)` and `![[file.png]]` show as images; links to PDF/zip/office files show an Open (PDF only) and Download row. Remote images are still never loaded. The JSX/TSX Render button is not ported (runs untrusted code, needs a CDN). Aliases and extended Markdown follow in later slices.
 

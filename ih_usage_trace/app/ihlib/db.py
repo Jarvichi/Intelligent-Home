@@ -158,6 +158,7 @@ class DB:
         self.migrations = _check_migrations(migrations)
         self._local = threading.local()
         self._all, self._all_lock, self._closed = [], threading.Lock(), False
+        self._owner = {}   # connection -> the thread that opened it, so connections of finished threads can be closed
         self._first_open(accept_fresh)
         try:
             self.migrate(snapshot_dir=snapshot_dir)
@@ -206,6 +207,7 @@ class DB:
             os.chmod(self.path, FILE_MODE)
         self._local.con = con
         self._all.append(con)
+        self._owner[con] = threading.current_thread()
 
     @property
     def con(self):
@@ -214,16 +216,56 @@ class DB:
         if con is None:
             if self._closed:
                 raise DBError('database is closed')
+            self._reap()
             con = self._connect()
             self._local.con = con
             with self._all_lock:
                 self._all.append(con)
+                self._owner[con] = threading.current_thread()
         return con
+
+    def _reap(self):
+        """Close the connections of threads that have finished (a server that starts a thread per request would otherwise
+        leave about 3 open files behind per request, until 'Too many open files'). Runs whenever a thread opens its own
+        connection, so add-ons do not have to call release()."""
+        with self._all_lock:
+            dead = [c for c, t in self._owner.items() if not t.is_alive()]
+            for c in dead:
+                del self._owner[c]
+                try:
+                    self._all.remove(c)
+                except ValueError:
+                    pass
+        for c in dead:
+            try:
+                c.close()
+            except sqlite3.Error:
+                pass
+
+    def release(self):
+        """Close and forget THIS thread's connection. Call at the end of a short-lived thread (one per request), else each
+        thread leaves a connection (about 3 open files) behind. Safe to call when the thread has none; it reopens on next use."""
+        con = getattr(self._local, 'con', None)
+        if con is None:
+            return
+        self._local.con = None
+        self._local.depth = 0
+        with self._all_lock:
+            self._owner.pop(con, None)
+            try:
+                self._all.remove(con)
+            except ValueError:
+                pass
+        try:
+            con.close()
+        except sqlite3.Error:
+            pass
 
     def close(self):
         """Close every thread's connection. Call once, when no thread is using the database any more."""
         with self._all_lock:
             cons, self._all, self._closed = self._all, [], True
+            self._owner = {}
         for con in cons:
             try:
                 con.close()

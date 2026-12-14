@@ -1,5 +1,5 @@
 name: "Intelligent Home - Twinkly"
-version: "0.2.0"
+version: "0.2.1"
 slug: ih_twinkly
 image: "ghcr.io/jarvichi/{arch}-ih_twinkly"
 description: "Make your own Twinkly tree effects (twinkle, chase, rainbow, fade with 1-3 colours and a speed), save them, preview them for a minute and apply them. Talks to the tree on the home network only. Never changes the tree's own timer."
