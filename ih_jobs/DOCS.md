@@ -56,7 +56,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `anthropic_key` | No | Optional Anthropic API key for the receipt_photos plugin (reads receipt photos; live only, paid per call; never logged). |
 | `assistant_url` | No | IH assistant address for the contracts plugin reminders. Default: `http://172.30.32.1:8830`. |
 | `assistant_token` | No | The ih_assistant `api_token`. contracts sends nothing when empty; never logged. |
-| `data_url` | No | ih_data hub address (for example `http://172.30.32.1:8870`). With `data_token` also set, the car_charge plugin looks up event places and driving distances through the hub, and the bus_watch plugin reads bus positions from the hub's `/data/bus` first (its own BODS poller is the fallback when the hub is down, errors, is not live, or has no buses); empty = both ask the public services directly. |
+| `data_url` | No | ih_data hub address (for example `http://172.30.32.1:8870`). With `data_token` also set, the car_charge plugin looks up event places and driving distances through the hub, and the property_alert plugin reads `/data/property_search`, and the bus_watch plugin reads bus positions from the hub's `/data/bus` first (its own BODS poller is the fallback when the hub is down, errors, is not live, or has no buses); empty = both ask the public services directly. |
 | `data_token` | No | This add-on's entry in the ih_data `clients` option. Never logged. |
 | `plugins` | No | Extra job plugins to enable. |
 
@@ -454,6 +454,17 @@ List it in `plugins`: `{"name": "github_issues", "live": false, "settings": "{}"
 - Seed: issue 439 -> task 500 (tracked by hand). It gets its comment and label on the first live run.
 - Page: card "GitHub issues to tasks" shows the last run and the issue-to-task map.
 - Rollback: set the plugin dry or remove it from `plugins`. Comments and labels already on GitHub stay.
+
+### Plugin `property_alert` (0.45.0): new homes for sale
+List it in `plugins`: `{"name": "property_alert", "live": false, "settings": "{\"user_id\": \"<discord user id>\"}"}`.
+- Every 12 hours (`minutes` 720) it asks the ih_data hub for `/data/property_search` (the saved Rightmove search: area, max price, min bedrooms, radius and the RapidAPI key and monthly quota are options of ih_data, see its DOCS) and DMs one message per listing it has not seen before: `New: GBP 375,000, 4 bed terraced`, the address and the Rightmove link (a re-listed price cut reads `Price cut`).
+- First run, and the first run after the saved search changes (the hub's `search_id` differs): the current listings are recorded as seen and nothing is sent. A listing is alerted at most once, ever, even if it leaves the results and comes back. A failed DM is retried on the next run.
+- More than `max_per_run` (default 5) new listings in one run: the newest are sent, then one line "and N more".
+- Needs the add-on options `data_url` and `data_token` (an ih_data client, not limited by `client_topics` to other topics) and the option named by `token_option` (Discord bot token).
+- Settings (JSON): `user_id` (required), `token_option` (`discord_token`), `minutes` (720), `max_per_run` (5), `sample` (1; dry run only: sample messages shown before the baseline exists).
+- Dry (default): reads the hub, logs `[DRY] ...` lines with the message it would send (or the baseline it would record), writes and sends nothing. Go live by setting `live: true` after a dry run looks right.
+- Storage: `/data/property_alert/property_alert.db` (listing ids, state, price; no addresses, no secrets). Rollback: set the plugin dry or remove it; to start over delete that file (the next live run records a new baseline).
+- Example values here are fake; the real postcode and limits live only in the ih_data options.
 
 ## train_watch plugin (task #384)
 Discord DM when a listed train is late (3+ min), cancelled or changes platform, from the Real Time Trains free tier. Plugin settings (JSON): `user_id`, `journeys` = list of `{"from": "AAA", "to": "BBB", "date": "YYYY-MM-DD", "time": "HH:MM", "name": "optional", "window_min": 120, "delay_min": 3}` (station codes, scheduled local departure). Inside the window it polls every 2 min, one call per route; outside it makes no call. Dry by default. Add the token in option `rtt_token`.
