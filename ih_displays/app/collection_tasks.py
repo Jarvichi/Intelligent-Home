@@ -10,7 +10,8 @@ DAYS=('Mon','Tue','Wed','Thu','Fri','Sat','Sun')
 MONTHS=('Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec')
 
 class Collections:
-    def __init__(self,sources,calendar,get,clock=None):
+    def __init__(self,sources,calendar,get,clock=None,cache=None):
+        self.cache=cache;self.last_status={'stale':False,'stale_sources':[]}
         self.sources=sources if isinstance(sources,list) else []
         self.calendar=calendar if isinstance(calendar,str) else ''
         self.get=get
@@ -28,13 +29,19 @@ class Collections:
         with ThreadPoolExecutor(max_workers=13) as pool:
             values=list(pool.map(self.get,ids+([self.calendar] if self.calendar else [])))
         now=self.clock();today=now.date();groups={};complete=True
+        stale=[]
         for row,value in zip(self.sources,values):
-            if not isinstance(value,dict) or not isinstance(value.get('state'),str) or value.get('state')=='unavailable' or not isinstance(value.get('attributes'),dict):complete=False;continue
-            dates=[]
-            for key in value['attributes']:
-                if isinstance(key,str) and DATE.fullmatch(key):
-                    try:dates.append(datetime.date.fromisoformat(key))
-                    except ValueError:complete=False
+            dates=[];ok=isinstance(value,dict) and isinstance(value.get('state'),str) and value.get('state')!='unavailable' and isinstance(value.get('attributes'),dict)
+            if ok:
+                for key in value['attributes']:
+                    if isinstance(key,str) and DATE.fullmatch(key):
+                        try:dates.append(datetime.date.fromisoformat(key))
+                        except ValueError:complete=False
+                if self.cache:self.cache.remember(row['entity'],[d.isoformat() for d in dates],now)
+            else:
+                cached,seen=self.cache.recall(row['entity'],now) if self.cache else ([],None)
+                if not cached:complete=False;continue
+                dates=[datetime.date.fromisoformat(d) for d in cached];stale.append((row['entity'],seen))
             if dates:groups.setdefault(min(dates),[]).append(row['label'].strip())
         if self.calendar:
             cal=values[-1]
@@ -52,4 +59,10 @@ class Collections:
             elif delta==1:title='🗑 TOMORROW · '+name;detail='Put out tonight'
             else:title='🗑 '+DAYS[day.weekday()]+' '+str(day.day)+' '+MONTHS[day.month-1]+' · '+name;detail='In '+str(delta)+' days'
             items.append({'title':title,'detail':detail,'priority':'normal'})
-        return {'configured':True,'complete':complete,'items':items}
+        result={'configured':True,'complete':complete,'items':items}
+        self.last_status={'stale':bool(stale),'stale_sources':[{'entity':e,'stale_since':t} for e,t in stale]}
+        if stale:result['stale']=True;result['stale_since']=min(t for _,t in stale)
+        return result
+    def status(self):
+        """Staleness of the last read(), for the add-on status page (not shown on displays)."""
+        return self.last_status
