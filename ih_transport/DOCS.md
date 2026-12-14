@@ -53,7 +53,11 @@ The Cars page reads `GET api/cars` (the same format for every car), so a new sou
 
 The existing Overview / Cars dashboard remains in the Cars tab during migration, including charging and fuel history. Registration numbers and private entity IDs stay in Home Assistant and in this add-on's data.
 
-In the Settings tab, use Add flight and search by name or entity ID to choose entities supplied by existing Home Assistant integrations. Suggestions show the entity ID and current state. The add-on does not yet obtain flight data from a provider.
+**Flights from the ih_data hub.** A saved flight is a callsign (`BAW123`) or a flight number (`BA123`); use Settings > Flights > Add flight, or look one up on the Flights tab and press Save this flight. The live position (airborne or on the ground, position with an Apple Maps link, altitude, speed, heading, last contact) comes from the hub's `flights` topic (`GET /data/flights?callsign=..`, OpenSky Network anonymous API) through the same `data_url` and `data_token` as the cars and trains; with the hub not set the card says so. This add-on never calls OpenSky itself and needs no flight key. The Flights tab refreshes once a minute while open; the hub caches for 30 s and OpenSky data for 60 s.
+
+OpenSky shows **live positions only: no schedules, departure or arrival times or delays.** A flight that has not taken off, has landed or is out of receiver range shows "Not airborne or not found". Flight numbers are converted to callsigns by the hub for common airlines only; the callsign can also differ from the flight number (letter suffixes), so enter the callsign when a number finds nothing.
+
+Flights saved earlier with Home Assistant entities keep working unchanged: their entity values are still shown on the card, and a flight can have a callsign, entities or both (Edit adds a callsign to an old flight). `GET api/flights` lists saved flights with their status and `GET api/flights/status?callsign=..` looks one up (both read-only).
 
 **Car state from the ih_data hub (optional).** Set `data_url` and `data_token` (an entry for this add-on in ih_data `clients`) and map the car in ih_data's `cars` option under its name in lower case with `_` for spaces. Fields the hub returns replace the Home Assistant reading of the same field; tyres, pictures, location, history, lease and controls are not in the hub and stay as they are. With the hub unset or unreachable nothing changes.
 

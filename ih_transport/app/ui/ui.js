@@ -11,7 +11,7 @@
   const labels = {bus:'bus journey',rail:'train route',flight:'flight'};
   const busFields = [['operator_ref','Operator reference'],['line_ref','Line reference'],['sweep_stop','Outbound stop reference'],['promise_stop','Promise stop reference'],['direction','Direction'],['morning_entity','Outbound entity'],['publish_entity','Return entity'],['promise_entity','Promise entity'],['schedule_entity','Schedule entity']];
   const importedKeys = new Set(['operator_ref','line_ref','presence_entity','direction','stops','schedule','closed','route_stops','route_polyline','start_before_min','shadow_after_min','dm_when_eta_min','avg_speed_kmh','road_factor','stale_min','sweep_start','sweep_end','sweep_km','sweep_stop','promise_stop','keep_days','seconds','poll_seconds','operator_name','ai_order','ai_retry_days','return_leg','return_route_stops','publish_entity','morning_entity','promise_entity','schedule_entity','publish_name','morning_name','publish_interval','promise_rows','return_row_prefix','direction_label']);
-  let active = 'buses', items = [], overview = null, editing = null, kind = 'bus', vehiclePollAt = 0;
+  let flightPollAt = 0, active = 'buses', items = [], overview = null, editing = null, kind = 'bus', vehiclePollAt = 0;
   async function api(path, options) {
     const response = await fetch('api/' + path, options);
     let data; try { data = await response.json(); } catch (_) { throw new Error('The service returned an unexpected response.'); }
@@ -90,6 +90,7 @@
     active = name;
     if (name === 'buses') IHBusDashboard.start($('#bus-dashboard'),{api,json});
     if (name === 'trains') loadStations().catch(() => {});
+    if (name === 'flights') loadFlights();
     if (name === 'cars') { vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel')).then(() => { if (IHVehiclePanel.hasLiveCars() && !$('#legacy-cars').dataset.initialized) $('#legacy-cars').open=false; $('#legacy-cars').dataset.initialized='true'; }); IHCarsDashboard.start($('#cars-dashboard')); }
     Object.keys(tabs).forEach(t => { $('#panel-'+t).hidden = t !== name; $('#tab-'+t).setAttribute('aria-selected', String(t === name)); });
   }
@@ -111,6 +112,10 @@
   function openEditor(k, item) {
     kind=k; editing=item || null; $('#editor-title').textContent=(item ? 'Edit ' : 'Add ') + labels[k];
     $('#item-form').elements.name.value=item?.name || ''; $('#item-fields').replaceChildren(); message('#editor-message','');
+    if (k === 'flight') {
+      const l = el('label', 'Callsign or flight number'); const input = el('input'); input.name = 'callsign'; input.value = item?.callsign || ''; input.maxLength = 12; input.placeholder = 'BAW123 or BA123';
+      l.append(input); $('#item-fields').append(l); $('#item-fields').append(el('p', 'Home Assistant entities are optional. Live position comes from the callsign.', 'muted'));
+    }
     fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail',k !== 'rail'));
     $('#editor').showModal();
   }
@@ -118,7 +123,7 @@
   $('#close').onclick=$('#cancel').onclick=()=>$('#editor').close();
   $('#item-form').onsubmit=async event=>{
     event.preventDefault(); const form=event.currentTarget; const values={};
-    try { if (kind === 'rail') await loadStations(); fields[kind].forEach(([key])=>{const field=form.elements[key]; const v=field.dataset.entityId || field.value.trim(); if(v) values[key]=kind === 'rail' ? stationCode(v) : v;}); await api('items'+(editing ? '/'+editing.id : ''),json(editing ? 'PUT':'POST',{kind,name:form.elements.name.value,entities:values})); $('#editor').close(); await refresh(); }
+    try { if (kind === 'rail') await loadStations(); fields[kind].forEach(([key])=>{const field=form.elements[key]; const v=field.dataset.entityId || field.value.trim(); if(v) values[key]=kind === 'rail' ? stationCode(v) : v;}); const body={kind,name:form.elements.name.value,entities:values}; if(kind==='flight') body.callsign=form.elements.callsign.value.trim(); await api('items'+(editing ? '/'+editing.id : ''),json(editing ? 'PUT':'POST',body)); $('#editor').close(); await refresh(); }
     catch(e){message('#editor-message',e.message);}
   };
   function editActions(card, item) {
@@ -130,7 +135,8 @@
   function itemCard(item) {
     const card=el('article',null,'card block'); card.append(el('h3',item.name));
     const data=(overview?.items || []).find(x=>x.id===item.id);
-    if (!overview?.available) card.append(el('p','Home Assistant is unavailable.','muted'));
+    const hasEntities=fields[item.kind].some(([key])=>item.entities[key]);
+    if (hasEntities && !overview?.available) card.append(el('p','Home Assistant is unavailable.','muted'));
     else for (const [key,label] of fields[item.kind]) {
       if (!item.entities[key]) continue; const value=data?.values?.[key]; const row=el('div',null,'value-row');
       row.append(el('span',label.replace(' entity',''),'muted'),el('strong',value?.available ? [value.state,value.unit].filter(Boolean).join(' ') : 'Unavailable')); card.append(row);
@@ -138,11 +144,58 @@
     }
     return card;
   }
+  let flightData = {}, flightsConfigured = true;
+  const feet = m => Math.round(m * 3.28084).toLocaleString(), mph = k => Math.round(k * 0.621371);
+  function flightRows(card, d) {
+    const row = (label, text) => { const r = el('div', null, 'value-row'); r.append(el('span', label, 'muted'), el('strong', text)); card.append(r); };
+    if (!d.found) { card.append(el('p', d.note || 'Not airborne or not found.', 'muted')); }
+    else {
+      row('Status', d.airborne ? 'Airborne' : 'On the ground');
+      if (d.lat != null && d.lon != null) {
+        const r = el('div', null, 'value-row'); const link = el('a', 'Open in Apple Maps'); link.href = 'https://maps.apple.com/?ll=' + encodeURIComponent(d.lat + ',' + d.lon) + '&q=' + encodeURIComponent(d.callsign || 'Flight'); link.target = '_blank'; link.rel = 'noopener noreferrer';
+        r.append(el('span', 'Position', 'muted'), link); card.append(r);
+      }
+      if (d.altitude_m != null) row('Altitude', d.altitude_m.toLocaleString() + ' m (' + feet(d.altitude_m) + ' ft)');
+      if (d.speed_kmh != null) row('Speed', d.speed_kmh + ' km/h (' + mph(d.speed_kmh) + ' mph)');
+      if (d.heading_deg != null) row('Heading', d.heading_deg + '°');
+      if (d.last_contact) row('Last contact', new Date(d.last_contact).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}));
+    }
+    if (d.stale) card.append(el('p', 'Older result. ' + (d.notice || ''), 'muted'));
+    else if (d.notice) card.append(el('p', d.notice, 'muted'));
+    if (d.updated_at) card.append(el('p', 'OpenSky, updated ' + new Date(d.updated_at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), 'muted'));
+  }
+  function flightBlock(card, s) {
+    if (!s) card.append(el('p', 'Loading…', 'muted'));
+    else if (!s.configured) card.append(el('p', 'Flight positions need the ih_data hub: set data_url and data_token in the Transport add-on settings.', 'muted'));
+    else if (!s.available) card.append(el('p', 'The ih_data hub could not give a flight position just now.', 'muted'));
+    else flightRows(card, s.flight);
+  }
+  function flightCard(item) {
+    if (!item.callsign) return itemCard(item);
+    const card = itemCard(item); const title = card.querySelector('h3'); title.after(el('p', item.callsign, 'muted'));
+    const holder = el('div'); flightBlock(holder, flightData[item.id]); title.nextSibling.after(holder);
+    return card;
+  }
+  async function loadFlights() {
+    if (!items.some(i => i.kind === 'flight' && i.callsign)) return;
+    try { const data = await api('flights'); flightsConfigured = data.configured; flightData = {}; data.flights.forEach(f => { flightData[f.id] = f; }); render(); }
+    catch (e) { message('#flight-status', e.message); }
+  }
+  $('#flight-search').onsubmit = async event => {
+    event.preventDefault(); const code = event.currentTarget.elements.callsign.value.trim(); const root = $('#flight-result'); root.replaceChildren(); message('#flight-status', 'Looking up…');
+    try {
+      const s = await api('flights/status?callsign=' + encodeURIComponent(code)); message('#flight-status', '');
+      const card = el('article', null, 'card block'); card.append(el('h3', s.flight?.callsign || code.toUpperCase())); flightBlock(card, s);
+      const save = el('button', 'Save this flight', 'btn btn-outline'); save.type = 'button';
+      save.onclick = async () => { try { await api('items', json('POST', {kind: 'flight', name: card.querySelector('h3').textContent, entities: {}, callsign: code})); root.replaceChildren(); await refresh(); } catch (e) { message('#flight-status', e.message); } };
+      const actions = el('div', null, 'actions'); actions.append(save); card.append(actions); root.append(card);
+    } catch (e) { message('#flight-status', e.message); }
+  };
   function render() {
     for(const [section,k] of [['bus','bus'],['flight','flight']]) {
       const root=$('#'+section+'-items');root.replaceChildren(); const matching=items.filter(i=>i.kind===k);
       if(!matching.length && section !== 'bus') root.append(el('p','Nothing added yet. Add one in Settings.','muted'));
-      matching.forEach(i=>root.append(itemCard(i)));
+      matching.forEach(i=>root.append(k==='flight' ? flightCard(i) : itemCard(i)));
     }
     const routes=$('#rail-routes'); routes.replaceChildren();
     items.filter(i=>i.kind==='rail').forEach(item=>{
@@ -158,6 +211,7 @@
       for (const item of matching) {
         const row = el('div', null, 'config-item');
         const details = el('div'); details.append(el('strong', item.name));
+        if (k === 'flight' && item.callsign) details.append(el('p', item.callsign, 'muted'));
         if (k === 'rail') details.append(el('p', stationName(item.entities.origin) + (item.entities.destination ? ' → ' + stationName(item.entities.destination) : ''), 'muted'));
         row.append(details); editActions(row, item); root.append(row);
       }
@@ -165,7 +219,7 @@
     const b=overview?.bus; message('#bus-state',b ? 'Bus runner: '+b.state+(b.reason ? ' — '+b.reason : '') : '');
     if(overview && !overview.rail_configured) message('#rail-status','Add the Realtime Trains token in the add-on settings to find trains.');
   }
-  async function refresh(){try{const [config,view]=await Promise.all([api('items'),api('overview')]);items=config.items;overview=view;render();message('#message','');}catch(e){message('#message',e.message);}}
+  async function refresh(){try{const [config,view]=await Promise.all([api('items'),api('overview')]);items=config.items;overview=view;render();message('#message','');loadFlights();}catch(e){message('#message',e.message);}}
   $('#rail-search').onsubmit=async event=>{
     event.preventDefault(); const f=event.currentTarget; message('#rail-status','Finding trains…'); $('#rail-results').replaceChildren();
     try {
@@ -201,5 +255,5 @@
   }catch(e){message('#import-message',e.message||'Could not import the bus job.');}};
   document.querySelectorAll('#rail-search input').forEach(stationInput);
   showTab(active);refresh();busTypes();busSettings();IHCarSettings.start($('#config-car'),$('#add-car'),()=>IHVehiclePanel.refresh($('#vehicle-panel')));
-  setInterval(() => { if (active === 'cars') { IHCarsDashboard.refresh(); IHVehiclePanel.tick(); if (Date.now()-vehiclePollAt >= 30000) {vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel'));} } if (active === 'buses') IHBusDashboard.refresh(); }, 5000);
+  setInterval(() => { if (active === 'cars') { IHCarsDashboard.refresh(); IHVehiclePanel.tick(); if (Date.now()-vehiclePollAt >= 30000) {vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel'));} } if (active === 'buses') IHBusDashboard.refresh(); if (active === 'flights' && Date.now()-flightPollAt >= 60000) { flightPollAt=Date.now(); loadFlights(); } }, 5000);
 })();

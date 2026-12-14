@@ -48,6 +48,18 @@ class Services:
             if answer is not None:
                 return answer
         return self.rail.search(station, destination)
+    def flight_status(self, callsign):
+        """Live position of one flight from the ih_data hub (OpenSky). Returns {configured, available, flight}: `configured` false = the hub is not set here, `available` false = the hub could not answer."""
+        configured = self.hub.enabled
+        flight = self.hub.flight(callsign) if configured else None
+        return {'configured': configured, 'available': flight is not None, 'flight': flight}
+    def flights(self):
+        """Saved flights that have a callsign, each with its live status (the hub caches per callsign for 30 s, so repeated calls do not repeat requests)."""
+        out = []
+        for item in self.store.list():
+            if item['kind'] != 'flight' or not item.get('callsign'): continue
+            out.append(dict(id=item['id'], name=item['name'], callsign=item['callsign'], **self.flight_status(item['callsign'])))
+        return {'configured': self.hub.enabled, 'flights': out}
     def overview(self):
         items=self.store.list()
         result=entities.read(items,self.ha)
@@ -206,6 +218,11 @@ class Handler(BaseHTTPRequestHandler):
             match=re.fullmatch(r'/items/([a-f0-9]{32})',path)
             if match and admin and method=='PUT': return self.reply(200,self.svc.store.save(self.body(),match.group(1)))
             if match and admin and method=='DELETE': return self.reply(200,{'removed':self.svc.store.delete(match.group(1))})
+            if method=='GET' and path=='/flights': return self.reply(200,self.svc.flights())
+            if method=='GET' and path=='/flights/status':
+                query=parse_qs(parsed.query); code=re.sub(r'[\s-]+','',(query.get('callsign') or [''])[0]).upper()
+                if not re.fullmatch(r'[A-Z0-9]{3,8}',code): raise ValueError('Enter a callsign such as BAW123 or a flight number such as BA123.')
+                return self.reply(200,self.svc.flight_status(code))
             if method=='GET' and path=='/rail/stations': return self.reply(200,self.svc.rail.stations())
             if method=='GET' and path=='/rail/departures':
                 query=parse_qs(parsed.query); return self.reply(200,self.svc.departures((query.get('from') or [''])[0],(query.get('to') or [''])[0]))

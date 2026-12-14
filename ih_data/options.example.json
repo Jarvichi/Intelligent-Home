@@ -28,6 +28,8 @@
   "fires_token": "",
   "news_feeds": [],
   "news_cache_s": 600,
+  "opensky_min_interval_s": 60,
+  "opensky_daily_cap": 90,
   "timezone": "Europe/London",
   "serpapi_key": "",
   "showtimes_default_cinema": "",
