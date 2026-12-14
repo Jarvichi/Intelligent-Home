@@ -135,7 +135,7 @@ class T(unittest.TestCase):
 
     def test_text(self):
         h = self.make(); self.ask(h)
-        st, b = self.ask(h); self.assertIn('LHR', h.text('flight_schedule', b))
+        st, b = self.ask(h); t = h.text('flight_schedule', b); self.assertIn('LHR', t); self.assertIn('terminal', t)
 
     def test_bad_adb_shapes_do_not_crash(self):
         for adb in ({'x': 1}, [None, 3], [{'departure': 'x', 'arrival': []}], [{'status': 7, 'departure': {'scheduledTime': {'local': 'junk'}}}]):
