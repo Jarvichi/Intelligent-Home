@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.4] - 2026-12-14
+- The battery "dropping out, battery?" task now needs 4 solo drop-outs in 2 days (was 2). A reboot or cloud blip made the Eufy cameras show it. Constant `DROPOUT_WARN` in `app/battery_tasks.py`.
+
 ## [0.13.3] - 2026-12-14
 - An unavailable, unknown or malformed waste calendar entity no longer marks the bin tasks `complete: false` when every configured bin sensor returned usable data (live or cached/seeded); the calendar only adds the optional "Today's bins" fallback row. The outage is shown at `GET /v1/status` (`collections.calendar_unavailable`). A sensor with no usable data, or an invalid calendar entity id, still gives `complete: false`. No Kindle layout change.
 

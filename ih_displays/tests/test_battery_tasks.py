@@ -28,7 +28,9 @@ class Tests(unittest.TestCase):
     def test_fallback_binary_dropouts_and_offline(self):
         snap=base();add(snap,'sensor.first_battery','15');add(snap,'binary_sensor.second_battery','on',ID2,name='Switch');add(snap,'sensor.third_battery','unavailable',ID3,name='Window')
         out=battery_tasks.BatteryMaintenance(config(),lambda:snap).read();self.assertEqual(len(out['items']),3);self.assertIn('15%',out['items'][0]['title']);self.assertIn('low',out['items'][1]['title']);self.assertIn('offline',out['items'][2]['title'])
-        snap['states'][2]['state']='80';snap['states'][0]['attributes']['forecast']={'sensor.first_battery':{'d':None,'f':2}}
+        snap['states'][2]['state']='80';snap['states'][0]['attributes']['forecast']={'sensor.first_battery':{'d':None,'f':3}}
+        self.assertFalse(any('dropping out' in i['title'] for i in battery_tasks.BatteryMaintenance(config(),lambda:snap).read()['items']))
+        snap['states'][0]['attributes']['forecast']={'sensor.first_battery':{'d':None,'f':4}}
         self.assertIn('dropping out',battery_tasks.BatteryMaintenance(config(),lambda:snap).read()['items'][0]['title'])
     def test_ignore_exclude_override_and_rechargeable(self):
         snap=base();add(snap,'sensor.first_battery','3');add(snap,'sensor.second_battery','4',ID2,name='Camera');snap['states'][1]['state']=ID1

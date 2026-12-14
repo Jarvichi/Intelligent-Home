@@ -3,6 +3,7 @@ import math
 import re
 import robot_tasks
 
+DROPOUT_WARN=4  # solo drop-outs in 2 days before 'dropping out' is shown; a reboot or cloud blip easily causes 2 (Andrew 14 Dec 2026)
 DEVICE_ID=re.compile(r'^[a-f0-9]{32}$')
 
 def trim_title(value):
@@ -126,5 +127,5 @@ class BatteryMaintenance:
                     title=('🔋 Recharge ' if rechargeable else '🔋 ')+where+' · '+str(math.floor(value+0.5))+'%'
                     if days is not None:title+=' · ~'+str(max(1,math.ceil(days)))+' days'
                     battery.append(task(title+suffix,(days is not None and days<7) or value<=5))
-                elif (robot_tasks.number(f.get('f')) or 0)>=2:battery.append(task('🔋 '+where+' · dropping out, battery?'+suffix))
+                elif (robot_tasks.number(f.get('f')) or 0)>=DROPOUT_WARN:battery.append(task('🔋 '+where+' · dropping out, battery?'+suffix))
         return {'configured':True,'complete':complete,'items':maintenance+battery+offline}
