@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.45.0] - 2026-12-14
+- New plugin `property_alert` (Andrew 14 Dec 2026): a Discord DM for each NEW home for sale in the saved Rightmove search kept by ih_data 0.19.0 (topic `property_search`). Polls the hub about twice a day (`minutes` 720). The first run, and the first run after the saved search changes, records what is listed as already seen and sends nothing. A listing id is alerted at most once ever (its row is marked sent before the DM goes out; a failed send is retried next run). One short DM per listing: price, bedrooms, type, address, Rightmove link, one emoji. More than `max_per_run` (5) new at once: the newest are sent and one line says how many more. Own database `/data/property_alert/property_alert.db` (ids, state and price only). Needs the existing options `data_url` and `data_token`, and a hub client allowed the topic. Dry (default): reads the hub, logs what it would record or send, writes and sends nothing. Nothing existing changes.
+- The version in `app/manifest.json` was left at 0.34.0 by earlier releases; it now matches config.yaml.
+
 ## [0.44.0] - 2026-12-13
 - New event plugin `apple_music` (task 664): receives playlists from an iPhone Shortcut at POST /plugin/apple_music/event (Bearer files_token). Body {"playlist": name, "songs": "Title || Artist" lines}; each line is split once on ' || '. Stored in its own database /data/apple_music/apple_music.db (a playlist is replaced on each send). Logs counts only. Dry stores nothing. Add `apple_music` to the `plugins` option to use it.
 

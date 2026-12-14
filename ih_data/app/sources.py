@@ -47,6 +47,9 @@ SOURCES = {
                                holds='Top Apple Music artist match for a name: genre, origin, short bio and latest albums.',
                                params=[('q', 'artist name (required)')],
                                example='/data/apple_music_search?q=<artist>', preview=None, option='rapidapi_key, apple_music_monthly_cap'),
+    'property_search': dict(title='Homes for sale (saved search)', source='Rightmove via RapidAPI; the search (area, max price, min bedrooms, radius) is set in the add-on options; cached, monthly call cap', safe=False,
+                            holds='Homes for sale that match the saved search, newest first: price, bedrooms, address, type, link, date added and first photo.',
+                            params=[], example='/data/property_search', preview=None, option='rapidapi_key, property_area or property_identifier, property_max_price, property_min_beds, property_radius, property_added_days, property_monthly_cap'),
     'bus': dict(title='Live buses', source='Bus Open Data Service (SIRI-VM)', safe=False,
                 holds='Buses on a line with a rough distance and ETA to a configured stop.',
                 params=[('route', 'line (required)'), ('stop', 'configured stop code'), ('direction', 'inbound or outbound'), ('limit', '1 to 20'), ('all', '1 = every bus')],
@@ -88,4 +91,6 @@ def ready(topic, hub):
         return hub.streaming.configured()
     if topic == 'apple_music_search':
         return hub.apple_music.configured()
+    if topic == 'property_search':
+        return hub.property.configured()
     return True     # news, places and route use public sources with built-in defaults
