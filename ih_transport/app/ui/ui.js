@@ -116,7 +116,7 @@
       const l = el('label', 'Callsign or flight number'); const input = el('input'); input.name = 'callsign'; input.value = item?.callsign || ''; input.maxLength = 12; input.placeholder = 'BAW123 or BA123';
       input.required = true; l.append(input); $('#item-fields').append(l);
       const dl = el('label', 'Flight date (optional)'); const di = el('input'); di.type = 'date'; di.name = 'date'; di.value = item?.date || ''; dl.append(di); $('#item-fields').append(dl);
-      $('#item-fields').append(el('p', item && !item.callsign ? 'Add a callsign to track this flight.' : 'With a date the live position is only looked up on the day of the flight and the day after.', 'muted'));
+      $('#item-fields').append(el('p', item && !item.callsign ? 'Add a callsign to track this flight.' : 'With a date the schedule (times, terminal, gate, status) is looked up from now until the day after the flight, and the live position only on the day of the flight and the day after.', 'muted'));
     }
     fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail',k !== 'rail'));
     $('#editor').showModal();
@@ -172,12 +172,29 @@
     else if (!s.available) card.append(el('p', 'The ih_data hub could not give a flight position just now.', 'muted'));
     else flightRows(card, s.flight);
   }
+  function scheduleBlock(card, s) {
+    const d = IHFlightSchedule.describe(s);
+    if (d.message !== undefined) { if (d.message) card.append(el('p', d.message, 'muted')); if (d.notice) card.append(el('p', d.notice, 'muted')); return; }
+    if (d.route) card.append(el('p', d.route, 'flight-route'));
+    d.rows.forEach(([label, text, detail]) => { const r = el('div', null, 'value-row'); r.append(el('span', label, 'muted'), el('strong', text)); card.append(r); if (detail) card.append(el('p', detail, 'muted flight-detail')); });
+    d.notes.forEach(n => card.append(el('p', n, 'muted')));
+    const names = {aerodatabox: 'AeroDataBox', aviationstack: 'Aviationstack'};
+    if (d.source) card.append(el('p', (names[d.source] || d.source) + (d.updated_at ? ', updated ' + new Date(d.updated_at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : ''), 'muted'));
+  }
+  /* Schedule first (from the day the date is set), then the live position only inside the live window (flight day and the day after, or no date). */
+  function flightDetail(card, s) {
+    if (!s) { card.append(el('p', 'Loading…', 'muted')); return; }
+    const line = IHFlightDate.line(s); if (line) card.append(el('p', line, 'muted'));
+    if (s.phase === 'past') return;
+    if (s.date && s.phase !== 'undated') scheduleBlock(card, s);
+    if (s.phase === 'upcoming') card.append(el('p', 'Live position shows from the flight day.', 'muted'));
+    else { if (s.date) card.append(el('h4', 'Live position')); flightBlock(card, s); }
+  }
   function flightCard(item) {
     const card = el('article', null, 'card block'); card.append(el('h3', item.name));
     if (!item.callsign) { card.append(el('p', 'Add a callsign to track this flight.', 'muted')); if (item.date) card.append(el('p', IHFlightDate.label(item.date), 'muted')); return card; }
     card.append(el('p', item.callsign + (item.date ? ' · ' + IHFlightDate.label(item.date) : ''), 'muted'));
-    const s = flightData[item.id]; const text = IHFlightDate.line(s);
-    if (text) card.append(el('p', text, 'muted')); else flightBlock(card, s);
+    flightDetail(card, flightData[item.id]);
     return card;
   }
   async function loadFlights() {
@@ -186,12 +203,12 @@
     catch (e) { message('#flight-status', e.message); }
   }
   $('#flight-search').onsubmit = async event => {
-    event.preventDefault(); const code = event.currentTarget.elements.callsign.value.trim(); const root = $('#flight-result'); root.replaceChildren(); message('#flight-status', 'Looking up…');
+    event.preventDefault(); const code = event.currentTarget.elements.callsign.value.trim(), day = event.currentTarget.elements.date.value; const root = $('#flight-result'); root.replaceChildren(); message('#flight-status', 'Looking up…');
     try {
-      const s = await api('flights/status?callsign=' + encodeURIComponent(code)); message('#flight-status', '');
-      const card = el('article', null, 'card block'); card.append(el('h3', s.flight?.callsign || code.toUpperCase())); flightBlock(card, s);
+      const s = await api('flights/status?callsign=' + encodeURIComponent(code) + (day ? '&date=' + encodeURIComponent(day) : '')); message('#flight-status', '');
+      const card = el('article', null, 'card block'); card.append(el('h3', code.toUpperCase().replace(/[\s-]+/g, ''))); if (day) card.append(el('p', IHFlightDate.label(day), 'muted')); flightDetail(card, s);
       const save = el('button', 'Save this flight', 'btn btn-outline'); save.type = 'button';
-      save.onclick = async () => { try { await api('items', json('POST', {kind: 'flight', name: card.querySelector('h3').textContent, callsign: code})); root.replaceChildren(); await refresh(); } catch (e) { message('#flight-status', e.message); } };
+      save.onclick = async () => { try { await api('items', json('POST', {kind: 'flight', name: card.querySelector('h3').textContent, callsign: code, date: day})); root.replaceChildren(); await refresh(); } catch (e) { message('#flight-status', e.message); } };
       const actions = el('div', null, 'actions'); actions.append(save); card.append(actions); root.append(card);
     } catch (e) { message('#flight-status', e.message); }
   };

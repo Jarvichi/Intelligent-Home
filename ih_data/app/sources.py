@@ -34,6 +34,11 @@ SOURCES = {
                     holds='Where one flight is now (position, altitude, speed, heading) when it is in the air. No schedules or arrival times: OpenSky does not have them.',
                     params=[('callsign', 'ICAO callsign such as BAW123, or a flight number such as BA123 (required)')],
                     example='/data/flights?callsign=<callsign>', preview=None, option='opensky_min_interval_s, opensky_daily_cap (optional)'),
+    'flight_schedule': dict(title='Flight schedule', source='AeroDataBox (RapidAPI), then Aviationstack as fallback; cached 6 h (1 h on the flight day), daily and monthly call caps', safe=False,
+                            holds='Scheduled and revised departure and arrival times (airport local), airports, terminal, gate, status, delay and aircraft of a flight on a date, weeks ahead.',
+                            params=[('flight', 'flight number such as BA2037 (required)'), ('date', 'YYYY-MM-DD (required)')],
+                            example='/data/flight_schedule?flight=<BA2037>&date=<YYYY-MM-DD>', preview=None,
+                            option='aerodatabox_key, aviationstack_key, flight_schedule_daily_cap, flight_schedule_monthly_cap'),
     'bus': dict(title='Live buses', source='Bus Open Data Service (SIRI-VM)', safe=False,
                 holds='Buses on a line with a rough distance and ETA to a configured stop.',
                 params=[('route', 'line (required)'), ('stop', 'configured stop code'), ('direction', 'inbound or outbound'), ('limit', '1 to 20'), ('all', '1 = every bus')],
@@ -69,4 +74,6 @@ def ready(topic, hub):
         return bool(o.get('bods_api_key'))
     if topic == 'showtimes':
         return bool(o.get('serpapi_key'))
+    if topic == 'flight_schedule':
+        return hub.flight_schedule.configured()
     return True     # news, places and route use public sources with built-in defaults

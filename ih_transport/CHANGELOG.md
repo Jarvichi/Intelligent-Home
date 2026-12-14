@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.15.0] - 2026-12-14
+- Flights now show the schedule. As soon as a flight has a date the card asks the ih_data hub's new `flight_schedule` topic (AeroDataBox, Aviationstack as fallback; needs ih_data 0.16.0 and a key there) and shows scheduled departure and arrival times (airport local time, revised time and delay when known), both airports, terminal, gate, status, aircraft and where the answer came from. Missing values are said honestly ("Gate shown nearer the day", "Terminal not published yet"); an older (stale) answer says so. The schedule is asked from the day the date is set up to the day after the flight; a long past flight makes no call. This add-on keeps each schedule for 10 minutes (the hub keeps it for hours).
+- The OpenSky live position is unchanged and still only asked on the flight day and the day after (or with no date); on a card it now sits under a "Live position" heading below the schedule, and before the flight day the card says "Live position shows from the flight day.". `flightdate.windows()` decides both windows. The look-up form gained an optional Date, and Save this flight keeps it.
+- `GET api/flights` and `GET api/flights/status` also return `schedule` and `schedule_available`. Read-only. Flights without a date behave as before.
+
 ## [0.14.0] - 2026-12-14
 - Flights: new optional **flight date**. With a date the hub (OpenSky) is asked only on the flight day and the day after (Europe/London dates, so overnight flights are covered); before that the card shows "Flight on <date> · in N days" and after it "Past flight", with no hub call (saves OpenSky credits). Without a date nothing changes. `GET api/flights` and `GET api/flights/status` now return `date`, `phase` (upcoming, active, past, undated) and `days_until`; status takes an optional `date`.
 - Removed, at Andrew's request: the five Home Assistant entity pickers (status, departure, arrival, departure and arrival time) from the flight form and the entity rows on flight cards. Old saved flights still load (entities dropped on read); one without a callsign shows "Add a callsign to track this flight". Cars, buses and trains are unchanged.

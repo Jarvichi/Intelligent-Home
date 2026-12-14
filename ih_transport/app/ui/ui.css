@@ -87,3 +87,5 @@ ih-app{width:100%;padding:0}.transport{width:100%;padding:12px 20px 48px;box-siz
 
 /* car picture as the map marker (Andrew 13 Dec 2026) */
 .vp-map-car{position:absolute;left:50%;top:50%;width:64px;height:auto;transform:translate(-50%,-60%);filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));pointer-events:none}
+.flight-route{font-weight:600;margin:0 0 4px}
+.flight-detail{margin:-4px 0 6px;text-align:right}
