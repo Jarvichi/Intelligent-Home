@@ -9,7 +9,7 @@ from ihlib.ha import HA
 import hub as H
 import ui_server
 
-VERSION = '0.16.1'
+VERSION = '0.17.0'
 DATA = os.environ.get('IHDATA_DATA', '/data')
 PORT = int(os.environ.get('IHDATA_PORT', '8870'))
 UI_PORT = int(os.environ.get('IHDATA_UI_PORT', '8871'))
@@ -51,9 +51,9 @@ def make_handler(hub):
                 return self._send(401, {'ok': False, 'error': 'unauthorised'})
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path == '/health':
-                return self._send(200, hub.health.summary())     # every topic: last good time, age, stale flag, last error type (no secrets)
+                return self._send(200, hub.health_for(client))     # every topic: last good time, age, stale flag, last error type (no secrets)
             if u.path in ('/data', '/data/'):
-                return self._send(200, {'ok': True, 'topics': hub.topics()})
+                return self._send(200, {'ok': True, 'topics': hub.topics(client)})
             if u.path.startswith('/data/'):
                 topic = u.path[6:].strip('/')
                 code, body = hub.get(topic, q, client)

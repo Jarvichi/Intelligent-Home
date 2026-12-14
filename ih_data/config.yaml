@@ -1,5 +1,5 @@
 name: "Intelligent Home - Data"
-version: "0.16.1"
+version: "0.17.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
 description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
@@ -23,6 +23,7 @@ ports_description:
   8870/tcp: "Health (/healthz open) and data (/data, /data/<topic>; needs a client bearer token)"
 options:
   clients: []
+  client_topics: []
   weather_entity: "weather.forecast_home"
   weather_direct: "off"
   met_office_key: ""
@@ -80,6 +81,8 @@ options:
   alert_channel_id: ""
 schema:
   clients:
+    - str
+  client_topics:
     - str
   weather_entity: str
   weather_direct: list(off|shadow|live)?

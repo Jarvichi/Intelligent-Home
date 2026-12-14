@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.17.0] - 2026-12-14
+- Per-client topic list: new option `client_topics`, lines `client:topic,topic` (or `client:*`). A client with a line may ask ONLY the topics named there: any other topic answers 403 (`not allowed for this client`, nothing counted), `GET /data` lists only its topics, an unknown-topic 404 lists only its topics, and `GET /health` shows only its topics. A client WITHOUT a line keeps exactly what it had (every topic), so nothing changes until you add a line. `*` does not override `costs_clients` or `games_clients`, which still apply on top. Use it to give an assistant only the public-world topics (see DOCS.md, "Per-client topics").
+- `flight_schedule` plain text (`?format=text`) now includes terminal and gate and uses the revised time when there is one.
+
 ## [0.16.1] - 2026-12-14
 - New topic `streaming`: `GET /data/streaming?title=Inception&country=gb` says which streaming services carry a film or series (subscription and free first, then add-on, rent, buy) with price, quality, link and expiry, from the Streaming Availability API on RapidAPI (fixed host). Strict input (title 1 to 100 characters, country from a short list). New options `rapidapi_key` (secret, generic) and `streaming_monthly_cap` (default 900 of the free 1000). Answers are cached 12 h per title and country, and the cache and monthly count survive restarts (`/data/streaming.json`). On the cap, HTTP 429 or errors the last answer is served with `stale: true` and a notice. No key = `configured: false`. Nothing existing changes.
 

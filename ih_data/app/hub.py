@@ -6,7 +6,7 @@ A provider may declare a poll policy: window(client, params, now) -> {open, next
 Answers are cached a short time per (topic, params); when a provider fails the last good answer is served flagged stale for up to STALE_KEEP_S.
 The last good answer and per-client request counts live in /data/ih.db; tokens are options and never stored or logged.
 """
-import hmac, json, time
+import hmac, json, re, time
 
 import health
 from ihlib import log as ihlog
@@ -36,11 +36,25 @@ def parse_clients(raw):
     return out
 
 
+def parse_client_topics(raw):
+    """option list of 'client:topic,topic' (or 'client:*') -> {client: set of topics}. A client with a line may ask ONLY those topics;
+    a client without a line keeps the old behaviour (every topic, except costs and games which have their own lists). Bad lines are ignored."""
+    out = {}
+    for line in raw or []:
+        name, _, rest = str(line).partition(':')
+        name = name.strip().lower()
+        topics = {t.strip().lower() for t in rest.split(',') if re.fullmatch(r'[a-z0-9_-]{1,32}|\*', t.strip().lower())}
+        if name and topics:
+            out.setdefault(name, set()).update(topics)
+    return out
+
+
 class Hub:
     def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None, streaming_opener=None, streaming_cache=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
+        self.client_topics = parse_client_topics(opts.get('client_topics'))
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self.mo = metoffice.MetOffice(opts, clock=clock, opener=metoffice_opener, state_path=metoffice_path, log=log)
         self.cars = car.parse_cars(opts.get('cars'))
@@ -69,8 +83,22 @@ class Hub:
                 found = name
         return found
 
-    def topics(self):
-        return [{'topic': k, 'description': p.DESCRIPTION} for k, p in sorted(PROVIDERS.items())]
+    def allows(self, client, topic):
+        """Per-client topic list (client_topics). No line for the client = unrestricted (as before 0.17.0); a line = only those topics ('*' = all)."""
+        allowed = self.client_topics.get(str(client).lower())
+        return allowed is None or '*' in allowed or topic in allowed
+
+    def health_for(self, client):
+        """Health summary limited to the topics this client may ask (a restricted client does not learn the other topics exist)."""
+        h = self.health.summary()
+        if str(client).lower() not in self.client_topics:
+            return h
+        rows = [x for x in h['topics'] if self.allows(client, x['topic'])]
+        return dict(h, topics=rows, stale=[x['topic'] for x in rows if x['stale']], ok=not any(x['stale'] for x in rows))
+
+    def topics(self, client=None):
+        """Topics the client may ask (all when client is None, for the ingress page and /status)."""
+        return [{'topic': k, 'description': p.DESCRIPTION} for k, p in sorted(PROVIDERS.items()) if client is None or self.allows(client, k)]
 
     def _count(self, client, topic, now):
         day = time.strftime('%Y-%m-%d', time.localtime(now))
@@ -85,7 +113,9 @@ class Hub:
         topic, _, sub = topic.partition('/')     # /data/car/<id>: the part after the topic is the item id
         p = PROVIDERS.get(topic)
         if p is None or (sub and topic not in ('car', 'lookup', 'games')):
-            return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics()]}
+            return 404, {'ok': False, 'error': 'unknown topic', 'topics': [t['topic'] for t in self.topics(client)]}
+        if not self.allows(client, topic):
+            return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # default deny for a client with a client_topics line
         now = self.clock()
         if topic == 'costs' and not self.costs.allows(client):
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # money numbers only reach the clients named in costs_clients

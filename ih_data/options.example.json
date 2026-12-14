@@ -3,6 +3,9 @@
     "assistant:REPLACE_ME_16_OR_MORE_CHARS",
     "jobs:REPLACE_ME_16_OR_MORE_CHARS"
   ],
+  "client_topics": [
+    "assistant:weather,news,rail,bus,flights,flight_schedule,streaming"
+  ],
   "weather_entity": "weather.forecast_home",
   "weather_direct": "off",
   "met_office_key": "",

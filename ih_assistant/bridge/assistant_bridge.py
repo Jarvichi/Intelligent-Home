@@ -19,7 +19,8 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py tell <from key> <to key> "text"      (allowed only if <to> is in <from>'s can_tell)
        assistant_bridge.py whereis <key> [person]            who is where, from ih_where: room + confidence for everyone (or one person); read only
        assistant_bridge.py where <key>                         where this person is (GPS, else home/away), who else is home, their calendar events around now
-       assistant_bridge.py data <key> <topic> [name=value ...]  any topic of the house Data hub (read only; your own token): weather, rail, bus, car/<id>, news, showtimes, places. "not available yet" = the hub does not serve it yet
+       assistant_bridge.py data <key>                          the data topics YOU may ask (and how); a topic not listed is not yours: say you cannot look it up
+       assistant_bridge.py data <key> <topic> [name=value ...] [--json]  ask one topic of the house Data hub (read only; your own token), answer in plain words (--json = raw data). e.g. data clara flight_schedule flight=BA2037 date=2026-12-20 | data clara streaming "title=The Bear" | data clara rail from=PAD to=RDG. "not available yet" = the hub does not serve it yet
        assistant_bridge.py weather <key> [now|today|week|N]    the weather from the house Data hub (read only): now/today = 1 day, week = 7, N = 1..7 days (default 3); use it for "what's the weather?"
        assistant_bridge.py calendar <key> [days=14] [YYYY-MM-DD]   events in this person's calendars (read only)
        assistant_bridge.py calendar-add <key> <calendar entity> "title" "YYYY-MM-DD HH:MM" ["YYYY-MM-DD HH:MM"]   add ONE event (all day: "YYYY-MM-DD"); add only, no edit or delete
@@ -496,14 +497,27 @@ def main():
             print(json.dumps(r['summary'], indent=1) if r.get('ok') else r.get('text'))
     elif cmd == 'data':
         key = key_arg(2)
-        if len(sys.argv) < 4 or not re.fullmatch(r'[a-z0-9_-]{1,32}(/[A-Za-z0-9_.-]{1,32}){0,2}', sys.argv[3]):
-            sys.exit('usage: assistant_bridge.py data <key> <topic> [name=value ...]   e.g. data clara car/<id>')
-        q = '&'.join(a for a in sys.argv[4:] if re.fullmatch(r'[a-z_]{1,24}=[A-Za-z0-9_.:-]{1,64}', a))
+        if len(sys.argv) == 3:
+            code, r = call('GET', '/persona/%s/data' % key, timeout=15)
+            if code != 200 or not r.get('ok'):
+                print('failed %s: %s' % (code, (r or {}).get('text') or (r or {}).get('why')))
+            else:
+                for t in r['topics']:
+                    print('%s: %s%s' % (t['topic'], t['how'] or 'no parameters needed', ' | ' + t['about'] if t['about'] else ''))
+            return
+        args = [a for a in sys.argv[4:] if a != '--json']
+        raw_json = '--json' in sys.argv[4:]
+        if not re.fullmatch(r'[a-z0-9_-]{1,32}(/[A-Za-z0-9_.-]{1,32}){0,2}', sys.argv[3]):
+            sys.exit('usage: assistant_bridge.py data <key> <topic> [name=value ...] [--json]   e.g. data clara flight_schedule flight=BA2037 date=2026-12-20')
+        pairs = [a.split('=', 1) for a in args if re.fullmatch(r'[a-z_]{1,24}=[^&#=\x00-\x1f]{1,100}', a)]
+        q = urllib.parse.urlencode(pairs + ([] if raw_json else [('format', 'text')]))
         code, r = call('GET', '/persona/%s/data/%s%s' % (key, sys.argv[3], '?' + q if q else ''), timeout=15)
         if code != 200:
             print('failed %s: %s' % (code, (r or {}).get('text') or (r or {}).get('why')))
+        elif not r.get('ok'):
+            print(r.get('text'))
         else:
-            print(json.dumps(r['data'], indent=1) if r.get('ok') else r.get('text'))
+            print(json.dumps(r['data'], indent=1) if raw_json else r['text'])
     elif cmd == 'whereis':
         key = key_arg(2)
         who = sys.argv[3] if len(sys.argv) > 3 else ''

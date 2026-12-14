@@ -132,6 +132,55 @@ def parse_data_tokens(v):
     return out
 
 
+# What an assistant may ask the Data hub unless the owner lists topics for it in `data_topics` (default deny: anything not named here is refused
+# in this add-on BEFORE the hub is called; the hub's own client_topics list is the second lock). House and private topics (car, fires, costs, games) are NOT here.
+DEFAULT_DATA_TOPICS = ('weather', 'news', 'rail', 'bus', 'flights', 'flight_schedule', 'streaming', 'showtimes', 'places', 'route', 'lookup')
+_DAY, _CODE, _NUM = r'\d{4}-\d{2}-\d{2}', r'[A-Za-z0-9]{2,8}', r'\d{1,2}'
+# Per topic: allowed params -> value pattern, and the required ones. A topic with a spec accepts nothing else (no booking reference, no free fields).
+# Topics without a spec (granted later by the owner) keep the generic check only. `how` is the one-line hint shown by the topic list.
+DATA_SPECS = {
+    'weather': ({'days': r'[1-7]'}, (), 'days=1..7'),
+    'news': ({'topic': r'[a-z]{2,20}', 'source': r'bbc|guardian', 'limit': r'\d{1,2}'}, (), 'topic=uk|world|technology|business, limit=1..30'),
+    'rail': ({'from': r'[A-Za-z]{3}', 'station': r'[A-Za-z]{3}', 'to': r'[A-Za-z]{3}', 'when': r'[0-9T:+-]{10,25}'}, (), 'from=<3-letter station code>, to=<code> optional'),
+    'bus': ({'route': r'[A-Za-z0-9]{1,6}', 'stop': r'[A-Za-z0-9_-]{1,20}', 'direction': r'inbound|outbound', 'limit': r'\d{1,2}', 'all': r'1'}, ('route',), 'route=<line>, stop=<configured stop>'),
+    'flights': ({'callsign': _CODE, 'flight': _CODE}, (), 'callsign=<BAW123 or flight number BA123>: live position only'),
+    'flight_schedule': ({'flight': _CODE, 'date': _DAY}, ('flight', 'date'), 'flight=<BA2037>, date=<YYYY-MM-DD>: times, terminal, gate, status'),
+    'streaming': ({'title': r"[\w .,:'&!?-]{1,100}", 'country': r'[a-z]{2}'}, ('title',), 'title=<film or series>, country=gb'),
+    'showtimes': ({'cinema': r"[\w .,'&-]{1,60}", 'film': r"[\w .,:'&!?-]{1,100}", 'date': _DAY}, (), 'cinema=<name>, film=<name>, date=<YYYY-MM-DD>'),
+    'places': ({'q': r"[\w .,'&-]{1,80}"}, ('q',), 'q=<place or postcode>'),
+    'route': ({'from': r"[\w .,'&:-]{1,60}", 'to': r"[\w .,'&:-]{1,60}"}, ('from', 'to'), 'from=<place>, to=<place>'),
+}
+
+
+def parse_data_topics(v):
+    """data_topics = list of 'persona:topic,topic' lines: the EXACT topics that persona may ask (replaces the default list for it; no wildcard). Bad lines are skipped."""
+    out = {}
+    for line in (v if isinstance(v, list) else []):
+        k, _, rest = str(line).partition(':')
+        k = k.strip().lower()
+        if k and re.fullmatch(r'[a-z0-9_-]{1,32}', k):
+            out.setdefault(k, set()).update(t for t in (x.strip().lower() for x in rest.split(',')) if re.fullmatch(r'[a-z0-9_-]{1,32}', t))
+    return out
+
+
+def check_data_query(base, query):
+    """-> (clean query dict, error text or None). A topic with a spec accepts only its params with valid values and must have the required ones."""
+    query = {k: str(v) for k, v in (query or {}).items() if k != 'format'}
+    spec = DATA_SPECS.get(base)
+    if spec is None:
+        return {k: v for k, v in query.items() if re.fullmatch(r'[a-z_]{1,24}', k) and len(v) <= 64}, None
+    allowed, required, how = spec
+    for k, v in query.items():
+        if k not in allowed:
+            return None, 'The %s lookup does not take "%s". It takes: %s.' % (base, k, how)
+        if not re.fullmatch(allowed[k], v):
+            return None, 'The value for "%s" is not valid. Use: %s.' % (k, how)
+    miss = [k for k in required if k not in query]
+    if miss:
+        return None, 'The %s lookup needs %s. Use: %s.' % (base, ', '.join(miss), how)
+    return query, None
+
+
 WEATHER_DEFAULT_URL = 'http://172.30.32.1:8870'   # ih_data host port (the house's one data interface)
 NEWS_DEFAULT_URL = 'http://172.30.32.1:8860'   # ih_news host port
 WHERE_TIMEOUT_S = 5
@@ -288,7 +337,7 @@ def load_options(path):
             'discord_push': o.get('discord_push') is not False,
             'presence_entities': parse_presence_entities(o.get('presence_entities')),
             'weather_url': str(o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'weather_token': str(o.get('weather_token') or '').strip(),
-            'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')),
+            'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')), 'data_topics': parse_data_topics(o.get('data_topics')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
             'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
@@ -2631,35 +2680,86 @@ class Assistant:
             out['stale'] = True
         return 200, out
 
-    def data_view(self, key, topic, query=None):
+    def data_topics_for(self, key):
+        """The topics this persona may ask: its own `data_topics` line, else DEFAULT_DATA_TOPICS. Nothing else, whatever the hub would allow."""
+        own = (self.opts.get('data_topics') or {}).get(key)
+        return set(own) if own is not None else set(DEFAULT_DATA_TOPICS)
+
+    def data_view(self, key, topic, query=None, plain=False):
         """Generic read-only lookup in the Data hub: GET <data_url>/data/<topic>[?query], bearer = THIS persona's token from data_tokens
-        (one token per assistant, so a leak is traceable and revocable alone). A topic the hub does not serve yet gives a plain 'not available yet'.
-        The token is never logged. -> (code, body)"""
+        (one token per assistant, so a leak is traceable and revocable alone). Default deny: only topics in this persona's list (data_topics_for) are
+        asked, and the query is checked against DATA_SPECS first; the hub then applies its own per-client list (client_topics) as a second lock.
+        plain=True asks the hub for its short plain-text answer (?format=text) and returns it as `text`. The token, the query values and the answers are never logged
+        (topic name and HTTP status only). A topic the hub does not serve gives a plain 'not available yet'. -> (code, body)"""
         topic = (topic or '').strip('/')
         if not DATA_TOPIC_RE.fullmatch(topic) or '..' in topic:
             return 400, {'ok': False, 'available': False, 'text': 'That is not a valid data topic.'}
+        base = topic.split('/')[0]
+        if base not in self.data_topics_for(key):
+            self.log('persona %s: data lookup %s not allowed for this persona' % (key, base))
+            return 200, {'ok': False, 'available': False, 'text': 'You are not allowed to look that up. Say so; do not guess the answer.'}
         token, url = (self.opts.get('data_tokens') or {}).get(key), self.opts.get('data_url')
         if not (token and url):
             return 200, {'ok': False, 'available': False, 'text': 'Data lookup is not set up for you yet.'}
-        qs = urllib.parse.urlencode([(k, v) for k, v in (query or {}).items() if re.fullmatch(r'[a-z_]{1,24}', k) and len(str(v)) <= 64][:8])
+        clean, err = check_data_query(base, query)
+        if err:
+            return 400, {'ok': False, 'available': False, 'text': err}
+        items = list(clean.items())[:8] + ([('format', 'text')] if plain else [])
+        qs = urllib.parse.urlencode(items)
         req = urllib.request.Request('%s/data/%s%s' % (url, topic, '?' + qs if qs else ''), headers={'Authorization': 'Bearer ' + token})
         try:
             with (self.data_opener or urllib.request.urlopen)(req, timeout=DATA_TIMEOUT_S) as r:
-                data = json.loads(r.read())
+                raw = r.read()
         except urllib.error.HTTPError as e:
-            self.log('persona %s: data lookup %s refused (HTTP %s)' % (key, topic.split('/')[0], e.code))
+            self.log('persona %s: data lookup %s refused (HTTP %s)' % (key, base, e.code))
             if e.code == 404:
                 return 200, {'ok': False, 'available': False, 'text': 'That information is not available yet.'}
+            if e.code == 403:
+                return 200, {'ok': False, 'available': False, 'text': 'You are not allowed to look that up. Say so; do not guess the answer.'}
+            if e.code == 400:
+                try:
+                    why = str(json.loads(e.read()).get('error') or '')[:200]
+                except Exception:
+                    why = ''
+                return 200, {'ok': False, 'available': False, 'text': 'The data service did not accept that question' + (': ' + why if why else '') + '.'}
             return 200, {'ok': False, 'available': False, 'text': 'The data service refused the lookup.'}
         except Exception as e:
-            self.log('persona %s: data lookup %s failed (%s)' % (key, topic.split('/')[0], type(e).__name__))
+            self.log('persona %s: data lookup %s failed (%s)' % (key, base, type(e).__name__))
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the data service just now.'}
+        if plain:
+            try:
+                txt = raw.decode('utf-8').strip()[:2000]
+            except UnicodeDecodeError:
+                txt = ''
+            if not txt:
+                return 200, {'ok': False, 'available': False, 'text': 'The data service gave an answer I could not read.'}
+            return 200, {'ok': True, 'available': True, 'text': txt}
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
         if not isinstance(data, dict):
             return 200, {'ok': False, 'available': False, 'text': 'The data service gave an answer I could not read.'}
         out = {'ok': True, 'available': True, 'data': data.get('data', data)}
         if data.get('stale'):
             out['stale'] = True
         return 200, out
+
+    def data_topics_view(self, key):
+        """The topics this persona may ask right now: its own list intersected with what the hub lists for its token (GET <data_url>/data). Names, how to ask, one-line meaning. -> (code, body)"""
+        mine = self.data_topics_for(key)
+        token, url = (self.opts.get('data_tokens') or {}).get(key), self.opts.get('data_url')
+        if not (token and url):
+            return 200, {'ok': False, 'available': False, 'text': 'Data lookup is not set up for you yet.'}
+        try:
+            with (self.data_opener or urllib.request.urlopen)(urllib.request.Request(url + '/data', headers={'Authorization': 'Bearer ' + token}), timeout=DATA_TIMEOUT_S) as r:
+                hub = json.loads(r.read())
+            listed = {t['topic']: str(t.get('description') or '')[:200] for t in hub['topics'] if isinstance(t, dict) and isinstance(t.get('topic'), str)}
+        except Exception as e:
+            self.log('persona %s: data topic list failed (%s)' % (key, type(e).__name__))
+            return 200, {'ok': False, 'available': False, 'text': 'I could not get the list of data topics just now.'}
+        rows = [{'topic': t, 'how': (DATA_SPECS.get(t) or (0, 0, ''))[2], 'about': listed[t]} for t in sorted(mine & set(listed))]
+        return 200, {'ok': True, 'available': True, 'topics': rows}
 
     def news_view(self, key, limit='5', unseen='0'):
         """Headlines from the ih_news add-on (GET <news_url>/stories, bearer news_token, read only: never calls /seen, so the Kindle unseen count is unchanged).
@@ -3230,8 +3330,11 @@ def make_handler(app):
                 return self._send(*app.calendar_view(key, (q.get('days') or ['14'])[0], (q.get('start') or [None])[0]))
             if method == 'GET' and act == 'weather' and len(parts) == 3:
                 return self._send(*app.weather_view(key, (parse_qs(u.query).get('days') or ['3'])[0]))
+            if method == 'GET' and act == 'data' and len(parts) == 3:
+                return self._send(*app.data_topics_view(key))
             if method == 'GET' and act == 'data' and len(parts) >= 4:
-                return self._send(*app.data_view(key, '/'.join(parts[3:]), {k: v[0] for k, v in parse_qs(u.query).items()}))
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                return self._send(*app.data_view(key, '/'.join(parts[3:]), q, plain=q.get('format') == 'text'))
             if method == 'GET' and act == 'news' and len(parts) == 3:
                 q = parse_qs(u.query)
                 return self._send(*app.news_view(key, (q.get('limit') or ['5'])[0], (q.get('unseen') or ['0'])[0]))

@@ -329,5 +329,8 @@ def text(d):
     if not d.get('configured', True) or not d.get('found'):
         return '%s on %s: %s\n' % (d['flight'], d['date'], d.get('notice') or d.get('note') or '')
     dep, arr = d['departure'], d['arrival']
-    return '%s %s: %s %s -> %s %s, %s%s.\n' % (d['flight'], d['date'], dep['airport']['iata'] or '?', dep['scheduled_local'] or '?', arr['airport']['iata'] or '?',
-                                              arr['scheduled_local'] or '?', d['status_text'], (', %+d min' % d['delay_minutes']) if d.get('delay_minutes') else '')
+
+    def place(x):
+        extra = ''.join(', %s %s' % (k, x[k]) for k in ('terminal', 'gate') if x.get(k))
+        return '%s %s%s' % (x['airport']['iata'] or '?', x.get('revised_local') or x['scheduled_local'] or '?', extra)
+    return '%s %s: %s -> %s, %s%s.\n' % (d['flight'], d['date'], place(dep), place(arr), d['status_text'], (', %+d min' % d['delay_minutes']) if d.get('delay_minutes') else '')

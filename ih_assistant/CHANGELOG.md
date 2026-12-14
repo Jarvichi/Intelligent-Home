@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.46.0] - 2026-12-14
+- The assistants can query all the Data hub topics they are allowed (Andrew, 14 Dec 2026), with scopes. Default deny: a persona may ask only `weather, news, rail, bus, flights, flight_schedule, streaming, showtimes, places, route, lookup`. House and private topics (`car`, `fires`, `costs`, `games`) are refused here before the hub is called, unless the owner names them for that persona in the new option `data_topics` (lines `persona:topic,topic`; the line is the exact list for that persona and replaces the default). The hub's own `client_topics` list (ih_data 0.17.0) is the second lock.
+- Questions are checked per topic before they leave: a topic with a known shape takes only its own params with valid values (flight_schedule: `flight`, `date`; streaming: `title`, `country`; and so on), so no booking reference or free text can be passed on. Hub 403 gives "not allowed", hub 400 gives its short reason.
+- New: `GET /persona/<key>/data` lists the topics this persona may ask (own list intersected with the hub's list for its token) with how to ask. `GET /persona/<key>/data/<topic>?format=text` returns the hub's short plain-text answer as `text` (flights, flight schedule with terminal and gate, streaming, weather, news, rail...). Bridge: `assistant_bridge.py data <key>` lists topics; `data <key> <topic> name=value ...` prints a plain answer (`--json` for the raw data); values may contain spaces (`"title=The Bear"`). Query values and answers are never logged.
+
 ## [0.45.1] - 2026-12-10
 - Bridge `handoff`: the daily cap of 20 is gone (Andrew, 10 Dec 2026: never cap). Replaced by a rate limit of 6 handoffs per 10 minutes per assistant. Shopping keeps its 40 a day.
 
