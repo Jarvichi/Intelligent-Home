@@ -6,6 +6,9 @@ Options: property_area (free text such as an outcode; resolved ONCE through /aut
 skips that call), property_max_price, property_min_beds, property_radius (miles: 0, 0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40; default 3), property_added_days
 (1, 3, 7 or 14; only listings added that recently; default 7), property_max_pages (1 to 3, default 2), property_cache_h (default 4), property_monthly_cap (default 150).
 Upstream calls: GET /buy/property-for-sale (sorted newest first, page 1.., next page only when a page is full) and, once, GET /auto-complete.
+The search can also be edited on the add-on page (Property tab): the saved edit lives in /data/property_settings.json (own file, atomic write) and OVERRIDES the options
+area/identifier, max price, min beds, radius and days added from then on (the options stay the defaults; "Use the add-on options" deletes the override). The same file holds the
+alert pause flag (`paused: true` in every answer; the ih_jobs plugin then records new listings as seen but sends nothing). No other add-on can write that file.
 Quota (the free plan is 300 a month): EVERY upstream call counts against `property_monthly_cap`, calendar month, saved in /data/property_search.json with the cache.
 The cache is kept `property_cache_h` hours and is dropped when the saved search changes. On the cap, HTTP 429/401/403 or any error the last kept answer is served
 with `stale: true` and a `notice`; with none kept the topic fails (the hub then serves its own last good answer, or 503).
@@ -113,10 +116,66 @@ def normalise_listings(doc, max_price=None, min_beds=None):
     return list(out.values()), len(rows)
 
 
+def clean_override(d, strict=False):
+    """Edited search form -> {area, max_price, min_beds, radius, added_days}. strict: a bad value raises ValueError(plain reason); otherwise (reading the file) it is dropped."""
+    def bad(why):
+        if strict:
+            raise ValueError(why)
+        return None
+    if not isinstance(d, dict):
+        return bad('Send the search as a form.') or {}
+    area = d.get('area')
+    area = ' '.join(_CTRL.sub(' ', area).split())[:60] if isinstance(area, str) else ''
+    if not area:
+        return bad('Give an area or a Rightmove identifier.') or {}
+    out = {'area': area}
+    for key, lo, hi, cast, label in (('max_price', 0, 100_000_000, int, 'Max price'), ('min_beds', 0, 20, int, 'Min bedrooms'), ('radius', 0.0, 40.0, float, 'Radius'), ('added_days', 1, 14, int, 'Days added')):
+        v = d.get(key, 0 if cast is int and key != 'added_days' else None)
+        if key == 'radius' and v is None:
+            v = 3.0
+        if key == 'added_days' and v is None:
+            v = 7
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+            return bad(label + ' must be a number.') or {}
+        try:
+            n = cast(float(v))
+        except ValueError:
+            return bad(label + ' must be a number.') or {}
+        if not lo <= n <= hi:
+            return bad('%s must be between %s and %s.' % (label, lo, hi)) or {}
+        out[key] = n
+    if out['radius'] not in RADII:
+        return bad('Radius must be one of: ' + ', '.join('%g' % r for r in RADII) + ' miles.') or {}
+    if out['added_days'] not in ADDED_DAYS:
+        return bad('Days added must be 1, 3, 7 or 14.') or {}
+    return out
+
+
 class PropertySearch:
-    def __init__(self, opts, clock=time.time, opener=None, cache_path=None):
+    def __init__(self, opts, clock=time.time, opener=None, cache_path=None, settings_path=None):
         self.clock = clock
         self.opener = opener or urllib.request.build_opener(NoRedirect()).open
+        self.base_opts = dict(opts)
+        self.settings_path = settings_path
+        self.paused = False
+        self.override = {}                # saved on the page: area, max_price, min_beds, radius, added_days
+        self.path, self.lock = cache_path, threading.RLock()
+        self._load_settings()
+        self._apply()
+        self.cache = {}                   # saved-search signature -> {'t', 'listings', 'total'}
+        self.idents = {}                  # lower-case area text -> locationIdentifier
+        self.month, self.used, self.remaining = '', 0, None
+        self.blocked = (0.0, '')
+        self._load()
+
+    def _apply(self):
+        """(Re)derive the search from the options, then the page override on top."""
+        opts = dict(self.base_opts)
+        o = self.override
+        if o:
+            area = o.get('area') or ''
+            opts.update(property_area='' if _IDENT.match(area.upper()) else area, property_identifier=area.upper() if _IDENT.match(area.upper()) else '',
+                        property_max_price=o.get('max_price', 0), property_min_beds=o.get('min_beds', 0), property_radius=o.get('radius', 3.0), property_added_days=o.get('added_days', 7))
         self.key = str(opts.get('rapidapi_key') or '').strip()
         self.area = ' '.join(str(opts.get('property_area') or '').split())[:60]
         ident = str(opts.get('property_identifier') or '').strip().upper()
@@ -130,12 +189,77 @@ class PropertySearch:
         self.pages = _num(opts.get('property_max_pages'), 2, 1, 3)
         self.ttl = _num(opts.get('property_cache_h'), 4.0, 0.25, 72.0, float) * 3600
         self.cap = _num(opts.get('property_monthly_cap'), 150, 1, 10000)
-        self.path, self.lock = cache_path, threading.Lock()
-        self.cache = {}                   # saved-search signature -> {'t', 'listings', 'total'}
-        self.idents = {}                  # lower-case area text -> locationIdentifier
-        self.month, self.used, self.remaining = '', 0, None
-        self.blocked = (0.0, '')
-        self._load()
+
+    # ---- settings saved from the add-on page (own file; overrides the options) ----
+    def _load_settings(self):
+        if not self.settings_path:
+            return
+        try:
+            with open(self.settings_path) as f:
+                d = json.load(f)
+            self.paused = d.get('paused') is True
+            self.override = clean_override(d.get('search')) if isinstance(d.get('search'), dict) else {}
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _save_settings(self):
+        if not self.settings_path:
+            return
+        tmp = self.settings_path + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump({'paused': self.paused, 'search': self.override}, f)
+        os.replace(tmp, self.settings_path)
+
+    def get_settings(self):
+        """What the page shows and edits: the search in force, whether it comes from the page or the options, and the alert pause flag."""
+        with self.lock:
+            return {'area': self.ident or self.area, 'max_price': self.max_price, 'min_beds': self.min_beds, 'radius': self.radius, 'added_days': self.added,
+                    'source': 'page' if self.override else 'options', 'paused': self.paused, 'radii': list(RADII), 'added_choices': list(ADDED_DAYS)}
+
+    def save_search(self, d):
+        """Validate and save an edited search (the whole form). Raises ValueError(plain reason). A different search gets a new search_id, so the alert re-baselines silently."""
+        o = clean_override(d, strict=True)
+        with self.lock:
+            old, self.override = self.override, o
+            try:
+                self._save_settings()
+            except OSError:
+                self.override = old
+                raise ValueError('The search could not be saved (disk).') from None
+            self._apply()
+
+    def reset_search(self):
+        """Delete the page override: the add-on options apply again."""
+        with self.lock:
+            old, self.override = self.override, {}
+            try:
+                self._save_settings()
+            except OSError:
+                self.override = old
+                raise ValueError('The search could not be saved (disk).') from None
+            self._apply()
+
+    def set_paused(self, value):
+        with self.lock:
+            old, self.paused = self.paused, value is True
+            try:
+                self._save_settings()
+            except OSError:
+                self.paused = old
+                raise ValueError('The setting could not be saved (disk).') from None
+
+    def usage(self, now):
+        """Upstream calls used this calendar month against the cap set in the options."""
+        ym = datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m')
+        with self.lock:
+            return {'month': ym, 'used': self.used if self.month == ym else 0, 'cap': self.cap, 'remaining_requests': self.remaining}
+
+    def view(self, now):
+        """For the page: the kept answer for the CURRENT search whatever its age, and never an upstream call."""
+        with self.lock:
+            hit = self.cache.get(self.signature())
+            return {'configured': self.configured(), 'search': self.describe(), 'settings': self.get_settings(), 'usage': self.usage(now), 'ttl_s': int(self.ttl),
+                    'listings': hit['listings'] if hit else [], 'updated_at': hit['t'] if hit else None, 'notice': NOTE_NOT_CONFIGURED if not self.configured() else ''}
 
     def configured(self):
         return bool(self.key and (self.ident or self.area))
@@ -242,7 +366,7 @@ class PropertySearch:
         return out[:MAX_LISTINGS], complete
 
     def search(self, now):
-        base = {'configured': True, 'search': self.describe(), 'stale': False, 'cached': False}
+        base = {'configured': True, 'search': self.describe(), 'stale': False, 'cached': False, 'paused': self.paused}
         if not self.configured():
             return dict(base, configured=False, listings=[], count=0, updated_at=None, notice=NOTE_NOT_CONFIGURED)
         sig = self.signature()
