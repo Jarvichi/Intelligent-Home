@@ -1,4 +1,5 @@
-"""News and rail from the ih_data hub (task #644). Capabilities `news` (UK headlines, BBC and Guardian) and `rail` (train departures).
+"""News, rail and streaming from the ih_data hub (task #644). Capabilities `news` (UK headlines, BBC and Guardian), `rail` (train departures) and
+`streaming` (where a film or series can be watched in the UK).
 No key: it needs the add-on options data_url and data_token (the same hub client as showtimes). It answers only from the hub; when it cannot
 (hub not set, down, nothing relevant, rail without station codes) it says no, and the router then uses the old path (web search). Starts in shadow:
 the hub is asked and the size of the answer is logged, but nothing is returned. Settings: {"shadow": false} to go live."""
@@ -9,6 +10,9 @@ HUB_TIMEOUT_S = 15
 STOP = set('the a an and or of in on at to for is are was what whats latest news headline headlines today tonight any about me tell show get give top '
            'story stories breaking current currently now please there happening anything new uk'.split())
 _STATION = re.compile(r'\b(?:from|between)\s+([A-Za-z]{3})\s+(?:to|and)\s+([A-Za-z]{3})\b', re.I)
+_WATCH = re.compile(r"(?:\bwatch|\bstream(?:ing)?|\bsee|\bfind)\s+(?:the\s+)?(?:film|movie|series|show)?\s*(.+)", re.I)
+_IS_ON = re.compile(r"^\s*(?:is|are)\s+(?:the\s+)?(?:film|movie|series|show)?\s*(.+?)\s+(?:on|available|streaming|in)\b", re.I)
+_TAIL = re.compile(r"\s+(?:(?:in|on) (?:the )?(?:uk|netflix|prime(?: video)?|disney\+?|iplayer|now tv|apple tv\+?|streaming)|online|tonight|today|right now|now|please|anywhere)\s*$", re.I)
 _DEPART = re.compile(r'\b(?:from|at)\s+([A-Za-z]{3})\b', re.I)
 
 
@@ -30,6 +34,51 @@ def format_news(stories, text, limit=6):
     return 'Headlines (BBC / Guardian):\n' + '\n'.join(lines)
 
 
+def streaming_title(text, ctx=None):
+    """'Where can we watch Inception?' -> 'Inception'. context.title wins. None when no title can be found."""
+    t = str((ctx or {}).get('title') or '').strip()
+    if not t:
+        s = re.sub(r'<[@#][!&]?\d+>|https?://\S+', ' ', str(text or '')).strip(' ?!.,\n')
+        m = _IS_ON.match(s) or _WATCH.search(s)
+        t = m.group(1) if m else ''
+        for _ in range(3):
+            t = _TAIL.sub('', t.strip(' ?!.,"\'`'))
+        t = re.sub(r'^(?:the\s+)?(?:film|movie|series|show)\s+', '', t.strip(' ?!.,"\'`'), flags=re.I)
+    t = ' '.join(t.strip(' ?!.,"\'`').split())
+    return t[:100] if t else None
+
+
+def format_streaming(d, limit=2):
+    """Hub streaming answer -> short plain text: subscription services first, then rent/buy. None when nothing was found."""
+    ms = [m for m in (d.get('matches') or []) if isinstance(m, dict) and m.get('title')][:limit]
+    if not ms:
+        return None
+    lines = []
+    for m in ms:
+        opts = [o for o in (m.get('options') or []) if isinstance(o, dict) and o.get('service')]
+        inc = list(dict.fromkeys(o['service'] for o in opts if o.get('kind') in ('subscription', 'free')))
+        add = list(dict.fromkeys('%s (%s)' % (o['service'], o.get('addon_name') or 'add-on') for o in opts if o.get('kind') == 'addon'))
+        pay = {}
+        for o in opts:
+            if o.get('kind') in ('rent', 'buy'):
+                pay.setdefault(o['service'], o.get('price'))
+        head = '%s%s' % (str(m['title'])[:80], ' (%s)' % m['year'] if m.get('year') else '')
+        if not (inc or add or pay):
+            lines.append('%s: not on any UK streaming service right now.' % head)
+            continue
+        parts = []
+        if inc:
+            parts.append('included with ' + ', '.join(inc))
+        if add:
+            parts.append('as an add-on on ' + ', '.join(add))
+        if pay:
+            parts.append('rent or buy on ' + ', '.join('%s%s' % (s, ' (from %s)' % p if p else '') for s, p in list(pay.items())[:4]))
+        lines.append('%s: %s.' % (head, '; '.join(parts)))
+    if d.get('stale'):
+        lines.append('(Last known answer; the service could not be asked just now.)')
+    return '\n'.join(lines)
+
+
 def format_rail(d):
     svc = [s for s in (d.get('services') or []) if isinstance(s, dict)]
     if not svc:
@@ -44,7 +93,7 @@ def format_rail(d):
 
 class IhData(Provider):
     NAME, LABEL, VERSION = 'ih_data', 'IH Data hub', '0.1.0'
-    CAPABILITIES = ['news', 'rail']
+    CAPABILITIES = ['news', 'rail', 'streaming']
     HAS_MODELS = False
     KEY_REQUIRED = False
     DEFAULT_FREE = True
@@ -72,7 +121,7 @@ class IhData(Provider):
             return dict({'ok': ok, 'answer': answer, 'request_id': rid, 'agent': self.agent_name(), 'free': True, 'model': None}, **kw)
         self.served += 1
         if cap not in self.CAPABILITIES or not text:
-            return res(False, 'This agent only does news and rail.', why='bad_request')
+            return res(False, 'This agent only does news, rail and streaming.', why='bad_request')
         if obj.get('model'):
             return res(False, 'This agent has no selectable models.', why='model_not_available', error='model_not_available')
         if self.stopped():
@@ -86,7 +135,7 @@ class IhData(Provider):
             self._count()
         to = min(HUB_TIMEOUT_S, timeout) if timeout else HUB_TIMEOUT_S
         try:
-            answer = self.news(text, to) if cap == 'news' else self.rail(text, ctx, to)
+            answer = self.news(text, to) if cap == 'news' else self.streaming(text, ctx, to) if cap == 'streaming' else self.rail(text, ctx, to)
         except Exception as e:
             self.log('ih_data failed: %s' % type(e).__name__)
             return res(False, 'The hub did not answer.', why='upstream_error')
@@ -101,6 +150,13 @@ class IhData(Provider):
     def news(self, text, timeout):
         d = self.hub.get('news', {'limit': 30}, timeout)
         return format_news((d or {}).get('stories') or [], text)
+
+    def streaming(self, text, ctx, timeout):
+        title = streaming_title(text, ctx)
+        if not title:
+            return None                        # no title found: the old path (web search) answers
+        d = self.hub.get('streaming', {'title': title, 'country': 'gb'}, timeout)
+        return format_streaming(d) if d and d.get('configured', True) else None
 
     def rail(self, text, ctx, timeout):
         frm, to = str(ctx.get('from') or '').strip().upper(), str(ctx.get('to') or '').strip().upper()

@@ -54,6 +54,7 @@ def _tag(v, default='-'):
 # 'current_facts' (0.4.8) is handled by the router itself (search the web first, then answer only from the results); its words match whole words
 # only ('now' must not match 'know'). It sits BEFORE web_search so it wins ties; showtimes and api_search stay first.
 KEYWORDS = {
+    'streaming': ('where can we watch', 'where can i watch', 'where can you watch', 'where to watch', 'where do i watch', 'where could we watch', 'streaming', 'stream it', 'netflix', 'iplayer', 'prime video', 'disney+'),
     'showtimes': ('showtime', 'showing', 'cinema', 'film', 'movie', 'odeon', 'screening', "what's on at", 'whats on at'),
     'news': ('news', 'headline', 'headlines', 'top stories'),
     'rail': ('train', 'trains', 'rail', 'railway', 'departures'),
@@ -64,7 +65,7 @@ KEYWORDS = {
     'web_search': ('search', 'look up', 'lookup', 'google', 'find out', 'latest', 'news', 'who is', 'what is', 'how much', 'when is'),
 }
 
-HUB_CAPS = ('news', 'rail')       # 0.13.0: answered by the ih_data hub provider first; the web-search path is the fallback
+HUB_CAPS = ('news', 'rail', 'streaming')       # 0.13.0: answered by the ih_data hub provider first; the web-search path is the fallback
 NEWS_RE = re.compile(r'(?<![a-z0-9])(?:news|headlines?)(?![a-z0-9])', re.I)
 
 
@@ -72,7 +73,7 @@ def _words(ws):
     return {w: re.compile(r'(?<![a-z0-9])' + re.escape(w) + r'(?![a-z0-9])') for w in ws}
 
 
-WORD_MATCH = {c: _words(KEYWORDS[c]) for c in ('current_facts', 'news', 'rail')}      # whole words: 'train' must not match 'training'
+WORD_MATCH = {c: _words(KEYWORDS[c]) for c in ('current_facts', 'news', 'rail', 'streaming')}      # whole words: 'train' must not match 'training'
 BASE_KEYWORDS, BASE_WORD_MATCH = dict(KEYWORDS), dict(WORD_MATCH)
 
 

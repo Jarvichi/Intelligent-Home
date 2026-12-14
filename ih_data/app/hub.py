@@ -11,10 +11,10 @@ import hmac, json, time
 import health
 from ihlib import log as ihlog
 from sources import SOURCES, ready
-from providers import bus, car, costs, fires, flight_schedule, flights, games, lookup, news, places, rail, route, showtimes, weather, metoffice
+from providers import bus, car, costs, fires, flight_schedule, flights, games, lookup, news, places, rail, route, showtimes, streaming, weather, metoffice
 
-PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games}
-PARAMS = ('all', 'callsign', 'cinema', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'player', 'q', 'route', 'source', 'station', 'stop', 'to', 'topic', 'when')
+PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming}
+PARAMS = ('all', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'player', 'q', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -37,7 +37,7 @@ def parse_clients(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None, streaming_opener=None, streaming_cache=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
@@ -48,6 +48,7 @@ class Hub:
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
         self.flights = flights.Flights(opts, clock=clock, opener=flights_opener)
         self.flight_schedule = flight_schedule.FlightSchedule(opts, clock=clock, opener=flight_schedule_opener)
+        self.streaming = streaming.Streaming(opts, clock=clock, opener=streaming_opener, cache_path=streaming_cache)
         self.games = games.Games(opts, clock=clock, opener=games_opener, psn_titles=games_psn)
         self._cache = {}
         self.health = health.Health(db, opts, lambda: list(PROVIDERS), clock=clock, log=log)
@@ -124,6 +125,8 @@ class Hub:
                 data = p.get(self.flights, clean, now)
             elif topic == 'flight_schedule':
                 data = p.get(self.flight_schedule, clean, now)
+            elif topic == 'streaming':
+                data = p.get(self.streaming, clean, now)
             elif topic == 'costs':
                 data = p.get(self.costs, clean, now)
             elif topic == 'games':
@@ -143,7 +146,7 @@ class Hub:
                 ihlog.report(self.log, 'last_good save', e)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'fires', 'flights', 'flight_schedule', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup', 'games'):
+            if topic in ('rail', 'bus', 'car', 'fires', 'flights', 'flight_schedule', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup', 'games', 'streaming'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             ihlog.report(self.log, topic, e)
             self.health.error(topic, e)
