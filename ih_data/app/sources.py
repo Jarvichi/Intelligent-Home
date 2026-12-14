@@ -43,6 +43,10 @@ SOURCES = {
                       holds='Which UK streaming services (subscription, free, rent, buy) carry a film or series, with price, quality and link.',
                       params=[('title', 'film or series name (required)'), ('country', '2-letter country, default gb')],
                       example='/data/streaming?title=<name>&country=gb', preview=None, option='rapidapi_key, streaming_monthly_cap'),
+    'apple_music_search': dict(title='Apple Music artist search', source='Apple Music Scraper (RapidAPI); cached 12 h, monthly call cap', safe=False,
+                               holds='Top Apple Music artist match for a name: genre, origin, short bio and latest albums.',
+                               params=[('q', 'artist name (required)')],
+                               example='/data/apple_music_search?q=<artist>', preview=None, option='rapidapi_key, apple_music_monthly_cap'),
     'bus': dict(title='Live buses', source='Bus Open Data Service (SIRI-VM)', safe=False,
                 holds='Buses on a line with a rough distance and ETA to a configured stop.',
                 params=[('route', 'line (required)'), ('stop', 'configured stop code'), ('direction', 'inbound or outbound'), ('limit', '1 to 20'), ('all', '1 = every bus')],
@@ -82,4 +86,6 @@ def ready(topic, hub):
         return hub.flight_schedule.configured()
     if topic == 'streaming':
         return hub.streaming.configured()
+    if topic == 'apple_music_search':
+        return hub.apple_music.configured()
     return True     # news, places and route use public sources with built-in defaults
