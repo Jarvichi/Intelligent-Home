@@ -39,6 +39,10 @@ SOURCES = {
                             params=[('flight', 'flight number such as BA2037 (required)'), ('date', 'YYYY-MM-DD (required)')],
                             example='/data/flight_schedule?flight=<BA2037>&date=<YYYY-MM-DD>', preview=None,
                             option='aerodatabox_key, aviationstack_key, flight_schedule_daily_cap, flight_schedule_monthly_cap'),
+    'streaming': dict(title='Streaming availability', source='Streaming Availability (RapidAPI); cached 12 h, monthly call cap', safe=False,
+                      holds='Which UK streaming services (subscription, free, rent, buy) carry a film or series, with price, quality and link.',
+                      params=[('title', 'film or series name (required)'), ('country', '2-letter country, default gb')],
+                      example='/data/streaming?title=<name>&country=gb', preview=None, option='rapidapi_key, streaming_monthly_cap'),
     'bus': dict(title='Live buses', source='Bus Open Data Service (SIRI-VM)', safe=False,
                 holds='Buses on a line with a rough distance and ETA to a configured stop.',
                 params=[('route', 'line (required)'), ('stop', 'configured stop code'), ('direction', 'inbound or outbound'), ('limit', '1 to 20'), ('all', '1 = every bus')],
@@ -76,4 +80,6 @@ def ready(topic, hub):
         return bool(o.get('serpapi_key'))
     if topic == 'flight_schedule':
         return hub.flight_schedule.configured()
+    if topic == 'streaming':
+        return hub.streaming.configured()
     return True     # news, places and route use public sources with built-in defaults

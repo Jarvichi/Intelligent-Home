@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.1] - 2026-12-14
+- New hub capability `streaming` in the `ih_data` provider: "Where can we watch Inception?" asks `GET /data/streaming` (UK) and answers in one or two plain lines: services that include it first, then add-on, then rent or buy (with price). The title is read from the question (or `context.title`); no title, no key in the hub, nothing found or any hub problem falls back to the web-search path as before. New keyword rule `streaming` (phrases such as "where can we watch", "where to watch", "streaming", "netflix", "iplayer"), checked before showtimes. Same shadow switch as news and rail. Needs ih_data 0.16.1 or newer with `rapidapi_key`.
+
 ## [0.13.0] - 2026-12-13
 - News and rail from the ih_data hub (task #644). New in-process provider `ih_data` (capabilities `news` and `rail`, no key; it uses the same `data_url` and `data_token` as showtimes). A news question ("news", "headlines") asks the hub's BBC/Guardian headlines first; if the question names a topic, only matching headlines are returned, and when nothing matches the old web-search path answers. A rail question with station codes ("trains from KGX to EDB", or `context` from/to) asks the hub for departures; without codes it falls back to web search. Any hub problem (not set, down, error, empty) falls back to the old path, which is unchanged. The provider starts in shadow mode: the hub is asked and the answer size logged, nothing is returned, until its settings say `{"shadow": false}`. Add an `ih_data` entry to `providers` to turn it on; remove it to turn it off. New keyword rules `news` and `rail` (whole words). `datahub.Hub.get(topic, params)` is a generic hub call. No old keys removed (that is #583).
 

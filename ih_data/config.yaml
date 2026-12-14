@@ -1,8 +1,8 @@
 name: "Intelligent Home - Data"
-version: "0.16.0"
+version: "0.16.1"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
-description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
 arch:
   - aarch64
   - amd64
@@ -70,6 +70,8 @@ options:
   aviationstack_key: ""
   flight_schedule_daily_cap: 20
   flight_schedule_monthly_cap: 150
+  rapidapi_key: ""
+  streaming_monthly_cap: 900
   timezone: "Europe/London"
   stale_alerts: false
   stale_limit_h: 6
@@ -136,6 +138,8 @@ schema:
   aviationstack_key: password?
   flight_schedule_daily_cap: int(1,500)?
   flight_schedule_monthly_cap: int(1,5000)?
+  rapidapi_key: password?
+  streaming_monthly_cap: int(1,10000)?
   timezone: str?
   stale_alerts: bool?
   stale_limit_h: float(0.5,720)?
