@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.1] - 2026-12-14
+- Privacy clean-up (task #629): household first names removed from code comments, tests and the changelog (placeholders instead). No behaviour change.
+
 ## [0.18.0] - 2026-12-13
 - Movement story: every explained motion event is logged (own table in `ih.db`, newest 200, at most 24 h) as "Motion in the hall: A or B." and rewritten to the resolved story when later evidence (elimination, Wi-Fi node, who was already moving) settles it, keeping the old text. After a person is moved by elimination, a prediction row names the rooms next to it. Returned as `story` in `/where` and `/api/where`.
 
@@ -7,28 +10,28 @@
 - Elimination rule: with others home, each motion event is explained first by people already placed in that room (stay-put); otherwise the people placed in a linked room are the candidates. One candidate left: the motion is theirs and they move there, chaining along the room links, with the stay-put rule then predicting the sensorless rooms beyond. Several left: the person moved by motion in the last 2 minutes, else the one whose Wi-Fi node room is next to the motion room. Fresh motion now beats a stale Wi-Fi node reading, and the reading no longer drags them back, unless it is newer than the motion. Alone at home is unchanged.
 
 ## [0.16.1] - 2026-12-13
-- `wifi_reach`: when the node room has its own motion sensor and it has been silent for 2 minutes or more, the node room keeps only 20 % of the reading (was 50 %) and the rooms it also reaches share the rest. Andrew sat still in the snug while the kitchen node (kitchen sensor silent) kept saying kitchen.
+- `wifi_reach`: when the node room has its own motion sensor and it has been silent for 2 minutes or more, the node room keeps only 20 % of the reading (was 50 %) and the rooms it also reaches share the rest. the owner sat still in the snug while the kitchen node (kitchen sensor silent) kept saying kitchen.
 
 ## [0.16.0] - 2026-12-13
 - Deduction: motion in a sensor room that has been quiet for 2 minutes, with none of its sensored exits fired since and a sensorless room next door, now gives that sensorless room weight (0.8, fading over the window) in the normal odds too, not only in the stay-put rule. Utility room motion, then silence from the kitchen and hall, now points to the snug.
 
 ## [0.15.2] - 2026-12-13
-- A room whose only signal is a TV is now a dark (sensorless) room while the TV is off, so the stay-put rule can place someone there when the sensor rooms around it have gone quiet. Before, the snug TV made the snug count as a sensor room and Where kept Andrew and Claire in the utility room while they sat in the snug.
+- A room whose only signal is a TV is now a dark (sensorless) room while the TV is off, so the stay-put rule can place someone there when the sensor rooms around it have gone quiet. Before, the snug TV made the snug count as a sensor room and Where kept the owner and a second resident in the utility room while they sat in the snug.
 
 ## [0.15.1] - 2026-12-13
-- A light that has been on a long time now counts more (0.8, still capped at half the strongest other room) for a person last placed in that room or next to it. Rob's bedroom light was on while Where had him in the upstairs hallway.
+- A light that has been on a long time now counts more (0.8, still capped at half the strongest other room) for a person last placed in that room or next to it. a third resident's bedroom light was on while Where had him in the upstairs hallway.
 
 ## [0.15.0] - 2026-12-13
-- New option `wifi_reach` (`kitchen=bathroom`): a Wi-Fi node reading shares half its weight with the rooms the node also reaches. The kitchen node reaches the bathroom above the snug, so Where put Andrew in the kitchen while he was upstairs.
+- New option `wifi_reach` (`kitchen=bathroom`): a Wi-Fi node reading shares half its weight with the rooms the node also reaches. The kitchen node reaches the bathroom above the snug, so Where put the owner in the kitchen while he was upstairs.
 
 ## [0.14.1] - 2026-12-13
-- A hint entity (speaker, fire switch) that paused or went idle in the last 30 minutes now counts as a sign of use, as well as on / playing. The snug speaker (AirMusic) pauses while someone is still sitting there, and Where had placed Andrew in the utility room.
+- A hint entity (speaker, fire switch) that paused or went idle in the last 30 minutes now counts as a sign of use, as well as on / playing. The snug speaker (AirMusic) pauses while someone is still sitting there, and Where had placed the owner in the utility room.
 
 ## [0.14.0] - 2026-12-02
-- Odds between people and on the floor plan (Andrew, 30 Nov 2026). A person confirmed (likely/certain) in a room now explains the motion there: every other person's odds for that room are scaled down (x0.3) and renormalised to 1. Every room is capped at 95 % (the rest goes to unknown). Away people get `p_away` 1.0 and no rooms. The Floor plan tab draws one avatar per room with odds above 5 %, opacity = odds, percent on hover, and lists the percentages below the plan. TVs, Apple TV and the snug TV already count as anyone-motion for every person. Not in this version: learning walking times from history, HomeKit/phone data.
+- Odds between people and on the floor plan (the owner, 30 Nov 2026). A person confirmed (likely/certain) in a room now explains the motion there: every other person's odds for that room are scaled down (x0.3) and renormalised to 1. Every room is capped at 95 % (the rest goes to unknown). Away people get `p_away` 1.0 and no rooms. The Floor plan tab draws one avatar per room with odds above 5 %, opacity = odds, percent on hover, and lists the percentages below the plan. TVs, Apple TV and the snug TV already count as anyone-motion for every person. Not in this version: learning walking times from history, HomeKit/phone data.
 
 ## [0.13.3] - 2026-12-01
-- Most recent data wins (Andrew, 1 Dec 2026). When the person is the only one home, any motion newer than the phone's Wi-Fi reading beats it, in any room and even after the recent window has passed. With others home the old rules stay (motion cannot say who moved). Before, a phone that only reports when its app wakes kept the answer on the old room (or unknown) once the motion aged out.
+- Most recent data wins (the owner, 1 Dec 2026). When the person is the only one home, any motion newer than the phone's Wi-Fi reading beats it, in any room and even after the recent window has passed. With others home the old rules stay (motion cannot say who moved). Before, a phone that only reports when its app wakes kept the answer on the old room (or unknown) once the motion aged out.
 
 ## [0.13.2] - 2026-12-01
 - A stale Wi-Fi reading no longer outlives the motion that proves the person moved on. When the Wi-Fi reading is older than two windows and the person is the only one home, motion newer than the reading counts even after the recent window has passed.
@@ -40,7 +43,7 @@
 - **Room lights are a room signal.** New option `room_light_entities` (`room=light.x`, several per room). A light switched on, off or dimmed within the window counts like motion (someone, not who) at half the motion weight in the rough odds, with a new evidence kind `light`. It is timed from the light's last real change; changes within 5 min of the add-on start or inside a burst of other entities changing together (an HA restart) are ignored. A light that has been on for longer than the window is only a weak, flat 0.2 weight capped at half the strongest other room (never beats fresher motion, Wi-Fi or device reports). A light switched off is a short 'someone was here' event only. Lights stay out of the motion table and the path timeline. Also removed duplicate `person_bssid_entities`/`bssid_rooms` keys in config.yaml and corrected the engine's VERSION string.
 
 ## [0.12.0] - 2026-11-30
-- **A room beats "unknown".** Andrew's rule: when the choice is between unknown and a room, the room is used, even if unknown has the higher share. When a person is home but the answer would say "room unknown" and any room has evidence (a room with p > 0 in the rough odds, a last-known or stay-put room, anonymous motion while others are home), the answer now names the best room, `weak`, with its age ("home, probably in the kitchen (last seen 12 min ago; weak guess, best of the rough odds)") and a `best_guess` evidence line. "unknown" stays in the odds list but is never the headline when a room exists. "room unknown" is only said when there is no room evidence at all. The page's person card, the plan's away line and the odds footnote follow the same rule. Existing rules (device reports, followed paths, stay-put) still run first.
+- **A room beats "unknown".** the owner's rule: when the choice is between unknown and a room, the room is used, even if unknown has the higher share. When a person is home but the answer would say "room unknown" and any room has evidence (a room with p > 0 in the rough odds, a last-known or stay-put room, anonymous motion while others are home), the answer now names the best room, `weak`, with its age ("home, probably in the kitchen (last seen 12 min ago; weak guess, best of the rough odds)") and a `best_guess` evidence line. "unknown" stays in the odds list but is never the headline when a room exists. "room unknown" is only said when there is no room evidence at all. The page's person card, the plan's away line and the odds footnote follow the same rule. Existing rules (device reports, followed paths, stay-put) still run first.
 
 ## [0.11.0] - 2026-11-30
 - New room signal: the phone's Wi-Fi node. Options `person_bssid_entities` (`person=sensor.entity`, the sensor state is the connected node address) and `bssid_rooms` (`address=room`, several addresses may share a room). Addresses are normalised (lowercase, hex groups padded to 2 digits); `unknown`, `unavailable`, empty and unmapped values are ignored. Timed from the sensor's last change. Because the phone sticks to its old node, it ranks below fresher motion: newer motion in a linked room (or anywhere once the reading is older than 2 windows) wins and both show in the odds; alone it gives `likely`, "on the X Wi-Fi node (may lag)". A node reading never conflicts with other device reports (they take precedence) and yields to a sensorless neighbour that shows signs of use.
@@ -73,7 +76,7 @@
 - Separate anonymous motion from person locations, show a 24-hour movement timeline and add conservative route previews. Avoid stale and overconfident answers.
 
 ## [0.1.0] - 2026-11-30
-- First version (task #356, part of #124 "Where am I?"). Read-only room finder: home or away per person from `switch.andrew_home`, `claire_home`, `rob_home`; room from motion in the last 10 minutes (kitchen, living room, hall, utility room, upstairs hallway, top floor hallway); room from a Wi-Fi node when one is configured.
-- `GET /where` and `GET /where?person=andrew|claire|rob` on port 8862 (bearer `api_token`). JSON per person: person, home, room, confidence (certain, likely, weak, none), evidence, age_s, text.
+- First version (task #356, part of #124 "Where am I?"). Read-only room finder: home or away per person from `switch.<person>_home`; room from motion in the last 10 minutes (kitchen, living room, hall, utility room, upstairs hallway, top floor hallway); room from a Wi-Fi node when one is configured.
+- `GET /where` and `GET /where?person=<name>` on port 8862 (bearer `api_token`). JSON per person: person, home, room, confidence (certain, likely, weak, none), evidence, age_s, text.
 - Own `/data/ih.db` (last motion per room; answer changes kept 14 days). Ingress page (admin only, port 8863).
 - Answers only: no notifications, no automations, no service calls.

@@ -302,7 +302,7 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
         # Fresher motion beats a sticky reading: in a room linked to the node's room, or anywhere once the reading is stale (> 2 windows).
         stale = wifi_age > 2 * window_s
         alone_home = all(h is False for q, h in homes.items() if q != person)
-        # Most recent data wins (Andrew, 1 Dec 2026). When the person is the only one home, any motion newer than the Wi-Fi reading
+        # Most recent data wins (owner rule, 1 Dec 2026). When the person is the only one home, any motion newer than the Wi-Fi reading
         # beats it, in any room and even after the recent window has passed (the phone only reports when its app wakes).
         # With others home motion cannot say who moved, so the old rule stays: the window, and a linked room unless the reading is stale.
         pool = sorted(motion.items(), key=lambda x: x[1]) if alone_home else recent
@@ -357,7 +357,7 @@ def near_stale_lights(last, stale, adj):
 
 
 def best_room_guess(answer, odds, now, motion=None, last_known=None):
-    """A room beats 'unknown' (Andrew, 30 Nov 2026). If the person is home but the answer names no room, and the rough odds
+    """A room beats 'unknown' (owner rule, 30 Nov 2026). If the person is home but the answer names no room, and the rough odds
     hold any room with p > 0 (even when 'unknown' has the higher share), name the best one, weak. Pure; returns a new answer or the
     same one. 'unknown' stays in the odds list. With no room evidence at all the answer stays 'room unknown'."""
     if answer.get('home') is not True or answer.get('room'):
@@ -386,7 +386,7 @@ TRANSIT_S = 120  # a person moved by motion this recently is "in transit": the l
 
 
 def eliminate(positions, events, adj, wifi=None, window_s=600, now=0.0, trace=None):
-    """Elimination rule (Andrew, 13 Dec 2026). Pure. `positions` {person: (room, at)} (last firm place or Wi-Fi reading), `events` [{room, at}].
+    """Elimination rule (owner rule, 13 Dec 2026). Pure. `positions` {person: (room, at)} (last firm place or Wi-Fi reading), `events` [{room, at}].
     Each motion event, oldest first: someone already placed in that room explains it (stay-put). Otherwise the candidates are
     the people placed in a room linked to it (before the event). One candidate: the motion is theirs, they move there. Several:
     the one moved by motion in the last TRANSIT_S wins, else the one whose Wi-Fi room is next to the motion room, else nobody moves.
@@ -807,7 +807,7 @@ class Engine:
                     if item['person'] != person and followed[person][0] in item['path'][1:]:
                         del followed[person]
         preview = self.preview_tracks(homes, signals, ages, now, events, followed)
-        # Answers assume a known person's unbroken path is them (Andrew, 30 Nov): other residents' unknown positions do not block it.
+        # Answers assume a known person's unbroken path is them (owner rule, 30 Nov): other residents' unknown positions do not block it.
         tracks = self.preview_tracks(homes, signals, ages, now, events, followed, relaxed=True)
         for item in tracks:
             who = item['person']

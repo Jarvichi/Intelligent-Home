@@ -393,7 +393,7 @@ class Run(unittest.TestCase):
         e = self.eng(s, opts={'wifi_trackers': ['person_a=device_tracker.a_phone'], 'node_rooms': ['Kitchen Deco=kitchen'], 'room_links': ['kitchen=hall']})
         e.run_once(); self.t += 30; e.ha.states = dict(s, **{E.ROOMS['hall']: st('on')})
         result = e.run_once()
-        # Andrew 30 Nov: an unbroken path from a known position is assumed to be that person (weak answer).
+        # Owner rule, 30 Nov: an unbroken path from a known position is assumed to be that person (weak answer).
         self.assertEqual(result['people']['person_a']['room'], 'hall')
         self.assertEqual(result['people']['person_a']['confidence'], 'weak')
         self.assertEqual(result['preview'][0]['path'], ['kitchen', 'hall'])
@@ -502,7 +502,7 @@ class Run(unittest.TestCase):
 
 
 class RoomOverUnknown(unittest.TestCase):
-    """Andrew, 30 Nov 2026: when the choice is between unknown and a room, the room is used."""
+    """Owner rule, 30 Nov 2026: when the choice is between unknown and a room, the room is used."""
 
     def test_unknown_with_highest_odds_still_names_the_room(self):
         a = {'person': 'person_a', 'home': True, 'room': None, 'confidence': 'none', 'age_s': None, 'evidence': [], 'text': 'Person_a: home, room unknown.'}
@@ -934,22 +934,22 @@ class OddsBetweenPeopleTests(unittest.TestCase):
         o = E.room_probabilities('p', False, {'kitchen': 5}, {}, {}, None, True, W, NOW)
         self.assertEqual((o['rooms'], o['p_away']), ([], 1.0))
 
-    def test_top_floor_rob_while_andrew_in_office(self):
-        # Rob confirmed in the bedroom explains bedroom motion; Andrew (office) loses that room.
-        people = {'rob': self.person('bedroom', 'likely', [{'room': 'bedroom', 'p': 0.7}, {'room': 'unknown', 'p': 0.3}]),
-                  'andrew': self.person(None, 'none', [{'room': 'office', 'p': 0.4}, {'room': 'bedroom', 'p': 0.4}, {'room': 'unknown', 'p': 0.2}])}
+    def test_top_floor_person_c_while_person_a_in_office(self):
+        # Person C confirmed in the bedroom explains bedroom motion; Person A (office) loses that room.
+        people = {'person_c': self.person('bedroom', 'likely', [{'room': 'bedroom', 'p': 0.7}, {'room': 'unknown', 'p': 0.3}]),
+                  'person_a': self.person(None, 'none', [{'room': 'office', 'p': 0.4}, {'room': 'bedroom', 'p': 0.4}, {'room': 'unknown', 'p': 0.2}])}
         E.exclude_between_people(people)
-        a = {o['room']: o['p'] for o in people['andrew']['rooms']}
+        a = {o['room']: o['p'] for o in people['person_a']['rooms']}
         self.assertGreater(a['office'], 3 * a['bedroom'] - 0.01)
         self.assertAlmostEqual(sum(a.values()), 1.0, places=2)
-        self.assertEqual(people['rob']['rooms'][0]['p'], 0.7)
+        self.assertEqual(people['person_c']['rooms'][0]['p'], 0.7)
 
     def test_office_to_bathroom_walk(self):
-        # Andrew confirmed in the bathroom: the office motion (just left) no longer counts for the other person.
-        people = {'andrew': self.person('bathroom', 'likely', [{'room': 'bathroom', 'p': 0.6}, {'room': 'office', 'p': 0.2}, {'room': 'unknown', 'p': 0.2}]),
-                  'rob': self.person(None, 'none', [{'room': 'bathroom', 'p': 0.5}, {'room': 'lounge', 'p': 0.3}, {'room': 'unknown', 'p': 0.2}])}
+        # Person A confirmed in the bathroom: the office motion (just left) no longer counts for the other person.
+        people = {'person_a': self.person('bathroom', 'likely', [{'room': 'bathroom', 'p': 0.6}, {'room': 'office', 'p': 0.2}, {'room': 'unknown', 'p': 0.2}]),
+                  'person_c': self.person(None, 'none', [{'room': 'bathroom', 'p': 0.5}, {'room': 'lounge', 'p': 0.3}, {'room': 'unknown', 'p': 0.2}])}
         E.exclude_between_people(people)
-        r = {o['room']: o['p'] for o in people['rob']['rooms']}
+        r = {o['room']: o['p'] for o in people['person_c']['rooms']}
         self.assertEqual(max(r, key=r.get), 'lounge')
 
     def test_confirmed_people_not_changed_and_weak_ignored(self):
