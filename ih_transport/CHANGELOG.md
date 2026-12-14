@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.0] - 2026-12-14
+- Flights: new optional **flight date**. With a date the hub (OpenSky) is asked only on the flight day and the day after (Europe/London dates, so overnight flights are covered); before that the card shows "Flight on <date> · in N days" and after it "Past flight", with no hub call (saves OpenSky credits). Without a date nothing changes. `GET api/flights` and `GET api/flights/status` now return `date`, `phase` (upcoming, active, past, undated) and `days_until`; status takes an optional `date`.
+- Removed, at Andrew's request: the five Home Assistant entity pickers (status, departure, arrival, departure and arrival time) from the flight form and the entity rows on flight cards. Old saved flights still load (entities dropped on read); one without a callsign shows "Add a callsign to track this flight". Cars, buses and trains are unchanged.
+
 ## [0.13.0] - 2026-12-14
 - Flights no longer need Home Assistant entities. A flight is now a saved callsign (`BAW123`) or flight number (`BA123`) and its live position (airborne or on the ground, position with an Apple Maps link, altitude, speed, heading, last contact) comes from the ih_data hub's new `flights` topic (OpenSky Network, free), through the same `data_url` and `data_token` as the cars and trains. New: a look-up form on the Flights tab with Save this flight, a callsign field in Add flight (entities now optional), `GET api/flights`, `GET api/flights/status?callsign=..` and `Hub.flight()`. The tab refreshes once a minute while open.
 - Nothing is lost: flights saved with entities still load, edit and show their entity values; the store only gained an optional `callsign`. With the hub not set the card says so.

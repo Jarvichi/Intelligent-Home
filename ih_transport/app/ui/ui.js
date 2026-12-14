@@ -4,7 +4,7 @@
   const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
   const fields = {
     bus: [['outbound','Outbound entity'],['return','Return entity'],['promise','Promise entity'],['schedule','Schedule entity']],
-    flight: [['status','Status entity'],['departure','Departure entity'],['arrival','Arrival entity'],['departure_time','Departure time entity'],['arrival_time','Arrival time entity']],
+    flight: [],
     rail: [['origin','From station'],['destination','To station']]
   };
   const tabs = {buses:'bus',trains:'rail',cars:null,flights:'flight',settings:null};
@@ -114,7 +114,9 @@
     $('#item-form').elements.name.value=item?.name || ''; $('#item-fields').replaceChildren(); message('#editor-message','');
     if (k === 'flight') {
       const l = el('label', 'Callsign or flight number'); const input = el('input'); input.name = 'callsign'; input.value = item?.callsign || ''; input.maxLength = 12; input.placeholder = 'BAW123 or BA123';
-      l.append(input); $('#item-fields').append(l); $('#item-fields').append(el('p', 'Home Assistant entities are optional. Live position comes from the callsign.', 'muted'));
+      input.required = true; l.append(input); $('#item-fields').append(l);
+      const dl = el('label', 'Flight date (optional)'); const di = el('input'); di.type = 'date'; di.name = 'date'; di.value = item?.date || ''; dl.append(di); $('#item-fields').append(dl);
+      $('#item-fields').append(el('p', item && !item.callsign ? 'Add a callsign to track this flight.' : 'With a date the live position is only looked up on the day of the flight and the day after.', 'muted'));
     }
     fields[k].forEach(([key,label]) => formField($('#item-fields'),key,label,item?.entities[key],k === 'rail',k !== 'rail'));
     $('#editor').showModal();
@@ -123,7 +125,7 @@
   $('#close').onclick=$('#cancel').onclick=()=>$('#editor').close();
   $('#item-form').onsubmit=async event=>{
     event.preventDefault(); const form=event.currentTarget; const values={};
-    try { if (kind === 'rail') await loadStations(); fields[kind].forEach(([key])=>{const field=form.elements[key]; const v=field.dataset.entityId || field.value.trim(); if(v) values[key]=kind === 'rail' ? stationCode(v) : v;}); const body={kind,name:form.elements.name.value,entities:values}; if(kind==='flight') body.callsign=form.elements.callsign.value.trim(); await api('items'+(editing ? '/'+editing.id : ''),json(editing ? 'PUT':'POST',body)); $('#editor').close(); await refresh(); }
+    try { if (kind === 'rail') await loadStations(); fields[kind].forEach(([key])=>{const field=form.elements[key]; const v=field.dataset.entityId || field.value.trim(); if(v) values[key]=kind === 'rail' ? stationCode(v) : v;}); const body={kind,name:form.elements.name.value}; if(kind!=='flight') body.entities=values; if(kind==='flight') {body.callsign=form.elements.callsign.value.trim(); body.date=form.elements.date.value;} await api('items'+(editing ? '/'+editing.id : ''),json(editing ? 'PUT':'POST',body)); $('#editor').close(); await refresh(); }
     catch(e){message('#editor-message',e.message);}
   };
   function editActions(card, item) {
@@ -171,9 +173,11 @@
     else flightRows(card, s.flight);
   }
   function flightCard(item) {
-    if (!item.callsign) return itemCard(item);
-    const card = itemCard(item); const title = card.querySelector('h3'); title.after(el('p', item.callsign, 'muted'));
-    const holder = el('div'); flightBlock(holder, flightData[item.id]); title.nextSibling.after(holder);
+    const card = el('article', null, 'card block'); card.append(el('h3', item.name));
+    if (!item.callsign) { card.append(el('p', 'Add a callsign to track this flight.', 'muted')); if (item.date) card.append(el('p', IHFlightDate.label(item.date), 'muted')); return card; }
+    card.append(el('p', item.callsign + (item.date ? ' · ' + IHFlightDate.label(item.date) : ''), 'muted'));
+    const s = flightData[item.id]; const text = IHFlightDate.line(s);
+    if (text) card.append(el('p', text, 'muted')); else flightBlock(card, s);
     return card;
   }
   async function loadFlights() {
@@ -187,7 +191,7 @@
       const s = await api('flights/status?callsign=' + encodeURIComponent(code)); message('#flight-status', '');
       const card = el('article', null, 'card block'); card.append(el('h3', s.flight?.callsign || code.toUpperCase())); flightBlock(card, s);
       const save = el('button', 'Save this flight', 'btn btn-outline'); save.type = 'button';
-      save.onclick = async () => { try { await api('items', json('POST', {kind: 'flight', name: card.querySelector('h3').textContent, entities: {}, callsign: code})); root.replaceChildren(); await refresh(); } catch (e) { message('#flight-status', e.message); } };
+      save.onclick = async () => { try { await api('items', json('POST', {kind: 'flight', name: card.querySelector('h3').textContent, callsign: code})); root.replaceChildren(); await refresh(); } catch (e) { message('#flight-status', e.message); } };
       const actions = el('div', null, 'actions'); actions.append(save); card.append(actions); root.append(card);
     } catch (e) { message('#flight-status', e.message); }
   };
@@ -211,7 +215,7 @@
       for (const item of matching) {
         const row = el('div', null, 'config-item');
         const details = el('div'); details.append(el('strong', item.name));
-        if (k === 'flight' && item.callsign) details.append(el('p', item.callsign, 'muted'));
+        if (k === 'flight') details.append(el('p', item.callsign ? item.callsign + (item.date ? ' · ' + IHFlightDate.label(item.date) : '') : 'Add a callsign to track this flight.', 'muted'));
         if (k === 'rail') details.append(el('p', stationName(item.entities.origin) + (item.entities.destination ? ' → ' + stationName(item.entities.destination) : ''), 'muted'));
         row.append(details); editActions(row, item); root.append(row);
       }
