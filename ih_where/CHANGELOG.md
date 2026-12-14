@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.2] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.18.1] - 2026-12-14
 - Privacy clean-up (task #629): household first names removed from code comments, tests and the changelog (placeholders instead). No behaviour change.
 

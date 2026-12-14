@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.4.0] - 2026-12-08
 - Fire times come from IH Data (`/data/fires`, read from the Fire Advisor) instead of the typed-in `fire_starts` option, which is removed. New options `data_url` and `data_token`. If IH Data cannot be reached the last list is kept; at first start it is empty.
 

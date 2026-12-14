@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.45.3] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.45.2] - 2026-12-14
 - `property_alert` honours the pause flag from the ih_data Property page (ih_data 0.20.0): while the hub answer has `paused: true` no DM is sent, and new and pending listings are recorded as seen, so resuming never floods. Dry mode logs what it would record. No new option, token or access. Nothing else changes.
 

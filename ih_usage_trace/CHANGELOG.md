@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.2] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.7.1] - 2026-12-11
 - Fixed: the "Week used vs even pace" chart did not draw. The 0.7.0 rewrite removed the elements `week-reset` and `session-reset`, but the reset-time code still wrote to them, which stopped the page script before it drew the chart. The shared filter-panel reset button (fixed width) is refreshed. The reset time now shows under Week used and Session used. A test checks that every element id the page script looks up exists in the page.
 

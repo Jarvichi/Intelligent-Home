@@ -11,6 +11,7 @@ CRASH_EXIT_CODE = 7
 CORRUPT_AT = 4096             # offset of the second page: the header stays valid, the data does not
 CORRUPT_BYTES = 8192
 FILL_ROWS = 500
+REQUEST_THREADS = 50         # one short-lived thread per request
 
 M1 = (1, 'CREATE TABLE a(id INTEGER PRIMARY KEY, v TEXT)')
 M2 = (2, "ALTER TABLE a ADD COLUMN n INTEGER; INSERT INTO a(v, n) VALUES('semi;colon', 1);")
@@ -296,6 +297,25 @@ class TestSnapshot(Base):
         with self.assertRaises(ValueError): db.snapshot(self.path, snaps, keep=0)
         r = db.restore_check(self.path); self.assertFalse(r['ok']); self.assertTrue(r['error'])
         self.assertEqual(db.restore_check(os.path.join(self.dir, 'nope.db'))['error'], 'no such file')
+
+
+class TestFinishedThreads(Base):
+    def test_connections_of_finished_threads_are_closed(self):
+        d = self.open((M1,))
+        def one(): d.con.execute('SELECT 1').fetchone()   # a thread-per-request server: no release() call
+        for _ in range(REQUEST_THREADS):
+            th = threading.Thread(target=one); th.start(); th.join()
+        d.con.execute('SELECT 1')                          # this thread opens (or reuses) its own and reaps the dead ones
+        self.assertLessEqual(len(d._all), 2)               # this thread + at most the one opened just before the last reap
+        self.assertEqual(len(d._owner), len(d._all))
+
+    def test_live_threads_keep_their_connection(self):
+        d = self.open((M1,)); started, stop, seen = threading.Event(), threading.Event(), []
+        def hold():
+            seen.append(d.con); started.set(); stop.wait(); seen.append(d.con)
+        th = threading.Thread(target=hold); th.start(); started.wait()
+        d.con.execute('SELECT 1'); stop.set(); th.join()
+        self.assertIs(seen[0], seen[1])
 
 
 class TestCorrupt(Base):

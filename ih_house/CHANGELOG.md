@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.10.0] - 2026-12-13
 - Where tab: new "Movement story" section (newest first, local HH:MM, empty state "No movement yet") from the Where add-on 0.18.0 `story`. Older Where versions simply show the empty state.
 

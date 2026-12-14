@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.15.0] - 2026-12-14
 - Flights now show the schedule. As soon as a flight has a date the card asks the ih_data hub's new `flight_schedule` topic (AeroDataBox, Aviationstack as fallback; needs ih_data 0.16.0 and a key there) and shows scheduled departure and arrival times (airport local time, revised time and delay when known), both airports, terminal, gate, status, aircraft and where the answer came from. Missing values are said honestly ("Gate shown nearer the day", "Terminal not published yet"); an older (stale) answer says so. The schedule is asked from the day the date is set up to the day after the flight; a long past flight makes no call. This add-on keeps each schedule for 10 minutes (the hub keeps it for hours).
 - The OpenSky live position is unchanged and still only asked on the flight day and the day after (or with no date); on a card it now sits under a "Live position" heading below the schedule, and before the flight day the card says "Live position shows from the flight day.". `flightdate.windows()` decides both windows. The look-up form gained an optional Date, and Save this flight keeps it.

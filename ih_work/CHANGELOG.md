@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.2] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.19.1] - 2026-12-11
 - Refreshed the shared component copy: the filter panel reset button is now a fixed-width button, so the bar no longer jumps when a filter is set.
 

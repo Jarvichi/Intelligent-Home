@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.1] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.17.0] - 2026-12-11
 - Interactive plan review (task #567). Every plan a worker writes is now kept as a numbered version (migration 25, table `plan_versions`); owner comments on plan sections are kept too (migration 26, table `plan_comments`). Old data is unchanged; a plan written before this version shows as version 1.
 - New `POST /tasks/<n>/revise {comments: [{section, text}], note?}` (owner only, Planning only). It keeps the comments against the current version and records ONE `rejected` event whose text lists them as "Section: comment", so the worker's replan reads them through the existing rejection path. `reject` is unchanged.

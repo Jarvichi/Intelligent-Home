@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.8] - 2026-12-14
+- Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
+
 ## [0.2.7] - 2026-12-11
 - Barcode lookup asks the IH Data hub first (`GET /data/lookup/barcode/<digits>`) when the new options `data_url` and `data_token` are set (empty = off, nothing changes). If the hub is off, down or has no answer, the old direct path to Open Library / UPCitemdb is used as before, so nothing breaks while the hub is being proven. Only the barcode number is sent. Task #642.
 
