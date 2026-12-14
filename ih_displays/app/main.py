@@ -19,13 +19,14 @@ import household_tasks
 import alerts
 import bus_alert
 import dashboard_gen
+import last_good
 from urllib.parse import parse_qs
 
 ROOT = Path(__file__).parent / 'ui'
 ASSETS = {'/': ('index.html','text/html'), '/ih-ui.css': ('ih-ui.css','text/css'), '/ih-ui.js': ('ih-ui.js','text/javascript'), '/ui.css': ('ui.css','text/css'), '/ui.js': ('ui.js','text/javascript'), '/ui.json': ('ui.json','application/json'), '/dashgen.js': ('dashgen.js','text/javascript')}
 PEER = '172.30.32.2'
 
-def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, task_feed=None, alert_feed=None, dashgen=None):
+def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, task_feed=None, alert_feed=None, dashgen=None, status_feed=None):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, data, kind='application/json'):
             body = data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
@@ -74,6 +75,7 @@ def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, ta
                 except (ValueError,UnicodeError): return self.reply(400,{'error':'Invalid request.'})
             if path=='/v1/message-tasks' and method=='GET':return self.reply(200,message_feed.read() if message_feed else {'configured':False,'complete':True,'items':[]})
             if path=='/v1/tasks' and method=='GET':return self.reply(200,task_feed.read() if task_feed else {'configured':False,'complete':True,'items':[]})
+            if path=='/v1/status' and method=='GET':return self.reply(200,status_feed() if status_feed else {})
             if path=='/v1/alerts' and method=='GET':return self.reply(200,alert_feed.read() if alert_feed else {'configured':False,'complete':False,'alerts':[]})
             db=profiles.connect(db_path)
             try:
@@ -107,7 +109,7 @@ def main():
     db_path=str(data/'displays.db'); db=profiles.connect(db_path); db.close()
     feed=messages.Messages(opts.get('message_entities',[]),os.environ.get('SUPERVISOR_TOKEN',''))
     dish=dishwasher.Dishwasher(opts.get('dishwasher_pending_entity',''),opts.get('dishwasher_finished_entity',''),os.environ.get('SUPERVISOR_TOKEN',''))
-    bins=collection_tasks.Collections(opts.get('collection_sources',[]),opts.get('collection_calendar',''),dish._get)
+    bins=collection_tasks.Collections(opts.get('collection_sources',[]),opts.get('collection_calendar',''),dish._get,cache=last_good.open_cache(str(data/'ih.db')))
     power=free_power.FreePower(opts.get('free_power_event',''),dish._get)
     robots=robot_tasks.Robots(opts.get('robots',[]),opts.get('robot_weather_entity',''),opts.get('robot_forecast_entity',''),opts.get('robot_recent_rain_entity',''),opts.get('robot_mower_stored_entity',''),dish._get,forecast_fallback=opts.get('robot_forecast_fallback_entity',''))
     health=health_tasks.Health({key:opts.get('health_'+key+'_entity','') for key in health_tasks.FIELDS},opts.get('health_display_name','Display'),dish._get)
@@ -118,8 +120,8 @@ def main():
     tasks=dishwasher.Combined(feed,dish,power,energy,robots,health,battery,tomorrow,bins,groups=('message','task','task','task','task','task','task','task','collection'))
     warning=alerts.Alerts(opts.get('alerts_enabled',False),opts.get('alert_smoke_entities',[]),opts.get('alert_co_entity',''),opts.get('robots',[]),opts.get('robot_mower_stored_entity',''),opts.get('alert_saving_calendar',''),opts.get('free_power_event',''),opts.get('alert_dismissed_entity',''),dish._get,bus=bus_alert.Bus(opts.get('alert_bus_url',''),opts.get('alert_bus_token',''),opts.get('alert_bus_route',''),opts.get('alert_bus_stops',[])))
     dashgen=dashboard_gen.DashboardConfig(data/'dashboard-gen-config.json')
-    ingress=ThreadingHTTPServer(('0.0.0.0',8827),make_handler(db_path,opts.get('api_token') or '',True,message_feed=feed,task_feed=tasks,alert_feed=warning,dashgen=dashgen))
+    ingress=ThreadingHTTPServer(('0.0.0.0',8827),make_handler(db_path,opts.get('api_token') or '',True,message_feed=feed,task_feed=tasks,alert_feed=warning,dashgen=dashgen,status_feed=lambda:{'collections':bins.status()}))
     threading.Thread(target=ingress.serve_forever,daemon=True).start()
-    ThreadingHTTPServer(('0.0.0.0',8805),make_handler(db_path,opts.get('api_token') or '',message_feed=feed,task_feed=tasks,alert_feed=warning)).serve_forever()
+    ThreadingHTTPServer(('0.0.0.0',8805),make_handler(db_path,opts.get('api_token') or '',message_feed=feed,task_feed=tasks,alert_feed=warning,status_feed=lambda:{'collections':bins.status()})).serve_forever()
 
 if __name__=='__main__': main()

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.1] - 2026-12-14
+- Bin collection dates now have a last-good cache in the add-on's own database (`/data/ih.db`, copy of `ihlib.db` added). When a bin sensor is unavailable or missing, the last good dates are used while they are still today or later and under 14 days old; the feed stays `complete: true` and gains `stale: true` and `stale_since`. With no usable cache it stays `complete: false`. Staleness is shown at `GET /v1/status` (`collections`), not on the Kindle row; no layout change. The helper is `app/last_good.py` so other sources can reuse it.
+
 ## [0.13.0] - 2026-12-13
 - Dashboard generators (task 428): the admin page has a new "Dashboard generators" box. It stores one JSON config in the add-on's private data folder (import a file or edit it there) and builds Lovelace views from it: `assets`, `family`, `spend`, `share` (QR codes) and `static_view` (any hand-made view). Entity ids, titles, view paths and images are all config; none are in the code. A preview shows the generated view. Nothing is deployed and Home Assistant is never called.
 
