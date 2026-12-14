@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.3] - 2026-12-14
+- An unavailable, unknown or malformed waste calendar entity no longer marks the bin tasks `complete: false` when every configured bin sensor returned usable data (live or cached/seeded); the calendar only adds the optional "Today's bins" fallback row. The outage is shown at `GET /v1/status` (`collections.calendar_unavailable`). A sensor with no usable data, or an invalid calendar entity id, still gives `complete: false`. No Kindle layout change.
+
 ## [0.13.2] - 2026-12-14
 - New option `collection_seed` (list of `{entity, dates, seen_at}`, default empty) to prime the bin cache when the feed was already broken before 0.13.1. Applied at startup and on each fetch, only to configured collection sources with an empty cache; never overwrites a real entry; the 14-day max age still applies. One-off: clear it once the feed works.
 

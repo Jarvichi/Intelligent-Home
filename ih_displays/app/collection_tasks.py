@@ -11,7 +11,7 @@ MONTHS=('Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec')
 
 class Collections:
     def __init__(self,sources,calendar,get,clock=None,cache=None,seed=None):
-        self.cache=cache;self.seed=seed if isinstance(seed,list) else [];self.last_status={'stale':False,'stale_sources':[]}
+        self.cache=cache;self.seed=seed if isinstance(seed,list) else [];self.last_status={'stale':False,'stale_sources':[],'calendar_unavailable':False}
         self.sources=sources if isinstance(sources,list) else []
         self.calendar=calendar if isinstance(calendar,str) else ''
         self.get=get
@@ -30,7 +30,7 @@ class Collections:
             values=list(pool.map(self.get,ids+([self.calendar] if self.calendar else [])))
         now=self.clock();today=now.date();groups={};complete=True
         if self.cache and self.seed:self.cache.seed(self.seed,set(ids),now)
-        stale=[]
+        stale=[];cal_down=False
         for row,value in zip(self.sources,values):
             dates=[];ok=isinstance(value,dict) and isinstance(value.get('state'),str) and value.get('state')!='unavailable' and isinstance(value.get('attributes'),dict)
             if ok:
@@ -46,7 +46,7 @@ class Collections:
             if dates:groups.setdefault(min(dates),[]).append(row['label'].strip())
         if self.calendar:
             cal=values[-1]
-            if not isinstance(cal,dict) or not isinstance(cal.get('state'),str) or cal.get('state') in ('unknown','unavailable') or not isinstance(cal.get('attributes'),dict):complete=False
+            if not isinstance(cal,dict) or not isinstance(cal.get('state'),str) or cal.get('state') in ('unknown','unavailable') or not isinstance(cal.get('attributes'),dict):cal_down=True  # outage only loses the optional fallback row
             elif cal.get('state')=='on':
                 start=cal['attributes'].get('start_time')
                 if not isinstance(start,str) or not DATE.fullmatch(start[:10]):complete=False
@@ -61,7 +61,7 @@ class Collections:
             else:title='🗑 '+DAYS[day.weekday()]+' '+str(day.day)+' '+MONTHS[day.month-1]+' · '+name;detail='In '+str(delta)+' days'
             items.append({'title':title,'detail':detail,'priority':'normal'})
         result={'configured':True,'complete':complete,'items':items}
-        self.last_status={'stale':bool(stale),'stale_sources':[{'entity':e,'stale_since':t} for e,t in stale]}
+        self.last_status={'stale':bool(stale),'stale_sources':[{'entity':e,'stale_since':t} for e,t in stale],'calendar_unavailable':cal_down}
         if stale:result['stale']=True;result['stale_since']=min(t for _,t in stale)
         return result
     def status(self):
