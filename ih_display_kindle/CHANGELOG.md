@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.2] - 2026-12-14
+- Kindle To Do: in the two-card layout the small detail line ("Collection this morning") started about 10 px outside the card edge. It now starts at the same left edge as the title and stays inside the card (`left:21px`, `width:466.6px`). The one-line rows layout was already correct.
+
 ## [0.18.1] - 2026-12-12
 - Floor buttons: a floor with the slug `top` (title "Second floor") now reads "2nd" instead of a cut-off "Second f".
 

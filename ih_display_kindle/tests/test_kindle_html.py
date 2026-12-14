@@ -68,6 +68,13 @@ class PageTests(unittest.TestCase):
         page = kindle_html.page(data(device={'charging': True, 'fresh': True, 'battery': 90}, tasks=[{'title': str(i), 'display_group': 'task'} for i in range(7)]), now=0)
         self.assertIn('btn-prev', page); self.assertIn('btn-next', page)
 
+    def test_card_detail_line_sits_inside_the_card_under_the_title(self):
+        # .card2 is 514.6 wide with a 3px border and 21px padding; an absolute child is placed from the padding box,
+        # so left:21px lines up with the title and 466.6 (= 514.6 - 2*3 - 2*21) stops at the right padding.
+        self.assertIn('.card2 .d{position:absolute;left:21px;top:104px;width:466.6px;', CSS)
+        self.assertIn('width:514.6px;height:144px;padding:17px 21px', CSS)
+        self.assertNotIn('left:-13.8px', CSS)
+
     def test_your_own_templates_are_used_before_the_built_in_ones(self):
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, 'main.html').write_text('{% extends "base.html" %}{% block body %}MINE {{ day }}{% endblock %}')

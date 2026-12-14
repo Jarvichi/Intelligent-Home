@@ -102,7 +102,7 @@ svg{display:block}
 .no-tasks{left:38.5px;top:1183px;font-size:23px;font-weight:700}
 .card2{left:calc(15px + var(--i) * 527.4px);top:1150px;width:514.6px;height:144px;padding:17px 21px;font-size:23px;font-weight:700;line-height:32px}
 .card2 .t{max-height:64px;overflow:hidden}
-.card2 .d{position:absolute;left:-13.8px;top:104px;width:459.1px;font-size:19px}
+.card2 .d{position:absolute;left:21px;top:104px;width:466.6px;font-size:19px}
 .rooms-label{left:15px;top:1315px}
 .room-l{left:calc(18.2px + var(--i) * 103.6px);top:1362px;width:98.2px;font-size:14px;text-align:center}
 .room-v{left:calc(18.2px + var(--i) * 103.6px);top:1403px;width:98.2px;font-size:20px;font-weight:700;text-align:center}
