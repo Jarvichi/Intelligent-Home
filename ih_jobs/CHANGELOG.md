@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.46.4] - 2026-12-15
+- Fix: `POST /plugin/apple_music/event` answered 'body too large' for a real playlist (limit 16 KB). An event plugin can now set its own `EVENT_MAX` (bytes); `apple_music` allows 2 MB. Other plugins keep 16 KB.
+- `apple_music`: when a call is ignored, the log now says which part was missing (playlist name present or EMPTY, number of song lines, and the names of the JSON fields received). Field names only, never playlist or song names. Nothing else changes.
+
 ## [0.46.3] - 2026-12-15
 - Job page redesign (Andrew 15 Dec 2026: "that ui is gross"). The page now uses the same components as the Jobs list: results first, then a collapsed "About this job". Apple Music shows a searchable table of playlists (name, songs, received); tap a playlist to see its songs (title - artist, in playlist order, first 500). The search also matches song and artist names. Plan check shows its matrix as a table. `GET api/playlists` now includes each playlist's songs (title and artist). No other change. The text links to and from the job page are now buttons ("Open job page", "Back to Jobs"), as the UI style guide requires.
 

@@ -37,7 +37,7 @@ WINDOW_S = 600
 CHILD_FRESH_S = 120     # a child that registered within this many seconds counts as up
 MAX_CHILDREN = 20
 FNAME_RE = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(json|jsonl)$')
-EVENT_MAX = 16384     # POST /plugin/<name>/event body limit
+EVENT_MAX = 16384     # POST /plugin/<name>/event body limit; an event plugin may set its own EVENT_MAX (bytes)
 IMPORT_MAX = 1048576   # POST /plugin/<name>/import body limit
 FORWARD_TIMEOUT_S = 120
 
@@ -440,7 +440,7 @@ def make_handler(mod):
                 ok = mod.plugins.run(name, trigger='api')
                 self._reply(200, {'ok': ok, 'plugin': name, 'mode': mod.plugins.mode(name)[0]}); return
             if rest == ['event']:   # 0.12.0: hand one JSON event to an event plugin (same files_token auth)
-                if n > EVENT_MAX:
+                if n > getattr(self._plugin_mod(name), 'EVENT_MAX', EVENT_MAX):
                     self._reply(413, {'ok': False, 'why': 'body too large'}); return
                 try:
                     obj = json.loads(self.rfile.read(n) or b'{}'); assert isinstance(obj, dict)
