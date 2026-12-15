@@ -34,6 +34,13 @@ def playlists_payload(data_dir=None):
   rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'))
  except Exception: return {'available':False}
  return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated'])} for r in rows]}
+def plan_check_payload(data_dir=None):
+ """Outside-AI plan check card: per AI and month, how many plans named something that does not exist. Counts only."""
+ try:
+  from plugins import plan_check
+  rows=plan_check.read_matrix(os.path.join(data_dir or DATA,'plan_check'))
+ except Exception: return {'available':False}
+ return {'available':bool(rows),'rows':rows}
 SCHEDULE_KINDS=('daily','every','service','event')
 def clean_schedule(value):
  """Keep only the plain schedule fields the page shows."""
@@ -167,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
    out=github_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/playlists':
    out=playlists_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/plan-check':
+   out=plan_check_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)
   if not name:return self.send_error(404)
   try: body=(ROOT/name).read_bytes()
