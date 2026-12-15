@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.3] - 2026-12-15
+- Showtimes now come only from the ih_data hub. The SerpApi showtimes fallback is removed; if the hub is not set up or down, the answer is a clear error. The SerpApi key option stays, because web search and game art still use it.
+
 ## [0.13.2] - 2026-12-15
 - A request's `text` may now be far longer than 4000 characters (Andrew 15 Dec 2026): the cap is gone for practical purposes (1,000,000 characters). The request body limit (1.6 MB on `/request`) still applies. The prompt built for web-grounded answers stays under 3900 characters on purpose. Nothing else changes.
 

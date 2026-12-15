@@ -260,7 +260,7 @@ class Layer:
         self.agents = {}                       # name -> dict(url, capabilities, version, healthy, seen): EXTERNAL agent add-ons that registered
         # in-process providers (Phase 4), same agent names as the old add-ons ('ih_ai_layer_groq' ...) so scores carry over
         self.providers = provmod.build(opts.get('providers'), opts.get('provider_keys') or {}, data, self.log, provider_opener or urllib.request.urlopen, clock, today)
-        hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'), provider_opener)      # showtimes from ih_data, SerpApi as fallback
+        hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'), provider_opener)      # showtimes from ih_data only
         for p in self.providers.values():
             p.hub = hub
         merge_keywords(self.providers)

@@ -12,7 +12,7 @@ IMAGE_SEARCH = 'isch'      # Google image-search mode
 
 
 class SerpApi(Provider):
-    NAME, LABEL, VERSION = 'serpapi', 'SerpApi', '0.1.6'
+    NAME, LABEL, VERSION = 'serpapi', 'SerpApi', '0.2.0'
     CAPABILITIES = ['showtimes', 'web_search', 'game_art_search']
     HAS_MODELS = False
     KEY_OPTION = 'serpapi_key'
@@ -43,13 +43,10 @@ class SerpApi(Provider):
             return res(False, 'This agent has no selectable models.', why='model_not_available', error='model_not_available')
         if self.stopped():
             return res(False, 'SerpApi provider is stopped (kill switch).', why='stopped')
+        if cap == 'showtimes':
+            return self.showtimes_from_hub(res, ctx, timeout)      # 0.13.3: hub only, SerpApi is never called for showtimes
         if not self.opts['key']:
             return res(False, 'SerpApi is not configured (no key for provider serpapi).', why='not_configured')
-        if cap == 'showtimes':
-            hub_answer = self.from_hub(ctx, timeout)
-            if hub_answer:
-                self.hub_hits += 1
-                return res(True, hub_answer, cached=False, source='ih_data')
         q = self.build_query(cap, text, ctx)
         ck = art.cache_key(cap, q, ctx)
         cache = self._read('cache.json')
@@ -74,36 +71,34 @@ class SerpApi(Provider):
         answer = self.build_answer(cap, data, ctx)
         if cap == 'game_art_search' and answer == '[]':
             return res(False, 'SerpApi found no cover art from an accepted site.', why='empty')      # never cached; the router tries the next provider
-        if not answer.startswith(('No showtimes found', 'No results found')):      # never cache an empty answer (a parser fix must not be hidden by it)
+        if not answer.startswith(('No results found')):      # never cache an empty answer (a parser fix must not be hidden by it)
             cache = {k: v for k, v in cache.items() if self.clock() - v['t'] <= self.opts['cache_hours'] * 3600}
             cache[ck] = {'t': self.clock(), 'answer': answer}
             self._write('cache.json', cache)
         return res(True, answer, cached=False)
 
-    def from_hub(self, ctx, timeout=None):
-        """Showtimes from ih_data (no SerpApi call, no cap used). None = use SerpApi as before."""
+    def showtimes_from_hub(self, res, ctx, timeout=None):
+        """Showtimes come from the ih_data hub only. Hub not set up, down or without an answer gives a clear error (never a SerpApi call)."""
         if self.hub is None or not self.hub.enabled:
-            return None
+            return res(False, 'Showtimes come from the IH Data hub, which is not set up (data_url, data_token).', why='not_configured')
         film = str(ctx.get('film') or '').strip()
-        rows = self.hub.showtimes(str(ctx.get('cinema') or self.opts['default_cinema'] or ''), film, min(SEARCH_TIMEOUT_S, timeout) if timeout else SEARCH_TIMEOUT_S)
+        cinema = str(ctx.get('cinema') or self.opts['default_cinema'] or '')
+        if not (cinema or film):
+            return res(False, 'Showtimes need a cinema or a film name.', why='bad_request')
+        rows = self.hub.showtimes(cinema, film, min(SEARCH_TIMEOUT_S, timeout) if timeout else SEARCH_TIMEOUT_S)
         if rows and film:
             rows = [r for r in rows if film.lower() in r['movie'].lower()]
-        return sp.format_showtimes(rows) if rows else None
+        if not rows:
+            return res(False, 'The IH Data hub gave no showtimes (hub down, or nothing found).', why='upstream_error')
+        self.hub_hits += 1
+        return res(True, sp.format_showtimes(rows), cached=False, source='ih_data')
 
     def build_query(self, cap, text, ctx):
-        if cap == 'showtimes':
-            cinema = str(ctx.get('cinema') or self.opts['default_cinema'] or '').strip()
-            film = str(ctx.get('film') or '').strip()
-            if cinema or film:
-                return ('%s showtimes %s' % (film, cinema)).strip()
         if cap == 'game_art_search':
             return art.art_query(text, ctx) + art.ART_SUFFIX
         return text[:300]
 
     def build_answer(self, cap, data, ctx):
-        if cap == 'showtimes':
-            txt = sp.format_showtimes(sp.parse_showtimes(data, str(ctx.get('film') or '') or None))
-            return txt or 'No showtimes found in the SerpApi response (the layout may differ from what the parser expects).'
         if cap == 'game_art_search':
             rows = art.prefer_portrait(art.keep_accepted(sp.parse_images(data), ctx))
             return json.dumps(rows, ensure_ascii=False, separators=(',', ':')) if rows else '[]'
