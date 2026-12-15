@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.1] - 2026-12-15
+- The Apple Music playlists card and the Outside AI plan checks card moved off the main Jobs page (Andrew 15 Dec 2026) to a new page, Plugin results (`/plugins`, linked from the Jobs page). Same data and endpoints (`api/playlists`, `api/plan-check`); an empty list now says "No data" instead of hiding the card. Nothing else changes.
+
 ## [0.46.0] - 2026-12-15
 - New plugin `plan_check` (Andrew 15 Dec 2026): once a day it reads the outside-AI plans saved in the brain (`projects/*/plan.md`, read-only) and tallies, per AI and month, how many plans name a Home Assistant entity that does not exist now, how many only propose a new one, how many said UNCONFIRMED and how many Claude has reviewed. Own database `/data/plan_check/plan_check.db`; counts only in logs. Dry (default) stores nothing. New Jobs page card "Outside AI plan checks" (`GET api/plan-check`, admin ingress only, hidden until data exists). Add `plan_check` to the `plugins` option to use it. Nothing existing changes.
 

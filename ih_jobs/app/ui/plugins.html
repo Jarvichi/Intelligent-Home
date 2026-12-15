@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Plugin results · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-section-tabs.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="plugins.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Batteries"></ih-nav>
+  <ih-section-tabs data-current="jobs"></ih-section-tabs>
+  <ih-app class="jb-app">
+    <main class="jb-main">
+      <div class="ih-page-heading">
+        <h1>Plugin results</h1>
+      </div>
+      <p class="jb-lede">What the Jobs plugins have collected. Read-only.</p>
+      <p class="ih-metadata"><a href="./">Back to Jobs</a></p>
+      <ih-card id="pl-card" class="jb-card" heading="Apple Music playlists">
+        <p id="pl-state" class="jb-sub" role="status">Loading…</p>
+        <p id="pl-rows" class="ih-metadata"></p>
+        <p class="ih-metadata">Playlists your iPhone Shortcut has sent. A playlist sent again replaces the old copy. Names and song counts only.</p>
+      </ih-card>
+      <ih-card id="pc-card" class="jb-card" heading="Outside AI plan checks">
+        <p id="pc-state" class="jb-sub" role="status">Loading…</p>
+        <p id="pc-rows" class="ih-metadata"></p>
+        <p class="ih-metadata">Per AI and month: plans checked, plans naming a Home Assistant entity that does not exist (including ones that propose a new one), plans claiming an entity that does not exist, plans that said UNCONFIRMED, plans reviewed. Counts only.</p>
+      </ih-card>
+      <footer class="jb-footer"><span>INTELLIGENT HOME</span><span>Local add-on page</span></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-section-tabs.js"></script>
+  <script src="plugins.js"></script>
+</body>
+</html>
