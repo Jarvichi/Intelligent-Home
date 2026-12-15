@@ -40,7 +40,6 @@ def clamp(o, key, default, lo, hi):
 def clean_options(o):
     s = lambda k, d='': o[k].strip() if isinstance(o.get(k), str) else d
     return {'mode': 'live' if o.get('mode') == 'live' else 'dry', 'api_token': s('api_token'), 'interval_min': clamp(o, 'interval_min', 15, 5, 240),
-            'primary_url': s('primary_url', 'https://feeds.bbci.co.uk/news/uk/rss.xml'), 'fallback_url': s('fallback_url', 'https://www.theguardian.com/uk/rss'),
             'image_width': clamp(o, 'image_width', 600, 100, 1200), 'image_height': clamp(o, 'image_height', 400, 80, 1600),
             'keep_days': clamp(o, 'keep_days', 7, 1, 60), 'max_stories': clamp(o, 'max_stories', 60, 10, 300),
             'fetch_articles': o.get('fetch_articles') is not False, 'max_article_chars': clamp(o, 'max_article_chars', 20000, 500, 100000),

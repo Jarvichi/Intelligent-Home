@@ -2,19 +2,26 @@ import json, os, struct, sys, tempfile, unittest, urllib.error, zlib
 from urllib.request import Request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
-import feed as F, imaging as I, engine as E, main as M, article as A
+import feed as F, imaging as I, engine as E, main as M, article as A, datahub
 from ihlib import db as ihdb
 
-RSS = b'''<?xml version="1.0"?><rss xmlns:media="http://search.yahoo.com/mrss/" version="2.0"><channel>
-<item><title>First &amp; story</title><description>&lt;p&gt;Hello  world&lt;/p&gt;</description><link>https://www.bbc.co.uk/news/a</link>
-<guid>g1</guid><pubDate>Sat, 28 Nov 2026 10:00:00 GMT</pubDate>
-<media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/a.jpg"/>
-<media:thumbnail width="976" height="549" url="https://ichef.bbci.co.uk/ace/standard/976/a.jpg"/></item>
-<item><title>Evil image</title><link>https://www.bbc.co.uk/news/b</link><guid>g2</guid><pubDate>Sat, 28 Nov 2026 09:00:00 GMT</pubDate>
-<media:thumbnail width="976" url="https://evil.example.com/x.jpg"/></item>
-<item><title></title><link>https://www.bbc.co.uk/news/c</link></item>
-<item><title>Plain http link</title><link>http://www.bbc.co.uk/news/d</link></item>
-</channel></rss>'''
+BBC = [{'source': 'bbc', 'title': 'First & story', 'summary': 'Hello world', 'link': 'https://www.bbc.co.uk/news/a',
+        'image_url': 'https://ichef.bbci.co.uk/ace/standard/976/a.jpg', 'published': '2026-11-28T10:00:00Z'},
+       {'source': 'bbc', 'title': 'Evil image', 'summary': '', 'link': 'https://www.bbc.co.uk/news/b', 'image_url': '', 'published': '2026-11-28T09:00:00Z'},
+       {'title': '', 'link': 'https://www.bbc.co.uk/news/c'}, {'title': 'Plain http link', 'link': 'http://www.bbc.co.uk/news/d'}]
+GUARDIAN = [dict(x, source='guardian', link=x['link'].replace('bbc.co.uk', 'theguardian.com')) for x in BBC]
+
+
+def fake_hub(data=None, calls=None, token='tok'):
+    """A Hub whose network is a fake ih_data: data = {'bbc': [...], 'guardian': [...]}; a missing/empty source answers ok with no stories."""
+    data = {'bbc': BBC, 'guardian': GUARDIAN} if data is None else data
+    def op(req, timeout=0):
+        if calls is not None: calls.append(req.full_url)
+        if req.get_header('Authorization') != 'Bearer ' + token:
+            return FakeResp(json.dumps({'ok': False, 'error': 'unauthorized'}).encode())
+        src = req.full_url.split('source=')[1].split('&')[0]
+        return FakeResp(json.dumps({'ok': True, 'data': {'stories': data.get(src, [])}}).encode())
+    return datahub.Hub('http://hub:8870', token, opener=op)
 
 
 class FakeResp:
@@ -46,19 +53,16 @@ def decode_png(png):
 
 
 class Feed(unittest.TestCase):
-    def test_parse(self):
-        s = F.parse(RSS, 'bbc')
-        self.assertEqual([x['title'] for x in s], ['First & story', 'Evil image'])
-        self.assertEqual(s[0]['summary'], 'Hello world')
-        self.assertTrue(s[0]['image_url'].endswith('/976/a.jpg'))     # biggest thumbnail wins
-        self.assertEqual(s[0]['published'], '2026-11-28T10:00:00Z')
-        self.assertEqual(s[1]['image_url'], '')                       # foreign image host dropped
-
     def test_hosts(self):
-        self.assertFalse(F.host_ok('http://feeds.bbci.co.uk/x', F.ALLOWED_FEED_HOSTS))
-        self.assertFalse(F.host_ok('https://evilbbci.co.uk/x', F.ALLOWED_FEED_HOSTS))
-        self.assertTrue(F.host_ok('https://feeds.bbci.co.uk/x', F.ALLOWED_FEED_HOSTS))
-        with self.assertRaises(ValueError): F.fetch('https://evil.example.com/rss')
+        self.assertFalse(F.host_ok('http://feeds.bbci.co.uk/x', F.ALLOWED_IMAGE_HOSTS))
+        self.assertFalse(F.host_ok('https://evilbbci.co.uk/x', F.ALLOWED_IMAGE_HOSTS))
+        self.assertTrue(F.host_ok('https://feeds.bbci.co.uk/x', F.ALLOWED_IMAGE_HOSTS))
+
+    def test_no_rss_code_left(self):
+        for name in ('parse', 'fetch', 'ALLOWED_FEED_HOSTS'):
+            self.assertFalse(hasattr(F, name), name)
+        for k in ('primary_url', 'fallback_url'):
+            self.assertNotIn(k, M.clean_options({k: 'https://feeds.bbci.co.uk/news/uk/rss.xml'}))
 
     def test_image_limit(self):
         op = opener_for({'https://i.guim.co.uk/a.jpg': b'x' * 100})
@@ -115,15 +119,16 @@ class Engine(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.db = ihdb.open(os.path.join(self.t.name, 'ih.db'), E.MIGRATIONS)
-        self.ops = {'https://feeds.bbci.co.uk/news/uk/rss.xml': RSS}
+        self.ops = {}
         self.logs = []
 
     def tearDown(self):
         self.db.close(); self.t.cleanup()
 
-    def eng(self, mode='live', ops=None, picture=True, **o):
+    def eng(self, mode='live', ops=None, picture=True, hub=None, **o):
         opts = M.clean_options(dict({'mode': mode}, **o))
-        e = E.Engine(self.db, opts, log=self.logs.append, clock=lambda: 1795860000, opener=opener_for(self.ops if ops is None else ops))
+        e = E.Engine(self.db, opts, log=self.logs.append, clock=lambda: 1795860000, opener=opener_for(self.ops if ops is None else ops),
+                     hub=hub or fake_hub())
         e.make_picture = (lambda url: (b'PNGDATA', 600, 400)) if picture else (lambda url: (_ for _ in ()).throw(ValueError('bad')))
         return e
 
@@ -150,36 +155,45 @@ class Engine(unittest.TestCase):
         self.assertEqual((r['images_failed'], r['new']), (1, 2))
         self.assertEqual(len(e.stories()), 2)
 
-    def test_fallback_feed(self):
-        g = RSS.replace(b'bbc.co.uk', b'theguardian.com')
-        e = self.eng(ops={'https://www.theguardian.com/uk/rss': g}); r = e.poll()
+    def test_fallback_to_guardian(self):
+        e = self.eng(hub=fake_hub({'bbc': [], 'guardian': GUARDIAN})); r = e.poll()
         self.assertEqual(r['source'], 'fallback'); self.assertIn('primary', r['error'])
         self.assertEqual(e.stories()[0]['source'], 'guardian')
 
-    def test_hub_used_then_fallback(self):
-        import datahub, json as J
-        calls = []
-        def hub_op(req, timeout=0):
-            calls.append(req.full_url)
-            assert req.get_header('Authorization') == 'Bearer tok'
-            body = J.dumps({'ok': True, 'data': {'stories': [{'source': 'bbc', 'title': 'Hub story', 'summary': 's', 'link': 'https://www.bbc.co.uk/news/h', 'image_url': '', 'published': '2026-12-07T08:00:00Z'},
-                                                            {'title': '', 'link': 'https://x'}, {'title': 'bad link', 'link': 'http://x'}]}}).encode()
-            return type('R', (), {'read': lambda self, n=-1: body, '__enter__': lambda self: self, '__exit__': lambda self, *a: None})()
-        e = self.eng(ops={}, data_url='http://hub:8870', data_token='tok')
-        e.hub = datahub.Hub('http://hub:8870', 'tok', opener=hub_op)
-        r = e.poll()
-        self.assertEqual((r['source'], r['fetched'], r['new']), ('primary', 1, 1)); self.assertIn('source=bbc', calls[0])
-        self.assertEqual(e.stories()[0]['title'], 'Hub story')
-        # hub down -> direct feed
+    def test_hub_request_and_cache(self):
+        calls = []; h = fake_hub(calls=calls)
+        e = self.eng(hub=h); r = e.poll()
+        self.assertEqual((r['source'], r['fetched'], r['new']), ('primary', 2, 2)); self.assertIn('source=bbc', calls[0])
+        e.poll(); self.assertEqual(len(calls), 1)     # cached 30 s
+        self.assertEqual(e.stories()[0]['title'], 'First & story')
+
+    def test_hub_errors_are_clear(self):
+        with self.assertRaises(datahub.HubError) as c: datahub.Hub('', '').stories('bbc')
+        self.assertIn('not configured', str(c.exception))
+        with self.assertRaises(datahub.HubError) as c: datahub.Hub('http://hub', 'x').stories('https://feeds.bbci.co.uk/news/uk/rss.xml')
+        self.assertIn('unknown news source', str(c.exception))
         def down(req, timeout=0): raise OSError('down')
-        e2 = self.eng(); e2.hub = datahub.Hub('http://hub:8870', 'tok', opener=down)
-        self.assertEqual(e2.poll()['fetched'], 2)
-        # hub unset -> never called; custom URL -> never asked
-        h = datahub.Hub('', '', opener=hub_op); self.assertIsNone(h.stories('https://feeds.bbci.co.uk/news/uk/rss.xml'))
-        h = datahub.Hub('http://hub', 'tok', opener=hub_op); self.assertIsNone(h.stories('https://feeds.bbci.co.uk/news/world/rss.xml'))
+        with self.assertRaises(datahub.HubError) as c: datahub.Hub('http://hub', 'tok', opener=down).stories('bbc')
+        self.assertIn('unreachable', str(c.exception))
+        bad = fake_hub(token='other'); bad.token = 'tok'
+        with self.assertRaises(datahub.HubError) as c: bad.stories('bbc')
+        self.assertIn('data_token', str(c.exception))
+        with self.assertRaises(datahub.HubError) as c: fake_hub({}).stories('bbc')
+        self.assertIn('no bbc stories', str(c.exception))
+
+    def test_hub_down_poll_reports_reason(self):
+        def down(req, timeout=0): raise OSError('down')
+        e = self.eng(hub=datahub.Hub('http://hub', 'tok', opener=down)); r = e.poll()
+        self.assertEqual((r['fetched'], r['source']), (0, None))
+        self.assertIn('primary: ih_data hub unreachable', r['error']); self.assertIn('fallback: ih_data hub unreachable', r['error'])
+        self.assertEqual(self.db.table_counts().get('stories', 0), 0)
+
+    def test_hub_unset_poll_reports_reason(self):
+        e = E.Engine(self.db, M.clean_options({'mode': 'live'}), log=self.logs.append, clock=lambda: 1795860000); r = e.poll()
+        self.assertIn('not configured', r['error'])
 
     def test_both_down(self):
-        e = self.eng(ops={}); r = e.poll()
+        e = self.eng(hub=fake_hub({})); r = e.poll()
         self.assertEqual(r['fetched'], 0); self.assertIsNone(r['source'])
 
     def test_prune_by_count(self):
@@ -250,7 +264,7 @@ class Articles(unittest.TestCase):
         self.t = tempfile.TemporaryDirectory()
         self.db = ihdb.open(os.path.join(self.t.name, 'ih.db'), E.MIGRATIONS)
         self.pages = {'https://www.bbc.co.uk/news/a': BBC_PAGE}
-        self.ops = {'https://feeds.bbci.co.uk/news/uk/rss.xml': RSS}
+        self.ops = {}
         self.sleeps = []
 
     def tearDown(self):
@@ -259,7 +273,7 @@ class Articles(unittest.TestCase):
     def eng(self, mode='live', pages=None, **o):
         ops = dict(self.ops, **(self.pages if pages is None else pages))
         e = E.Engine(self.db, M.clean_options(dict({'mode': mode}, **o)), log=lambda m: None, clock=lambda: 1795860000,
-                     opener=opener_for(ops), sleep=self.sleeps.append)
+                     opener=opener_for(ops), sleep=self.sleeps.append, hub=fake_hub())
         e.make_picture = lambda url: (b'PNGDATA', 600, 400)
         return e
 
@@ -324,7 +338,7 @@ class Http(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.db = ihdb.open(os.path.join(self.t.name, 'ih.db'), E.MIGRATIONS)
-        self.e = E.Engine(self.db, M.clean_options({'mode': 'live'}), log=lambda m: None, clock=lambda: 1795860000, opener=opener_for({'https://feeds.bbci.co.uk/news/uk/rss.xml': RSS}))
+        self.e = E.Engine(self.db, M.clean_options({'mode': 'live'}), log=lambda m: None, clock=lambda: 1795860000, hub=fake_hub())
         self.e.make_picture = lambda url: (b'PNGDATA', 600, 400)
         self.e.poll(); self.rd = M.Reader()
 
