@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.12] - 2026-12-15
+- Job page on a phone (Andrew 15 Dec 2026): the property page was still wider than the white card in Safari (hint and status text cut off, form in three columns). The page layers `ih-stack` and the card body are grids with an implicit auto column, which Safari sizes to the widest max-content child; they now have one explicit `minmax(0, 1fr)` column. Also `text-size-adjust: 100%` so iOS does not inflate the small text. Not reproducible in Chromium (the test browser), so verified there for no regression only.
+
 ## [0.46.11] - 2026-12-15
 - Hard cutover (Andrew 15 Dec 2026, task #677): the Jobs page is now the ONLY owner of the property search and pause. Removed from `property_alert`: the no-parameters fallback to the data hub's own saved search, the use of the hub's `search_id` and `paused` flag, and the "hub flag until the switch is set" pause logic. With no search saved the plugin logs `not set up` and does nothing; the pause switch is the plugin's own (default not paused). The Jobs page says "No search saved yet. Enter the area and save to start the alert." and `POST api/property/refresh` answers 400 with that text when nothing is saved. Kept: baseline on change, snapshot table, refresh, form, table.
 

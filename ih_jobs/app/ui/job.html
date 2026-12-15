@@ -17,6 +17,10 @@
     .prop-form .prop-actions { grid-column: 1 / -1; }
     #res-top { min-width: 0; max-width: 100%; } #res-top p, #res-top .ih-metadata { overflow-wrap: anywhere; max-width: 100%; }
     .prop-hint { margin: 0 0 12px; }
+    /* Phone width: ih-stack and the card body are grids with an implicit auto column, which Safari sizes to the widest max-content child (the hint, the form, the note) instead of the card. One explicit minmax(0, 1fr) column keeps every layer inside the white card. */
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    ih-app, main { min-width: 0; max-width: 100%; }
+    ih-stack, ih-card .ihc-card-body { grid-template-columns: minmax(0, 1fr); }
   </style>
 </head>
 <body>
