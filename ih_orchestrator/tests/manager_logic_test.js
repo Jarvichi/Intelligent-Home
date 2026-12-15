@@ -53,6 +53,7 @@ w = M.worthALook(ctx({ health: null, failed: { health: true } }));
 assert.ok(w.some(x => x.tone === 'bad' && /health checks/.test(x.title)));
 w = M.worthALook(ctx({ plugins: { installed: true, plugins: [{ name: 'demo', last_ok: false, last_error: 'timeout' }] } }));
 assert.strictEqual(w[0].title, 'Job demo did not succeed last time');
+assert.deepStrictEqual(w[0].go, { app: 'ih_jobs' });
 w = M.worthALook(ctx({ health: H({ consumer_progress: [{ consumer: 'userb', status: 'stalled' }] }) }));
 assert.ok(/userb looks stuck/.test(w[0].title));
 
@@ -102,10 +103,9 @@ assert.deepStrictEqual(M.attrChips(null), []);
 // text helpers and old hashes
 assert.strictEqual(M.usedTxt({ today: 3, failed_today: 1, last: '09:10', last_day: '2026-11-05', today_day: '2026-11-05' }), '3 today (1 failed), last 09:10');
 assert.strictEqual(M.usedTxt(null), null);
-assert.strictEqual(M.schedText({ kind: 'daily', at: '18:00' }), 'daily at 18:00');
-assert.strictEqual(M.schedText({ kind: 'every', minutes: 10 }), 'every 10 min');
 assert.strictEqual(M.imgTxt({ image: false }), 'no (built on the Pi)');
-assert.strictEqual(M.tabFromHash('#plugins'), 'jobs');
+assert.strictEqual(M.tabFromHash('#plugins'), 'today');
+assert.strictEqual(M.tabFromHash('#jobs'), 'today');
 assert.strictEqual(M.tabFromHash('traces'), 'requests');
 assert.strictEqual(M.tabFromHash('#health'), 'health');
 assert.strictEqual(M.tabFromHash('#nope'), null);

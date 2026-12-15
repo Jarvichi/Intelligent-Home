@@ -125,10 +125,10 @@
         if (failKind(row, ctx.usage) === 'real') out.push({ tone: 'warn', title: (nameOf[u.slug] || u.slug) + ': ' + u.failed + ' of ' + u.total + ' calls failed', detail: 'Last 7 days. Usage is on the Health tab.', go: { tab: 'health' } });
       });
     }
-    if (f.plugins) out.push({ tone: 'warn', title: 'Could not read the jobs', detail: 'Try again from the Jobs tab.', go: { tab: 'jobs' } });
+    if (f.plugins) out.push({ tone: 'warn', title: 'Could not read the jobs', detail: 'Open the Jobs page to try again.', go: { app: 'ih_jobs' } });
     else if (ctx.plugins && ctx.plugins.plugins) {
       ctx.plugins.plugins.forEach(function (p) {
-        if (jobProblem(p)) out.push({ tone: 'warn', title: 'Job ' + p.name + ' did not succeed last time', detail: p.last_error || 'Open Jobs for details.', go: { tab: 'jobs' } });
+        if (jobProblem(p)) out.push({ tone: 'warn', title: 'Job ' + p.name + ' did not succeed last time', detail: p.last_error || 'Open the Jobs page for details.', go: { app: 'ih_jobs' } });
       });
     }
     var cons = ctx.health && ctx.health.consumer_progress ? ctx.health.consumer_progress : [];
@@ -244,15 +244,11 @@
     return u.today + ' today' + (u.failed_today ? ' (' + u.failed_today + ' failed)' : '') + ', last ' + (u.last ? (u.last_day === u.today_day || !u.last_day ? u.last : u.last + ' on ' + u.last_day.slice(5)) : 'never seen');
   }
   function imgTxt(a) { return a.image ? 'yes (tag ' + (a.latest || a.version || '?') + ')' : 'no (built on the Pi)'; }
-  function schedText(s) {
-    if (!s) return '-';
-    return s.kind === 'daily' ? 'daily at ' + s.at : s.kind === 'every' ? 'every ' + s.minutes + ' min' : String(s.kind);
-  }
   /* Old #hash names still open the right tab. */
-  var TAB_ALIAS = { overview: 'today', install: 'addons', plugins: 'jobs', traces: 'requests', settings: 'addons', usage: 'health' };
+  var TAB_ALIAS = { overview: 'today', install: 'addons', plugins: 'today', jobs: 'today', traces: 'requests', settings: 'addons', usage: 'health' };
   function tabFromHash(h) {
     h = String(h || '').replace(/^#/, '');
-    var tabs = ['today', 'addons', 'jobs', 'requests', 'health'];
+    var tabs = ['today', 'addons', 'requests', 'health'];
     if (tabs.indexOf(h) >= 0) return h;
     return TAB_ALIAS[h] || null;
   }
@@ -271,7 +267,7 @@
     jumpTargets: jumpTargets, plainName: plainName,
     ROUTINE_ROOTS: ROUTINE_ROOTS, plural: plural, isRoutine: isRoutine, ageText: ageText, seenText: seenText, addonAttention: addonAttention,
     filterAddons: filterAddons, worthALook: worthALook, tiles: tiles, pill: pill, filterTraces: filterTraces, traceTypes: traceTypes,
-    routineCount: routineCount, filterHealth: filterHealth, attrChips: attrChips, usedTxt: usedTxt, imgTxt: imgTxt, schedText: schedText,
+    routineCount: routineCount, filterHealth: filterHealth, attrChips: attrChips, usedTxt: usedTxt, imgTxt: imgTxt,
     callsFailing: callsFailing, jobProblem: jobProblem, tabFromHash: tabFromHash, addonName: addonName, missing: missing, isStopped: isStopped, isOff: isOff, isProviderAddon: isProviderAddon, failKind: failKind,
     healthUnreadable: healthUnreadable, usageFor: usageFor, installed: installed
   };

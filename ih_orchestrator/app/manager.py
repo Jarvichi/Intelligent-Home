@@ -690,28 +690,6 @@ class Manager:
                         "last_success": st.get("last_success"), "last_success_mode": st.get("last_success_mode")})
         return 200, {"installed": True, "running": isinstance(live, dict), "plugins": out}
 
-    def plugin_set(self, name, live):
-        """Flip plugins[name].live with a read-modify-write of the FULL options, then restart ih_jobs. -> (code, obj); never returns settings."""
-        if not isinstance(live, bool):
-            return 400, {"error": "live must be true or false"}
-        try:
-            full = self._jobs_full()
-            info = self.sup("GET", "/addons/%s/info" % full)
-            opts = dict(info.get("options")) if isinstance(info, dict) and isinstance(info.get("options"), dict) else None
-            if opts is None:
-                return 502, {"error": "no options"}
-            plist = [dict(r) if isinstance(r, dict) else r for r in opts.get("plugins") or []]
-            hit = [r for r in plist if isinstance(r, dict) and str(r.get("name") or "").strip() == name]
-            if not hit:
-                return 404, {"error": "unknown plugin"}
-            hit[0]["live"] = live
-            opts["plugins"] = plist
-            self.sup("POST", "/addons/%s/options" % full, {"options": opts})
-            self.sup("POST", "/addons/%s/restart" % full)
-        except provisioner.SupError as e:
-            return 502, {"error": str(e)}
-        return 200, {"ok": True, "name": name, "live": live}
-
     # ---- settings and health
     def settings(self):
         """{addons:[{slug, missing:[names]}], provisioner, config_slug}. Names only, never values."""
@@ -917,8 +895,6 @@ def make_handler(mgr):
             if len(parts) == 4 and parts[:2] == ["api", "action"]:
                 wr = parse_qs(u.query).get("with_requires", [""])[0] == "1"
                 return self._json(*mgr.act(parts[2], parts[3], wr))
-            if len(parts) == 4 and parts[:2] == ["api", "plugin"] and parts[3] in ("live", "dry"):
-                return self._json(*mgr.plugin_set(unquote(parts[2]), parts[3] == "live"))
             if len(parts) == 3 and parts[:2] == ["api", "wizard"]:
                 try:
                     n = int(self.headers.get("Content-Length") or 0)

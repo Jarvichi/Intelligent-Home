@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.13] - 2026-12-15
+- One Jobs page (Andrew 15 Dec 2026, task #678): the Manager no longer has its own Jobs tab; this page is the only one. The job list now opens sorted problem-first (failed, then not run yet, then OK, then off) instead of by next run, as the Manager list did. Sorting by any column still works. Not carried over: the Manager's "Make live / Make test mode" buttons (this page is read-only; change modes in the add-on settings) and the settings key names.
+
 ## [0.46.12] - 2026-12-15
 - Job page on a phone (Andrew 15 Dec 2026): the property page was still wider than the white card in Safari (hint and status text cut off, form in three columns). The page layers `ih-stack` and the card body are grids with an implicit auto column, which Safari sizes to the widest max-content child; they now have one explicit `minmax(0, 1fr)` column. Also `text-size-adjust: 100%` so iOS does not inflate the small text. Not reproducible in Chromium (the test browser), so verified there for no regression only.
 

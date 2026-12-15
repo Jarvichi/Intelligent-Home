@@ -40,14 +40,16 @@ class ManagerLogic(unittest.TestCase):
             self.assertNotIn("https://", src)
         self.assertIn('src="manager-logic.js"', page)
         self.assertIn("ih-ui.css", page)
-        # five tabs, each reachable
-        for t in ("today", "addons", "jobs", "requests", "health"):
+        # four tabs, each reachable
+        for t in ("today", "addons", "requests", "health"):
             self.assertIn('data-t="%s"' % t, page)
+        self.assertNotIn('data-t="jobs"', page)
+        self.assertNotIn("tabJobs", page)
 
     def test_every_api_call_kept(self):
         page = (UI / "index.html").read_text(encoding="utf-8")
         for call in ("api/addons", "api/health", "api/usage", "api/plugins", "api/settings", "api/traces", "api/trace/", "api/logs/",
-                     "api/job/", "api/action/", "api/plugin/", "api/provision", "api/wizards"):
+                     "api/job/", "api/action/", "api/provision", "api/wizards"):
             self.assertIn(call, page, call)
 
     def test_assets_are_served_and_ingress_only(self):
