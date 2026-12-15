@@ -20,11 +20,7 @@
         <div id="page-menu" class="status-menu"></div>
       </div>
       <p id="purpose" class="status-purpose"></p>
-      <nav id="main-tabs" role="tablist" aria-label="Data pages">
-        <button role="tab" id="tab-status" aria-controls="panel-status" aria-selected="true">Status</button>
-        <button role="tab" id="tab-property" aria-controls="panel-property" aria-selected="false">Property</button>
-      </nav>
-      <section id="panel-status" role="tabpanel" aria-labelledby="tab-status">
+      <section id="panel-status">
       <ih-card class="status-card">
         <div class="status-line">
           <div class="status-line-text">
@@ -73,45 +69,12 @@
         </div>
       </ih-card>
       </section>
-      <section id="panel-property" role="tabpanel" aria-labelledby="tab-property" hidden>
-        <ih-card class="status-card" id="prop-card">
-          <h2>Homes for sale</h2>
-          <p class="status-sub" id="prop-sub">Checking…</p>
-          <p class="ih-metadata" id="prop-meta"></p>
-          <p class="ih-metadata prop-notice" id="prop-notice" hidden></p>
-          <ih-filter-panel id="prop-filter" for="prop-table" search-label="Search homes"></ih-filter-panel>
-          <ih-table id="prop-table" noun="homes" sort="added" dir="desc" empty="No data: nothing is kept for this search yet."></ih-table>
-          <div class="prop-actions"><button id="prop-refresh" class="ih-button" type="button">Refresh now</button><span id="prop-refresh-note" class="ih-metadata" role="status"></span></div>
-        </ih-card>
-        <ih-card class="status-card" id="prop-search-card">
-          <h2>Saved search</h2>
-          <p class="status-sub" id="prop-search-sub">The search the alert and this list use. Saving a different search makes the alert treat the results as already seen (no messages).</p>
-          <form id="prop-form" class="prop-form" autocomplete="off">
-            <label>Area or Rightmove identifier<input id="f-area" name="area" maxlength="60" required></label>
-            <label>Min price (£, 0 = any)<input id="f-min_price" name="min_price" type="number" min="0" max="100000000" step="1000" inputmode="numeric"></label>
-            <label>Max price (£, 0 = any)<input id="f-max_price" name="max_price" type="number" min="0" max="100000000" step="1000" inputmode="numeric"></label>
-            <label>Min bedrooms (0 = any)<input id="f-min_beds" name="min_beds" type="number" min="0" max="20" step="1" inputmode="numeric"></label>
-            <label>Radius (miles)<select id="f-radius" name="radius"></select></label>
-            <label>Added within (days)<select id="f-added_days" name="added_days"></select></label>
-            <div class="prop-actions">
-              <button id="prop-save" class="ih-button prop-primary" type="submit">Save search</button>
-              <button id="prop-reset" class="ih-button" type="button">Use the add-on options</button>
-              <span id="prop-form-note" class="ih-metadata" role="status"></span>
-            </div>
-          </form>
-        </ih-card>
-        <ih-card class="status-card" id="prop-alert-card">
-          <h2>Discord alert</h2>
-          <p class="status-sub" id="prop-alert-sub">Checking…</p>
-          <div class="prop-actions"><button id="prop-pause" class="ih-button" type="button" aria-pressed="false">Pause alert</button><span id="prop-pause-note" class="ih-metadata" role="status"></span></div>
-        </ih-card>
-      </section>
       <p id="access" class="ih-metadata status-access"></p>
       <footer class="status-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ih-elements.js"></script>
-  <script src="ui.js?v=src1"></script><script src="sources.js"></script><script src="costs.js"></script><script src="health.js"></script><script src="property.js"></script>
+  <script src="ui.js?v=src1"></script><script src="sources.js"></script><script src="costs.js"></script><script src="health.js"></script>
 </body>
 </html>
