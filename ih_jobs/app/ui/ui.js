@@ -1,5 +1,5 @@
 /* Jobs page: layout and data wiring only. Everything visible is a shared component from ih_ui (ih-elements.js).
-   Reads api/status, api/jobs, api/trust and api/github-issues (same origin, relative). Every value is rendered with textContent. */
+   Reads api/status, api/jobs, api/trust, api/github-issues and api/playlists (same origin, relative). Every value is rendered with textContent. */
 (() => {
   'use strict';
   const L = window.JobsLogic, E = window.IHElements;
@@ -235,6 +235,17 @@
     $('gh-rows').replaceChildren(...(Array.isArray(j.rows) ? j.rows : []).flatMap((r) => [document.createTextNode('Issue #' + r.issue + ' -> task #' + r.task + ' (' + (r.commented && r.labeled ? 'linked' : 'link pending') + ')'), document.createElement('br')]));
   }
 
+  async function plCard() {
+    const card = $('pl-card');
+    let j = null;
+    try { j = await getJson('api/playlists'); } catch (e) { j = null; }
+    if (!j || !j.available) { card.hidden = true; return; }
+    card.hidden = false;
+    const rows = Array.isArray(j.rows) ? j.rows : [];
+    card.setAttribute('description', rows.length + ' playlist' + (rows.length === 1 ? '' : 's') + ' stored.');
+    $('pl-rows').replaceChildren(...rows.flatMap((r) => [document.createTextNode(r.name + ': ' + r.songs + ' songs, received ' + new Date(r.updated * 1000).toLocaleString()), document.createElement('br')]));
+  }
+
   // "Open details" on a failing job: open that row (clearing a filter that hides it) and move focus to it.
   function openJob(name) {
     const row = table.rows.find((r) => r.name === name);
@@ -258,6 +269,6 @@
   render();
   refresh();
   trustCard();
-  ghCard();
-  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); ghCard(); } }, 30000);
+  ghCard(); plCard();
+  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); ghCard(); plCard(); } }, 30000);
 })();
