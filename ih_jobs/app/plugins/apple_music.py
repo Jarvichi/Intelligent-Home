@@ -70,7 +70,7 @@ def event(ctx, body):
     name = str(body.get('playlist') or '').strip()[:200]
     songs = parse_songs(body.get('songs'), int(ctx.settings.get('max_songs', 5000)))
     if not name or not songs:
-        ctx.log('ignored: no playlist name or no songs')
+        ctx.log('ignored: playlist name %s, %d song lines; body fields: %s' % ('present' if name else 'EMPTY', len(songs), ', '.join(sorted(str(k)[:20] for k in list(body)[:8])) or 'none'))
         return False
     if ctx.dry:
         ctx.log('[DRY] would store 1 playlist, %d songs' % len(songs))
