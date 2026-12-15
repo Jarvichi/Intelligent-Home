@@ -76,7 +76,7 @@ def read_tracks(folder, name, offset=0, limit=50):
     con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
     try:
         total = con.execute('SELECT songs FROM playlists WHERE name = ?', (name,)).fetchone()
-        rows = con.execute('SELECT title, artist FROM songs WHERE playlist = ? ORDER BY pos LIMIT ? OFFSET ?', (name, max(1, min(int(limit), 200)), max(0, int(offset)))).fetchall()
+        rows = con.execute('SELECT title, artist FROM songs WHERE playlist = ? ORDER BY pos LIMIT ? OFFSET ?', (name, max(1, min(int(limit), 5000)), max(0, int(offset)))).fetchall()
         return (int(total[0]) if total else 0), [[t, a] for t, a in rows]
     except sqlite3.Error:
         return 0, []
