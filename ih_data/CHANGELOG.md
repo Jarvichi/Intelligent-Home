@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.23.0] - 2026-12-15
+- Hard cutover (IH task #677): the property search, pause and alert now live on the ih_jobs `property_alert` page, which sends the search as request parameters. Removed from ih_data: the Property tab (`property.js`, markup, nav), the endpoints `/api/property`, `/api/property/search`, `/reset`, `/pause`, `/refresh` (and all POST handling), the saved-settings file code (`/data/property_settings.json`), the `paused` field in `property_search` answers, and the options `property_area`, `property_identifier`, `property_min_price`, `property_max_price`, `property_min_beds`, `property_radius`, `property_added_days`.
+- `property_search` now REQUIRES `area`. With no area it answers `configured: false` with the note "No area given. Send area= ..." and makes no upstream call. Parameter validation and the `search_id` formula are unchanged. Kept: `rapidapi_key`, `property_max_pages`, `property_cache_h`, `property_monthly_cap`, quota counter, /auto-complete lookup, usage log, health.
+- Sources tab: the property row now shows "Calls this month" (used, cap, plan remaining) and can be run by hand with `area`.
+
 ## [0.22.0] - 2026-12-15
 - `property_search` takes the search as request parameters: `area`, `min_price`, `max_price`, `min_beds`, `radius`, `added_days` (IH task #677 step 1), so the consumer (ih_jobs `property_alert`) owns the saved search. Values are validated (bad value = HTTP 400; radius and days added snap to the allowed lists). Provider cache and the hub's short and last-good caches are keyed by the cleaned parameters, so one parameter set never gets another's answer. `search_id` uses the same formula as before. A request with no search parameter still uses the saved search (add-on options / Property tab), so the current consumer is unaffected; the Property tab and its endpoints stay. Quota, monthly cap and the area lookup stay global.
 

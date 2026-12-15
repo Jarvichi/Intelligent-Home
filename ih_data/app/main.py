@@ -77,7 +77,7 @@ def main():
     d = ihdb.open(os.path.join(DATA, 'ih.db'), H.MIGRATIONS, snapshot_dir=os.path.join(DATA, 'backup'))
     hub = H.Hub(d, HA(), opts, log=lg.info, rail_db=os.path.join(DATA, 'rail.sqlite'), showtimes_cache=os.path.join(DATA, 'showtimes.json'),
                  places_cache=os.path.join(DATA, 'places.json'), lookup_cache=os.path.join(DATA, 'lookup.json'),
-                 metoffice_path=os.path.join(DATA, 'metoffice_shadow.json'), streaming_cache=os.path.join(DATA, 'streaming.json'), apple_music_cache=os.path.join(DATA, 'apple_music.json'), property_cache=os.path.join(DATA, 'property_search.json'), property_settings=os.path.join(DATA, 'property_settings.json'))
+                 metoffice_path=os.path.join(DATA, 'metoffice_shadow.json'), streaming_cache=os.path.join(DATA, 'streaming.json'), apple_music_cache=os.path.join(DATA, 'apple_music.json'), property_cache=os.path.join(DATA, 'property_search.json'))
     ihlog.startup(lg.info, 'ih_data', VERSION, data=DATA, db=os.path.join(DATA, 'ih.db'), clients=len(hub.clients), topics=','.join(t['topic'] for t in hub.topics()))
 
     def nightly():

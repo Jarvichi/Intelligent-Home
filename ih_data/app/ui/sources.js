@@ -27,6 +27,7 @@
     body.appendChild(field('Holds', s.holds));
     body.appendChild(field('Needs', s.option ? 'option: ' + s.option : 'nothing to set up'));
     body.appendChild(field('Used by', s.clients_today.length ? s.clients_today.join(', ') + ' (today)' : 'nobody yet today'));
+    if (s.quota) body.appendChild(field('Calls this month', s.quota.used + ' used of ' + s.quota.cap + ' allowed here; plan remaining: ' + (s.quota.remaining_requests === null || s.quota.remaining_requests === undefined ? 'not known yet' : s.quota.remaining_requests)));
     body.appendChild(field('Ask', 'GET http://<host>:' + port + s.example));
     body.appendChild(field('Header', 'Authorization: Bearer <a client token from the add-on options>'));
     if (s.params.length) {

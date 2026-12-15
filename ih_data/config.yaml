@@ -1,8 +1,8 @@
 name: "Intelligent Home - Data"
-version: "0.22.0"
+version: "0.23.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
-description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, Apple Music artists, a saved property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, Apple Music artists, a property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
 arch:
   - aarch64
   - amd64
@@ -74,13 +74,6 @@ options:
   rapidapi_key: ""
   streaming_monthly_cap: 900
   apple_music_monthly_cap: 90
-  property_area: ""
-  property_identifier: ""
-  property_min_price: 0
-  property_max_price: 0
-  property_min_beds: 0
-  property_radius: 3.0
-  property_added_days: 7
   property_max_pages: 2
   property_cache_h: 4
   property_monthly_cap: 150
@@ -155,13 +148,6 @@ schema:
   rapidapi_key: password?
   streaming_monthly_cap: int(1,10000)?
   apple_music_monthly_cap: int(1,10000)?
-  property_area: str?
-  property_identifier: str?
-  property_min_price: int(0,100000000)?
-  property_max_price: int(0,100000000)?
-  property_min_beds: int(0,20)?
-  property_radius: float(0,40)?
-  property_added_days: int(1,14)?
   property_max_pages: int(1,3)?
   property_cache_h: float(0.25,72)?
   property_monthly_cap: int(1,10000)?

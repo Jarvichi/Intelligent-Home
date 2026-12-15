@@ -1,6 +1,5 @@
 """Admin-only ingress page for the Data hub. Answers only the Supervisor ingress gateway. No tokens or secret options are ever sent.
-The Property tab reads the kept property answer (never an upstream call) and POSTs the saved search, its reset and the alert pause flag; only the ingress peer
-may POST, bodies must be small JSON, and the writes go to ih_data's own /data/property_settings.json (see providers/property_search.py)."""
+Read-only: GET only, no POST endpoints."""
 import json
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).with_name('ui')
 INFO = json.loads((ROOT / 'ui.json').read_text())
 PEER = '172.30.32.2'
-ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/sources.js': 'sources.js', '/costs.js': 'costs.js', '/health.js': 'health.js', '/property.js': 'property.js', '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
+ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/sources.js': 'sources.js', '/costs.js': 'costs.js', '/health.js': 'health.js', '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 
 
@@ -46,8 +45,6 @@ def make_server(hub, version, port, api_port=8870):
                 if len(text) > 20000:
                     text = json.dumps({'ok': body.get('ok'), 'status': code, 'truncated': True, 'text': text[:20000]})
                 return self.reply(200, text.encode(), js)
-            if path == '/api/property':
-                return self.reply(200, json.dumps(hub.property.view(hub.clock())).encode(), js)
             if path == '/api/health':
                 return self.reply(200, json.dumps(hub.health.summary()).encode(), js)
             if path == '/api/costs':
@@ -66,48 +63,6 @@ def make_server(hub, version, port, api_port=8870):
             except OSError:
                 return self.send_error(404)
             self.reply(200, body, TYPES[Path(name).suffix])
-
-        def do_POST(self):
-            if self.client_address[0] != PEER:
-                return self.send_error(403)
-            js = 'application/json; charset=utf-8'
-            path = self.path.split('?', 1)[0]
-            if not (self.headers.get('Content-Type') or '').lower().startswith('application/json'):
-                return self.reply(415, json.dumps({'ok': False, 'error': 'Send JSON.'}).encode(), js)
-            try:
-                n = int(self.headers.get('Content-Length') or 0)
-            except ValueError:
-                n = -1
-            if not 0 <= n <= 4096:
-                return self.reply(413, json.dumps({'ok': False, 'error': 'Request too large.'}).encode(), js)
-            try:
-                body = json.loads(self.rfile.read(n) or b'{}')
-            except ValueError:
-                return self.reply(400, json.dumps({'ok': False, 'error': 'Not valid JSON.'}).encode(), js)
-            ps = hub.property
-            try:
-                if path == '/api/property/search':
-                    ps.save_search(body)
-                elif path == '/api/property/reset':
-                    ps.reset_search()
-                elif path == '/api/property/pause':
-                    if not isinstance(body, dict) or not isinstance(body.get('paused'), bool):
-                        raise ValueError('Send paused as true or false.')
-                    ps.set_paused(body['paused'])
-                elif path == '/api/property/refresh':
-                    if not ps.configured():
-                        raise ValueError('The property search is not set up.')
-                    try:
-                        ps.search(hub.clock())          # the one place the page may spend upstream calls: only when the kept answer is older than the cache time
-                    except LookupError as e:
-                        hub.property_changed()
-                        return self.reply(200, json.dumps({'ok': False, 'error': str(e)}).encode(), js)
-                else:
-                    return self.send_error(404)
-            except ValueError as e:
-                return self.reply(400, json.dumps({'ok': False, 'error': str(e)}).encode(), js)
-            hub.property_changed()
-            self.reply(200, json.dumps({'ok': True}).encode(), js)
 
         def log_message(self, *a):
             pass
