@@ -1,6 +1,6 @@
 # House (prototype)
 
-A single page in the Home Assistant side panel ("IH · House", admin only). It reads Home Assistant states through the add-on's own API access and shows them in one consistent layout. Missing entities show a "not available" state, never an error. A prototype banner is always shown.
+A single page in the Home Assistant side panel ("IH · House", open to every household user; changing things is admin only). It reads Home Assistant states through the add-on's own API access and shows them in one consistent layout. Missing entities show a "not available" state, never an error. A prototype banner is always shown.
 
 ## Tabs (one registry)
 Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). Adding a tab = one entry there plus a drawing function in `app/ui/house.js` (`RENDER`). A builder that fails only blanks its own tab.
@@ -16,7 +16,7 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 | Networks | Zigbee device count, offline devices, weakest signal; connectivity sensors. WiFi, Thread and Matter are placeholders | entities with `linkquality`/`lqi`; `binary_sensor` connectivity |
 
 ## The one write
-`POST /api/battery/stock {type, delta}` moves `input_number.battery_stock_<type>` by an integer delta (not 0, within 50), never below 0 or above the helper's max. It touches no other entity and answers only the ingress peer.
+`POST /api/battery/stock {type, delta}` moves `input_number.battery_stock_<type>` by an integer delta (not 0, within 50), never below 0 or above the helper's max. It touches no other entity and answers only the ingress peer and only for admins (403 otherwise). Admin = owner or the system-admin group, looked up with `config/auth/list` and cached 60 s; if the lookup fails nobody new is treated as admin. Non-admins also do not get the Networks tab.
 
 ## Options
 - `exclude`: words; a climate whose entity id contains one is left out of Heating (for example the car climate).

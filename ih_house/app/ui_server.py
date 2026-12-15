@@ -1,4 +1,4 @@
-"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock.
+"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock (admins only; family users can view).
 A second, read-only listener (KindleHandler, option kindle_token) serves the Kindle page to a trusted network."""
 import hmac
 import json
@@ -80,6 +80,44 @@ def fetch_registry(ha, by_id):
 
 _cache = {'t': 0.0, 'v': None}
 _avatars = {}
+_admins = {'t': 0.0, 'ids': frozenset()}
+ADMIN_TTL = 60
+USER_HEADER = 'X-Remote-User-Id'   # added by the Supervisor to every ingress request
+ADMIN_ONLY_TABS = ('networks',)    # tabs a family (non-admin) user does not get
+
+
+def admin_ids_from(users):
+    """User ids that are administrators (owner or the system-admin group) from the config/auth/list result. Disabled users are left out."""
+    out = set()
+    for u in users or []:
+        if isinstance(u, dict) and u.get('id') and u.get('is_active', True) and (u.get('is_owner') or 'system-admin' in (u.get('group_ids') or [])):
+            out.add(str(u['id']))
+    return frozenset(out)
+
+
+def is_admin(headers, ha=None, now=None):
+    """True only when Home Assistant says the signed-in user (X-Remote-User-Id) is an administrator. Anything unclear (no header, lookup failed) is not admin."""
+    uid = (headers.get(USER_HEADER) or '').strip()
+    if not uid or len(uid) > 64:
+        return False
+    now = time.time() if now is None else now
+    if now - _admins['t'] > ADMIN_TTL:
+        try:
+            _admins['ids'] = admin_ids_from((ha or get_ha()).ws({'type': 'config/auth/list'}))
+            _admins['t'] = now
+        except Exception:
+            return uid in _admins['ids']   # keep the last good answer for a failed refresh; never grant on a first failure
+    return uid in _admins['ids']
+
+
+def payload_for(full, admin):
+    """The /api/house body for this user: admins get everything, family lose ADMIN_ONLY_TABS. `me.admin` tells the page which buttons to enable."""
+    out = dict(full) if isinstance(full, dict) else {}
+    if not admin:
+        out['tabs'] = [t for t in out.get('tabs') or [] if t.get('slug') not in ADMIN_ONLY_TABS]
+        out['data'] = {k: v for k, v in (out.get('data') or {}).items() if k not in ADMIN_ONLY_TABS}
+    out['me'] = {'admin': bool(admin)}
+    return out
 
 
 PLAN_OVERRIDE = os.environ.get('IHH_PLAN', '/share/ih_house/floorplan.json')
@@ -128,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/api/avatar/'):
             return self.avatar(path[len('/api/avatar/'):])
         if path == '/api/house':
-            return self.reply(200, json.dumps(cached_all()).encode(), JSON)
+            return self.reply(200, json.dumps(payload_for(cached_all(), is_admin(self.headers))).encode(), JSON)
         name = ASSETS.get(path)
         if not name:
             return self.send_error(404)
@@ -180,6 +218,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.path.split('?', 1)[0] != '/api/battery/stock':
             return self.send_error(404)
+        if not is_admin(self.headers):
+            return self.reply(403, b'{"ok":false,"error":"Only an admin can change this."}', JSON)
         try:
             n = int(self.headers.get('Content-Length') or 0)
             if n <= 0 or n > 1024:
