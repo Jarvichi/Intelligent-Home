@@ -36,19 +36,22 @@ class Services:
         self.ha = ha or ha_lib.HA()
         self.store = store.Store(self.root / 'transport.sqlite')
         self.cars = cars.CarStore(self.root / 'transport.sqlite')
-        self.rail = rail.Rail(self.root / 'transport.sqlite', opts.get('rtt_api_token'), opts.get('rtt_token_type','access'), opts.get('rail_cache_seconds',300), opener=rail_opener)
+        self.rail = rail.Rail(self.root / 'transport.sqlite', opener=rail_opener)
         self.history_cache={}
         self.hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # car state from ih_data when both options are set
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
         self.fuel = fuel.FuelLog(self.root, legacy_dir=str(self.bus.folder))   # shares the add-on database /data/ih.db with the bus deck answers
     def departures(self, station, destination=''):
-        """Train departures: from the ih_data hub when set and answering, else straight from Realtime Trains (rail.Rail) as before."""
+        """Train departures, only from the ih_data hub (it holds the Realtime Trains token). Raises ValueError for bad codes, rail.RailError when the hub is not set or cannot answer."""
         station, destination = str(station or '').strip().upper(), str(destination or '').strip().upper()
-        if self.hub.enabled and rail.CODE.fullmatch(station) and (not destination or rail.CODE.fullmatch(destination)):
-            answer = self.hub.rail(station, destination)
-            if answer is not None:
-                return answer
-        return self.rail.search(station, destination)
+        if not rail.CODE.fullmatch(station) or destination and not rail.CODE.fullmatch(destination):
+            raise ValueError('Enter valid station codes.')
+        if not self.hub.enabled:
+            raise rail.RailError('Train departures need the ih_data hub. Set data_url and data_token in the add-on settings.')
+        answer = self.hub.rail(station, destination)
+        if answer is None:
+            raise rail.RailError('The train service (ih_data hub) is not answering. Try again later.')
+        return answer
     def flight_status(self, callsign, date='', now=None):
         """One flight from the ih_data hub. Returns {configured, available, flight, schedule, schedule_available, date, phase, days_until}:
         `flight` is the OpenSky live position (asked only on the flight day and the day after, or with no date; `available` says whether it answered), `schedule` is the scheduled
@@ -73,7 +76,7 @@ class Services:
         result=entities.read(items,self.ha)
         result['rail_routes']=[{'id':i['id'],'name':i['name'],'origin':i['entities']['origin'],'destination':i['entities'].get('destination','')} for i in items if i['kind']=='rail']
         result['bus']={'state':self.bus.last.get('state','disabled'),'reason':self.bus.last.get('reason','')}
-        result['rail_configured']=bool(self.opts.get('rtt_api_token')) or self.hub.enabled
+        result['rail_configured']=self.hub.enabled
         return result
     def car_history(self, ident, hours=48):
         """Read-only: the last `hours` of the car's battery (or fuel) level for the graph, cached for 10 minutes. Returns {points, limit, hours}."""

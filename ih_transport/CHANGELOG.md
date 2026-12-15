@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.0] - 2026-12-15
+- Removed the direct Realtime Trains fetcher (`rail.py` search, token handling, rate limits) and the options `rtt_api_token` and `rtt_token_type`. Train departures now come only from the ih_data hub `rail` topic (needs `data_url` and `data_token`). If the hub is not set or not answering, `GET api/rail/departures` returns a clear error (no fallback). The station directory download is unchanged; the bus fetcher is untouched. `rail_cache_seconds` is now unused. Part of task #583.
+
 ## [0.15.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
