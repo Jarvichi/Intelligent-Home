@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.0] - 2026-12-15
+- A check that fails quickly (the vision agent did not answer, connection reset) is tried up to 3 times (waits 5 s and 20 s), as long as the picture is still fresh. A timeout or a spend cap is not retried.
+- If it still fails, live mode posts one warning line to the Discord channel ("could not run on the front door camera picture") so a missed picture is never silent. Missed on 15 Dec: the 15:09 front door picture.
+
 ## [0.7.0] - 2026-12-14
 - The verdicts table has a new "Picture sent" column: a small copy of the exact picture the AI was shown for each verdict; tap it to open it full size. Copies are kept in the add-on's own `/data/pics` (newest 200), because the original pictures are cleaned up after a few days. Verdicts from before this version show "No picture kept".
 - Pictures are only served to the add-on's own ingress page (`/api/pic/<name>`, names checked), never on the API port.
