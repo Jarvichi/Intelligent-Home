@@ -51,7 +51,15 @@
     t.id = id; t.setAttribute('noun', 'songs'); t.setAttribute('sort', 'n'); t.setAttribute('dir', 'asc');
     t.columns = [{ key: 'n', label: '#', searchable: false, render: (x) => String(x.n + 1) }, { key: 'title', label: 'Title', primary: true }, { key: 'artist', label: 'Artist' }];
     t.rowId = (x) => x.id;
-    wrap.append(panel, t, msg);
+    const rm = document.createElement('ih-button'); rm.setAttribute('variant', 'quiet'); rm.textContent = 'Remove this playlist';
+    rm.addEventListener('click', () => {
+      if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = 'Tap again to remove'; return; }
+      rm.textContent = 'Removing…';
+      fetch('api/playlist/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: r.name }) })
+        .then((x) => { if (!x.ok) throw new Error(String(x.status)); return results(); })
+        .catch(() => { rm.dataset.sure = ''; rm.textContent = 'Could not remove. Try again.'; });
+    });
+    wrap.append(panel, t, msg, rm);
     getJson('api/playlist?name=' + encodeURIComponent(r.name) + '&offset=0&limit=5000').then((j) => {
       const got = Array.isArray(j.tracks) ? j.tracks : [];
       t.rows = got.map((x, i) => ({ id: i, n: i, title: x[0], artist: x[1] || '' }));

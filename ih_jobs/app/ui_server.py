@@ -34,6 +34,15 @@ def playlists_payload(data_dir=None):
   rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'))
  except Exception: return {'available':False}
  return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated'])} for r in rows]}
+def playlist_remove(body,data_dir=None):
+ """POST /api/playlist/remove {name}: delete one stored playlist and its songs. Returns (http_code, dict)."""
+ name=str((body or {}).get('name') or '')[:200] if isinstance(body,dict) else ''
+ if not name: return 400,{'ok':False,'error':'Bad request.'}
+ try:
+  from plugins import apple_music
+  found=apple_music.delete_playlist(os.path.join(data_dir or DATA,'apple_music'),name)
+ except Exception: return 503,{'ok':False,'error':'Could not remove the playlist.'}
+ return (200,{'ok':True}) if found else (404,{'ok':False,'error':'No such playlist.'})
 def plan_check_payload(data_dir=None):
  """Outside-AI plan check card: per AI and month, how many plans named something that does not exist. Counts only."""
  try:
@@ -198,13 +207,14 @@ class Handler(BaseHTTPRequestHandler):
   self.reply(200,body,typ)
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
-  if self.path.split('?',1)[0]!='/api/battery/stock': return self.send_error(404)
+  route=self.path.split('?',1)[0]
+  if route not in ('/api/battery/stock','/api/playlist/remove'): return self.send_error(404)
   try:
    n=int(self.headers.get('Content-Length') or 0)
-   if n<=0 or n>1024: raise ValueError
+   if n<=0 or n>(4096 if route=='/api/playlist/remove' else 1024): raise ValueError
    body=json.loads(self.rfile.read(n))
   except Exception: return self.reply(400,b'{"ok":false,"error":"Bad request."}','application/json; charset=utf-8')
-  code,out=stock_change(body)
+  code,out=playlist_remove(body) if route=='/api/playlist/remove' else stock_change(body)
   self.reply(code,json.dumps(out).encode(),'application/json; charset=utf-8')
  def reply(self,code,body,typ):
   self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
