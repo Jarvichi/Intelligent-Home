@@ -125,6 +125,7 @@
       ['Runs', job.runs], ['Errors', job.errors],
       ['Last error', job.last_error ? job.last_error : 'None']
     ]));
+    if (!job.family) { const a = el('a', '', 'Open this job\'s page'); a.href = 'job?name=' + encodeURIComponent(job.name); wrap.append(el('p', 'ih-metadata')); wrap.lastChild.append(a); }
     if (trust && job.name === trustName()) wrap.append(trustDetail());
     return wrap;
   }
