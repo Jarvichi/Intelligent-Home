@@ -164,3 +164,68 @@ class BatteryPayloadTests(unittest.TestCase):
         from datetime import date
         out = ui_server.battery_payload(None, 'x', 'weird', date(2026, 12, 11))
         self.assertEqual((out['forecast'], out['swap_log'], out['mode']), ([], [], 'unknown'))
+
+
+class PropertyRouteTests(unittest.TestCase):
+    """property_alert page: saved search, pause switch, kept results, refresh (no DMs)."""
+    SEARCH = {'area': 'Testville', 'min_price': 100000, 'max_price': 400000, 'min_beds': 2, 'radius': 3.0, 'added_days': 7}
+
+    def setUp(self):
+        import tempfile
+        self.d = tempfile.mkdtemp()
+
+    def test_empty_payload(self):
+        p = ui_server.property_payload(self.d)
+        self.assertEqual((p['available'], p['search'], p['paused'], p['rows']), (True, None, None, []))
+        self.assertIn(3.0, p['radii'])
+
+    def test_save_search_validates_and_never_echoes_area_in_errors(self):
+        code, out = ui_server.property_search(dict(self.SEARCH), self.d)
+        self.assertEqual(code, 200)
+        self.assertEqual(ui_server.property_payload(self.d)['search'], self.SEARCH)
+        for bad in ({}, dict(self.SEARCH, radius=2.0), dict(self.SEARCH, added_days=5), dict(self.SEARCH, area=''), dict(self.SEARCH, max_price=True), 'x', None):
+            code, out = ui_server.property_search(bad, self.d)
+            self.assertEqual((code, out['ok']), (400, False))
+            self.assertNotIn('Testville', json.dumps(out))
+        self.assertEqual(ui_server.property_payload(self.d)['search'], self.SEARCH)
+
+    def test_pause_needs_a_real_boolean(self):
+        for bad in ({}, {'paused': 'yes'}, {'paused': 1}, None, []):
+            self.assertEqual(ui_server.property_pause(bad, self.d)[0], 400)
+        self.assertEqual(ui_server.property_pause({'paused': True}, self.d), (200, {'ok': True, 'paused': True}))
+        self.assertIs(ui_server.property_payload(self.d)['paused'], True)
+        ui_server.property_pause({'paused': False}, self.d)
+        self.assertIs(ui_server.property_payload(self.d)['paused'], False)
+
+    def test_refresh_stores_snapshot_sends_nothing_and_payload_reads_it(self):
+        from datetime import datetime, timezone
+        U = 'https://www.rightmove.co.uk/properties/'
+        row = {'id': '7', 'price': 250000, 'price_text': '£250,000', 'beds': 2, 'type': 'Flat', 'address': 'A Road', 'url': U + '7', 'added': '2026-12-10', 'update': 'price_reduced'}
+
+        class Http:
+            calls = []
+            def get_json(self, url, headers=None, timeout=0):
+                self.calls.append(url)
+                return {'ok': True, 'data': {'configured': True, 'cached': True, 'listings': [row, {'id': '8', 'url': 'https://evil.example/8'}], 'search': {'search_id': 'h'}}}
+        http = Http()
+        ui_server.property_search(dict(self.SEARCH), self.d)
+        code, out = ui_server.property_refresh({}, self.d, http=http, options={'data_url': 'http://hub:1', 'data_token': 't'}, now=datetime(2026, 12, 15, tzinfo=timezone.utc))
+        self.assertEqual((code, out), (200, {'ok': True, 'count': 1}))
+        self.assertIn('area=Testville', http.calls[0])
+        p = ui_server.property_payload(self.d)
+        self.assertEqual([(r['id'], r['status'], r['price']) for r in p['rows']], [('7', 'price_cut', 250000)])
+        self.assertIs(p['cached'], True)
+        self.assertEqual(http.calls.__len__(), 1)
+        ui_server.property_payload(self.d)
+        self.assertEqual(len(http.calls), 1)                      # opening the page never calls the hub
+
+    def test_refresh_without_options_or_hub_fails_cleanly(self):
+        self.assertEqual(ui_server.property_refresh({}, self.d, options={})[0], 502)
+        import unittest.mock
+        with unittest.mock.patch.dict(os.environ, {'IHJ_OPTIONS': os.path.join(self.d, 'missing.json')}):
+            self.assertEqual(ui_server.property_refresh({}, self.d, options=None, http=object())[0], 503)   # no options file
+
+    def test_routes_are_wired(self):
+        src = open(os.path.join(HERE, '..', 'app', 'ui_server.py')).read()
+        for r in ('/api/property/search', '/api/property/pause', '/api/property/refresh'):
+            self.assertIn(r, src)

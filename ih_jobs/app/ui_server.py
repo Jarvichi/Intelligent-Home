@@ -57,6 +57,51 @@ def playlist_payload(name,offset=0,limit=50,data_dir=None):
   total,tracks=apple_music.read_tracks(os.path.join(data_dir or DATA,'apple_music'),str(name)[:200],offset,limit)
  except Exception: return {'available':False}
  return {'available':total>0,'name':str(name)[:200],'songs':total,'offset':max(0,int(offset)),'tracks':[[str(t)[:300],str(a)[:300]] for t,a in tracks]}
+PROPERTY_ERR={'ok':False,'error':'Property alert is not available.'}
+def _prop_folder(data_dir=None): return os.path.join(data_dir or DATA,'property_alert')
+def property_payload(data_dir=None):
+ """GET /api/property: the property_alert saved search, pause switch and last fetched listings, read from the plugin's own database only (never calls the hub)."""
+ try:
+  from plugins import property_alert as pa
+  snap=pa.read_snapshot(_prop_folder(data_dir))
+ except Exception: return {'available':False}
+ rows=[{'id':str(r.get('id') or '')[:12],'address':str(r.get('address') or '')[:160],'price':r['price'] if isinstance(r.get('price'),int) and not isinstance(r.get('price'),bool) else None,
+  'price_text':str(r.get('price_text') or '')[:30],'beds':r['beds'] if isinstance(r.get('beds'),int) and not isinstance(r.get('beds'),bool) else None,'type':str(r.get('type') or '')[:40],
+  'added':str(r.get('added') or '')[:10],'status':r['state'] if r.get('state') in ('new','price_cut','listed','alerted') else 'listed','url':str(r.get('url') or '')[:120]} for r in snap['rows']]
+ return {'available':True,'search':snap['search'],'paused':snap['paused'],'radii':list(pa.RADII),'added_choices':list(pa.ADDED_DAYS),'fetched_at':snap['fetched_at'],'cached':snap['cached'],'rows':rows}
+def property_search(body,data_dir=None):
+ """POST /api/property/search {area, min_price, max_price, min_beds, radius, added_days}: validate and save the search. Returns (http_code, dict). The area is never logged or echoed."""
+ try:
+  from plugins import property_alert as pa
+  o=pa.save_search(_prop_folder(data_dir),body)
+ except ValueError as e: return 400,{'ok':False,'error':str(e)[:160]}
+ except Exception: return 503,PROPERTY_ERR
+ return 200,{'ok':True,'search':o}
+def property_pause(body,data_dir=None):
+ """POST /api/property/pause {paused: true|false}. Returns (http_code, dict)."""
+ v=body.get('paused') if isinstance(body,dict) else None
+ if not isinstance(v,bool): return 400,{'ok':False,'error':'Bad request.'}
+ try:
+  from plugins import property_alert as pa
+  pa.set_paused(_prop_folder(data_dir),v)
+ except Exception: return 503,PROPERTY_ERR
+ return 200,{'ok':True,'paused':v}
+def property_refresh(body=None,data_dir=None,http=None,options=None,now=None):
+ """POST /api/property/refresh: fetch the saved search once (the hub caches), store the snapshot. Sends no DMs. Returns (http_code, dict)."""
+ from types import SimpleNamespace
+ from datetime import datetime,timezone
+ try:
+  from plugins import property_alert as pa
+  if http is None:
+   from ihlib.http import Http
+   http=Http()
+  if options is None:
+   with open(os.environ.get('IHJ_OPTIONS','/data/options.json')) as f: options=json.load(f)
+  ctx=SimpleNamespace(http=http,option=lambda n:'' if (options or {}).get(n) is None else str(options[n]),log=lambda *a:None,now=now or datetime.now(timezone.utc),
+   state=SimpleNamespace(folder=_prop_folder(data_dir)),dry=False)
+  ok,n=pa.refresh(ctx)
+ except Exception: return 503,PROPERTY_ERR
+ return (200,{'ok':True,'count':n}) if ok else (502,{'ok':False,'error':'The data hub did not give an answer. Showing the last saved results.'})
 SCHEDULE_KINDS=('daily','every','service','event')
 def clean_schedule(value):
  """Keep only the plain schedule fields the page shows."""
@@ -197,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
    out=playlist_payload((q.get('name') or [''])[0],num('offset',0),num('limit',50)); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/playlists':
    out=playlists_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/property':
+   out=property_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/plan-check':
    out=plan_check_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)
@@ -208,13 +255,15 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
   route=self.path.split('?',1)[0]
-  if route not in ('/api/battery/stock','/api/playlist/remove'): return self.send_error(404)
+  big={'/api/playlist/remove','/api/property/search','/api/property/pause','/api/property/refresh'}
+  if route!='/api/battery/stock' and route not in big: return self.send_error(404)
   try:
    n=int(self.headers.get('Content-Length') or 0)
-   if n<=0 or n>(4096 if route=='/api/playlist/remove' else 1024): raise ValueError
+   if n<=0 or n>(4096 if route in big else 1024): raise ValueError
    body=json.loads(self.rfile.read(n))
   except Exception: return self.reply(400,b'{"ok":false,"error":"Bad request."}','application/json; charset=utf-8')
-  code,out=playlist_remove(body) if route=='/api/playlist/remove' else stock_change(body)
+  fn={'/api/playlist/remove':playlist_remove,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh}.get(route,stock_change)
+  code,out=fn(body)
   self.reply(code,json.dumps(out).encode(),'application/json; charset=utf-8')
  def reply(self,code,body,typ):
   self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)

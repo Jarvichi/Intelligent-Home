@@ -13,8 +13,8 @@ def L(i, price=300000, beds=3, added='2026-12-10', update='new', addr='High Stre
 
 
 class Http:
-    def __init__(self, listings, sid='abc', ok=True, configured=True, stale=False):
-        self.doc = {'ok': ok, 'data': {'configured': configured, 'listings': listings, 'search': {'search_id': sid}, 'stale': stale, 'notice': 'n'}}
+    def __init__(self, listings, sid='abc', ok=True, configured=True, stale=False, ident=None):
+        self.doc = {'ok': ok, 'data': {'configured': configured, 'listings': listings, 'search': dict({'search_id': sid}, **({'identifier': ident} if ident else {})), 'stale': stale, 'notice': 'n'}}
         self.calls, self.err = [], None
     def get_json(self, url, headers=None, timeout=0):
         self.calls.append((url, headers))
@@ -157,6 +157,92 @@ class T(unittest.TestCase):
         self.assertFalse(pa.run(self.ctx(Http([]), user_id='')))
         c = self.ctx(Http([])); c.option = lambda n: ''
         self.assertFalse(pa.run(c))
+
+    SEARCH = {'area': 'Testville', 'min_price': 0, 'max_price': 400000, 'min_beds': 2, 'radius': 3.0, 'added_days': 7}
+
+    def test_search_id_vector(self):
+        import hashlib, json
+        want = hashlib.sha1(json.dumps(['testville', 0, 400000, 2, 3.0, 7], sort_keys=True).encode()).hexdigest()[:10]
+        self.assertEqual(pa.search_id(self.SEARCH), want)
+        self.assertEqual(want, pa.search_id(self.SEARCH, None))
+        self.assertNotEqual(pa.search_id(self.SEARCH, 'REGION^1'), want)             # the hub's identifier wins over the area text
+        self.assertEqual(pa.search_id(self.SEARCH, 'REGION^1'), hashlib.sha1(json.dumps(['REGION^1', 0, 400000, 2, 3.0, 7], sort_keys=True).encode()).hexdigest()[:10])
+
+    def test_clean_override_rules(self):
+        self.assertEqual(pa.clean_override({'area': ' Testville '})['radius'], 3.0)
+        for bad in ({}, {'area': 'x', 'radius': 2}, {'area': 'x', 'added_days': 5}, {'area': 'x', 'min_beds': 99}, {'area': 'x', 'max_price': True}):
+            with self.assertRaises(ValueError):
+                pa.clean_override(bad, strict=True)
+            self.assertEqual(pa.clean_override(bad), {})
+
+    def test_saved_search_is_sent_as_query_params(self):
+        pa.save_search(self.d, self.SEARCH)
+        h = Http([L(1)])
+        pa.run(self.ctx(h))
+        url = h.calls[0][0]
+        self.assertTrue(url.startswith('http://hub:8870/data/property_search?'))
+        for part in ('area=Testville', 'max_price=400000', 'min_beds=2', 'radius=3.0', 'added_days=7', 'min_price=0'):
+            self.assertIn(part, url)
+
+    def test_no_saved_search_falls_back_to_a_plain_call_and_hub_search_id(self):
+        h = Http([L(1)], sid='hub1')
+        pa.run(self.ctx(h))
+        self.assertEqual(h.calls[0][0], 'http://hub:8870/data/property_search')
+        self.assertEqual(pa._db(self.d).con.execute("SELECT value FROM meta WHERE key='search_id'").fetchone()[0], 'hub1')
+
+    def test_own_search_id_used_and_change_rebaselines_silently(self):
+        pa.save_search(self.d, self.SEARCH)
+        pa.run(self.ctx(Http([L(1)], sid='whatever', ident='REGION^1')))
+        self.assertEqual(pa._db(self.d).con.execute("SELECT value FROM meta WHERE key='search_id'").fetchone()[0], pa.search_id(self.SEARCH, 'REGION^1'))
+        pa.run(self.ctx(Http([L(1), L(2)], ident='REGION^1')))
+        self.assertEqual(len(self.dc.sent), 1)                                          # same search: 2 is new
+        pa.save_search(self.d, dict(self.SEARCH, max_price=500000))
+        pa.run(self.ctx(Http([L(5), L(6)], ident='REGION^1')))
+        self.assertEqual(len(self.dc.sent), 0)                                          # search changed: quiet baseline
+        self.assertEqual(self.states(), {'5': 'baseline', '6': 'baseline'})
+
+    def test_local_pause_wins_once_set_and_hub_pause_applies_before(self):
+        pa.run(self.ctx(Http([L(1)])))
+        h = Http([L(1), L(2)]); h.doc['data']['paused'] = True
+        pa.run(self.ctx(h))
+        self.assertEqual(self.dc.sent, [])                                              # hub pause honoured while no local switch
+        pa.set_paused(self.d, False)
+        h = Http([L(1), L(2), L(3)]); h.doc['data']['paused'] = True
+        pa.run(self.ctx(h))
+        self.assertEqual(len(self.dc.sent), 1)                                          # local "on" overrides the hub flag; only 3 is new
+        pa.set_paused(self.d, True)
+        pa.run(self.ctx(Http([L(1), L(2), L(3), L(4)])))
+        self.assertEqual(len(self.dc.sent), 0)                                          # local pause with an unpaused hub
+        self.assertEqual(self.states()['4'], 'baseline')
+
+    def test_snapshot_is_written_with_statuses(self):
+        pa.run(self.ctx(Http([L(1)])))
+        pa.run(self.ctx(Http([L(1), L(2), L(3, update='price_reduced')])))
+        snap = pa.read_snapshot(self.d)
+        self.assertEqual({r['id']: r['state'] for r in snap['rows']}, {'1': 'listed', '2': 'alerted', '3': 'alerted'})
+        self.assertIsNotNone(snap['fetched_at'])
+
+    def test_refresh_sends_nothing_and_rebaselines_only_on_change(self):
+        pa.save_search(self.d, self.SEARCH)
+        ok, n = pa.refresh(self.ctx(Http([L(1)])))
+        self.assertEqual((ok, n, self.dc.sent), (True, 1, []))
+        self.assertEqual(self.states(), {'1': 'baseline'})
+        ok, n = pa.refresh(self.ctx(Http([L(1), L(2)])))
+        self.assertEqual((self.dc.sent, self.states()), ([], {'1': 'baseline'}))         # unchanged search: no re-baseline, no DM
+        self.assertEqual(len(pa.read_snapshot(self.d)['rows']), 2)
+        self.assertFalse(pa.refresh(self.ctx(Http([], ok=False)))[0])
+
+    def test_dry_writes_no_snapshot(self):
+        pa.run(self.ctx(Http([L(1)])))
+        pa.run(self.ctx(Http([L(1), L(2)]), dry=True))
+        self.assertEqual([r['id'] for r in pa.read_snapshot(self.d)['rows']], ['1'])
+
+    def test_old_database_gets_the_new_table(self):
+        import sqlite3
+        c = sqlite3.connect(os.path.join(self.d, pa.DB_NAME)); c.close()
+        pa._DBS.clear()
+        pa.run(self.ctx(Http([L(1)])))
+        self.assertEqual(pa.read_snapshot(self.d)['rows'][0]['id'], '1')
 
     def test_logs_never_hold_addresses(self):
         pa.run(self.ctx(Http([L(1)]))); pa.run(self.ctx(Http([L(1), L(2, addr='Secret Lane')])))
