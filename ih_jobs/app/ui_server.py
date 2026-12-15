@@ -3,7 +3,7 @@ import json, os, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text()); PEER='172.30.32.2'
-ASSETS={'/ih-patterns.css':'ih-patterns.css','/':'index.html','/index.html':'index.html','/batteries.css':'batteries.css','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css','/ui.js':'ui.js','/batteries':'batteries.html','/plugins':'plugins.html','/plugins.html':'plugins.html','/plugins.js':'plugins.js','/plugins.css':'plugins.css','/batteries.html':'batteries.html','/batteries.js':'batteries.js','/jobs-logic.js':'jobs-logic.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css'}
+ASSETS={'/ih-patterns.css':'ih-patterns.css','/':'index.html','/index.html':'index.html','/batteries.css':'batteries.css','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css','/ui.js':'ui.js','/batteries':'batteries.html','/job':'job.html','/job.html':'job.html','/job.js':'job.js','/batteries.html':'batteries.html','/batteries.js':'batteries.js','/jobs-logic.js':'jobs-logic.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js', '/ih-section-tabs.js': 'ih-section-tabs.js', '/ih-section-tabs.css': 'ih-section-tabs.css'}
 
 DATA=os.environ.get('IHJ_DATA','/data')
 def trust_payload(data_dir=None):

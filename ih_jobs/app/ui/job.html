@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Job · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-section-tabs.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  </head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Batteries"></ih-nav>
+  <ih-section-tabs data-current="jobs"></ih-section-tabs>
+  <ih-app class="jb-app">
+    <main class="jb-main">
+      <div class="ih-page-heading"><h1 id="title">Job</h1></div>
+      <p id="lede" class="jb-lede"></p>
+      <p class="ih-metadata"><a href="./">Back to Jobs</a></p>
+      <ih-card class="jb-card" heading="Overview">
+        <p id="ov-state" class="jb-sub" role="status">Loading…</p>
+        <dl id="ov" class="ih-metadata"></dl>
+      </ih-card>
+      <ih-card class="jb-card" heading="Results">
+        <p id="res-state" class="jb-sub" role="status">Loading…</p>
+        <p id="res-rows" class="ih-metadata"></p>
+        <p id="res-note" class="ih-metadata"></p>
+      </ih-card>
+      <footer class="jb-footer"><span>INTELLIGENT HOME</span><span>Local add-on page</span></footer>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-section-tabs.js"></script>
+  <script src="jobs-logic.js"></script>
+  <script src="job.js"></script>
+</body>
+</html>
