@@ -164,9 +164,8 @@
     }
     const paused = j.paused === true;
     F.pause.textContent = paused ? 'Resume alert' : 'Pause alert';
-    F.pstate.textContent = (paused ? 'Paused: no messages are sent. New homes are still recorded as seen, so resuming does not flood you.'
-      : 'On: the alert checks about twice a day and sends one Discord message per new home.') + (j.paused === null ? ' (The switch has not been set here yet; the Data add-on\u2019s old switch still applies.)' : '') +
-      (s ? '' : ' No search is saved here yet, so the Data add-on\u2019s search is used until you save one.');
+    F.pstate.textContent = !s ? 'No search saved yet. Enter the area and save to start the alert.' : paused ? 'Paused: no messages are sent. New homes are still recorded as seen, so resuming does not flood you.'
+      : 'On: the alert checks about twice a day and sends one Discord message per new home.';
     F.info.textContent = j.fetched_at ? 'Updated ' + stamp(j.fetched_at) + (j.cached ? ' (kept answer from the data hub, no new call upstream)' : ' (fresh from the data hub)') + '. Opening this page never calls the hub; use Refresh now.' : 'Updated: never (No data). Use Refresh now.';
   }
   function propFields(rows) {

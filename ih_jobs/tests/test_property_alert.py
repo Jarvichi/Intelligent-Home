@@ -35,6 +35,7 @@ class T(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.logs = []
+        pa.save_search(self.d, self.SEARCH)
 
     def ctx(self, http, dry=False, discord=None, **s):
         self.dc = discord or Discord(dry)
@@ -52,10 +53,11 @@ class T(unittest.TestCase):
 
     def test_paused_sends_nothing_records_seen_and_resume_does_not_flood(self):
         pa.run(self.ctx(Http([L(1)])))
-        h = Http([L(1), L(2), L(3)]); h.doc['data']['paused'] = True
-        self.assertTrue(pa.run(self.ctx(h)))
+        pa.set_paused(self.d, True)
+        self.assertTrue(pa.run(self.ctx(Http([L(1), L(2), L(3)]))))
         self.assertEqual(self.dc.sent, [])
         self.assertEqual(self.states(), {'1': 'baseline', '2': 'baseline', '3': 'baseline'})
+        pa.set_paused(self.d, False)
         self.assertTrue(pa.run(self.ctx(Http([L(1), L(2), L(3)]))))                    # resumed: the same listings are not new
         self.assertEqual(self.dc.sent, [])
         pa.run(self.ctx(Http([L(1), L(2), L(3), L(4)])))
@@ -66,16 +68,18 @@ class T(unittest.TestCase):
         d = Discord(); d.fail = True
         pa.run(self.ctx(Http([L(1), L(2)]), discord=d))
         self.assertEqual(self.states()['2'], 'pending')
-        h = Http([L(1), L(2)]); h.doc['data']['paused'] = True
+        pa.set_paused(self.d, True)
+        h = Http([L(1), L(2)])
         pa.run(self.ctx(h, dry=True))
         self.assertEqual(self.states()['2'], 'pending')
         pa.run(self.ctx(h))
         self.assertEqual((self.states()['2'], self.dc.sent), ('baseline', []))
 
     def test_search_change_while_paused_still_baselines_quietly(self):
-        pa.run(self.ctx(Http([L(1)], sid='a')))
-        h = Http([L(8), L(9)], sid='b'); h.doc['data']['paused'] = True
-        pa.run(self.ctx(h))
+        pa.run(self.ctx(Http([L(1)])))
+        pa.set_paused(self.d, True)
+        pa.save_search(self.d, dict(self.SEARCH, max_price=500000))
+        pa.run(self.ctx(Http([L(8), L(9)])))
         self.assertEqual(self.states(), {'8': 'baseline', '9': 'baseline'})
 
     def test_new_listing_alerted_once_only(self):
@@ -88,7 +92,7 @@ class T(unittest.TestCase):
         self.assertEqual(text, '\U0001f3e0 New: £375,000, 4 bed terraced\nSilver Street\n' + U + '2')
         self.assertEqual(sum(1 for c in text if ord(c) > 0x2000), 1)           # one emoji
         pa.run(self.ctx(h)); self.assertEqual(self.dc.sent, [])                  # second run: nothing again
-        self.assertEqual(h.calls[0][0], 'http://hub:8870/data/property_search')
+        self.assertTrue(h.calls[0][0].startswith('http://hub:8870/data/property_search?'))
         self.assertEqual(h.calls[0][1], {'Authorization': 'Bearer tok-secret'})
 
     def test_gone_then_back_not_alerted_again(self):
@@ -103,11 +107,12 @@ class T(unittest.TestCase):
         self.assertIn('Price cut', self.dc.sent[0][1])
 
     def test_search_change_rebaselines_silently(self):
-        pa.run(self.ctx(Http([L(1)], sid='a')))
-        pa.run(self.ctx(Http([L(1), L(2), L(3)], sid='b')))
+        pa.run(self.ctx(Http([L(1)])))
+        pa.save_search(self.d, dict(self.SEARCH, min_beds=3))
+        pa.run(self.ctx(Http([L(1), L(2), L(3)])))
         self.assertEqual(self.dc.sent, [])
         self.assertEqual(self.states(), {'1': 'baseline', '2': 'baseline', '3': 'baseline'})
-        pa.run(self.ctx(Http([L(1), L(2), L(3), L(4)], sid='b'))); self.assertEqual(len(self.dc.sent), 1)
+        pa.run(self.ctx(Http([L(1), L(2), L(3), L(4)]))); self.assertEqual(len(self.dc.sent), 1)
 
     def test_flood_cap_sends_newest_and_summary(self):
         pa.run(self.ctx(Http([L(1)])))
@@ -130,7 +135,7 @@ class T(unittest.TestCase):
 
     def test_dry_writes_nothing_and_shows_sample(self):
         self.assertTrue(pa.run(self.ctx(Http([L(1), L(2, added='2026-12-12')]), dry=True)))
-        self.assertFalse(os.path.exists(os.path.join(self.d, pa.DB_NAME)))
+        self.assertEqual((self.states(), pa.read_snapshot(self.d)['rows']), ({}, []))      # dry recorded nothing
         self.assertEqual(self.dc.sent, [])
         self.assertEqual(len(self.dc.logged), 1); self.assertIn(U + '2', self.dc.logged[0])        # sample = the newest
         self.assertTrue(any('DRY' in x and 'record 2' in x for x in self.logs))
@@ -145,7 +150,7 @@ class T(unittest.TestCase):
             self.assertFalse(pa.run(self.ctx(h)))
         h = Http([L(1)]); h.err = OSError('down')
         self.assertFalse(pa.run(self.ctx(h)))
-        self.assertFalse(os.path.exists(os.path.join(self.d, pa.DB_NAME)))
+        self.assertEqual((self.states(), pa.read_snapshot(self.d)['rows']), ({}, []))      # nothing recorded
         self.assertFalse(any('tok-secret' in x for x in self.logs))
 
     def test_bad_rows_ignored_and_link_must_be_rightmove(self):
@@ -176,7 +181,6 @@ class T(unittest.TestCase):
             self.assertEqual(pa.clean_override(bad), {})
 
     def test_saved_search_is_sent_as_query_params(self):
-        pa.save_search(self.d, self.SEARCH)
         h = Http([L(1)])
         pa.run(self.ctx(h))
         url = h.calls[0][0]
@@ -184,14 +188,19 @@ class T(unittest.TestCase):
         for part in ('area=Testville', 'max_price=400000', 'min_beds=2', 'radius=3.0', 'added_days=7', 'min_price=0'):
             self.assertIn(part, url)
 
-    def test_no_saved_search_falls_back_to_a_plain_call_and_hub_search_id(self):
-        h = Http([L(1)], sid='hub1')
-        pa.run(self.ctx(h))
-        self.assertEqual(h.calls[0][0], 'http://hub:8870/data/property_search')
-        self.assertEqual(pa._db(self.d).con.execute("SELECT value FROM meta WHERE key='search_id'").fetchone()[0], 'hub1')
+    def test_no_saved_search_is_not_set_up_and_does_nothing(self):
+        import shutil
+        shutil.rmtree(self.d); os.makedirs(self.d); pa._DBS.clear()
+        h = Http([L(1)])
+        self.assertTrue(pa.run(self.ctx(h)))
+        self.assertEqual((h.calls, self.dc.sent), ([], []))
+        self.assertFalse(os.path.exists(os.path.join(self.d, pa.DB_NAME)))
+        self.assertTrue(any('not set up' in x for x in self.logs))
+        self.assertEqual(pa.refresh(self.ctx(h)), (False, 0))
+        self.assertEqual(h.calls, [])
+        self.assertIs(pa.read_snapshot(self.d)['paused'], False)
 
     def test_own_search_id_used_and_change_rebaselines_silently(self):
-        pa.save_search(self.d, self.SEARCH)
         pa.run(self.ctx(Http([L(1)], sid='whatever', ident='REGION^1')))
         self.assertEqual(pa._db(self.d).con.execute("SELECT value FROM meta WHERE key='search_id'").fetchone()[0], pa.search_id(self.SEARCH, 'REGION^1'))
         pa.run(self.ctx(Http([L(1), L(2)], ident='REGION^1')))
@@ -201,18 +210,14 @@ class T(unittest.TestCase):
         self.assertEqual(len(self.dc.sent), 0)                                          # search changed: quiet baseline
         self.assertEqual(self.states(), {'5': 'baseline', '6': 'baseline'})
 
-    def test_local_pause_wins_once_set_and_hub_pause_applies_before(self):
+    def test_pause_is_the_local_switch_only_and_defaults_to_not_paused(self):
         pa.run(self.ctx(Http([L(1)])))
-        h = Http([L(1), L(2)]); h.doc['data']['paused'] = True
+        h = Http([L(1), L(2)]); h.doc['data']['paused'] = True          # a hub flag is ignored now
         pa.run(self.ctx(h))
-        self.assertEqual(self.dc.sent, [])                                              # hub pause honoured while no local switch
-        pa.set_paused(self.d, False)
-        h = Http([L(1), L(2), L(3)]); h.doc['data']['paused'] = True
-        pa.run(self.ctx(h))
-        self.assertEqual(len(self.dc.sent), 1)                                          # local "on" overrides the hub flag; only 3 is new
+        self.assertEqual(len(self.dc.sent), 1)
         pa.set_paused(self.d, True)
         pa.run(self.ctx(Http([L(1), L(2), L(3), L(4)])))
-        self.assertEqual(len(self.dc.sent), 0)                                          # local pause with an unpaused hub
+        self.assertEqual(len(self.dc.sent), 0)
         self.assertEqual(self.states()['4'], 'baseline')
 
     def test_snapshot_is_written_with_statuses(self):
@@ -223,7 +228,6 @@ class T(unittest.TestCase):
         self.assertIsNotNone(snap['fetched_at'])
 
     def test_refresh_sends_nothing_and_rebaselines_only_on_change(self):
-        pa.save_search(self.d, self.SEARCH)
         ok, n = pa.refresh(self.ctx(Http([L(1)])))
         self.assertEqual((ok, n, self.dc.sent), (True, 1, []))
         self.assertEqual(self.states(), {'1': 'baseline'})

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.11] - 2026-12-15
+- Hard cutover (Andrew 15 Dec 2026, task #677): the Jobs page is now the ONLY owner of the property search and pause. Removed from `property_alert`: the no-parameters fallback to the data hub's own saved search, the use of the hub's `search_id` and `paused` flag, and the "hub flag until the switch is set" pause logic. With no search saved the plugin logs `not set up` and does nothing; the pause switch is the plugin's own (default not paused). The Jobs page says "No search saved yet. Enter the area and save to start the alert." and `POST api/property/refresh` answers 400 with that text when nothing is saved. Kept: baseline on change, snapshot table, refresh, form, table.
+
 ## [0.46.10] - 2026-12-15
 - Property alert page (Andrew 15 Dec 2026): on a phone the form and text ran off the right edge; they now wrap inside the card. The Area box has a hint and example saying what to type (a town, a postcode area or a Rightmove identifier). No behaviour change.
 

@@ -92,6 +92,8 @@ def property_refresh(body=None,data_dir=None,http=None,options=None,now=None):
  from datetime import datetime,timezone
  try:
   from plugins import property_alert as pa
+  if not os.path.exists(os.path.join(_prop_folder(data_dir),pa.DB_NAME)) or not pa.read_search(pa.get_meta(pa._db(_prop_folder(data_dir)))):
+   return 400,{'ok':False,'error':'No search saved yet. Enter the area and save to start the alert.'}
   if http is None:
    from ihlib.http import Http
    http=Http()
