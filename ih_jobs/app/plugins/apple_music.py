@@ -12,6 +12,7 @@ from ihlib import db as ihdb
 NAME = 'apple_music'
 SCHEDULE = {'kind': 'event'}
 DEFAULTS = {'max_playlists': 200, 'max_songs': 5000}
+EVENT_MAX = 2000000   # a long playlist is well over the 16 KB default (Andrew's first full send: 'body too large')
 SEP = ' || '
 DB_NAME = 'apple_music.db'
 MIGRATIONS = [

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [0.46.4] - 2026-12-15
+- Fix: `POST /plugin/apple_music/event` answered 'body too large' for a real playlist (limit 16 KB). An event plugin can now set its own `EVENT_MAX` (bytes); `apple_music` allows 2 MB. Other plugins keep 16 KB.
 - `apple_music`: when a call is ignored, the log now says which part was missing (playlist name present or EMPTY, number of song lines, and the names of the JSON fields received). Field names only, never playlist or song names. Nothing else changes.
 
 ## [0.46.3] - 2026-12-15
