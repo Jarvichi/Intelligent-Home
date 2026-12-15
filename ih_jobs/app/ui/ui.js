@@ -1,5 +1,5 @@
 /* Jobs page: layout and data wiring only. Everything visible is a shared component from ih_ui (ih-elements.js).
-   Reads api/status, api/jobs, api/trust, api/github-issues and api/playlists (same origin, relative). Every value is rendered with textContent. */
+   Reads api/status, api/jobs, api/trust, api/github-issues, api/playlists and api/plan-check (same origin, relative). Every value is rendered with textContent. */
 (() => {
   'use strict';
   const L = window.JobsLogic, E = window.IHElements;
@@ -246,6 +246,15 @@
     $('pl-rows').replaceChildren(...rows.flatMap((r) => [document.createTextNode(r.name + ': ' + r.songs + ' songs, received ' + new Date(r.updated * 1000).toLocaleString()), document.createElement('br')]));
   }
 
+  async function pcCard() {
+    const card = $('pc-card');
+    let j = null;
+    try { j = await getJson('api/plan-check'); } catch (e) { j = null; }
+    if (!j || !j.available) { card.hidden = true; return; }
+    card.hidden = false;
+    $('pc-rows').replaceChildren(...(Array.isArray(j.rows) ? j.rows : []).flatMap((r) => [document.createTextNode(r.month + ' ' + r.agent + ': ' + r.plans + ' plans, ' + r.with_miss + ' name a missing entity, ' + r.claimed_miss + ' claim one, ' + r.unconfirmed + ' UNCONFIRMED, ' + r.reviewed + ' reviewed'), document.createElement('br')]));
+  }
+
   // "Open details" on a failing job: open that row (clearing a filter that hides it) and move focus to it.
   function openJob(name) {
     const row = table.rows.find((r) => r.name === name);
@@ -269,6 +278,6 @@
   render();
   refresh();
   trustCard();
-  ghCard(); plCard();
-  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); ghCard(); plCard(); } }, 30000);
+  ghCard(); plCard(); pcCard();
+  setInterval(() => { if (!document.hidden) { refresh(); trustCard(); ghCard(); plCard(); pcCard(); } }, 30000);
 })();
