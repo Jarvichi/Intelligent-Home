@@ -26,6 +26,25 @@
       rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => ({ id: r.name, name: r.name, songs: r.songs, updated: r.updated })),
       detail: (r) => songsTable(r)
     },
+    property_alert: {
+      api: 'api/property', noun: 'homes', sort: 'added', dir: 'desc',
+      empty: 'No data: no results are kept yet. Save a search and use Refresh now, or wait for the next alert check.',
+      note: 'Homes for sale from Rightmove through the Data hub: the last fetched list, with whether a message was sent. Status: New = not yet sent, Price cut = re-listed lower, Listed = seen, Alerted = message sent.',
+      columns: [
+        { key: 'address', label: 'Address', primary: true },
+        { key: 'price', label: 'Price', searchable: false, sortValue: (r) => (r.price === null ? -1 : r.price), render: (r) => r.price_text || money(r.price) },
+        { key: 'beds', label: 'Beds', searchable: false, sortValue: (r) => (r.beds === null ? -1 : r.beds), render: (r) => (r.beds === null ? '–' : String(r.beds)) },
+        { key: 'type', label: 'Type', render: (r) => r.type || '–' },
+        { key: 'added', label: 'Added', searchable: false, sortValue: (r) => r.added || '', render: (r) => day(r.added) },
+        { key: 'statusText', label: 'Status' },
+        { key: 'link', label: 'Rightmove', searchable: false, render: (r) => {
+          if (!safeLink(r.url)) return '–';
+          const a = el('a', '', 'Open'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
+        } }
+      ],
+      rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => Object.assign({}, r, { statusText: STATUS[r.status] || 'Listed' })),
+      onJson: propRender, fields: propFields
+    },
     plan_check: {
       api: 'api/plan-check', noun: 'months', sort: 'month', dir: 'desc',
       empty: 'No data: no plan has been checked yet.',
@@ -67,9 +86,94 @@
     }).catch(() => { msg.textContent = 'Could not read the songs.'; });
     return wrap;
   }
-  const NOTES = {
-    property_alert: 'The saved search (area, radius, price, bedrooms) and the pause switch are edited on the Data add-on, Property tab.'
+  const NOTES = {};
+
+  // ---- property_alert: saved search form, pause switch and the last fetched listings (api/property reads the plugin's own database; Refresh asks the data hub once) ----
+  const LINK = 'https://www.rightmove.co.uk/properties/';
+  const safeLink = (u) => typeof u === 'string' && u.startsWith(LINK) && /^[0-9]+$/.test(u.slice(LINK.length));
+  const STATUS = { new: 'New', price_cut: 'Price cut', listed: 'Listed', alerted: 'Alerted' };
+  const money = (v) => (typeof v === 'number' && isFinite(v) ? '£' + Math.round(v).toLocaleString('en-GB') : '–');
+  const day = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '–';
   };
+  async function postJson(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    let j = {};
+    try { j = await r.json(); } catch (e) { j = {}; }
+    if (!r.ok || j.ok === false) throw new Error(j.error || 'Request failed (' + r.status + ').');
+    return j;
+  }
+  const prop = { built: false, form: null, current: null };
+  function propSetup(j) {
+    const top = $('res-top'), field = (label, input) => { const l = el('label', 'prop-field'); l.append(el('span', '', label), input); return l; };
+    const input = (id, type, extra) => { const i = el('input'); i.id = id; i.type = type; Object.assign(i, extra || {}); return i; };
+    const select = (id, vals) => { const s = el('select'); s.id = id; for (const v of vals) { const o = el('option', '', String(v)); o.value = String(v); s.append(o); } return s; };
+    const f = el('form', 'prop-form'); f.autocomplete = 'off';
+    const area = input('f-area', 'text', { maxLength: 60, required: true });
+    const minp = input('f-min_price', 'number', { min: 0, max: 100000000, step: 1000, inputMode: 'numeric' });
+    const maxp = input('f-max_price', 'number', { min: 0, max: 100000000, step: 1000, inputMode: 'numeric' });
+    const beds = input('f-min_beds', 'number', { min: 0, max: 20, step: 1, inputMode: 'numeric' });
+    const rad = select('f-radius', j.radii || []), days = select('f-added_days', j.added_choices || []);
+    const save = document.createElement('ih-button'); save.textContent = 'Save search';
+    const note = el('span', 'ih-metadata'); note.setAttribute('role', 'status');
+    const row = el('div', 'prop-actions'); row.append(save, note);
+    f.append(field('Area or Rightmove identifier', area), field('Min price (£, 0 = any)', minp), field('Max price (£, 0 = any)', maxp), field('Min bedrooms (0 = any)', beds),
+      field('Radius (miles)', rad), field('Added within (days)', days), row);
+    save.addEventListener('click', () => { if (f.reportValidity()) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true })); });
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      note.textContent = 'Saving…';
+      try {
+        await postJson('api/property/search', { area: area.value, min_price: Number(minp.value || 0), max_price: Number(maxp.value || 0), min_beds: Number(beds.value || 0), radius: Number(rad.value), added_days: Number(days.value) });
+        note.textContent = 'Saved. Fetching the results (no messages are sent for a new search)…';
+        await postJson('api/property/refresh');
+        note.textContent = 'Saved.';
+      } catch (e) { note.textContent = e.message; }
+      prop.fill = true; results();
+    });
+    const pause = document.createElement('ih-button'); pause.setAttribute('variant', 'secondary');
+    pause.addEventListener('click', async () => {
+      const want = !(prop.current && prop.current.paused === true);
+      try { await postJson('api/property/pause', { paused: want }); } catch (e) { $('prop-pause-note').textContent = e.message; return; }
+      results();
+    });
+    const refresh = document.createElement('ih-button'); refresh.setAttribute('variant', 'secondary'); refresh.textContent = 'Refresh now';
+    refresh.addEventListener('click', async () => {
+      const n = $('prop-pause-note'); n.textContent = 'Asking the data hub…';
+      try { const r = await postJson('api/property/refresh'); n.textContent = 'Done: ' + r.count + ' homes.'; } catch (e) { n.textContent = e.message; }
+      results();
+    });
+    const pnote = el('span', 'ih-metadata'); pnote.id = 'prop-pause-note'; pnote.setAttribute('role', 'status');
+    const pstate = el('p', 'ih-metadata'); pstate.id = 'prop-pause-state';
+    const prow = el('div', 'prop-actions'); prow.append(pause, refresh, pnote);
+    const info = el('p', 'ih-metadata'); info.id = 'prop-info';
+    top.replaceChildren(f, pstate, prow, info);
+    prop.form = { area, minp, maxp, beds, rad, days, pause, pstate, info };
+    prop.built = true;
+  }
+  function propRender(j) {
+    if (!prop.built) propSetup(j);
+    prop.current = j;
+    const F = prop.form, s = j.search;
+    if (!prop.filled || prop.fill) {            // fill the form once, and again after a save; never while the page is polling (it would wipe typing)
+      F.area.value = s ? s.area : ''; F.minp.value = s ? s.min_price : 0; F.maxp.value = s ? s.max_price : 0; F.beds.value = s ? s.min_beds : 0;
+      F.rad.value = String(s ? s.radius : 3); F.days.value = String(s ? s.added_days : 7);
+      prop.filled = true; prop.fill = false;
+    }
+    const paused = j.paused === true;
+    F.pause.textContent = paused ? 'Resume alert' : 'Pause alert';
+    F.pstate.textContent = (paused ? 'Paused: no messages are sent. New homes are still recorded as seen, so resuming does not flood you.'
+      : 'On: the alert checks about twice a day and sends one Discord message per new home.') + (j.paused === null ? ' (The switch has not been set here yet; the Data add-on\u2019s old switch still applies.)' : '') +
+      (s ? '' : ' No search is saved here yet, so the Data add-on\u2019s search is used until you save one.');
+    F.info.textContent = j.fetched_at ? 'Updated ' + stamp(j.fetched_at) + (j.cached ? ' (kept answer from the data hub, no new call upstream)' : ' (fresh from the data hub)') + '. Opening this page never calls the hub; use Refresh now.' : 'Updated: never (No data). Use Refresh now.';
+  }
+  function propFields(rows) {
+    const uniq = (f) => Array.from(new Set(rows.map(f).filter((x) => x !== null && x !== undefined && x !== ''))).map(String);
+    const opt = (vals) => vals.map((v) => ({ value: v, label: v }));
+    const types = uniq((r) => r.type).sort(), beds = uniq((r) => r.beds).sort((a, b) => a - b), stat = uniq((r) => r.statusText).sort();
+    return [{ key: 'type', label: 'Type', options: opt(types) }, { key: 'beds', label: 'Bedrooms', options: opt(beds) }, { key: 'statusText', label: 'Status', options: opt(stat) }];
+  }
 
   const spec = RESULTS[name];
   if (spec) {
@@ -79,12 +183,16 @@
     if (spec.detail) table.detail = spec.detail;
   }
 
+  let fieldsKey = '';
   async function results() {
     if (!spec) { $('res-state').textContent = NOTES[name] ? '' : 'No extra results for this job yet.'; $('res-note').textContent = NOTES[name] || ''; return; }
     try {
-      const rows = spec.rows(await getJson(spec.api));
+      const json = await getJson(spec.api);
+      if (spec.onJson) spec.onJson(json);
+      const rows = spec.rows(json);
       $('res-state').textContent = rows.length ? '' : spec.empty;
       $('res-section').hidden = !rows.length;
+      if (spec.fields) { const f = spec.fields(rows), k = JSON.stringify(f); if (k !== fieldsKey) { fieldsKey = k; filterPanel.fields = f; } }
       table.rows = rows;
       $('res-note').textContent = spec.note;
     } catch (e) { $('res-state').textContent = 'Could not read the results.'; }
