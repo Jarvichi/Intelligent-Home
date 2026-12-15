@@ -1,4 +1,5 @@
 import json, os, sys, tempfile, time, unittest
+from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import main
 
@@ -100,8 +101,9 @@ class ParcelCheck(unittest.TestCase):
         orig, om = main.ask, main.layer_ready; main.ask = fn; main.layer_ready = lambda o: True
         done = set() if done is None else done
         try:
-            for _ in range(times):
-                main.scan(opts, done, log)
+            with mock.patch.object(main.time, "sleep"):
+                for _ in range(times):
+                    main.scan(opts, done, log)
         finally:
             main.ask, main.layer_ready = orig, om
         return done
@@ -111,11 +113,12 @@ class ParcelCheck(unittest.TestCase):
         done = self._run(opts, log, lambda *a: called.append(1) or "yes")
         self.assertEqual(called, []); self.assertEqual(len(done), 1)
 
-    def test_error_is_not_retried(self):
+    def test_quick_error_is_tried_three_times_then_left(self):
         opts, log = self._setup(5); called = []
         def boom(*a): called.append(1); raise OSError("down")
-        self._run(opts, log, boom, times=3)
-        self.assertEqual(len(called), 1)
+        with mock.patch.object(main.time, "sleep"):
+            self._run(opts, log, boom, times=3)
+        self.assertEqual(len(called), 3)   # 3 tries for the one picture, then it is done; later scans do not repeat it
 
     def test_cap_error_stops_calls_until_tomorrow(self):
         opts, log = self._setup(5); called = []

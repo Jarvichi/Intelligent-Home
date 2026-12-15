@@ -9,7 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
 PORT = int(os.environ.get("PC_PORT", "8816"))
 UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
@@ -263,6 +263,46 @@ def ask(opts, image_bytes, name="x", question=PROMPT):
     return obj.get("answer", "")
 
 
+RETRY_WAITS = (5, 20)  # seconds before the 2nd and 3rd try of a check that failed fast
+
+
+def ask_retry(opts, data, name, question, started, sleep=None):
+    """ask() up to 3 times. Retries only a quick failure (the vision agent did not answer, connection reset); never a timeout
+    (already slow) or a spend cap, and never once the picture is older than max_age_seconds. Raises the last error."""
+    for i in range(len(RETRY_WAITS) + 1):
+        try:
+            return ask(opts, data, name, question)
+        except Exception as e:
+            low = str(e).lower()
+            if i >= len(RETRY_WAITS) or is_cap_error(e) or "timed out" in low:
+                raise
+            if time.time() - started + RETRY_WAITS[i] > opts.get("max_age_seconds", 30):
+                raise
+            (sleep or time.sleep)(RETRY_WAITS[i])
+            note_call()
+
+
+def post_failure(opts, chk, name):
+    """Live mode: say once that a picture could not be checked, so a missed check is never silent. Never raises."""
+    if STATE.get("dry", True):
+        return False
+    token, chan = opts.get("discord_bot_token", ""), str(opts.get("discord_channel_id", ""))
+    if not token or not chan:
+        return False
+    cam = camera_of(name, chk["cams"]).replace("_", " ")
+    text = "\u26a0\ufe0f %s check could not run on the %s camera picture (the AI did not answer). Look at it yourself." % (chk["name"], cam)
+    try:
+        req = urllib.request.Request("https://discord.com/api/v10/channels/%s/messages" % chan, method="POST",
+                                     data=json.dumps({"content": text[:1900]}).encode(),
+                                     headers={"Authorization": "Bot " + token, "Content-Type": "application/json",
+                                              "User-Agent": "DiscordBot (ih_parcel_check, 0.8)"})
+        urllib.request.urlopen(req, timeout=15).read()
+        return True
+    except Exception as e:
+        set_error("discord post failed: " + type(e).__name__)
+        return False
+
+
 def layer_ready(opts):
     """True when the AI layer answers /healthz and a token is set."""
     if not opts.get("api_token"):
@@ -344,15 +384,17 @@ def scan(opts, done, log_path):
             try:
                 with open(p, "rb") as f:
                     data = f.read()
-                ans = ask(opts, data, n, chk["question"])
+                ans = ask_retry(opts, data, n, chk["question"], t0)
                 STATE["ai_layer_ok"] = True
                 db_add_timing(time.time() - t0, "ok")
-            except Exception as e:  # AI layer down, slow, or a spend cap: not retried
+            except Exception as e:  # AI layer down, slow, or a spend cap (quick failures were already retried)
                 STATE["ai_layer_ok"] = False
                 db_add_timing(time.time() - t0, "timeout" if "timed out" in str(e).lower() else "error")
                 set_error(str(e)[:200])
                 if is_cap_error(e):
                     STATE["cap_day"] = day_start()
+                else:
+                    post_failure(opts, chk, n)
                 continue
             rec = {"check": chk["name"], "file": n, "time": int(time.time()), "verdict": parse_verdict(ans),
                    "raw": ans[:200], "seconds": round(time.time() - t0, 1)}
