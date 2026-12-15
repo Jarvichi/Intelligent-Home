@@ -15,6 +15,7 @@ class AppleMusic(unittest.TestCase):
     def test_parse_splits_once(self):
         self.assertEqual(am.parse_songs('A || B\n\nT | x || Z || Y\nSolo'), [('A', 'B'), ('T | x', 'Z || Y'), ('Solo', '')])
         self.assertEqual(am.parse_songs(['A || B']), [('A', 'B')])
+        self.assertEqual(am.parse_songs('Heavenly|| The Dandy Warhols\nA ||B\nC||D'), [('Heavenly', 'The Dandy Warhols'), ('A', 'B'), ('C', 'D')])
 
     def test_store_and_replace(self):
         with tempfile.TemporaryDirectory() as d:
