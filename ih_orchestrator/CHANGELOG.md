@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-15
+- One Jobs page (Andrew 15 Dec 2026, task #678, hard cutover): removed the Manager Jobs tab. The Jobs add-on page owns the jobs UI. Today still lists a job that did not succeed and the job counts; its Open button now goes to the Jobs add-on page. Old `#jobs` and `#plugins` links open Today. The tab's live/test-mode buttons are gone from the Manager UI (the `api/plugin/<name>/<mode>` endpoint is still served, unused by the UI).
+
 ## [0.18.3] - 2026-12-12
 - Removed the dead `enable_broker` option (old parked register/approve broker; it was always false). `enable_broker_api` is unchanged.
 

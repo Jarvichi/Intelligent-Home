@@ -96,8 +96,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
  <div class="tabs" role="tablist" aria-label="Manager sections" id="nav">
   <button type="button" class="tab" role="tab" id="tab-today" data-t="today">Today</button>
   <button type="button" class="tab" role="tab" id="tab-addons" data-t="addons">Add-ons</button>
-  <button type="button" class="tab" role="tab" id="tab-jobs" data-t="jobs">Jobs</button>
-  <button type="button" class="tab" role="tab" id="tab-requests" data-t="requests">Requests</button>
+   <button type="button" class="tab" role="tab" id="tab-requests" data-t="requests">Requests</button>
   <button type="button" class="tab" role="tab" id="tab-health" data-t="health">Health</button>
  </div>
  <div id="msg" class="fix hidden" role="status" aria-live="polite"></div>
@@ -109,7 +108,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 <script src="wizard-ui.js"></script>
 <script>
 var B=location.pathname.endsWith('/')?location.pathname:location.pathname+'/';
-var TABS=['today','addons','jobs','requests','health'],TAB='today',RID=0,SHOWALL=false;
+var TABS=['today','addons','requests','health'],TAB='today',RID=0,SHOWALL=false;
 var AQ={q:'',show:'all',sort:'attn'},TQ={q:'',type:'',hide:false,sel:''},HQ={q:'',state:''},OPEN={},ARMED=null,ARMT=null,LASTOK=null,REPAINT=null,SHOWN='';
 var SRC={addons:'api/addons',health:'api/health',usage:'api/usage',plugins:'api/plugins',settings:'api/settings',traces:'api/traces'};
 var S={},BACKFN=null,WIDE=window.matchMedia('(min-width:900px)');
@@ -158,7 +157,7 @@ function act(a,s,extra){say(a+' '+s+' ...');post('api/action/'+a+'/'+s+(extra||'
 function poll(id){fetch(U('api/job/'+id)).then(function(r){return r.json()}).then(function(j){
  say(j.label+': '+j.state+(j.steps&&j.steps.length?' ('+j.steps[j.steps.length-1]+')':'')+(j.error?' ERROR '+j.error:''));
  if(j.state=='queued'||j.state=='running')setTimeout(function(){poll(id)},2000);else reload()}).catch(function(e){say('error: '+e)})}
-function reload(){if(TAB=='today'||TAB=='addons'||TAB=='jobs')show(true)}
+function reload(){if(TAB=='today'||TAB=='addons')show(true)}
 /* ---- building blocks */
 function card(title,sub){var c=E('div',null,'card');if(title)c.appendChild(E('h2',title));if(sub)c.appendChild(E('p',sub,'sub'));return c}
 function row(tone,title,detail,action){var r=E('div',null,'row');r.appendChild(E('span',null,'dot'+(tone?' '+tone:'')));var g=E('div',null,'grow');g.appendChild(E('b',title));if(detail)g.appendChild(E('span',detail,'m'));r.appendChild(g);if(action)r.appendChild(action);return r}
@@ -276,31 +275,8 @@ function tabToday(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);
  holder.appendChild(stateBox('loading','Reading live add-ons, health, jobs and requests...'));
  REPAINT=paint;
  loadEach(['addons','health','usage','plugins','traces'],rid,paint)}
-function go(g){if(g.q!==undefined){AQ.q=g.q;AQ.show=g.show||'all';OPEN['a:'+g.q]=true}jump(g.tab)}
-/* ---- Jobs */
-function tabJobs(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);holder.appendChild(stateBox('loading','Reading the jobs...'));
- function paint(){holder.textContent='';var s=S.plugins;
-  if(!s||s.state=='loading'||s.state=='idle'){holder.appendChild(stateBox('loading','Reading the jobs...'));return}
-  if(s.state=='fail'){holder.appendChild(stateBox('fail','Could not read the jobs.',function(){show(true)},s.err));return}
-  var j=s.data,pl=j.plugins||[],live=pl.filter(function(p){return p.live}).length;
-  var c1=card('House jobs',j.installed?live+' live, '+(pl.length-live)+' in test mode. Results are since the Jobs add-on started. A success can be a skip or a test run, so it does not prove delivery.':'The Jobs add-on is not installed.');
-  var jobsRow=S.addons&&S.addons.data?S.addons.data.addons.filter(function(a){return a.slug=='ih_jobs'})[0]:null;
-  if(jobsRow&&jobsRow.full&&jobsRow.ingress){var bs=E('div',null,'btns');bs.style.marginTop='0';bs.appendChild(btn('Open the full Jobs page',function(){goHA('/app/'+encodeURIComponent(jobsRow.full))}));c1.appendChild(bs)}
-  if(s.stale)c1.appendChild(E('p','Could not refresh just now. Showing the last good data.','meta'));
-  if(j.installed&&!j.running)c1.appendChild(E('p','The Jobs add-on did not answer: live details are missing.','warnt')).style.marginTop='8px';
-  holder.appendChild(c1);
-  if(!j.installed)return;
-  if(s.err&&!s.stale){}
-  if(!pl.length){holder.appendChild(stateBox('empty','No jobs are listed in the Jobs add-on configuration.'));return}
-  var lst=E('div',null,'list two'),sorted=pl.map(function(p,i){return[p,i]}).sort(function(x,y){return(IHM.jobProblem(y[0])-IHM.jobProblem(x[0]))||x[1]-y[1]}).map(function(x){return x[0]});
-  sorted.forEach(function(p){var bad=IHM.jobProblem(p);
-   lst.appendChild(item('j:'+p.name,bad?'bad':p.live?'':'warn',p.name,[[p.live?'Live':'Test mode',p.live?'ok':'warn']],IHM.schedText(p.schedule)+' · last '+(T(p.last_run)||'not yet')+' · next '+(T(p.next_run)||'-'),function(b){
-    b.appendChild(kvl([['Mode',p.live?'Live':'Test mode (dry)',p.live?'ok':'warn'],['Running as',p.mode],['Schedule',IHM.schedText(p.schedule)],['Next run',T(p.next_run)],['Last run',T(p.last_run)],['Runs',p.runs],['Errors',p.errors],['Last result',p.last_ok===true?'Succeeded':p.last_ok===false?'Failed':'No run yet',p.last_ok===false?'bad':''],['Last success',T(p.last_success)],['Success mode',p.last_success_mode],['Last error',p.last_error,p.last_error?'bad':''],['Settings',p.settings_keys&&p.settings_keys.length?p.settings_keys.join(', '):null]]));
-    var bs=E('div',null,'btns');bs.appendChild(btn(p.live?'Make test mode':'Make live',function(){var me=this;
-     ask(me,(p.live?'Make '+p.name+' DRY (stops real actions)':'Make '+p.name+' LIVE (real actions)')+'? The Jobs add-on will restart.',function(){
-      say('saving ...');post('api/plugin/'+encodeURIComponent(p.name)+'/'+(p.live?'dry':'live')).then(function(y){say(y[0]==200?p.name+' is now '+(y[1].live?'live':'in test mode')+'. The Jobs add-on restarted.':(y[1].error||'failed'));show(true)}).catch(function(e){say('error: '+e)})})},'danger'));b.appendChild(bs)}))});
-  holder.appendChild(lst)}
- loadEach(['plugins','addons'],rid,paint)}
+/* Jobs are owned by the Jobs add-on's own page: a job row on Today opens that page. */
+function go(g){if(g.app){var r=S.addons&&S.addons.data?S.addons.data.addons.filter(function(a){return a.slug==g.app})[0]:null;if(r&&r.full&&r.ingress)goHA('/app/'+encodeURIComponent(r.full));else say('The Jobs page is not available: the Jobs add-on is not installed or not running.');return}if(g.q!==undefined){AQ.q=g.q;AQ.show=g.show||'all';OPEN['a:'+g.q]=true}jump(g.tab)}
 /* ---- Requests */
 function tabRequests(m,rid){var holder=E('div',null,'cols');m.appendChild(holder);holder.appendChild(stateBox('loading','Reading recent requests...'));
  function paint(){holder.textContent='';var s=S.traces;
@@ -386,7 +362,7 @@ function jump(t){TAB=t;if(location.hash)try{history.replaceState(null,'',locatio
 function show(silent){var rid=++RID;REPAINT=null;SHOWN='';BACKFN=null;navSync();var old=$('main'),m=E('main');m.id='main';m.setAttribute('role','tabpanel');m.tabIndex=-1;m.setAttribute('aria-labelledby','tab-'+TAB);
  TABS.forEach(function(t){var b=$('tab-'+t);b.setAttribute('aria-selected',t==TAB?'true':'false');b.tabIndex=t==TAB?0:-1});
  if(silent&&(old.querySelector('pre')||ARMED)&&TAB=='addons'){return}
- old.replaceWith(m);({today:tabToday,addons:tabAddons,jobs:tabJobs,requests:tabRequests,health:tabHealth})[TAB](m,rid);
+ old.replaceWith(m);({today:tabToday,addons:tabAddons,requests:tabRequests,health:tabHealth})[TAB](m,rid);
  if(TAB!='today'&&TAB!='addons'&&TAB!='health'&&!S.health)loadAll(['addons','health']).then(function(){})}
 TABS.forEach(function(t,i){var b=$('tab-'+t);b.onclick=function(){jump(t)};b.onkeydown=function(e){var n=e.key=='ArrowRight'?i+1:e.key=='ArrowLeft'?i-1:e.key=='Home'?0:e.key=='End'?TABS.length-1:-1;if(n<0)return;n=(n+TABS.length)%TABS.length;e.preventDefault();$('tab-'+TABS[n]).focus();jump(TABS[n])}});
 var first=IHM.tabFromHash(location.hash);if(first)TAB=first;if(location.hash=='#install')AQ.show='notinst';

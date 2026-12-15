@@ -1,13 +1,13 @@
 {
   "title": "Intelligent Home",
-  "purpose": "Operate and inspect the add-on system: what matters now, add-ons, jobs, requests and health.",
+  "purpose": "Operate and inspect the add-on system: what matters now, add-ons, requests and health, with job problems linking to the Jobs page.",
   "navigation": [
     "Today",
     "Add-ons",
-    "Jobs",
     "Requests",
     "Health",
-    "Open page for each installed add-on"
+    "Open page for each installed add-on",
+    "Job problems open the Jobs add-on page"
   ],
   "access": "Supervisor-gateway-only authenticated ingress"
 }

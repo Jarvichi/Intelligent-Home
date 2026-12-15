@@ -11,6 +11,12 @@ sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 import ui_server
 
 
+class PageDefaultsTests(unittest.TestCase):
+    def test_list_opens_problem_first(self):
+        page = open(os.path.join(HERE, '..', 'app', 'ui', 'index.html'), encoding='utf-8').read()
+        self.assertIn('<ih-table id="jobs" noun="jobs" sort="status" dir="asc">', page)
+
+
 @unittest.skipUnless(shutil.which('node'), 'node is not installed')
 class LogicTests(unittest.TestCase):
     @classmethod
