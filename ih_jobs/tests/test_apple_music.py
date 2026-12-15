@@ -53,4 +53,9 @@ class PlaylistsPageTest(unittest.TestCase):
             self.assertTrue(out['available'])
             self.assertEqual([r['name'] for r in out['rows']], ['B', 'A'])
             self.assertEqual(out['rows'][0]['songs'], 5)
-            self.assertEqual(out['rows'][0]['tracks'], [])
+            self.assertNotIn('tracks', out['rows'][0])
+            with ihdb.DB(os.path.join(f, apple_music.DB_NAME), apple_music.MIGRATIONS, accept_fresh=True).tx() as c:
+                c.executemany('INSERT INTO songs(playlist, pos, title, artist) VALUES (?,?,?,?)', [('B', i, 'T%d' % i, 'A') for i in range(5)])
+            pg = ui_server.playlist_payload('B', 2, 2, d)
+            self.assertEqual((pg['songs'], pg['offset'], [t[0] for t in pg['tracks']]), (5, 2, ['T2', 'T3']))
+            self.assertFalse(ui_server.playlist_payload('nope', 0, 5, d)['available'])

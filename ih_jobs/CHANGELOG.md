@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.5] - 2026-12-15
+- Apple Music job page (Andrew 15 Dec 2026: "store as 2 columns, the display doesn't paginate"): tapping a playlist now shows its songs as a Title / Artist table, 50 at a time with "Show 50 more" and "Showing N of M songs" (nothing is cut off any more; the old page showed the first 500). Songs are stored as title and artist in separate columns already. New read-only `GET api/playlist?name=<playlist>&offset=0&limit=50` returns one playlist's songs a page at a time; `api/playlists` now lists playlists only (name, song count, received). Searching the top box matches playlist names only.
+
 ## [0.46.4] - 2026-12-15
 - Fix: `POST /plugin/apple_music/event` answered 'body too large' for a real playlist (limit 16 KB). An event plugin can now set its own `EVENT_MAX` (bytes); `apple_music` allows 2 MB. Other plugins keep 16 KB.
 - `apple_music`: when a call is ignored, the log now says which part was missing (playlist name present or EMPTY, number of song lines, and the names of the JSON fields received). Field names only, never playlist or song names. Nothing else changes.
