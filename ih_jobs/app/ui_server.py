@@ -27,6 +27,13 @@ def github_payload(data_dir=None):
  out_last={'at':str(last['at'])[:25],'dry':last.get('dry') is True,'open':last.get('open') if isinstance(last.get('open'),int) else 0,
   'created':last.get('created') if isinstance(last.get('created'),int) else 0,'problems':last.get('problems') if isinstance(last.get('problems'),int) else 0} if ok else None
  return {'available':bool(ok or rows),'last':out_last,'rows':rows}
+def playlists_payload(data_dir=None):
+ """Apple Music card: playlists the iPhone Shortcut has sent, read-only from the plugin's own database."""
+ try:
+  from plugins import apple_music
+  rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'))
+ except Exception: return {'available':False}
+ return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated'])} for r in rows]}
 SCHEDULE_KINDS=('daily','every','service','event')
 def clean_schedule(value):
  """Keep only the plain schedule fields the page shows."""
@@ -158,6 +165,8 @@ class Handler(BaseHTTPRequestHandler):
    return self.reply(200,json.dumps(battery_live()).encode(),'application/json; charset=utf-8')
   if path=='/api/github-issues':
    out=github_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/playlists':
+   out=playlists_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)
   if not name:return self.send_error(404)
   try: body=(ROOT/name).read_bytes()

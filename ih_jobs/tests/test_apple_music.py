@@ -35,3 +35,21 @@ class AppleMusic(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PlaylistsPageTest(unittest.TestCase):
+    def test_read_playlists_and_payload(self):
+        import tempfile, sqlite3, sys
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+        import ui_server
+        from plugins import apple_music
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(ui_server.playlists_payload(d)['available'])
+            f = os.path.join(d, 'apple_music'); os.makedirs(f)
+            from ihlib import db as ihdb
+            ihdb.DB(os.path.join(f, apple_music.DB_NAME), apple_music.MIGRATIONS, accept_fresh=True).con.execute(
+                'INSERT INTO playlists(name, updated, songs) VALUES ("A", 10, 3), ("B", 20, 5)').connection.commit()
+            out = ui_server.playlists_payload(d)
+            self.assertTrue(out['available'])
+            self.assertEqual([r['name'] for r in out['rows']], ['B', 'A'])
+            self.assertEqual(out['rows'][0]['songs'], 5)

@@ -47,6 +47,21 @@ def _db(folder):
     return _DBS[folder]
 
 
+def read_playlists(folder):
+    """Read-only list for the Jobs page: [{name, songs, updated}] newest first. Never creates the database."""
+    path = os.path.join(folder, DB_NAME)
+    if not os.path.exists(path):
+        return []
+    import sqlite3
+    con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+    try:
+        return [{'name': n, 'songs': int(c), 'updated': float(u)} for n, c, u in con.execute('SELECT name, songs, updated FROM playlists ORDER BY updated DESC LIMIT 200')]
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+
+
 def event(ctx, body):
     name = str(body.get('playlist') or '').strip()[:200]
     songs = parse_songs(body.get('songs'), int(ctx.settings.get('max_songs', 5000)))

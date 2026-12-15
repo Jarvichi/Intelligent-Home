@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.45.4] - 2026-12-15
+- Jobs page: new "Apple Music playlists" card (Andrew 15 Dec 2026) listing the playlists the iPhone Shortcut has sent: name, song count and when it arrived. Read-only from the `apple_music` plugin's own database (`GET api/playlists`, admin ingress only); the card stays hidden until a playlist has arrived. No new option, token or access. The plugin's behaviour is unchanged.
+
 ## [0.45.3] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

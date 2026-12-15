@@ -38,6 +38,11 @@
         <p class="ih-metadata">Each open issue on the public repository becomes one IH Task. Only issue and task numbers are shown.</p>
       </ih-card>
 
+      <ih-card id="pl-card" heading="Apple Music playlists" hidden>
+        <p id="pl-rows" class="ih-metadata"></p>
+        <p class="ih-metadata">Playlists your iPhone Shortcut has sent. A playlist sent again replaces the old copy. Names and song counts only.</p>
+      </ih-card>
+
       <ih-loading id="loading" message="Loading job results… This takes a few seconds."></ih-loading>
       <ih-error id="unreadable" heading="Job results could not be read." message="This is a failed read, not an empty list. Check that the Jobs service is running, then choose Check again." retry="Check again" hidden></ih-error>
       <ih-error id="stale" heading="Could not refresh job results." message="The list below is from the last good read." retry="Check again" hidden></ih-error>
