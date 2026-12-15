@@ -47,15 +47,19 @@ def _db(folder):
     return _DBS[folder]
 
 
-def read_playlists(folder):
-    """Read-only list for the Jobs page: [{name, songs, updated}] newest first. Never creates the database."""
+def read_playlists(folder, with_songs=False, max_songs=500):
+    """Read-only list for the Jobs page: [{name, songs, updated}] newest first (+ 'tracks': [[title, artist]] when with_songs). Never creates the database."""
     path = os.path.join(folder, DB_NAME)
     if not os.path.exists(path):
         return []
     import sqlite3
     con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
     try:
-        return [{'name': n, 'songs': int(c), 'updated': float(u)} for n, c, u in con.execute('SELECT name, songs, updated FROM playlists ORDER BY updated DESC LIMIT 200')]
+        out = [{'name': n, 'songs': int(c), 'updated': float(u)} for n, c, u in con.execute('SELECT name, songs, updated FROM playlists ORDER BY updated DESC LIMIT 200')]
+        if with_songs:
+            for r in out:
+                r['tracks'] = [[t, a] for t, a in con.execute('SELECT title, artist FROM songs WHERE playlist = ? ORDER BY pos LIMIT ?', (r['name'], max_songs))]
+        return out
     except sqlite3.Error:
         return []
     finally:

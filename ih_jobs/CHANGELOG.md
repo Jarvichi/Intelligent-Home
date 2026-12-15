@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.3] - 2026-12-15
+- Job page redesign (Andrew 15 Dec 2026: "that ui is gross"). The page now uses the same components as the Jobs list: results first, then a collapsed "About this job". Apple Music shows a searchable table of playlists (name, songs, received); tap a playlist to see its songs (title - artist, in playlist order, first 500). The search also matches song and artist names. Plan check shows its matrix as a table. `GET api/playlists` now includes each playlist's songs (title and artist). No other change. The text links to and from the job page are now buttons ("Open job page", "Back to Jobs"), as the UI style guide requires.
+
 ## [0.46.2] - 2026-12-15
 - One page per job (Andrew 15 Dec 2026): each job's row on the Jobs page has "Open this job's page" (`/job?name=<job>`). The page shows the job's overview (kind, mode, schedule, last and next run, runs, errors) and its own results: Apple Music playlists for `apple_music`, the outside AI plan checks for `plan_check`; other jobs say there are no extra results yet. The playlists and plan-check cards are no longer on the main Jobs page (same endpoints `api/playlists` and `api/plan-check`; an empty list says "No data"). Nothing else changes.
 

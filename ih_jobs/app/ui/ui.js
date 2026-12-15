@@ -125,7 +125,7 @@
       ['Runs', job.runs], ['Errors', job.errors],
       ['Last error', job.last_error ? job.last_error : 'None']
     ]));
-    if (!job.family) { const a = el('a', '', 'Open this job\'s page'); a.href = 'job?name=' + encodeURIComponent(job.name); wrap.append(el('p', 'ih-metadata')); wrap.lastChild.append(a); }
+    if (!job.family) { const b = document.createElement('ih-button'); b.setAttribute('variant', 'secondary'); b.setAttribute('data-job-page', job.name); b.textContent = 'Open job page'; wrap.append(b); }
     if (trust && job.name === trustName()) wrap.append(trustDetail());
     return wrap;
   }
@@ -247,6 +247,8 @@
   document.addEventListener('click', (e) => {
     const u = e.target.closest('[data-url]');
     if (u && /^https:\/\//.test(u.getAttribute('data-url'))) { window.open(u.getAttribute('data-url'), '_blank', 'noopener'); return; }
+    const pg = e.target.closest('[data-job-page]');
+    if (pg) { location.href = 'job?name=' + encodeURIComponent(pg.getAttribute('data-job-page')); return; }
     const o = e.target.closest('[data-open-job]');
     if (o) openJob(o.getAttribute('data-open-job'));
   });
