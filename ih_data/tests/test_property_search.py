@@ -279,3 +279,17 @@ class T(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MinPriceTest(unittest.TestCase):
+    def test_min_price_drops_cheaper_listings(self):
+        from providers import property_search as ps
+        doc = {'data': [{'id': 1, 'price': 100000}, {'id': 2, 'price': 300000}]}
+        norm = lambda o: {'id': o['id'], 'price': o['price'], 'beds': 2, 'added': 1}
+        orig = ps.normalise_listing
+        ps.normalise_listing = norm
+        try:
+            rows, _ = ps.normalise_listings(doc, None, None, 200000)
+        finally:
+            ps.normalise_listing = orig
+        self.assertEqual([r['id'] for r in rows], [2])

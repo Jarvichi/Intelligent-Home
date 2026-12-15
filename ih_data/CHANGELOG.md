@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.21.0] - 2026-12-15
+- Property: **minimum price** (Andrew 15 Dec 2026). New add-on option `property_min_price` (0 = any) and a "Min price" field on the Property tab next to Max price; it is saved with the other edited fields and `Use the add-on options` still resets it. Listings below it are dropped when the answer is built (the upstream search is not asked for it, so no extra calls). The saved search gets a new `search_id` when it changes, so the ih_jobs `property_alert` plugin records what is listed as already seen and sends nothing until a genuinely new listing appears (first change after this update does that once). `GET /data/property_search` now reports `min_price` in its `search` block.
+
 ## [0.20.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
