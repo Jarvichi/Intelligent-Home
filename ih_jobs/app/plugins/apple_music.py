@@ -67,6 +67,23 @@ def read_playlists(folder, with_songs=False, max_songs=500):
         con.close()
 
 
+def read_tracks(folder, name, offset=0, limit=50):
+    """Read-only: (total songs, [[title, artist]] in playlist order from offset) for one playlist name. Never creates the database."""
+    path = os.path.join(folder, DB_NAME)
+    if not os.path.exists(path):
+        return 0, []
+    import sqlite3
+    con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+    try:
+        total = con.execute('SELECT songs FROM playlists WHERE name = ?', (name,)).fetchone()
+        rows = con.execute('SELECT title, artist FROM songs WHERE playlist = ? ORDER BY pos LIMIT ? OFFSET ?', (name, max(1, min(int(limit), 200)), max(0, int(offset)))).fetchall()
+        return (int(total[0]) if total else 0), [[t, a] for t, a in rows]
+    except sqlite3.Error:
+        return 0, []
+    finally:
+        con.close()
+
+
 def event(ctx, body):
     name = str(body.get('playlist') or '').strip()[:200]
     songs = parse_songs(body.get('songs'), int(ctx.settings.get('max_songs', 5000)))

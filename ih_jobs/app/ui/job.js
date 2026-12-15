@@ -23,15 +23,8 @@
         { key: 'songs', label: 'Songs', searchable: false },
         { key: 'updated', label: 'Received', searchable: false, render: (r) => stamp(r.updated) }
       ],
-      searchText: (r) => r.tracks.map((t) => t[0] + ' ' + t[1]).join(' '),
-      rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => ({ id: r.name, name: r.name, songs: r.songs, updated: r.updated, tracks: Array.isArray(r.tracks) ? r.tracks : [] })),
-      detail: (r) => {
-        const ol = el('ol', 'ih-metadata');
-        for (const [title, artist] of r.tracks) ol.append(el('li', '', artist ? title + ' - ' + artist : title));
-        const wrap = el('div'); wrap.append(ol);
-        if (r.tracks.length < r.songs) wrap.append(el('p', 'ih-metadata', 'Showing the first ' + r.tracks.length + ' of ' + r.songs + ' songs.'));
-        return wrap;
-      }
+      rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => ({ id: r.name, name: r.name, songs: r.songs, updated: r.updated })),
+      detail: (r) => songsTable(r)
     },
     plan_check: {
       api: 'api/plan-check', noun: 'months', sort: 'month', dir: 'desc',
@@ -49,6 +42,31 @@
       rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => Object.assign({ id: r.month + r.agent }, r))
     }
   };
+  // A playlist's songs: a Title / Artist table, 50 at a time ("Show 50 more"), fetched when the row is opened.
+  const PAGE = 50;
+  function songsTable(r) {
+    const wrap = el('div'), t = document.createElement('ih-table'), count = el('p', 'ih-metadata'), more = document.createElement('ih-button');
+    let rows = [], loaded = 0;
+    t.setAttribute('noun', 'songs'); t.setAttribute('sort', 'n'); t.setAttribute('dir', 'asc');
+    t.columns = [{ key: 'title', label: 'Title', primary: true }, { key: 'artist', label: 'Artist' }];
+    t.rowId = (x) => x.id;
+    more.setAttribute('variant', 'secondary'); more.textContent = 'Show ' + PAGE + ' more'; more.hidden = true;
+    async function load() {
+      more.setAttribute('loading', '');
+      try {
+        const j = await getJson('api/playlist?name=' + encodeURIComponent(r.name) + '&offset=' + loaded + '&limit=' + PAGE);
+        const got = Array.isArray(j.tracks) ? j.tracks : [];
+        rows = rows.concat(got.map((x, i) => ({ id: loaded + i, n: loaded + i, title: x[0], artist: x[1] || '' })));
+        loaded += got.length; t.rows = rows;
+        count.textContent = 'Showing ' + loaded + ' of ' + j.songs + ' songs.';
+        more.hidden = loaded >= j.songs || !got.length;
+      } catch (e) { count.textContent = 'Could not read the songs.'; }
+      more.removeAttribute('loading');
+    }
+    more.addEventListener('click', load);
+    wrap.append(t, count, more); load();
+    return wrap;
+  }
   const NOTES = {
     property_alert: 'The saved search (area, radius, price, bedrooms) and the pause switch are edited on the Data add-on, Property tab.'
   };

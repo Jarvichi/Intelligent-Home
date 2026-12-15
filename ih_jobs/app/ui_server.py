@@ -31,9 +31,9 @@ def playlists_payload(data_dir=None):
  """Apple Music card: playlists the iPhone Shortcut has sent, read-only from the plugin's own database."""
  try:
   from plugins import apple_music
-  rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'),with_songs=True)
+  rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'))
  except Exception: return {'available':False}
- return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated']),'tracks':[[str(t)[:300],str(a)[:300]] for t,a in r.get('tracks',[])]} for r in rows]}
+ return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated'])} for r in rows]}
 def plan_check_payload(data_dir=None):
  """Outside-AI plan check card: per AI and month, how many plans named something that does not exist. Counts only."""
  try:
@@ -41,6 +41,13 @@ def plan_check_payload(data_dir=None):
   rows=plan_check.read_matrix(os.path.join(data_dir or DATA,'plan_check'))
  except Exception: return {'available':False}
  return {'available':bool(rows),'rows':rows}
+def playlist_payload(name,offset=0,limit=50,data_dir=None):
+ """One playlist's songs, one page at a time: title and artist, in playlist order. Read-only."""
+ try:
+  from plugins import apple_music
+  total,tracks=apple_music.read_tracks(os.path.join(data_dir or DATA,'apple_music'),str(name)[:200],offset,limit)
+ except Exception: return {'available':False}
+ return {'available':total>0,'name':str(name)[:200],'songs':total,'offset':max(0,int(offset)),'tracks':[[str(t)[:300],str(a)[:300]] for t,a in tracks]}
 SCHEDULE_KINDS=('daily','every','service','event')
 def clean_schedule(value):
  """Keep only the plain schedule fields the page shows."""
@@ -172,6 +179,13 @@ class Handler(BaseHTTPRequestHandler):
    return self.reply(200,json.dumps(battery_live()).encode(),'application/json; charset=utf-8')
   if path=='/api/github-issues':
    out=github_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/playlist':
+   from urllib.parse import urlparse,parse_qs
+   q=parse_qs(urlparse(self.path).query)
+   def num(k,d):
+    try: return int((q.get(k) or [d])[0])
+    except ValueError: return d
+   out=playlist_payload((q.get('name') or [''])[0],num('offset',0),num('limit',50)); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/playlists':
    out=playlists_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/plan-check':
