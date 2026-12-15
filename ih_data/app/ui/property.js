@@ -74,6 +74,7 @@
   let formSet = false, current = null;
   function fillForm(s) {
     $('f-area').value = s.area || '';
+    $('f-min_price').value = s.min_price || 0;
     $('f-max_price').value = s.max_price || 0;
     $('f-min_beds').value = s.min_beds || 0;
     for (const [id, vals, cur] of [['f-radius', s.radii, s.radius], ['f-added_days', s.added_choices, s.added_days]]) {
@@ -121,7 +122,7 @@
   const note = (id, text) => { $(id).textContent = text; };
   $('prop-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const body = { area: $('f-area').value, max_price: Number($('f-max_price').value || 0), min_beds: Number($('f-min_beds').value || 0), radius: Number($('f-radius').value), added_days: Number($('f-added_days').value) };
+    const body = { area: $('f-area').value, min_price: Number($('f-min_price').value || 0), max_price: Number($('f-max_price').value || 0), min_beds: Number($('f-min_beds').value || 0), radius: Number($('f-radius').value), added_days: Number($('f-added_days').value) };
     $('prop-save').disabled = true; note('prop-form-note', 'Saving…');
     try {
       await post('api/property/search', body);

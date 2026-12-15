@@ -3,7 +3,7 @@
 The search lives in the add-on options, never in the request: the topic takes NO parameters, so nobody can make it search anywhere else.
 Fixed host. The key (option `rapidapi_key`, generic) only goes into request headers; it is never logged, returned or stored.
 Options: property_area (free text such as an outcode; resolved ONCE through /auto-complete and remembered) or property_identifier (for example OUTCODE^1234,
-skips that call), property_max_price, property_min_beds, property_radius (miles: 0, 0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40; default 3), property_added_days
+skips that call), property_min_price, property_max_price, property_min_beds, property_radius (miles: 0, 0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40; default 3), property_added_days
 (1, 3, 7 or 14; only listings added that recently; default 7), property_max_pages (1 to 3, default 2), property_cache_h (default 4), property_monthly_cap (default 150).
 Upstream calls: GET /buy/property-for-sale (sorted newest first, page 1.., next page only when a page is full) and, once, GET /auto-complete.
 The search can also be edited on the add-on page (Property tab): the saved edit lives in /data/property_settings.json (own file, atomic write) and OVERRIDES the options
@@ -100,7 +100,7 @@ def normalise_listing(o):
             'update': _text(upd.get('listingUpdateReason'), 30), 'image': image, 'featured': o.get('featuredProperty') is True}
 
 
-def normalise_listings(doc, max_price=None, min_beds=None):
+def normalise_listings(doc, max_price=None, min_beds=None, min_price=None):
     """Search answer -> (listings newest first, rows on the page). Duplicates merged by id (the real copy wins over the promoted one); rows outside the filters dropped."""
     rows = doc.get('data') if isinstance(doc, dict) else None
     rows = rows if isinstance(rows, list) else []
@@ -109,7 +109,7 @@ def normalise_listings(doc, max_price=None, min_beds=None):
         n = normalise_listing(o)
         if n is None:
             continue
-        if (max_price and n['price'] is not None and n['price'] > max_price) or (min_beds and n['beds'] is not None and n['beds'] < min_beds):
+        if (min_price and n['price'] is not None and n['price'] < min_price) or (max_price and n['price'] is not None and n['price'] > max_price) or (min_beds and n['beds'] is not None and n['beds'] < min_beds):
             continue
         if n['id'] not in out or (out[n['id']]['featured'] and not n['featured']):
             out[n['id']] = n
@@ -117,7 +117,7 @@ def normalise_listings(doc, max_price=None, min_beds=None):
 
 
 def clean_override(d, strict=False):
-    """Edited search form -> {area, max_price, min_beds, radius, added_days}. strict: a bad value raises ValueError(plain reason); otherwise (reading the file) it is dropped."""
+    """Edited search form -> {area, min_price, max_price, min_beds, radius, added_days}. strict: a bad value raises ValueError(plain reason); otherwise (reading the file) it is dropped."""
     def bad(why):
         if strict:
             raise ValueError(why)
@@ -129,7 +129,7 @@ def clean_override(d, strict=False):
     if not area:
         return bad('Give an area or a Rightmove identifier.') or {}
     out = {'area': area}
-    for key, lo, hi, cast, label in (('max_price', 0, 100_000_000, int, 'Max price'), ('min_beds', 0, 20, int, 'Min bedrooms'), ('radius', 0.0, 40.0, float, 'Radius'), ('added_days', 1, 14, int, 'Days added')):
+    for key, lo, hi, cast, label in (('min_price', 0, 100_000_000, int, 'Min price'), ('max_price', 0, 100_000_000, int, 'Max price'), ('min_beds', 0, 20, int, 'Min bedrooms'), ('radius', 0.0, 40.0, float, 'Radius'), ('added_days', 1, 14, int, 'Days added')):
         v = d.get(key, 0 if cast is int and key != 'added_days' else None)
         if key == 'radius' and v is None:
             v = 3.0
@@ -158,7 +158,7 @@ class PropertySearch:
         self.base_opts = dict(opts)
         self.settings_path = settings_path
         self.paused = False
-        self.override = {}                # saved on the page: area, max_price, min_beds, radius, added_days
+        self.override = {}                # saved on the page: area, min_price, max_price, min_beds, radius, added_days
         self.path, self.lock = cache_path, threading.RLock()
         self._load_settings()
         self._apply()
@@ -175,11 +175,12 @@ class PropertySearch:
         if o:
             area = o.get('area') or ''
             opts.update(property_area='' if _IDENT.match(area.upper()) else area, property_identifier=area.upper() if _IDENT.match(area.upper()) else '',
-                        property_max_price=o.get('max_price', 0), property_min_beds=o.get('min_beds', 0), property_radius=o.get('radius', 3.0), property_added_days=o.get('added_days', 7))
+                        property_min_price=o.get('min_price', 0), property_max_price=o.get('max_price', 0), property_min_beds=o.get('min_beds', 0), property_radius=o.get('radius', 3.0), property_added_days=o.get('added_days', 7))
         self.key = str(opts.get('rapidapi_key') or '').strip()
         self.area = ' '.join(str(opts.get('property_area') or '').split())[:60]
         ident = str(opts.get('property_identifier') or '').strip().upper()
         self.ident = ident if _IDENT.match(ident) else ''
+        self.min_price = _num(opts.get('property_min_price'), 0, 0, 100_000_000)
         self.max_price = _num(opts.get('property_max_price'), 0, 0, 100_000_000)
         self.min_beds = _num(opts.get('property_min_beds'), 0, 0, 20)
         r = _num(opts.get('property_radius'), 3.0, 0.0, 40.0, float)
@@ -213,7 +214,7 @@ class PropertySearch:
     def get_settings(self):
         """What the page shows and edits: the search in force, whether it comes from the page or the options, and the alert pause flag."""
         with self.lock:
-            return {'area': self.ident or self.area, 'max_price': self.max_price, 'min_beds': self.min_beds, 'radius': self.radius, 'added_days': self.added,
+            return {'area': self.ident or self.area, 'min_price': self.min_price, 'max_price': self.max_price, 'min_beds': self.min_beds, 'radius': self.radius, 'added_days': self.added,
                     'source': 'page' if self.override else 'options', 'paused': self.paused, 'radii': list(RADII), 'added_choices': list(ADDED_DAYS)}
 
     def save_search(self, d):
@@ -328,7 +329,7 @@ class PropertySearch:
         return found
 
     def signature(self):
-        return json.dumps([self.ident or self.area.lower(), self.max_price, self.min_beds, self.radius, self.added], sort_keys=True)
+        return json.dumps([self.ident or self.area.lower(), self.min_price, self.max_price, self.min_beds, self.radius, self.added], sort_keys=True)
 
     def _fetch(self, ident):
         """-> (listings, complete). A first-page failure raises LookupError; a later page failing only marks the answer incomplete."""
@@ -352,7 +353,7 @@ class PropertySearch:
                     raise
                 complete = False
                 break
-            rows, n = normalise_listings(doc, self.max_price, self.min_beds)
+            rows, n = normalise_listings(doc, self.max_price, self.min_beds, self.min_price)
             for r in rows:
                 if r['id'] not in listings or (listings[r['id']]['featured'] and not r['featured']):
                     listings[r['id']] = r
@@ -402,7 +403,7 @@ class PropertySearch:
 
     def describe(self):
         # search_id changes whenever the saved search (area included) changes, so a consumer can tell without being told the area
-        return {'search_id': hashlib.sha1(self.signature().encode()).hexdigest()[:10], 'max_price': self.max_price or None, 'min_beds': self.min_beds or None, 'radius_miles': self.radius, 'added_days': self.added}
+        return {'search_id': hashlib.sha1(self.signature().encode()).hexdigest()[:10], 'min_price': self.min_price or None, 'max_price': self.max_price or None, 'min_beds': self.min_beds or None, 'radius_miles': self.radius, 'added_days': self.added}
 
     def _serve(self, hit, base, cached, notice=''):
         return dict(base, listings=hit['listings'], count=len(hit['listings']), cached=cached, updated_at=hit['t'], notice=notice, remaining_requests=self.remaining)

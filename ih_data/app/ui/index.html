@@ -88,6 +88,7 @@
           <p class="status-sub" id="prop-search-sub">The search the alert and this list use. Saving a different search makes the alert treat the results as already seen (no messages).</p>
           <form id="prop-form" class="prop-form" autocomplete="off">
             <label>Area or Rightmove identifier<input id="f-area" name="area" maxlength="60" required></label>
+            <label>Min price (£, 0 = any)<input id="f-min_price" name="min_price" type="number" min="0" max="100000000" step="1000" inputmode="numeric"></label>
             <label>Max price (£, 0 = any)<input id="f-max_price" name="max_price" type="number" min="0" max="100000000" step="1000" inputmode="numeric"></label>
             <label>Min bedrooms (0 = any)<input id="f-min_beds" name="min_beds" type="number" min="0" max="20" step="1" inputmode="numeric"></label>
             <label>Radius (miles)<select id="f-radius" name="radius"></select></label>
