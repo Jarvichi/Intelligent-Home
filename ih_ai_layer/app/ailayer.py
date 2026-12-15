@@ -10,7 +10,7 @@ import providers as provmod
 
 STOP_FILE = 'STOP'
 AGENT_LIVE_S = 120          # an agent that has not re-registered for this long is not used
-MAX_TEXT = 4000
+MAX_TEXT = 1000000   # effectively no cap (Andrew 15 Dec 2026): the request body limit in main.py (1.6 MB) is the real bound
 MAX_IMAGE_B64 = 1500000   # 0.6.0: a picture is base64 text (about 1.1 MB of JPEG/PNG); only for capability 'vision'
 B64_RE = re.compile(r'^[A-Za-z0-9+/=\s]+$')
 ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,64}$')

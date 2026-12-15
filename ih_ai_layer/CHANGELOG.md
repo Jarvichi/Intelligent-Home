@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.2] - 2026-12-15
+- A request's `text` may now be far longer than 4000 characters (Andrew 15 Dec 2026): the cap is gone for practical purposes (1,000,000 characters). The request body limit (1.6 MB on `/request`) still applies. The prompt built for web-grounded answers stays under 3900 characters on purpose. Nothing else changes.
+
 ## [0.13.1] - 2026-12-14
 - New hub capability `streaming` in the `ih_data` provider: "Where can we watch Inception?" asks `GET /data/streaming` (UK) and answers in one or two plain lines: services that include it first, then add-on, then rent or buy (with price). The title is read from the question (or `context.title`); no title, no key in the hub, nothing found or any hub problem falls back to the web-search path as before. New keyword rule `streaming` (phrases such as "where can we watch", "where to watch", "streaming", "netflix", "iplayer"), checked before showtimes. Same shadow switch as news and rail. Needs ih_data 0.16.1 or newer with `rapidapi_key`.
 
