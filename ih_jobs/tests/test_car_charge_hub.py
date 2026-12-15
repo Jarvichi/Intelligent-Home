@@ -39,11 +39,22 @@ class HubGeo(unittest.TestCase):
         self.assertIsNone(g.geocode('nowhere'))
         self.assertTrue(all(c[0].startswith(HUB) for c in h.calls))
 
-    def test_hub_down_falls_back_to_public(self):
+    def test_hub_down_raises_clear_error_no_public_call(self):
         g, h = self.geo({'/data/places': None, '/data/route': None, 'nominatim': [{'lat': '52', 'lon': '-1'}], 'osrm': {'routes': [{'distance': 1609.34}]}})
-        self.assertEqual(g.geocode1('x'), [52.0, -1.0])
-        self.assertAlmostEqual(g.miles([51, 0], [52, -1]), 1.0, places=3)
-        self.assertTrue(any('nominatim' in c[0] for c in h.calls) and any('osrm' in c[0] for c in h.calls))
+        with self.assertRaises(cc.HubError) as c:
+            g.geocode1('x')
+        self.assertIn('ih_data hub', str(c.exception))
+        with self.assertRaises(cc.HubError):
+            g.miles([51, 0], [52, -1])
+        self.assertTrue(all(c[0].startswith(HUB) for c in h.calls))
+        self.assertEqual(g.cache, {})
+
+    def test_bad_hub_answer_raises(self):
+        g, h = self.geo({'/data/places': {'ok': False}, '/data/route': {'ok': True, 'data': {}}})
+        with self.assertRaises(cc.HubError):
+            g.geocode1('x')
+        with self.assertRaises(cc.HubError):
+            g.miles([51, 0], [52, -1])
 
     def test_estimate_used_not_cached(self):
         est = {'ok': True, 'data': {'km': 32.18688, 'minutes': 40, 'estimate': True, 'stale': True}}
@@ -51,10 +62,18 @@ class HubGeo(unittest.TestCase):
         self.assertAlmostEqual(g.miles([51, 0], [52, -1]), 20.0, places=3)
         self.assertEqual(g.cache, {})
 
-    def test_no_hub_options_means_public_only(self):
+    def test_no_hub_options_raises_and_calls_nothing(self):
         for url, tok in (('', ''), (HUB, ''), ('', 'tok')):
             g, h = self.geo({'nominatim': [{'lat': '52', 'lon': '-1'}]}, url, tok)
-            g.geocode1('x'); self.assertTrue(all('nominatim' in c[0] for c in h.calls))
+            with self.assertRaises(cc.HubError) as c:
+                g.geocode1('x')
+            self.assertIn('data_url', str(c.exception))
+            self.assertEqual(h.calls, [])
+
+    def test_no_public_urls_left(self):
+        src = open(cc.__file__).read().lower()
+        self.assertNotIn('nominatim.openstreetmap', src)
+        self.assertNotIn('project-osrm', src)
 
 
 if __name__ == '__main__':

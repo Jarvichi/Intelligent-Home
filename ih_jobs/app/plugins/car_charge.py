@@ -1,8 +1,8 @@
 """car_charge: one evening heads-up by Discord DM about the electric car: it looks at tomorrow's events (with a place) in ONE calendar, works out the
 driving distance from home, and says whether tonight's charge covers it. Sends at most one card + one message per evening, inside a send window.
-Only the place text of an event goes to the free OpenStreetMap geocoder (Nominatim, cached) and coordinates to the OSRM router; event titles never leave the add-on
-except in the DM itself. With the add-on options data_url and data_token both set, the same two lookups go to the ih_data hub (/data/places, /data/route; it
-keeps the Nominatim/OSRM rules and a long cache) and Nominatim/OSRM are asked directly only when the hub cannot answer. Runs every 10 minutes; sends once per day.
+Only the place text of an event goes to the ih_data hub (/data/places) and coordinates to /data/route; event titles never leave the add-on except in the DM itself.
+The hub is the ONLY source (needs add-on options data_url and data_token): this plugin no longer calls Nominatim or OSRM. When the hub cannot answer, the run logs a
+clear "ih_data hub ..." error, sends nothing and tries again in 10 minutes. Runs every 10 minutes; sends once per day.
 Every house value comes from settings (JSON in plugins[].settings):
   user_id, token_option      Discord user id to DM; add-on option holding the bot token (default discord_token)
   calendar_entity            the ONE calendar entity to read
@@ -16,7 +16,7 @@ Every house value comes from settings (JSON in plugins[].settings):
   send_at "19:30", latest "21:30"   send window (HH:MM)
   min_miles 5, margin 10, factor 1.2, low_soc 25, mi_per_pct 1.4
   skip_regex                 locations matching this are ignored (online meetings, 'home', links ...)
-  user_agent                 sent to the geocoder (it asks for one that identifies the app)
+  user_agent                 no longer used (kept so old settings still load)
   ignore_gates               true = ignore the send window and the 'already sent today' check (manual dry run to see the text now)
 State: 'state' = {"sent": {day: "sent"|"none"}, "events": {event key: day}}; 'cache' = geocode and route cache. Same shape as the old script's json files.
 The last charge line on the card is read from the car_log plugin's state (if that plugin has run).
@@ -41,8 +41,6 @@ DEFAULTS = {'user_id': '', 'token_option': 'discord_token', 'calendar_entity': '
             'skip_regex': r'(teams|zoom|online|virtual|webex|meet\.google|https?://|remote|^home$|^tbc$|^n/?a$)',
             'user_agent': 'ih-jobs-car-charge/1.0 (private home automation)', 'ignore_gates': False}
 PLUGGED_STATES = ('CHARGING', 'CHARGINGPAUSED', 'CHARGING_PAUSED', 'WAITING_FOR_CHARGING', 'FINISHED', 'COMPLETE')
-GEO = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=gb&q='
-ROUTE = 'https://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=false'
 
 
 def _hm(text):
@@ -57,49 +55,43 @@ def hav(a, b):
     return 3958.8 * 2 * math.asin(math.sqrt(x))
 
 
+class HubError(Exception):
+    """The ih_data hub cannot answer (not set up, down, token refused or bad answer). car_charge has no other source."""
+
+
 class Geo:
-    """Geocoder + router with a cache dict (saved by the caller). http = ctx.http. 1.1 s gap per host (the geocoder's rule)."""
+    """Geocoder + router through the ih_data hub ONLY, with a cache dict (saved by the caller). http = ctx.http. ua is kept for call compatibility."""
     def __init__(self, http, cache, ua, log, hub_url='', hub_token=''):
         self.http, self.cache, self.ua, self.log, self.dirty = http, cache, ua, log, False
         hub_url = str(hub_url or '').strip().rstrip('/')
         self.hub = (hub_url, str(hub_token or '').strip()) if hub_url.startswith(('http://', 'https://')) and str(hub_token or '').strip() else None
 
     def _hub_json(self, path, params):
-        """Answer 'data' of the ih_data hub, or None when it cannot answer (down, token refused, bad answer): the caller then asks the public services itself."""
+        """'data' of the ih_data hub answer. Raises HubError with a clear text when it cannot answer."""
         if not self.hub:
-            return None
+            raise HubError('ih_data hub not set up: set the add-on options data_url and data_token')
         try:
             doc = self.http.get_json('%s/data/%s?%s' % (self.hub[0], path, urllib.parse.urlencode(params)), headers={'Authorization': 'Bearer ' + self.hub[1]}, timeout=HUB_TIMEOUT)
-            data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
-            return data if isinstance(data, dict) else None
         except Exception as e:
-            self.log('data hub failed, asking the public service: ' + type(e).__name__)
-            return None
-
-    def _json(self, url):
-        return self.http.get_json(url, headers={'User-Agent': self.ua}, min_interval=1.1)
+            raise HubError('ih_data hub unreachable or refused (%s)' % type(e).__name__)
+        data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+        if not isinstance(data, dict):
+            raise HubError('ih_data hub gave no usable answer for /data/' + path)
+        return data
 
     def geocode1(self, place):
         k = 'geo:' + place.strip().lower()
         if k not in self.cache:
             d = self._hub_json('places', {'q': place})
-            if d is not None and d.get('found') is False:
+            if d.get('found') is False:
                 self.cache[k] = None
-                self.dirty = True
-                return None
-            if d is not None and d.get('found') is True:
+            elif d.get('found') is True:
                 try:
                     self.cache[k] = [float(d['lat']), float(d['lon'])]
-                    self.dirty = True
-                    return self.cache[k]
                 except (KeyError, TypeError, ValueError):
-                    pass
-            try:
-                r = self._json(GEO + urllib.parse.quote(place))
-                self.cache[k] = [float(r[0]['lat']), float(r[0]['lon'])] if r else None
-            except Exception as e:
-                self.log('geocode failed: ' + type(e).__name__)
-                return None   # not cached: try again next time
+                    raise HubError('ih_data hub gave a place without coordinates')
+            else:
+                raise HubError('ih_data hub gave no usable answer for /data/places')
             self.dirty = True
         return self.cache[k]
 
@@ -121,22 +113,12 @@ class Geo:
         k = 'route:%.4f,%.4f:%.4f,%.4f' % (a[0], a[1], b[0], b[1])
         if k not in self.cache:
             d = self._hub_json('route', {'from': '%f,%f' % (a[0], a[1]), 'to': '%f,%f' % (b[0], b[1])})
-            try:
-                if d is not None and isinstance(d.get('km'), (int, float)):
-                    miles = d['km'] / KM_PER_MILE
-                    if d.get('estimate'):
-                        return miles   # the hub's own straight-line x 1.3 estimate (routing was down): same as the fallback below, not cached
-                    self.cache[k] = miles
-                    self.dirty = True
-                    return miles
-            except (TypeError, ValueError):
-                pass
-            try:
-                r = self._json(ROUTE % (a[1], a[0], b[1], b[0]))
-                self.cache[k] = r['routes'][0]['distance'] / 1609.34
-            except Exception as e:
-                self.log('route failed, straight-line x1.3: ' + type(e).__name__)
-                return hav(a, b) * 1.3
+            if not isinstance(d.get('km'), (int, float)):
+                raise HubError('ih_data hub gave no distance for /data/route')
+            miles = d['km'] / KM_PER_MILE
+            if d.get('estimate'):
+                return miles   # the hub's own straight-line x 1.3 estimate (routing was down): not cached
+            self.cache[k] = miles
             self.dirty = True
         return self.cache[k]
 
@@ -348,10 +330,16 @@ def run(ctx):
     t0 = dt.datetime.combine(day, dt.time(19, 30), tz)
     t1 = dt.datetime.combine(day + dt.timedelta(days=2), dt.time(0, 0), tz)
     raw = events_raw(t0, t1)
-    msg, keys = evening(s, day, cars, home_ll, placed_events(s, raw or [], t0, t1, tz) if raw is not None else [], geo, st['events'], trace)
-    b0 = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(0, 0), tz)
-    rawb = events_raw(b0, b0 + dt.timedelta(days=1))
-    b = brief(s, rawb, cars, home_ll, geo, tz) if rawb else None   # the daily briefing wins when there is something on tomorrow
+    try:
+        msg, keys = evening(s, day, cars, home_ll, placed_events(s, raw or [], t0, t1, tz) if raw is not None else [], geo, st['events'], trace)
+        b0 = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(0, 0), tz)
+        rawb = events_raw(b0, b0 + dt.timedelta(days=1))
+        b = brief(s, rawb, cars, home_ll, geo, tz) if rawb else None   # the daily briefing wins when there is something on tomorrow
+    except HubError as e:
+        ctx.log('car_charge: %s; nothing sent, will retry' % e)
+        if geo.dirty and not ctx.dry:
+            ctx.state.save('cache', cache)
+        return False
     if b:
         msg = b
     if geo.dirty and not ctx.dry:
