@@ -1,6 +1,7 @@
 """Property for sale: a SAVED search against Rightmove (RapidAPI "UK Real Estate Rightmove"). Used by the ih_jobs property_alert plugin; read only.
 
-The search lives in the add-on options, never in the request: the topic takes NO parameters, so nobody can make it search anywhere else.
+The search comes from the REQUEST (area, min_price, max_price, min_beds, radius, added_days; the ih_jobs property_alert plugin owns its saved search). A request with NO search parameter uses the saved default below (options or Property tab) until the consumer is switched over.
+Values are validated (bad value = HTTP 400; radius and days snap to the allowed lists). Quota, monthly cap, block state and the /auto-complete lookup stay global. The key and host are fixed, so a caller can only choose what to search for, never where the call goes.
 Fixed host. The key (option `rapidapi_key`, generic) only goes into request headers; it is never logged, returned or stored.
 Options: property_area (free text such as an outcode; resolved ONCE through /auto-complete and remembered) or property_identifier (for example OUTCODE^1234,
 skips that call), property_min_price, property_max_price, property_min_beds, property_radius (miles: 0, 0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40; default 3), property_added_days
@@ -26,7 +27,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 TOPIC = 'property_search'
-DESCRIPTION = 'Homes for sale from the saved Rightmove search in the add-on options (area, max price, min bedrooms, radius), newest first (via RapidAPI, cached, monthly cap). No params.'
+DESCRIPTION = 'Homes for sale from the saved Rightmove search in the add-on options (area, max price, min bedrooms, radius), newest first (via RapidAPI, cached, monthly cap). Optional params area, min_price, max_price, min_beds, radius, added_days pick the search; none = the saved search.'
 HOST = 'uk-real-estate-rightmove.p.rapidapi.com'
 BASE = 'https://' + HOST
 LISTING_URL = 'https://www.rightmove.co.uk/properties/'
@@ -36,6 +37,7 @@ STALE_KEEP_S = 30 * 86400
 MAX_LISTINGS = 60
 RADII = (0.0, 0.25, 0.5, 1.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0)
 ADDED_DAYS = (1, 3, 7, 14)
+SEARCH_KEYS = ('area', 'min_price', 'max_price', 'min_beds', 'radius', 'added_days')
 NOTE_NOT_CONFIGURED = 'Property search is not set up: add rapidapi_key and property_area (or property_identifier) to the ih_data options.'
 _IDENT = re.compile(r'^[A-Z_]{3,20}\^\d{1,10}$')
 _ID = re.compile(r'^\d{1,12}$')
@@ -255,15 +257,46 @@ class PropertySearch:
         with self.lock:
             return {'month': ym, 'used': self.used if self.month == ym else 0, 'cap': self.cap, 'remaining_requests': self.remaining}
 
+    def default_search(self):
+        """The saved search (add-on options, or the page override on top) as one dict; used for a request with no search parameters."""
+        return {'area': self.area, 'ident': self.ident, 'min_price': self.min_price, 'max_price': self.max_price, 'min_beds': self.min_beds, 'radius': self.radius, 'added': self.added}
+
+    def resolve(self, params):
+        """Request parameters -> the search to run. No search parameter given: the saved default. Otherwise validated (ValueError(plain reason) -> HTTP 400);
+        radius and days added snap to the allowed lists, an absent area falls back to the saved default area. Empty values count as absent."""
+        given = {k: v for k, v in (params or {}).items() if k in SEARCH_KEYS and v not in (None, '')}
+        if not given:
+            return self.default_search()
+        d = dict(given)
+        for key, lo, hi, allowed, label in (('radius', 0.0, 40.0, RADII, 'Radius'), ('added_days', 1, 14, ADDED_DAYS, 'Days added')):
+            if key in d:
+                try:
+                    n = float(d[key])
+                except (TypeError, ValueError):
+                    raise ValueError(label + ' must be a number.') from None
+                if not lo <= n <= hi:
+                    raise ValueError('%s must be between %s and %s.' % (label, lo, hi))
+                d[key] = min(allowed, key=lambda x: abs(x - n)) if key == 'radius' else min((x for x in allowed if x >= n), default=14)
+        saved = self.default_search()
+        if not d.get('area'):
+            d['area'] = saved['ident'] or saved['area'] or 'x'
+        c = clean_override(d, strict=True)
+        area = c['area']
+        ident = area.upper() if _IDENT.match(area.upper()) else ''
+        if not given.get('area') and not (saved['ident'] or saved['area']):
+            area, ident = '', ''
+        return {'area': '' if ident else area, 'ident': ident, 'min_price': c['min_price'], 'max_price': c['max_price'], 'min_beds': c['min_beds'], 'radius': c['radius'], 'added': c['added_days']}
+
     def view(self, now):
         """For the page: the kept answer for the CURRENT search whatever its age, and never an upstream call."""
         with self.lock:
-            hit = self.cache.get(self.signature())
-            return {'configured': self.configured(), 'search': self.describe(), 'settings': self.get_settings(), 'usage': self.usage(now), 'ttl_s': int(self.ttl),
+            hit = self.cache.get(self.signature(self.default_search()))
+            return {'configured': self.configured(), 'search': self.describe(self.default_search()), 'settings': self.get_settings(), 'usage': self.usage(now), 'ttl_s': int(self.ttl),
                     'listings': hit['listings'] if hit else [], 'updated_at': hit['t'] if hit else None, 'notice': NOTE_NOT_CONFIGURED if not self.configured() else ''}
 
-    def configured(self):
-        return bool(self.key and (self.ident or self.area))
+    def configured(self, s=None):
+        s = s or self.default_search()
+        return bool(self.key and (s['ident'] or s['area']))
 
     def _load(self):
         if not self.path:
@@ -316,36 +349,38 @@ class PropertySearch:
         except (OSError, ValueError, TypeError, AttributeError):
             raise LookupError('The property service is unavailable.') from None
 
-    def _identifier(self):
-        if self.ident:
-            return self.ident
-        known = self.idents.get(self.area.lower())
+    def _identifier(self, s):
+        if s['ident']:
+            return s['ident']
+        area = s['area']
+        known = self.idents.get(area.lower())
         if known and _IDENT.match(known):
             return known
-        found = pick_identifier(self._call('/auto-complete', {'location': self.area}), self.area)
+        found = pick_identifier(self._call('/auto-complete', {'location': area}), area)
         if not found:
             raise LookupError('The property service does not know that area.')
-        self.idents[self.area.lower()] = found
+        self.idents[area.lower()] = found
         return found
 
-    def signature(self):
-        return json.dumps([self.ident or self.area.lower(), self.min_price, self.max_price, self.min_beds, self.radius, self.added], sort_keys=True)
+    def signature(self, s):
+        return json.dumps([s['ident'] or s['area'].lower(), s['min_price'], s['max_price'], s['min_beds'], s['radius'], s['added']], sort_keys=True)
 
-    def _fetch(self, ident):
+    def _fetch(self, ident, s):
         """-> (listings, complete). A first-page failure raises LookupError; a later page failing only marks the answer incomplete."""
         listings, complete, seen = {}, True, 0
+        radius, added, max_price, min_beds, min_price = s['radius'], s['added'], s['max_price'], s['min_beds'], s['min_price']
         for page in range(1, self.pages + 1):
             if not self._room():
                 if page == 1:
                     raise LookupError('The monthly property request limit set here is used up.')
                 complete = False
                 break
-            q = {'identifier': ident, 'search_radius': str(self.radius),
-                 'sort_by': 'NewestListed', 'added_to_site': str(self.added), 'page': page}
-            if self.max_price:
-                q['max_price'] = self.max_price
-            if self.min_beds:
-                q['min_bedroom'] = self.min_beds
+            q = {'identifier': ident, 'search_radius': str(radius),
+                 'sort_by': 'NewestListed', 'added_to_site': str(added), 'page': page}
+            if max_price:
+                q['max_price'] = max_price
+            if min_beds:
+                q['min_bedroom'] = min_beds
             try:
                 doc = self._call('/buy/property-for-sale', q)
             except LookupError:
@@ -353,7 +388,7 @@ class PropertySearch:
                     raise
                 complete = False
                 break
-            rows, n = normalise_listings(doc, self.max_price, self.min_beds, self.min_price)
+            rows, n = normalise_listings(doc, max_price, min_beds, min_price)
             for r in rows:
                 if r['id'] not in listings or (listings[r['id']]['featured'] and not r['featured']):
                     listings[r['id']] = r
@@ -366,11 +401,12 @@ class PropertySearch:
         out = sorted(listings.values(), key=lambda x: (x['added'] or '', x['id']), reverse=True)
         return out[:MAX_LISTINGS], complete
 
-    def search(self, now):
-        base = {'configured': True, 'search': self.describe(), 'stale': False, 'cached': False, 'paused': self.paused}
-        if not self.configured():
+    def search(self, now, params=None):
+        s = self.resolve(params)
+        base = {'configured': True, 'search': self.describe(s), 'stale': False, 'cached': False, 'paused': self.paused}
+        if not self.configured(s):
             return dict(base, configured=False, listings=[], count=0, updated_at=None, notice=NOTE_NOT_CONFIGURED)
-        sig = self.signature()
+        sig = self.signature(s)
         with self.lock:
             hit = self.cache.get(sig)
             if hit and now - hit['t'] < self.ttl:
@@ -385,8 +421,8 @@ class PropertySearch:
                 why = 'The monthly property request limit set here is used up.'
             if why is None:
                 try:
-                    ident = self._identifier()
-                    listings, complete = self._fetch(ident)
+                    ident = self._identifier(s)
+                    listings, complete = self._fetch(ident, s)
                 except LookupError as e:
                     why = str(e)
                 else:
@@ -401,17 +437,17 @@ class PropertySearch:
                 return dict(self._serve(hit, base, cached=True), stale=True, notice=why + ' Showing the last answer.')
             raise LookupError(why)
 
-    def describe(self):
+    def describe(self, s):
         # search_id changes whenever the saved search (area included) changes, so a consumer can tell without being told the area
-        return {'search_id': hashlib.sha1(self.signature().encode()).hexdigest()[:10], 'min_price': self.min_price or None, 'max_price': self.max_price or None, 'min_beds': self.min_beds or None, 'radius_miles': self.radius, 'added_days': self.added}
+        return {'search_id': hashlib.sha1(self.signature(s).encode()).hexdigest()[:10], 'min_price': s['min_price'] or None, 'max_price': s['max_price'] or None, 'min_beds': s['min_beds'] or None, 'radius_miles': s['radius'], 'added_days': s['added']}
 
     def _serve(self, hit, base, cached, notice=''):
         return dict(base, listings=hit['listings'], count=len(hit['listings']), cached=cached, updated_at=hit['t'], notice=notice, remaining_requests=self.remaining)
 
 
 def get(ps, params, now):
-    """Provider entry point -> dict. Takes no parameters. LookupError lets the hub serve its last good answer."""
-    return ps.search(now)
+    """Provider entry point -> dict. Search parameters (area, min_price, max_price, min_beds, radius, added_days) pick the search; none = the saved default. ValueError = bad value (HTTP 400). LookupError lets the hub serve its last good answer."""
+    return ps.search(now, params)
 
 
 def text(d):
