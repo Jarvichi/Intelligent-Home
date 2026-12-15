@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.15] - 2026-12-16
+- bus_watch (Andrew 15 Dec 2026, task #584): the plugin's own BODS poller is removed (fetch, XML parse and the fallback). It reads bus positions only from the ih_data hub; the new rows matched the old poller over 5 mornings (7 to 11 Dec). With the hub down nothing is recorded and the sensor shows "No data" ("Bus data failed: ..."). The add-on option `bods_api_key` stays but is deprecated and unused, so existing settings do not break. The shadow.jsonl copy to /share is kept. Tests rewritten to the hub row shape, plus one that checks eta_method `route` reaches the candidates.
+
 ## [0.46.14] - 2026-12-15
 - car_charge (task #684, part of #583): removed the direct Nominatim and OSRM calls. The ih_data hub (/data/places, /data/route) is now the only source. If the hub is not set up (data_url / data_token), is down or refuses the token, the run logs a clear "ih_data hub ..." error, sends nothing, saves nothing new for that lookup and tries again in 10 minutes. The `user_agent` setting is no longer used (still accepted). Needs data_url and data_token set on the live add-on (they were already for the hub path).
 

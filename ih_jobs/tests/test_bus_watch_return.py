@@ -15,25 +15,24 @@ UTC = dt.timezone.utc
 MON = dt.datetime(2026, 11, 9, 15, 0, tzinfo=UTC)   # a Monday
 
 
-def feed_xml(buses):
-    """buses = [(vehicle, direction, lat, lon, recorded_at)]"""
-    items = ''.join(
-        '<VehicleActivity><RecordedAtTime>%s</RecordedAtTime><MonitoredVehicleJourney><DirectionRef>%s</DirectionRef><VehicleRef>%s</VehicleRef>'
-        '<VehicleLocation><Latitude>%s</Latitude><Longitude>%s</Longitude></VehicleLocation></MonitoredVehicleJourney></VehicleActivity>' % (rec.isoformat(), d, v, la, lo)
-        for v, d, la, lo, rec in buses)
-    return ('<Siri xmlns="http://www.siri.org.uk/siri"><ServiceDelivery><VehicleMonitoringDelivery>%s</VehicleMonitoringDelivery></ServiceDelivery></Siri>' % items).encode()
+def hub_doc(buses):
+    """buses = [(vehicle, direction, lat, lon, recorded_at)] -> the hub's /data/bus answer (no eta_method: the plugin projects the bus itself)."""
+    rows = [{'vehicle': v, 'direction': d, 'lat': la, 'lon': lo, 'recorded_at': rec.isoformat()} for v, d, la, lo, rec in buses]
+    return {'ok': True, 'data': {'route': '99', 'stop': '', 'buses': rows, 'live': True, 'window_open': True}}
 
 
 class FakeHttp:
+    """Plays the ih_data hub (get_json on /data/bus) and the vehicle-type pages (get_bytes)."""
     def __init__(self, buses=(), fail=False, vtype='Zed Enviro400'):
         self.buses, self.fail, self.vtype, self.feed_calls, self.page_calls = list(buses), fail, vtype, 0, 0
 
+    def get_json(self, url, headers=None, timeout=20, min_interval=0.0):
+        self.feed_calls += 1
+        if self.fail:
+            raise OSError('down')
+        return hub_doc(self.buses)
+
     def get_bytes(self, url, headers=None, timeout=20, min_interval=0.0, max_bytes=0):
-        if 'datafeed' in url:
-            self.feed_calls += 1
-            if self.fail:
-                raise OSError('down')
-            return feed_xml(self.buses)
         self.page_calls += 1
         return ('<meta property="og:description" content="%s">' % self.vtype).encode()
 
@@ -70,7 +69,7 @@ class Ctx:
         return True
 
     def option(self, name):
-        return self.opts.get(name, 'test-key' if name == 'bods_api_key' else '')
+        return self.opts.get(name, {'data_url': 'http://hub.test', 'data_token': 'tok'}.get(name, ''))
 
 
 def base_settings(**over):
@@ -139,7 +138,7 @@ class TestStatus(unittest.TestCase):
 
         def getbuses(*a):
             calls.append(1)
-            return B.parse(B.fetch(ctx, s))
+            return B.hub_buses(ctx, s, *a)
         return B.status(ctx, box, s, 'return', getbuses, now), calls
 
     def test_closed_day(self):
@@ -183,7 +182,7 @@ class TestStatus(unittest.TestCase):
         self.assertEqual((out['state'], out['note']), ('No live data', 'Last GPS 12 min old'))
         self.assertEqual(out['last_seen_near'], 'Route stop 1')
         out, _ = self.st(MON, FakeHttp(fail=True))
-        self.assertEqual((out['state'], out['note']), ('No data', 'BODS fetch failed: OSError'))
+        self.assertEqual((out['state'], out['note']), ('No data', 'Bus data failed: RuntimeError'))
 
     def test_sensor_payload(self):
         state, attrs = B.sensor_payload({'state': '4 min', 'eta_min': 3.6}, 'Name')
@@ -217,7 +216,7 @@ class TestRun(unittest.TestCase):
         h = FakeHttp([bus_at(51.004, MON)])
         c = self.ctx(MON, h)
         self.assertTrue(B.run(c))
-        self.assertEqual(h.feed_calls, 1)   # tracker and sensor share one fetch
+        self.assertEqual(h.feed_calls, 1)   # tracker and sensor share one hub call per stop
         self.assertEqual(c.ha.posts[0][1]['state'], '4 min')
         rows = [json.loads(l) for l in open(os.path.join(self.dir, 'shadow.jsonl'))]
         self.assertEqual([r['kind'] for r in rows], ['all', 'poll'])

@@ -48,7 +48,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `host_info` | No | Ask the Supervisor for disk size. Switch off if it is refused. Default: `true`. |
 | `discord_token` | No | Optional Discord bot token for plugins that post. |
 | `files_token` | No | Setting `files_token`. |
-| `bods_api_key` | No | Optional Bus Open Data API key for the bus_watch plugin (the plugin setting bods_key_option names this option). |
+| `bods_api_key` | No | Deprecated and unused: bus_watch no longer polls Bus Open Data itself (it reads the ih_data hub). Kept so existing settings do not break. |
 | `rtt_token` | No | Real Time Trains refresh token for the train_watch plugin (the plugin setting rtt_option names this option). Never logged. |
 | `mail_password` | No | Optional mailbox app password for the mail_inbox plugin (read with ctx.option, never logged). |
 | `ai_layer_url` | No | AI Layer address for the spare_ai plugin. Default: `http://172.30.32.1:8801`. |
@@ -56,7 +56,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `anthropic_key` | No | Optional Anthropic API key for the receipt_photos plugin (reads receipt photos; live only, paid per call; never logged). |
 | `assistant_url` | No | IH assistant address for the contracts plugin reminders. Default: `http://172.30.32.1:8830`. |
 | `assistant_token` | No | The ih_assistant `api_token`. contracts sends nothing when empty; never logged. |
-| `data_url` | No | ih_data hub address (for example `http://172.30.32.1:8870`). With `data_token` also set, the car_charge plugin looks up event places and driving distances through the hub, and the property_alert plugin reads `/data/property_search`, and the bus_watch plugin reads bus positions from the hub's `/data/bus` first (its own BODS poller is the fallback when the hub is down, errors, is not live, or has no buses); empty = both ask the public services directly. |
+| `data_url` | No | ih_data hub address (for example `http://172.30.32.1:8870`). With `data_token` also set, the car_charge plugin looks up event places and driving distances through the hub, and the property_alert plugin reads `/data/property_search`, and the bus_watch plugin reads bus positions from the hub's `/data/bus` (its own BODS poller was removed in 0.46.14: with the hub down it records nothing and shows 'No data'); empty = both ask the public services directly. |
 | `data_token` | No | This add-on's entry in the ih_data `clients` option. Never logged. |
 | `plugins` | No | Extra job plugins to enable. |
 
@@ -244,10 +244,10 @@ Both need Home Assistant history (REST) and the websocket; the add-on has no acc
 
 Schedule kind `service`: the host starts one supervised thread per configured service plugin and calls `run(ctx)` every `seconds` (the plugin default, or `"seconds"` in its settings). Every pass gets a fresh context, so `live`, the kill-switch files (`/data/STOP_LIVE`, `/data/STOP_<name>`) and the clock are re-read each time; an exception in a pass is logged and the loop continues. The 30-second timer never runs a service plugin. Why not `every`: `every` is whole minutes and runs on the shared timer thread, so a slow network call would delay every other plugin; a service pass has its own thread and a seconds interval (90 s for the bus feed). The plugin keeps its progress in state between passes instead of looping inside one call, so a restart in the middle of a window loses nothing.
 
-`bus_watch` (service, 90 s). A recorder only: it has no DM mode. Dry reads the feed (read only) and the vehicle page and logs `would log shadow row`, `would write promise record` and `would POST`; it writes nothing to disk and posts nothing. Live writes `shadow.jsonl`, `promise_log.jsonl`, `sessions.json` and `vehicle_types.json` under `/data/bus_watch/`, and POSTs the promise log to the webhook in settings. With the add-on options `data_url` and `data_token` set it reads bus positions from the ih_data hub (`/data/bus`) first and keeps its own BODS poller as the automatic fallback (hub unset, down, 4xx/5xx, `live: false` or no buses).
+`bus_watch` (service, 90 s). A recorder only: it has no DM mode. Dry reads the hub (read only) and the vehicle page and logs `would log shadow row`, `would write promise record` and `would POST`; it writes nothing to disk and posts nothing. Live writes `shadow.jsonl`, `promise_log.jsonl`, `sessions.json` and `vehicle_types.json` under `/data/bus_watch/`, and POSTs the promise log to the webhook in settings. With the add-on options `data_url` and `data_token` set it reads bus positions from the ih_data hub (`/data/bus`) only; with the hub unset, down, 4xx/5xx or `live: false` nothing is recorded and the sensor shows 'No data'.
 
 ```
-bus_watch: a recorder for one bus route. Polls the Bus Open Data (BODS SIRI-VM) vehicle feed during morning windows, projects each bus onto the route to estimate
+bus_watch: a recorder for one bus route. Reads bus positions from the ih_data hub during morning windows, projects each bus onto the route to estimate
 minutes to a stop, keeps a SHADOW log (every poll, for scoring the estimate later) and a PROMISE log (one record per day and stop: which vehicle came and whether it
 was a double-decker). It never sends a DM and has no 'run' mode: it is a recorder only. Runs as a `service` plugin (its own thread, one pass every `seconds`, 90 by default).
 A pass outside every window returns at once without touching the network.
@@ -258,8 +258,7 @@ Any other day (weekend, closed day, weekday without rules) is a SWEEP from sweep
 The estimate is distance along the route x road_factor / avg_speed_kmh; it is NOT a timetable estimate.
 Every house value comes from settings (JSON in plugins[].settings); defaults in brackets:
   operator_ref, line_ref   feed filters (required)
-  feed_url                 BODS data feed URL (the public one)
-  bods_key_option          NAME of the add-on option holding the BODS API key (bods_api_key). The key is never logged.
+  (feed_url / bods_key_option: retired, ignored)
   presence_entity          reserved for a future DM mode; not used (this plugin never sends)
   direction                DirectionRef to follow (inbound)
   stops                    {key: {name, code, lat, lon}}  the stops that rules refer to
@@ -311,7 +310,7 @@ Swap (0.18.0): the sensors and page data above are plain REST states, so the old
 
 Page rebuild: the page generator stays on the host. After every change to the promise log (live only) the plugin POSTs `{"source": "bus_watch", "rows": [...]}` to `promise_webhook_url`. A failed post is retried on the next pass. The host side must (1) write the rows to its `promise_log.jsonl` and (2) run its page builder; that receiver is not part of this add-on. The same rows are also on disk in `/data/bus_watch/promise_log.jsonl`.
 
-SAFETY: the old host loop (tmux `robbus`) and this plugin both append records. Keep the plugin dry until the host loop is stopped, then copy the old `promise_log.jsonl` (to `/data/bus_watch/`) and `vehicle_types.json` first. Never both live. The BODS key goes in the add-on option `bods_api_key`.
+SAFETY: the old host loop (tmux `robbus`) and this plugin both append records. Keep the plugin dry until the host loop is stopped, then copy the old `promise_log.jsonl` (to `/data/bus_watch/`) and `vehicle_types.json` first. Never both live.
 
 ##### Photo plugins and folder access (0.8.0)
 

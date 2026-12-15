@@ -1,4 +1,4 @@
-"""bus_watch reads the ih_data hub (/data/bus) first and falls back to its own BODS poller. A real local HTTP server plays the hub; fictional stops and numbers."""
+"""bus_watch reads bus positions only from the ih_data hub (/data/bus); the own BODS poller is gone. A real local HTTP server plays the hub; fictional stops and numbers."""
 import datetime as dt
 import json
 import os
@@ -58,7 +58,7 @@ def doc(rows, live=True):
 
 
 class Http(T.FakeHttp):
-    """BODS and vehicle pages from the fake; /data/ URLs go over the real network client to the local hub."""
+    """Vehicle pages from the fake; /data/ URLs go over the real network client to the local hub."""
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.real = ihlib.http.Http()
@@ -115,7 +115,7 @@ class TestHub(unittest.TestCase):
 
     def test_run_tracks_from_hub_with_route_label_and_all_row(self):
         self.hub.doc = doc([hub_row(), hub_row('X-2', lat=51.1), hub_row('X-3', direction='inbound')])
-        h = Http([T.bus_at(51.0, BASE, 'BODS-1')])   # BODS would show another bus: must not be asked
+        h = Http([T.bus_at(51.0, BASE, 'FAKE-1')])   # the fake feed would show another bus: must not be asked
         c = self.ctx(h)
         B.run(c)
         self.assertEqual(h.feed_calls, 0)
@@ -143,47 +143,61 @@ class TestHub(unittest.TestCase):
         self.assertIsNone(cand[0]['eta_method'])
         self.assertAlmostEqual(cand[0]['rem_km'], 1.78, delta=0.1)   # the plugin's own projection
 
-    def test_fallback_cases(self):
-        cases = {
-            'unset url': dict(url=''),
-            'unset token': dict(token=''),
-            'bad url': dict(url='ftp://x'),
-        }
+    def test_hub_unusable_raises(self):
+        cases = {'unset url': dict(url=''), 'unset token': dict(token=''), 'bad url': dict(url='ftp://x')}
         for name, kw in cases.items():
             with self.subTest(name):
                 self.hub.requests.clear()
                 self.hub.doc = doc([hub_row()])
-                h = Http([T.bus_at(51.004, BASE, 'B-1')])
-                c = self.ctx(h, **kw)
-                self.assertIsNone(B.hub_buses(c, c.settings, 'S3'))
+                c = self.ctx(Http(), **kw)
+                with self.assertRaises(RuntimeError):
+                    B.hub_buses(c, c.settings, 'S3')
                 self.assertEqual(self.hub.requests, [])
         for name, status, d in [('401', 401, {'ok': False}), ('403', 403, {}), ('404', 404, {}), ('500', 500, {'ok': False}), ('503', 503, {}),
-                                ('live false', 200, doc([hub_row()], live=False)), ('empty', 200, doc([])), ('not ok', 200, {'ok': False, 'error': 'x'}),
-                                ('garbage', 200, [1, 2]), ('bad rows', 200, doc([{'vehicle': 'x'}]))]:
+                                ('live false', 200, doc([hub_row()], live=False)), ('not ok', 200, {'ok': False, 'error': 'x'}), ('garbage', 200, [1, 2])]:
             with self.subTest(name):
                 self.hub.status, self.hub.doc = status, d
                 c = self.ctx(Http())
-                self.assertIsNone(B.hub_buses(c, c.settings, 'S3'))
+                with self.assertRaises(RuntimeError):
+                    B.hub_buses(c, c.settings, 'S3')
         self.hub.status = 200
 
-    def test_hub_down_run_falls_back_to_bods(self):
+    def test_live_hub_without_usable_buses_is_empty_list(self):
+        for name, d in [('empty', doc([])), ('bad rows', doc([{'vehicle': 'x'}]))]:
+            with self.subTest(name):
+                self.hub.doc = d
+                c = self.ctx(Http())
+                self.assertEqual(B.hub_buses(c, c.settings, 'S3'), [])
+
+    def test_hub_down_run_records_nothing(self):
         h = Http([T.bus_at(51.004, BASE, 'B-1')])
         c = self.ctx(h, url='http://127.0.0.1:1')   # nothing listens
-        B.run(c)
-        self.assertGreater(h.feed_calls, 0)
-        poll = [r for r in self.shadow() if r['kind'] == 'poll'][0]
-        self.assertEqual((poll['veh'], poll['route']), ('B-1', 'stops'))
-        self.assertTrue(any('data hub failed' in m for m in c.logs))
+        self.assertFalse(B.run(c))
+        self.assertEqual(h.feed_calls, 0)   # the fake feed is never asked: there is no second source
+        self.assertEqual([r for r in self.shadow() if r['kind'] == 'poll'], [])
         self.assertFalse(any(TOKEN in m or '127.0.0.1' in m for m in c.logs))
 
-    def test_live_false_run_falls_back_to_bods(self):
+    def test_live_false_run_records_nothing(self):
         self.hub.doc = doc([hub_row('H-1')], live=False)
         h = Http([T.bus_at(51.004, BASE, 'B-1')])
         B.run(self.ctx(h))
-        self.assertGreater(h.feed_calls, 0)
-        self.assertEqual([r['veh'] for r in self.shadow() if r['kind'] == 'poll'], ['B-1'])
+        self.assertEqual(h.feed_calls, 0)
+        self.assertEqual([r for r in self.shadow() if r['kind'] == 'poll'], [])
 
-    def test_no_bods_key_needed_when_hub_answers(self):
+    def test_hub_down_sensor_says_no_data(self):
+        c = self.ctx(Http(), url='http://127.0.0.1:1')
+        out = B.status(c, B.Box(c), c.settings, 'return', lambda code='': B.hub_buses(c, c.settings, code), BASE)
+        self.assertEqual(out['state'], 'No data')
+
+    def test_hub_route_method_reaches_candidates(self):
+        """eta_method 'route' (hub-projected distance) must survive into the candidate, for the rows the plugin writes (task #584)."""
+        self.hub.doc = doc([hub_row(rem_km=2.5)])
+        c = self.ctx(Http())
+        s = B.journey_settings(c.settings, 'return')
+        cand = B.candidates(s, 'town_stop', B.hub_buses(c, c.settings, 'S3'), BASE)
+        self.assertEqual((cand[0]['eta_method'], cand[0]['rem_km']), ('route', 2.5))
+
+    def test_no_bods_key_needed(self):
         self.hub.doc = doc([hub_row()])
         c = self.ctx(Http())
         c.option = lambda n: {'data_url': self.hub.url, 'data_token': TOKEN}.get(n, '')

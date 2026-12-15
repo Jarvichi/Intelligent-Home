@@ -222,7 +222,7 @@ class TestGolden(unittest.TestCase):
     def st(self, now, http, **over):
         s = T.base_settings(**over)
         c = T.Ctx(tempfile.mkdtemp(), s, now, http)
-        return B.status(c, B.Box(c), s, 'return', lambda *a: B.parse(B.fetch(c, s)), now)
+        return B.status(c, B.Box(c), s, 'return', lambda *a: B.hub_buses(c, s, *a), now)
 
     def test_golden_live(self):
         now = dt.datetime(2026, 11, 9, 15, 0, 30, tzinfo=UTC)
@@ -236,7 +236,7 @@ class TestGolden(unittest.TestCase):
         self.assertEqual(self.st(now, Http([T.bus_at(51.0, now, d='inbound')])),
                          {'state': 'No bus yet', 'eta_min': None, 'updated': '2026-11-09T15:00:30+00:00', 'direction': 'Town to Village', 'stop': 'Town Stop', 'usual': '15:20',
                           'note': 'No outbound no. 99 bus before your stop right now'})
-        self.assertEqual(self.st(now, Http(fail=True))['note'], 'BODS fetch failed: OSError')
+        self.assertEqual(self.st(now, Http(fail=True))['note'], 'Bus data failed: RuntimeError')
         self.assertEqual(self.st(dt.datetime(2026, 11, 9, 14, 0, tzinfo=UTC), Http()),
                          {'state': 'Off', 'eta_min': None, 'updated': '2026-11-09T14:00:00+00:00', 'direction': 'Town to Village', 'note': 'Next check 14:55'})
         self.assertEqual(self.st(dt.datetime(2026, 12, 25, 14, 0, tzinfo=UTC), Http()),

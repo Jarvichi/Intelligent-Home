@@ -1,6 +1,6 @@
-"""bus_watch: a recorder for one bus route. Polls the Bus Open Data (BODS SIRI-VM) vehicle feed during morning windows, projects each bus onto the route to estimate
+"""bus_watch: a recorder for one bus route. Reads the bus positions from the ih_data hub during morning windows, projects each bus onto the route to estimate
 minutes to a stop, keeps a SHADOW log (every poll, for scoring the estimate later) and a PROMISE log (one record per day and stop: which vehicle came and whether it
-was a double-decker). It never sends a DM and has no 'run' mode: it is a recorder only. Reads the ih_data hub first (add-on options data_url + data_token, /data/bus); this plugin's own BODS poller is the automatic fallback. Runs as a `service` plugin (its own thread, one pass every `seconds`, 90 by default).
+was a double-decker). It never sends a DM and has no 'run' mode: it is a recorder only. Reads the ih_data hub (add-on options data_url + data_token, /data/bus); the own BODS poller was retired in 0.46.14, so with the hub down nothing is recorded and the sensor says 'No data'. Runs as a `service` plugin (its own thread, one pass every `seconds`, 90 by default).
 A pass outside every window returns at once without touching the network.
 Day logic (same as the old host script): on a day with rules for today that is not in `closed` and is Monday-Friday, each rule {stop, time} is tracked from
 (time - start_before_min) to (time + shadow_after_min): the bus whose estimated arrival is nearest `time` is followed, a 'passed' row ends it, and ONE promise record is written.
@@ -9,8 +9,7 @@ Any other day (weekend, closed day, weekday without rules) is a SWEEP from sweep
 The estimate is distance along the route x road_factor / avg_speed_kmh; it is NOT a timetable estimate.
 Every house value comes from settings (JSON in plugins[].settings); defaults in brackets:
   operator_ref, line_ref   feed filters (required)
-  feed_url                 BODS data feed URL (the public one)
-  bods_key_option          NAME of the add-on option holding the BODS API key (bods_api_key). The key is never logged.
+  (feed_url / bods_key_option: retired, ignored; the add-on option bods_api_key is deprecated and unused)
   presence_entity          reserved for a future DM mode; not used (this plugin never sends)
   direction                DirectionRef to follow (inbound)
   stops                    {key: {name, code, lat, lon}}  the stops that rules refer to
@@ -68,7 +67,6 @@ import os
 import re
 import shutil
 import urllib.parse
-import xml.etree.ElementTree as ET
 
 import ihlib.log
 import jobsdb
@@ -76,7 +74,7 @@ from plugins import spare_ai
 
 NAME = 'bus_watch'
 SCHEDULE = {'kind': 'service', 'seconds': 30}
-DEFAULTS = {'operator_ref': '', 'line_ref': '', 'feed_url': 'https://data.bus-data.dft.gov.uk/api/v1/datafeed/', 'bods_key_option': 'bods_api_key',
+DEFAULTS = {'operator_ref': '', 'line_ref': '',
             'presence_entity': '', 'direction': 'inbound', 'stops': {}, 'schedule': {}, 'closed': [], 'route_stops': [], 'route_polyline': [],
             'start_before_min': 25, 'shadow_after_min': 25, 'dm_when_eta_min': 15, 'avg_speed_kmh': 35, 'road_factor': 1.25, 'stale_min': 5,
             'sweep_start': '07:00', 'sweep_end': '09:00', 'sweep_km': 1.5, 'sweep_stop': '', 'promise_stop': '',
@@ -84,7 +82,6 @@ DEFAULTS = {'operator_ref': '', 'line_ref': '', 'feed_url': 'https://data.bus-da
             'fleet_list_url': '', 'operator_name': '', 'ai_order': ['gemini', 'groq', 'openrouter'], 'ai_retry_days': 7,
             'return_leg': {}, 'return_route_stops': [], 'publish_entity': '', 'morning_entity': '', 'promise_entity': '', 'schedule_entity': '', 'publish_name': '',
             'morning_name': '', 'publish_interval': 120, 'promise_rows': 40, 'return_row_prefix': 'Bus home: ', 'direction_label': ''}
-NS = {'s': 'http://www.siri.org.uk/siri'}
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 _MEM = {}   # dry-run memory, per state folder
 
@@ -133,22 +130,6 @@ def remaining_km(s, stop_key, p):
         return None, d
     rem = (1 - t) * km(pl[i], pl[i + 1]) + sum(km(pl[j], pl[j + 1]) for j in range(i + 1, si))
     return rem, d
-
-
-def parse(xml):
-    out = []
-    for va in ET.fromstring(xml).iter('{%s}VehicleActivity' % NS['s']):
-        def g(path):
-            e = va.find(path, NS)
-            return e.text if e is not None else None
-        m = 's:MonitoredVehicleJourney/'
-        try:
-            out.append({'dir': g(m + 's:DirectionRef'), 'veh': g(m + 's:VehicleRef'), 'lat': float(g(m + 's:VehicleLocation/s:Latitude')), 'lon': float(g(m + 's:VehicleLocation/s:Longitude')),
-                        'rec': dt.datetime.fromisoformat(g('s:RecordedAtTime')), 'origin': g(m + 's:OriginName'), 'dest': g(m + 's:DestinationName'),
-                        'code': g(m + 's:FramedVehicleJourneyRef/s:DatedVehicleJourneyRef')})
-        except Exception:
-            continue
-    return out
 
 
 def candidates(s, stop_key, buses, now):
@@ -335,49 +316,38 @@ class Box:
 
 
 # ---------------- feed and vehicle type ----------------
-def fetch(ctx, s):
-    key = ctx.option(s['bods_key_option'])
-    if not key:
-        raise RuntimeError('no BODS key option set')
-    q = urllib.parse.urlencode({'api_key': key, 'operatorRef': s['operator_ref'], 'lineRef': s['line_ref']})
-    return ctx.http.get_bytes(s['feed_url'] + '?' + q, timeout=30)
-
-
 HUB_TIMEOUT = 10
 
 
 def hub_buses(ctx, s, code=''):
-    """All buses of the line from the ih_data hub (/data/bus, all=1; with `code` the hub also projects each bus onto the route of that stop), in the same shape as parse().
-    None = the hub cannot give data (options unset, down, 4xx/5xx, bad answer, live false, no buses): the caller then asks BODS itself. Nothing private is logged."""
+    """All buses of the line from the ih_data hub (/data/bus, all=1; with `code` the hub also projects each bus onto the route of that stop), as a list of dicts
+    (dir, veh, lat, lon, rec, origin, dest, code and, when the hub projected the bus, 'hub'). This is the ONLY source of bus positions (the own BODS poller was retired).
+    Raises RuntimeError when the hub cannot give data (options unset, down, 4xx/5xx, bad answer, live false): the caller records nothing and the sensor says 'No data'.
+    A live hub with no buses returns []. Nothing private is logged."""
     url = str(ctx.option('data_url') or '').strip().rstrip('/')
     tok = str(ctx.option('data_token') or '').strip()
     if not tok or not url.startswith(('http://', 'https://')):
-        return None
+        raise RuntimeError('data hub options not set')
     q = {'route': s['line_ref'], 'all': '1'}
     if code:
         q['stop'] = code
     try:
         doc = ctx.http.get_json('%s/data/bus?%s' % (url, urllib.parse.urlencode(q)), headers={'Authorization': 'Bearer ' + tok}, timeout=HUB_TIMEOUT)
-        data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
-        if not isinstance(data, dict) or not data.get('live') or not isinstance(data.get('buses'), list):
-            ctx.log('data hub has no live data, asking BODS')
-            return None
-        out = []
-        for r in data['buses']:
-            try:
-                b = {'dir': r.get('direction'), 'veh': r.get('vehicle'), 'lat': float(r['lat']), 'lon': float(r['lon']), 'rec': dt.datetime.fromisoformat(r['recorded_at']),
-                     'origin': r.get('origin'), 'dest': r.get('destination'), 'code': r.get('journey_code') or None}
-                if r.get('eta_method'):
-                    b['hub'] = {'eta_method': r['eta_method'], 'rem_km': r.get('rem_km'), 'off_route_km': r.get('off_route_km')}
-                out.append(b)
-            except Exception:
-                continue
     except Exception as e:
-        ctx.log('data hub failed, asking BODS: ' + type(e).__name__)
-        return None
-    if not out:
-        ctx.log('data hub returned no buses, asking BODS')
-        return None
+        raise RuntimeError('data hub failed: ' + type(e).__name__)
+    data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
+    if not isinstance(data, dict) or not data.get('live') or not isinstance(data.get('buses'), list):
+        raise RuntimeError('data hub has no live data')
+    out = []
+    for r in data['buses']:
+        try:
+            b = {'dir': r.get('direction'), 'veh': r.get('vehicle'), 'lat': float(r['lat']), 'lon': float(r['lon']), 'rec': dt.datetime.fromisoformat(r['recorded_at']),
+                 'origin': r.get('origin'), 'dest': r.get('destination'), 'code': r.get('journey_code') or None}
+            if r.get('eta_method'):
+                b['hub'] = {'eta_method': r['eta_method'], 'rem_km': r.get('rem_km'), 'off_route_km': r.get('off_route_km')}
+            out.append(b)
+        except Exception:
+            continue
     return out
 
 
@@ -774,7 +744,7 @@ def status(ctx, box, s, journey, getbuses, now):
     try:
         buses = [b for b in getbuses(js['stops'][act['stop']].get('code')) if b['dir'] == js['direction']]
     except Exception as e:
-        out.update(state='No data', note='BODS fetch failed: ' + type(e).__name__)
+        out.update(state='No data', note='Bus data failed: ' + type(e).__name__)
         return out
     c = candidates(js, act['stop'], buses, now)
     live = [r for r in c if not r['stale']]
@@ -981,21 +951,16 @@ def run(ctx):
     due = not last_poll or (now - dt.datetime.fromisoformat(last_poll)).total_seconds() >= float(s['poll_seconds']) - float(s['seconds']) / 2
 
     def getbuses(code=''):
-        """All buses of the line, fetched at most once per pass and stop code: the ih_data hub first, else BODS (an error is remembered for the pass)."""
+        """All buses of the line from the ih_data hub, fetched at most once per pass and stop code (an error is remembered for the pass)."""
         k = 'hub:%s' % (code or '')
         if k not in feed:
-            feed[k] = hub_buses(ctx, s, code or '')
-        if feed[k] is not None:
-            return feed[k]
-        if 'err' in feed:
-            raise feed['err']
-        if 'b' not in feed:
             try:
-                feed['b'] = parse(fetch(ctx, s))
+                feed[k] = hub_buses(ctx, s, code or '')
             except Exception as e:
-                feed['err'] = e
-                raise
-        return feed['b']
+                feed[k] = e
+        if isinstance(feed[k], Exception):
+            raise feed[k]
+        return feed[k]
     ok = True
     try:
         if college:
