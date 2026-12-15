@@ -14,7 +14,7 @@ from sources import SOURCES, ready
 from providers import apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, places, rail, route, showtimes, streaming, weather, metoffice
 
 PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search}
-PARAMS = ('all', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'player', 'q', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
+PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'player', 'q', 'radius', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [

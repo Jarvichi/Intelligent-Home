@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.22.0] - 2026-12-15
+- `property_search` takes the search as request parameters: `area`, `min_price`, `max_price`, `min_beds`, `radius`, `added_days` (IH task #677 step 1), so the consumer (ih_jobs `property_alert`) owns the saved search. Values are validated (bad value = HTTP 400; radius and days added snap to the allowed lists). Provider cache and the hub's short and last-good caches are keyed by the cleaned parameters, so one parameter set never gets another's answer. `search_id` uses the same formula as before. A request with no search parameter still uses the saved search (add-on options / Property tab), so the current consumer is unaffected; the Property tab and its endpoints stay. Quota, monthly cap and the area lookup stay global.
+
 ## [0.21.0] - 2026-12-15
 - Property: **minimum price** (Andrew 15 Dec 2026). New add-on option `property_min_price` (0 = any) and a "Min price" field on the Property tab next to Max price; it is saved with the other edited fields and `Use the add-on options` still resets it. Listings below it are dropped when the answer is built (the upstream search is not asked for it, so no extra calls). The saved search gets a new `search_id` when it changes, so the ih_jobs `property_alert` plugin records what is listed as already seen and sends nothing until a genuinely new listing appears (first change after this update does that once). `GET /data/property_search` now reports `min_price` in its `search` block.
 

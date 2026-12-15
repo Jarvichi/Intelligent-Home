@@ -276,6 +276,86 @@ class T(unittest.TestCase):
             ui_server.PEER = '172.30.32.2'
             srv.shutdown()
 
+    # ---- request parameters (0.22.0) ----
+    def ask_p(self, h, params):
+        h._cache.clear()
+        return h.get('property_search', params, 't')
+
+    def test_params_whitelisted_in_hub(self):
+        for k in ('area', 'min_price', 'max_price', 'min_beds', 'radius', 'added_days'):
+            self.assertIn(k, H.PARAMS)
+
+    def test_search_id_fixed_vector_and_no_params_unchanged(self):
+        import hashlib
+        h = self.make()
+        st, b = self.ask(h)
+        want = hashlib.sha1(json.dumps(['xx19', 0, 450000, 3, 3.0, 7], sort_keys=True).encode()).hexdigest()[:10]
+        self.assertEqual(b['data']['search']['search_id'], want)
+        # the same search sent as parameters gives the same id
+        st2, b2 = self.ask_p(h, {'area': 'XX19', 'max_price': '450000', 'min_beds': '3', 'radius': '3', 'added_days': '7'})
+        self.assertEqual(st2, 200)
+        self.assertEqual(b2['data']['search']['search_id'], want)
+        # an identifier uses the identifier, not the text
+        _, b3 = self.ask_p(h, {'area': 'outcode^2600'})
+        self.assertEqual(b3['data']['search']['search_id'], hashlib.sha1(json.dumps(['OUTCODE^2600', 0, 0, 0, 3.0, 7], sort_keys=True).encode()).hexdigest()[:10])
+
+    def test_bad_values_are_400(self):
+        h = self.make()
+        for bad in ({'area': 'XX19', 'min_price': 'abc'}, {'area': 'XX19', 'max_price': '-5'}, {'area': 'XX19', 'min_beds': '99'}, {'area': 'XX19', 'radius': 'far'},
+                    {'area': 'XX19', 'radius': '99'}, {'area': 'XX19', 'added_days': '0'}, {'area': 'XX19', 'added_days': '30'}):
+            st, b = self.ask_p(h, bad)
+            self.assertEqual((st, b['ok']), (400, False), bad)
+        self.assertEqual(self.op.reqs, [])
+
+    def test_radius_and_days_snap(self):
+        h = self.make()
+        _, b = self.ask_p(h, {'area': 'XX19', 'radius': '4.2', 'added_days': '5'})
+        self.assertEqual((b['data']['search']['radius_miles'], b['data']['search']['added_days']), (5.0, 7))
+
+    def test_two_parameter_sets_cache_separately(self):
+        h = self.make()
+        _, a = self.ask_p(h, {'area': 'XX19', 'max_price': '300000'})
+        self.op.pages = {1: page([row('999', price=100000)])}
+        _, b = self.ask_p(h, {'area': 'XX19', 'max_price': '200000'})
+        self.assertNotEqual(a['data']['search']['search_id'], b['data']['search']['search_id'])
+        self.assertEqual([r['id'] for r in b['data']['listings']], ['999'])
+        self.assertEqual({r['id'] for r in a['data']['listings']}, {'111', '222'})
+        n = len(self.op.reqs)
+        _, a2 = self.ask_p(h, {'area': 'XX19', 'max_price': '300000'})      # provider cache hit, no new call
+        self.assertEqual(len(self.op.reqs), n)
+        self.assertEqual({r['id'] for r in a2['data']['listings']}, {'111', '222'})
+        # upstream query carries the request values
+        q = [r.full_url for r in self.op.reqs if 'property-for-sale' in r.full_url]
+        self.assertIn('max_price=200000', q[-1])
+        self.assertNotIn('min_bedroom', q[-1])
+
+    def test_last_good_never_crosses_parameter_sets(self):
+        h = self.make()
+        self.ask_p(h, {'area': 'XX19', 'max_price': '300000'})
+        self.t[0] += 10 * 3600
+        self.op.fail['/buy/property-for-sale'] = 500
+        st, b = self.ask_p(h, {'area': 'XX19', 'max_price': '200000'})
+        self.assertEqual(st, 503)
+        st, b = self.ask_p(h, {'area': 'XX19', 'max_price': '300000'})
+        self.assertEqual((st, b['stale']), (200, True))
+
+    def test_params_without_area_use_saved_area_or_not_configured(self):
+        h = self.make()
+        _, b = self.ask_p(h, {'max_price': '123456'})
+        self.assertTrue(b['data']['configured'])
+        self.assertEqual(b['data']['search']['max_price'], 123456)
+        h2 = self.make({'property_area': ''})
+        _, b2 = self.ask_p(h2, {'max_price': '123456'})
+        self.assertEqual((b2['data']['configured'], b2['data']['listings']), (False, []))
+        _, b3 = self.ask_p(h2, {'area': 'XX19'})
+        self.assertTrue(b3['data']['configured'])
+
+    def test_params_share_global_quota(self):
+        h = self.make({'property_monthly_cap': 2})
+        self.ask_p(h, {'area': 'XX19'})           # auto-complete + page 1 = 2 calls
+        st, b = self.ask_p(h, {'area': 'XX19', 'min_beds': '2'})
+        self.assertEqual(st, 503)
+
 
 if __name__ == '__main__':
     unittest.main()
