@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.0] - 2026-12-15
+- Family (non-admin) users can open IH · House (`panel_admin: false`, like IH Shopping). The add-on asks Home Assistant who is an admin (`config/auth/list`, cached 60 s; anything unclear counts as not admin).
+- Family users can look but not change: the spare-stock - and + buttons are greyed out with "Only an admin can change this", and `POST /api/battery/stock` answers 403 for them. The Networks tab is admin only. `/api/house` now carries `me.admin`.
+
 ## [0.10.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

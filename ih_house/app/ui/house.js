@@ -145,11 +145,11 @@
     }
     drawAudit(); if (!d.audit.length) c2.append(el('p', 'hs-sub', 'No battery audit is published yet.')); wrap.append(c2);
 
-    const c3 = card('Spare stock', 'Tap - or + to change the number of spares. A swap lowers it automatically; tap + to undo.');
+    const c3 = card('Spare stock', isAdmin() ? 'Tap - or + to change the number of spares. A swap lowers it automatically; tap + to undo.' : 'Only an admin can change the spare stock. A swap lowers it automatically.');
     const grid = el('div', 'bt-stock'), msg = el('p', 'ih-metadata'); msg.setAttribute('role', 'status');
     for (const a of d.audit) {
       const box = el('div', 'bt-step'), num = el('strong', '', a.stock);
-      const mk = (label, delta) => { const b = el('button', 'hs-btn', label); b.type = 'button'; b.setAttribute('aria-label', (delta > 0 ? 'Add one ' : 'Remove one ') + a.type); b.addEventListener('click', () => step(a, delta, num, box, msg)); return b; };
+      const mk = (label, delta) => { const b = el('button', 'hs-btn', label); b.type = 'button'; if (!isAdmin()) { b.disabled = true; b.title = 'Only an admin can change this'; } b.setAttribute('aria-label', (delta > 0 ? 'Add one ' : 'Remove one ') + a.type); b.addEventListener('click', () => step(a, delta, num, box, msg)); return b; };
       box.append(el('span', '', a.type), mk('-', -1), num, mk('+', 1)); grid.append(box);
     }
     c3.append(grid, msg); wrap.append(c3);
@@ -157,6 +157,7 @@
     if (d.swap_log.length) { const ul = el('ul', 'bt-log'); d.swap_log.forEach((t) => ul.append(el('li', '', t))); c4.append(ul); } else c4.append(el('p', 'ih-metadata', 'No swaps logged yet.'));
     wrap.append(c4); return wrap;
   }
+  const isAdmin = () => !!(model && model.me && model.me.admin);   // the server decides; the page only greys the buttons out
   async function step(a, delta, num, box, msg) {
     const btns = box.querySelectorAll('button'); btns.forEach((b) => { b.disabled = true; }); msg.textContent = '';
     try {
@@ -164,7 +165,7 @@
       const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || 'failed');
       a.stock = j.stock; num.textContent = j.stock;
     } catch (e) { msg.textContent = 'Could not change ' + a.type + ' stock.'; }
-    btns.forEach((b) => { b.disabled = false; });
+    btns.forEach((b) => { b.disabled = !isAdmin(); });
   }
 
   /* ---- Floor plan (outlines in floorplan-data.js; overlay from api/house `floor`) ---- */
