@@ -10,11 +10,13 @@
   <link rel="stylesheet" href="ih-patterns.css">
   <link rel="stylesheet" href="ih-elements.css">
   <style>
-    .prop-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end; margin-bottom: 12px; }
-    .prop-field { display: block; } .prop-field span { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+    .prop-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 12px; min-width: 0; max-width: 100%; align-items: end; margin-bottom: 12px; }
+    .prop-field { display: block; min-width: 0; } .prop-field span { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
     .prop-field input, .prop-field select { width: 100%; min-height: 44px; box-sizing: border-box; border: 1px solid var(--input); border-radius: 6px; padding: 8px 12px; background: transparent; color: var(--foreground); }
     .prop-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
     .prop-form .prop-actions { grid-column: 1 / -1; }
+    #res-top { min-width: 0; max-width: 100%; } #res-top p, #res-top .ih-metadata { overflow-wrap: anywhere; max-width: 100%; }
+    .prop-hint { margin: 0 0 12px; }
   </style>
 </head>
 <body>

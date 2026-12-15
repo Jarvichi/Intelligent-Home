@@ -176,7 +176,7 @@ class PropertyRouteTests(unittest.TestCase):
 
     def test_empty_payload(self):
         p = ui_server.property_payload(self.d)
-        self.assertEqual((p['available'], p['search'], p['paused'], p['rows']), (True, None, None, []))
+        self.assertEqual((p['available'], p['search'], p['paused'], p['rows']), (True, None, False, []))
         self.assertIn(3.0, p['radii'])
 
     def test_save_search_validates_and_never_echoes_area_in_errors(self):
@@ -219,7 +219,17 @@ class PropertyRouteTests(unittest.TestCase):
         ui_server.property_payload(self.d)
         self.assertEqual(len(http.calls), 1)                      # opening the page never calls the hub
 
+    def test_refresh_without_a_saved_search_says_so_and_never_calls_the_hub(self):
+        class Http:
+            calls = []
+            def get_json(self, *a, **k): self.calls.append(a)
+        h = Http()
+        code, out = ui_server.property_refresh({}, self.d, http=h, options={'data_url': 'http://hub:1', 'data_token': 't'})
+        self.assertEqual((code, out), (400, {'ok': False, 'error': 'No search saved yet. Enter the area and save to start the alert.'}))
+        self.assertEqual(h.calls, [])
+
     def test_refresh_without_options_or_hub_fails_cleanly(self):
+        ui_server.property_search(dict(self.SEARCH), self.d)
         self.assertEqual(ui_server.property_refresh({}, self.d, options={})[0], 502)
         import unittest.mock
         with unittest.mock.patch.dict(os.environ, {'IHJ_OPTIONS': os.path.join(self.d, 'missing.json')}):

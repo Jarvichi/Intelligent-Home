@@ -1,11 +1,10 @@
 """property_alert: a Discord DM for each NEW home for sale in the saved Rightmove search (ih_data topic `property_search`). Polls about twice a day.
-The saved search (area, prices, bedrooms, radius, days) and the pause switch are owned by THIS plugin (edited on the Jobs property_alert page, stored in meta);
+The saved search (area, prices, bedrooms, radius, days) and the pause switch are owned ONLY by THIS plugin (edited on the Jobs property_alert page, stored in meta);
 ih_data is only the data adapter and the RapidAPI key and quota stay in its options. The plugin sends the saved search to the hub as query parameters
-(add-on options data_url + data_token) and remembers which listing ids it has already seen. With no saved search here it asks the hub with no parameters (the old
-behaviour: the hub's own saved search) and keeps using the hub's search_id and paused flag.
+(add-on options data_url + data_token) and remembers which listing ids it has already seen. With no saved search here it logs 'not set up' and does nothing.
 Rules:
-  * The FIRST run (and the first run after the saved search changes: our own search_id differs, or the hub's while there is no saved search here) records what is there as seen and sends NOTHING (no flood).
-  * While paused (the plugin's own switch once it has been set; before that the hub's `paused: true`) nothing is sent: new and pending listings are recorded as seen, so resuming does not flood.
+  * The FIRST run (and the first run after the saved search changes: our own search_id differs) records what is there as seen and sends NOTHING (no flood).
+  * While paused (the plugin's own switch, default not paused) nothing is sent: new and pending listings are recorded as seen, so resuming does not flood.
   * A listing id is alerted at most once, ever. Its row is marked sent BEFORE the DM goes out and put back to pending only if the send fails (a crash loses an
     alert, it never repeats one). A pending listing is retried on the next run while it is still in the hub answer.
   * One short DM per new listing (price, bedrooms, type, address, Rightmove link). More than max_per_run new at once: the newest max_per_run are sent and one
@@ -15,7 +14,7 @@ Settings (JSON in plugins[].settings):
   minutes                 poll interval, default 720 (twice a day). A restart polls once at once; the hub keeps its own cache, so that costs no quota.
   max_per_run             default 5
   sample                  dry run only: how many of the newest listings to show as sample messages while the baseline is not recorded yet (default 1)
-Tables (own database /data/property_alert/property_alert.db): seen(id, first_seen, state baseline|pending|sent, price), meta(key, value; search = JSON, paused, search_id,
+Tables (own database /data/property_alert/property_alert.db): seen(id, first_seen, state baseline|pending|sent, price), meta(key, value; search = JSON, paused = 0|1, search_id,
 initialised, fetched_at, cached), listings(id, json, price, added, state) = the last fetched snapshot, shown on the Jobs page without calling the hub. No secrets.
 Dry: reads the hub (read only), logs what it would record or send, writes nothing, sends nothing. Logs counts only, never addresses."""
 import hashlib
@@ -109,8 +108,8 @@ def read_search(meta):
 
 
 def local_paused(meta):
-    """True/False once the switch has been set here, None before (then the hub's flag is honoured)."""
-    return None if 'paused' not in meta else meta['paused'] == '1'
+    """The plugin's own pause switch; not paused until it is set."""
+    return meta.get('paused') == '1'
 
 
 def save_search(folder, body):
@@ -129,7 +128,7 @@ def set_paused(folder, value):
 def read_snapshot(folder):
     """What the Jobs page shows, from the plugin's own database only: the saved search, the pause switch and the last fetched listings."""
     if not os.path.exists(os.path.join(folder, DB_NAME)):
-        return {'search': None, 'paused': None, 'rows': [], 'fetched_at': None, 'cached': None}
+        return {'search': None, 'paused': False, 'rows': [], 'fetched_at': None, 'cached': None}
     db = _db(folder)
     meta = get_meta(db)
     rows = []
@@ -169,15 +168,17 @@ def record_snapshot(db, rows, data, now):
 
 
 def fetch(ctx, search=None):
-    """-> the hub's data dict, or None (reason logged, no private values). Never raises. search (the saved search) goes to the hub as query parameters;
-    None = no parameters (the hub's own saved search answers)."""
+    """-> the hub's data dict, or None (reason logged, no private values). Never raises. search (the saved search, required) goes to the hub as query parameters."""
+    if not search:
+        ctx.log('not set up: no search saved on the Jobs page')
+        return None
     url = str(ctx.option('data_url') or '').strip().rstrip('/')
     tok = str(ctx.option('data_token') or '').strip()
     if not tok or not url.startswith(('http://', 'https://')):
         ctx.log('skipped: add-on options data_url and data_token are not set')
         return None
     try:
-        query = '?' + urllib.parse.urlencode({k: search[k] for k in SEARCH_KEYS}) if search else ''
+        query = '?' + urllib.parse.urlencode({k: search[k] for k in SEARCH_KEYS})
         doc = ctx.http.get_json('%s/data/property_search%s' % (url, query), headers={'Authorization': 'Bearer ' + tok}, timeout=HUB_TIMEOUT)
     except Exception as e:
         ctx.log('data hub failed: ' + type(e).__name__)
@@ -218,11 +219,9 @@ def message(r):
 
 
 def our_search_id(mine, data):
-    """The plugin's own id once it has a saved search; before that the hub's (as before)."""
-    if mine:
-        ident = (data.get('search') or {}).get('identifier')
-        return search_id(mine, ident if isinstance(ident, str) and ident else None)
-    return str((data.get('search') or {}).get('search_id') or '')
+    """The plugin's own id for the saved search (the hub's resolved identifier, when it gives one, replaces the area text in the formula)."""
+    ident = (data.get('search') or {}).get('identifier')
+    return search_id(mine, ident if isinstance(ident, str) and ident else None)
 
 
 def write_baseline(db, rows, sid, now):
@@ -257,6 +256,9 @@ def run(ctx):
     db = _db(ctx.state.folder) if os.path.exists(os.path.join(ctx.state.folder, DB_NAME)) else None   # a failed hub call never creates the file
     meta = get_meta(db) if db else {}
     mine = read_search(meta)
+    if not mine:
+        ctx.log('not set up: no search saved on the Jobs page, nothing to do')
+        return True
     data = fetch(ctx, mine)
     if data is None:
         return False
@@ -285,8 +287,7 @@ def run(ctx):
         if not ctx.dry:
             record_snapshot(db, rows, data, now)
         return True
-    lp = local_paused(meta)
-    if (data.get('paused') is True) if lp is None else lp:   # paused (the switch on the Jobs page; the hub's flag until that is set): record as seen, send nothing, so resuming never floods
+    if local_paused(meta):   # paused (the switch on the Jobs page): record as seen, send nothing, so resuming never floods
         if ctx.dry:
             ctx.log('[DRY] paused: would record %d listings as seen and send nothing' % len(todo))
             return True
