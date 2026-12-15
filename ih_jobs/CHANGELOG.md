@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.10] - 2026-12-15
+- Property alert page (Andrew 15 Dec 2026): on a phone the form and text ran off the right edge; they now wrap inside the card. The Area box has a hint and example saying what to type (a town, a postcode area or a Rightmove identifier). No behaviour change.
+
 ## [0.46.9] - 2026-12-15
 - `property_alert` now owns its saved search, pause switch and results (Andrew 15 Dec 2026: ih_data is only a data adapter; task #677 step 2). The job page has a search form (area, min and max price, min bedrooms, radius, days added), a pause switch, "Refresh now" and the last fetched homes as a filterable, sortable table (Address, Price, Beds, Type, Added, Status, Rightmove link). New admin-only `GET api/property` (reads the plugin's own database, never calls the hub) and `POST api/property/search`, `api/property/pause`, `api/property/refresh` (one hub call, stores the list, sends no DMs).
 - Plugin: the saved search is sent to the hub as query parameters on `/data/property_search` (`area, min_price, max_price, min_beds, radius, added_days`). With no search saved here it asks with no parameters (the old behaviour) and keeps using the hub's `search_id` and `paused` flag, so nothing changes until the search is entered. Once saved, the plugin's own `search_id` (same formula as ih_data) decides when to re-baseline silently. The local pause switch wins once it has been set. Each run stores the fetched list in a new `listings` table (migration 3).

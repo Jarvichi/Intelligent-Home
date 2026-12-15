@@ -110,7 +110,7 @@
     const input = (id, type, extra) => { const i = el('input'); i.id = id; i.type = type; Object.assign(i, extra || {}); return i; };
     const select = (id, vals) => { const s = el('select'); s.id = id; for (const v of vals) { const o = el('option', '', String(v)); o.value = String(v); s.append(o); } return s; };
     const f = el('form', 'prop-form'); f.autocomplete = 'off';
-    const area = input('f-area', 'text', { maxLength: 60, required: true });
+    const area = input('f-area', 'text', { maxLength: 60, required: true, placeholder: 'e.g. Cambridge or CB1' });
     const minp = input('f-min_price', 'number', { min: 0, max: 100000000, step: 1000, inputMode: 'numeric' });
     const maxp = input('f-max_price', 'number', { min: 0, max: 100000000, step: 1000, inputMode: 'numeric' });
     const beds = input('f-min_beds', 'number', { min: 0, max: 20, step: 1, inputMode: 'numeric' });
@@ -118,6 +118,7 @@
     const save = document.createElement('ih-button'); save.textContent = 'Save search';
     const note = el('span', 'ih-metadata'); note.setAttribute('role', 'status');
     const row = el('div', 'prop-actions'); row.append(save, note);
+    const hint = el('p', 'ih-metadata prop-hint', 'Area: a town or postcode area (for example Cambridge or CB1), or a Rightmove location identifier (looks like OUTCODE^1234). Rightmove looks it up once. Radius is the distance around it.');
     f.append(field('Area or Rightmove identifier', area), field('Min price (£, 0 = any)', minp), field('Max price (£, 0 = any)', maxp), field('Min bedrooms (0 = any)', beds),
       field('Radius (miles)', rad), field('Added within (days)', days), row);
     save.addEventListener('click', () => { if (f.reportValidity()) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true })); });
@@ -148,7 +149,7 @@
     const pstate = el('p', 'ih-metadata'); pstate.id = 'prop-pause-state';
     const prow = el('div', 'prop-actions'); prow.append(pause, refresh, pnote);
     const info = el('p', 'ih-metadata'); info.id = 'prop-info';
-    top.replaceChildren(f, pstate, prow, info);
+    top.replaceChildren(hint, f, pstate, prow, info);
     prop.form = { area, minp, maxp, beds, rad, days, pause, pstate, info };
     prop.built = true;
   }
