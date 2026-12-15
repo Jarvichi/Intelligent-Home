@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.7] - 2026-12-15
+- Apple Music job page: each playlist row has a "Remove this playlist" button (tap twice to confirm; Andrew 15 Dec 2026, wrongly named test playlists could not be deleted). New admin-only `POST api/playlist/remove` with `{name}` deletes that playlist and its songs. The plugin's behaviour is otherwise unchanged.
+
 ## [0.46.6] - 2026-12-15
 - Playlist songs now use the standard table pattern (Andrew 15 Dec 2026): the shared filter panel (search) above the shared sortable table with columns #, Title and Artist, instead of 'Show more'. All of a playlist's songs (up to 5,000) load when the playlist is opened, so search and sorting cover every song. `api/playlist` allows `limit` up to 5000.
 

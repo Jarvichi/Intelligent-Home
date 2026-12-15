@@ -25,6 +25,18 @@ class AppleMusic(unittest.TestCase):
             self.assertEqual(con.execute('SELECT title, artist FROM songs').fetchall(), [('E', 'F')])
             self.assertEqual(con.execute('SELECT songs FROM playlists').fetchone()[0], 1)
 
+    def test_delete_playlist(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(am.delete_playlist(d, 'P'))
+            c = ctx(d)
+            am.event(c, {'playlist': 'P', 'songs': 'A || B'})
+            am.event(c, {'playlist': 'Q', 'songs': 'C || D'})
+            self.assertTrue(am.delete_playlist(d, 'P'))
+            self.assertFalse(am.delete_playlist(d, 'P'))
+            con = am._db(d).con
+            self.assertEqual(con.execute('SELECT name FROM playlists').fetchall(), [('Q',)])
+            self.assertEqual(con.execute('SELECT playlist FROM songs').fetchall(), [('Q',)])
+
     def test_dry_stores_nothing_and_bad_input(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertTrue(am.event(ctx(d, dry=True), {'playlist': 'P', 'songs': 'A || B'}))

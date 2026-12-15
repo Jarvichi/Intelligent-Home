@@ -84,6 +84,18 @@ def read_tracks(folder, name, offset=0, limit=50):
         con.close()
 
 
+def delete_playlist(folder, name):
+    """Remove one playlist and its songs (Remove button on the Jobs page). True when it existed. Never creates the database."""
+    if not os.path.exists(os.path.join(folder, DB_NAME)):
+        return False
+    db = _db(folder)
+    with db.tx() as c:
+        found = c.execute('SELECT 1 FROM playlists WHERE name = ?', (name,)).fetchone() is not None
+        c.execute('DELETE FROM songs WHERE playlist = ?', (name,))
+        c.execute('DELETE FROM playlists WHERE name = ?', (name,))
+    return found
+
+
 def event(ctx, body):
     name = str(body.get('playlist') or '').strip()[:200]
     songs = parse_songs(body.get('songs'), int(ctx.settings.get('max_songs', 5000)))
