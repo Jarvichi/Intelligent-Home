@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.8] - 2026-12-15
+- `apple_music`: the title and artist split now accepts `||` with or without spaces ('Title|| Artist' arrived from the Shortcut and stayed in one column; Andrew 15 Dec 2026). A playlist sent again is stored with the new split.
+
 ## [0.46.7] - 2026-12-15
 - Apple Music job page: each playlist row has a "Remove this playlist" button (tap twice to confirm; Andrew 15 Dec 2026, wrongly named test playlists could not be deleted). New admin-only `POST api/playlist/remove` with `{name}` deletes that playlist and its songs. The plugin's behaviour is otherwise unchanged.
 

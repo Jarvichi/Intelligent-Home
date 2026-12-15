@@ -1,7 +1,7 @@
 """apple_music: receives Andrew's playlists from an iPhone Shortcut (task 664). An `event` plugin: no timer.
 The Shortcut POSTs one JSON object to /plugin/apple_music/event (Authorization: Bearer <files_token>, same Wi-Fi):
   {"playlist": "<name>", "songs": "Title || Artist\\nTitle || Artist"}   (songs may also be a list of such lines)
-Each line is split ONCE on ' || ' into title and artist (a title may contain '|'; the artist may be missing).
+Each line is split ONCE on '||' (spaces around it are optional) into title and artist (a title may contain '|'; the artist may be missing).
 The playlist is stored whole (replaced on each send) in the plugin's own database /data/apple_music/apple_music.db.
 Nothing leaves the house. Dry: logs the counts only, stores nothing. Counts only in logs: never song or playlist names.
 Settings: max_playlists [200], max_songs [5000]."""
@@ -13,7 +13,7 @@ NAME = 'apple_music'
 SCHEDULE = {'kind': 'event'}
 DEFAULTS = {'max_playlists': 200, 'max_songs': 5000}
 EVENT_MAX = 2000000   # a long playlist is well over the 16 KB default (Andrew's first full send: 'body too large')
-SEP = ' || '
+SEP = '||'   # the Shortcut's text often loses the space before it: 'Title|| Artist' (Andrew 15 Dec 2026)
 DB_NAME = 'apple_music.db'
 MIGRATIONS = [
     (1, 'CREATE TABLE playlists(name TEXT PRIMARY KEY, updated REAL NOT NULL, songs INTEGER NOT NULL)'),
