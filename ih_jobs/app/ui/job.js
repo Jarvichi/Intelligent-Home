@@ -1,64 +1,92 @@
-/* One page per job: /job?name=<plugin>. Overview from api/jobs, then job-specific results. Every value is rendered with textContent. */
+/* One page per job: /job?name=<plugin>. Results first (a searchable table, tap a row for its details), then an "About this job" section from api/jobs.
+   Every value is rendered with textContent. */
 (() => {
   'use strict';
-  const L = window.JobsLogic;
+  const L = window.JobsLogic, E = window.IHElements;
   const $ = (id) => document.getElementById(id);
   const name = new URLSearchParams(location.search).get('name') || '';
+  const table = $('res'), filterPanel = document.querySelector('ih-filter-panel');
+  filterPanel.fields = [];
   async function getJson(path) { const r = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
-  const lines = (rows) => rows.flatMap((t) => [document.createTextNode(t), document.createElement('br')]);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; };
   const when = (ms, now) => (ms === null || ms === undefined ? 'Not reported' : L.formatWhen(ms, now) || 'Not reported');
+  const stamp = (sec) => new Date(sec * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-  // Job-specific results: name -> { api, render(json) -> {state, rows, note} }. Jobs not listed show the note below.
+  // name -> { api, noun, columns, rows(json) -> [...], detail(row) -> Node, sort, dir, note }. Jobs not listed show the fallback text.
   const RESULTS = {
     apple_music: {
-      api: 'api/playlists',
-      render: (j) => {
-        const rows = j.available && Array.isArray(j.rows) ? j.rows : [];
-        return { state: rows.length ? rows.length + ' playlist' + (rows.length === 1 ? '' : 's') + ' stored.' : 'No data: no playlist has arrived yet.',
-          rows: rows.map((r) => r.name + ': ' + r.songs + ' songs, received ' + new Date(r.updated * 1000).toLocaleString()),
-          note: 'Playlists your iPhone Shortcut has sent. A playlist sent again replaces the old copy. Names and song counts only.' };
+      api: 'api/playlists', noun: 'playlists', sort: 'updated', dir: 'desc',
+      empty: 'No data: no playlist has arrived yet.',
+      note: 'Playlists your iPhone Shortcut has sent. A playlist sent again replaces the old copy.',
+      columns: [
+        { key: 'name', label: 'Playlist', primary: true },
+        { key: 'songs', label: 'Songs', searchable: false },
+        { key: 'updated', label: 'Received', searchable: false, render: (r) => stamp(r.updated) }
+      ],
+      searchText: (r) => r.tracks.map((t) => t[0] + ' ' + t[1]).join(' '),
+      rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => ({ id: r.name, name: r.name, songs: r.songs, updated: r.updated, tracks: Array.isArray(r.tracks) ? r.tracks : [] })),
+      detail: (r) => {
+        const ol = el('ol', 'ih-metadata');
+        for (const [title, artist] of r.tracks) ol.append(el('li', '', artist ? title + ' - ' + artist : title));
+        const wrap = el('div'); wrap.append(ol);
+        if (r.tracks.length < r.songs) wrap.append(el('p', 'ih-metadata', 'Showing the first ' + r.tracks.length + ' of ' + r.songs + ' songs.'));
+        return wrap;
       }
     },
     plan_check: {
-      api: 'api/plan-check',
-      render: (j) => {
-        const rows = j.available && Array.isArray(j.rows) ? j.rows : [];
-        return { state: rows.length ? '' : 'No data: no plan has been checked yet.',
-          rows: rows.map((r) => r.month + ' ' + r.agent + ': ' + r.plans + ' plans, ' + r.with_miss + ' name a missing entity, ' + r.claimed_miss + ' claim one, ' + r.unconfirmed + ' UNCONFIRMED, ' + r.reviewed + ' reviewed'),
-          note: 'Per AI and month: plans checked, plans naming a Home Assistant entity that does not exist (including ones that propose a new one), plans claiming an entity that does not exist, plans that said UNCONFIRMED, plans reviewed. Counts only.' };
-      }
-    },
-    property_alert: {
-      note: 'The saved search (area, radius, price, bedrooms) and the pause switch are edited on the Data add-on, Property tab.'
+      api: 'api/plan-check', noun: 'months', sort: 'month', dir: 'desc',
+      empty: 'No data: no plan has been checked yet.',
+      note: 'Per AI and month. Missing: names a Home Assistant entity that does not exist (including ones that propose a new one). Claimed: states an entity exists when it does not. UNCONFIRMED: the AI said it was unsure. Counts only.',
+      columns: [
+        { key: 'agent', label: 'AI', primary: true },
+        { key: 'month', label: 'Month' },
+        { key: 'plans', label: 'Plans', searchable: false },
+        { key: 'with_miss', label: 'Missing', searchable: false },
+        { key: 'claimed_miss', label: 'Claimed', searchable: false },
+        { key: 'unconfirmed', label: 'UNCONFIRMED', searchable: false },
+        { key: 'reviewed', label: 'Reviewed', searchable: false }
+      ],
+      rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => Object.assign({ id: r.month + r.agent }, r))
     }
   };
+  const NOTES = {
+    property_alert: 'The saved search (area, radius, price, bedrooms) and the pause switch are edited on the Data add-on, Property tab.'
+  };
 
-  function overview(job, now) {
-    const mode = job.mode === 'live' ? 'live' : job.mode === 'off' ? 'off' : 'dry';
-    const last = L.lastMs(job, now), next = L.nextMs(job);
-    const kv = [['Kind', L.kindLabel(job.kind)], ['Mode', L.modeLabel(mode)], ['Why', L.whyText(job.why)], ['Schedule', L.scheduleText(job)],
-      ['Last run', when(last, now)], ['Next run', when(next, now)], ['Runs', job.runs == null ? 'Not reported' : String(job.runs)],
-      ['Errors', job.errors == null ? 'Not reported' : String(job.errors)], ['Last error', job.last_error ? String(job.last_error) : 'None']];
-    $('ov').replaceChildren(...kv.flatMap(([k, v]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; return [dt, dd]; }));
+  const spec = RESULTS[name];
+  if (spec) {
+    table.setAttribute('noun', spec.noun); table.setAttribute('sort', spec.sort); table.setAttribute('dir', spec.dir);
+    table.columns = spec.columns; table.rowId = (r) => r.id;
+    if (spec.searchText) table.searchText = spec.searchText;
+    if (spec.detail) table.detail = spec.detail;
   }
 
-  async function load() {
-    $('title').textContent = name || 'Job';
-    document.title = (name || 'Job') + ' · Intelligent Home';
+  async function results() {
+    if (!spec) { $('res-state').textContent = NOTES[name] ? '' : 'No extra results for this job yet.'; $('res-note').textContent = NOTES[name] || ''; return; }
+    try {
+      const rows = spec.rows(await getJson(spec.api));
+      $('res-state').textContent = rows.length ? '' : spec.empty;
+      $('res-section').hidden = !rows.length;
+      table.rows = rows;
+      $('res-note').textContent = spec.note;
+    } catch (e) { $('res-state').textContent = 'Could not read the results.'; }
+  }
+
+  async function about() {
     try {
       const j = await getJson('api/jobs');
       const job = (j.jobs || []).find((x) => x && x.name === name);
-      const checked = typeof j.checked_at === 'number' ? (j.checked_at < 1e12 ? j.checked_at * 1000 : j.checked_at) : Date.now();
-      if (!job) { $('ov-state').textContent = 'No job with this name. It may be switched off or renamed.'; }
-      else { $('ov-state').textContent = ''; overview(job, checked); }
+      const now = typeof j.checked_at === 'number' ? (j.checked_at < 1e12 ? j.checked_at * 1000 : j.checked_at) : Date.now();
+      if (!job) { $('ov-state').textContent = 'No job with this name. It may be switched off or renamed.'; return; }
+      $('ov-state').textContent = '';
+      const mode = job.mode === 'live' ? 'live' : job.mode === 'off' ? 'off' : 'dry';
+      $('ov').replaceChildren(E.kv([['Kind', L.kindLabel(job.kind)], ['Mode', L.modeLabel(mode)], ['Why', L.whyText(job.why)], ['Schedule', L.scheduleText(job)],
+        ['Last run', when(L.lastMs(job, now), now)], ['Next run', when(L.nextMs(job), now)], ['Runs', job.runs], ['Errors', job.errors], ['Last error', job.last_error ? String(job.last_error) : 'None']]));
     } catch (e) { $('ov-state').textContent = 'Could not read the job. Try again in a moment.'; }
-    const spec = RESULTS[name];
-    if (!spec || !spec.api) { $('res-state').textContent = spec ? '' : 'No extra results for this job yet.'; $('res-note').textContent = spec ? spec.note : ''; return; }
-    try {
-      const out = spec.render(await getJson(spec.api));
-      $('res-state').textContent = out.state; $('res-rows').replaceChildren(...lines(out.rows)); $('res-note').textContent = out.note;
-    } catch (e) { $('res-state').textContent = 'Could not read the results.'; }
   }
-  load();
-  setInterval(() => { if (!document.hidden) load(); }, 30000);
+
+  $('back').addEventListener('click', () => { location.href = './'; });
+  const h = $('heading'); h.setAttribute('heading', name || 'Job'); document.title = (name || 'Job') + ' · Intelligent Home';
+  results(); about();
+  setInterval(() => { if (!document.hidden) { results(); about(); } }, 30000);
 })();

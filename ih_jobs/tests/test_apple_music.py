@@ -53,3 +53,4 @@ class PlaylistsPageTest(unittest.TestCase):
             self.assertTrue(out['available'])
             self.assertEqual([r['name'] for r in out['rows']], ['B', 'A'])
             self.assertEqual(out['rows'][0]['songs'], 5)
+            self.assertEqual(out['rows'][0]['tracks'], [])

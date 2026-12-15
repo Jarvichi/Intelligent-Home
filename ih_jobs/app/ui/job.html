@@ -8,29 +8,34 @@
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-section-tabs.css">
   <link rel="stylesheet" href="ih-patterns.css">
-  </head>
+  <link rel="stylesheet" href="ih-elements.css">
+</head>
 <body>
-  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Batteries"></ih-nav>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Job"></ih-nav>
   <ih-section-tabs data-current="jobs"></ih-section-tabs>
-  <ih-app class="jb-app">
-    <main class="jb-main">
-      <div class="ih-page-heading"><h1 id="title">Job</h1></div>
-      <p id="lede" class="jb-lede"></p>
-      <p class="ih-metadata"><a href="./">Back to Jobs</a></p>
-      <ih-card class="jb-card" heading="Overview">
-        <p id="ov-state" class="jb-sub" role="status">Loading…</p>
-        <dl id="ov" class="ih-metadata"></dl>
-      </ih-card>
-      <ih-card class="jb-card" heading="Results">
-        <p id="res-state" class="jb-sub" role="status">Loading…</p>
-        <p id="res-rows" class="ih-metadata"></p>
-        <p id="res-note" class="ih-metadata"></p>
-      </ih-card>
-      <footer class="jb-footer"><span>INTELLIGENT HOME</span><span>Local add-on page</span></footer>
+  <ih-app>
+    <main>
+      <ih-page-heading id="heading" heading="Job" description=""></ih-page-heading>
+      <div><ih-button id="back" variant="quiet">Back to Jobs</ih-button></div>
+      <ih-stack>
+        <ih-card id="res-card" heading="Results">
+          <p id="res-state" class="ih-metadata" role="status">Loading…</p>
+          <section id="res-section" aria-label="Results" hidden>
+            <ih-filter-panel for="res" search-label="Search"></ih-filter-panel>
+            <ih-table id="res" noun="items"></ih-table>
+          </section>
+          <p id="res-note" class="ih-metadata"></p>
+        </ih-card>
+        <ih-collapsible-row heading="About this job" summary="Mode, schedule, last and next run, errors">
+          <p id="ov-state" class="ih-metadata" role="status">Loading…</p>
+          <div id="ov"></div>
+        </ih-collapsible-row>
+      </ih-stack>
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ih-section-tabs.js"></script>
+  <script src="ih-elements.js"></script>
   <script src="jobs-logic.js"></script>
   <script src="job.js"></script>
 </body>

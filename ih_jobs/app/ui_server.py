@@ -31,9 +31,9 @@ def playlists_payload(data_dir=None):
  """Apple Music card: playlists the iPhone Shortcut has sent, read-only from the plugin's own database."""
  try:
   from plugins import apple_music
-  rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'))
+  rows=apple_music.read_playlists(os.path.join(data_dir or DATA,'apple_music'),with_songs=True)
  except Exception: return {'available':False}
- return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated'])} for r in rows]}
+ return {'available':bool(rows),'rows':[{'name':str(r['name'])[:200],'songs':int(r['songs']),'updated':float(r['updated']),'tracks':[[str(t)[:300],str(a)[:300]] for t,a in r.get('tracks',[])]} for r in rows]}
 def plan_check_payload(data_dir=None):
  """Outside-AI plan check card: per AI and month, how many plans named something that does not exist. Counts only."""
  try:
