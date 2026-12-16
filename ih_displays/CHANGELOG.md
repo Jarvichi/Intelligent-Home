@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.0] - 2026-12-16
+- Dashboard generators `recipes` (cook view: recipe picker, timeline, prep and shopping lists, start/stop buttons, optional recipe manager iframe) and `meal_plan` (seven day pickers, shopping button, optional staples tab) added to the admin-imported config. All entity ids, scripts and urls come from the config; nothing house-specific is in the code. Build and preview only, no deploy. Tests added.
+
 ## [0.13.6] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
