@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.16] - 2026-12-16
+- Trust plugin pushes its result (task #649): after each monthly run it POSTs a small summary to the AI layer's new `/trust` (ih_ai_layer 0.13.3 or newer), using the same `ai_layer_url` and `ai_layer_token` as the questions. Fixed fields only: month, date, dry flag, forced flag, and per AI the test mark, scored count and "made things up" flag. No question or answer text. A forced "run now" is sent marked dry and forced, so the layer never lets it replace a real month. A failed push is logged (status code only) and never fails the run; an older AI layer simply answers 404. Nothing else changes.
+
 ## [0.46.15] - 2026-12-16
 - bus_watch (Andrew 15 Dec 2026, task #584): the plugin's own BODS poller is removed (fetch, XML parse and the fallback). It reads bus positions only from the ih_data hub; the new rows matched the old poller over 5 mornings (7 to 11 Dec). With the hub down nothing is recorded and the sensor shows "No data" ("Bus data failed: ..."). The add-on option `bods_api_key` stays but is deprecated and unused, so existing settings do not break. The shadow.jsonl copy to /share is kept. Tests rewritten to the hub row shape, plus one that checks eta_method `route` reaches the candidates.
 

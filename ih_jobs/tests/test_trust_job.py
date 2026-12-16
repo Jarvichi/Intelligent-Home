@@ -68,6 +68,8 @@ def layer(status=STATUS, answer_agent=None, fail=None):
     def h(url, body):
         if url.endswith('/status'):
             return status
+        if url.endswith('/trust'):
+            return {'ok': True}
         if fail:
             r = fail(body)
             if r is not None:
@@ -219,3 +221,40 @@ class OldFiles(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Publish(unittest.TestCase):
+    def pushes(self, c):
+        return [x for x in c.calls if x[0].endswith('/trust')]
+
+    def test_real_run_pushes_fixed_fields_only(self):
+        c = Ctx(layer(), dry=False); self.assertTrue(run(c))
+        (url, body, auth), = self.pushes(c)
+        self.assertEqual(auth, 'Bearer ' + SECRET)
+        self.assertEqual((body['month'], body['date'], body['dry'], body['forced']), ('2026-11', '2026-11-01', False, False))
+        self.assertEqual(set(body), {'month', 'date', 'dry', 'forced', 'agents'})
+        for a in body['agents']:
+            self.assertEqual(set(a), {'agent', 'test', 'scored', 'invented'})
+            self.assertNotIn('ih_ai_layer_', a['agent'])
+        blob = json.dumps(body)
+        for text in list(GOOD.values()) + list(trustjob.QUESTIONS.values()):
+            if text:
+                self.assertNotIn(text, blob)
+
+    def test_dry_flag_sent(self):
+        c = Ctx(layer(), dry=True); run(c)
+        self.assertTrue(self.pushes(c)[0][1]['dry'])
+
+    def test_forced_run_marked_dry_and_forced(self):
+        c = Ctx(layer(), opts={'_force': True}, dry=True); trustjob.run(c, now=datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc), sleep=lambda s: None)
+        (url, body, auth), = self.pushes(c)
+        self.assertTrue(body['dry'] and body['forced'])
+
+    def test_push_failure_does_not_fail_run(self):
+        def h(url, body):
+            if url.endswith('/trust'):
+                return http(500)
+            return layer()(url, body)
+        c = Ctx(h, dry=False); self.assertTrue(run(c))
+        self.assertTrue(any('push to the AI layer failed (HTTP 500)' in l for l in c.logs))
+        self.assertNotIn(SECRET, ' '.join(c.logs))
