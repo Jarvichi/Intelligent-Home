@@ -71,6 +71,13 @@ def unpushed(clone, b):
     return rc == 0 and out.isdigit() and int(out) > 0
 
 
+def new_commits(clone, b, fallback):
+    """Commits of b that origin/main does not have as an equal patch (git cherry '+'); falls back to the plain count."""
+    rc, out, _ = git(clone, "cherry", "origin/main", b)
+    if rc != 0: return fallback
+    return sum(1 for l in out.splitlines() if l.startswith("+"))
+
+
 def tip(clone, b): return git(clone, "rev-parse", b)[1]
 
 
@@ -140,19 +147,20 @@ def scan(mode, token, root=None, gh=None):
         for p in prs: by_head.setdefault(p["headRefName"], []).append(p)
         merged_tips = {p.get("headRefOid") for p in prs if p["state"] == "MERGED"}  # a tip merged under any branch name counts
         for b in local_branches(clone):
-            if ahead_of_main(clone, b) == 0: continue
+            ahead = ahead_of_main(clone, b)
+            if ahead == 0: continue
             res["checked"] += 1
             mine = by_head.get(b, [])
             opened = [p for p in mine if p["state"] == "OPEN"]
             if tip(clone, b) in merged_tips: continue
             if not opened and any(p["state"] == "CLOSED" and p.get("headRefOid") == tip(clone, b) for p in mine):
-                res["attention"].append("%s: its PR was closed by a person: not reopened (delete the branch, or add a commit to raise a new PR)" % b); continue
+                res["attention"].append("%s: its PR was closed by a person: not reopened (Next: delete the branch, or add a commit to raise a new PR)" % b); continue
             if not opened:
                 why = already_merged(clone, b, prs)
-                if why: res["attention"].append("%s: already merged: delete branch (%s)" % (b, why)); continue
-                if not live: res["attention"].append("%s: commits but no PR (dry: not opened)" % b); continue
+                if why: res["attention"].append("%s: already merged: delete branch (%s). Next: git branch -D %s" % (b, why, b)); continue
+                if not live: res["attention"].append("%s: %d new commit(s), no PR (dry: not opened). Next: run the guard in live mode or open a PR" % (b, new_commits(clone, b, ahead))); continue
                 if unpushed(clone, b) and git(clone, "push", "origin", "%s:refs/heads/%s" % (b, b), token=token)[0] != 0:
-                    res["attention"].append("%s: push failed" % b); continue
+                    res["attention"].append("%s: push failed. Next: push it by hand from its worktree" % b); continue
                 rc, out, err = _run(["gh", "pr", "create", "-R", REPO, "--base", "main", "--head", b, "--title", subject(clone, b)[:120],
                                      "--body", "Opened by the PR guard: this branch had commits and no pull request. Check the add-on version bump and CHANGELOG.\n\n" + PR_FOOT], clone, token)
                 res["actions"].append("%s: PR opened" % b if rc == 0 else "%s: PR failed (%s)" % (b, scrub(err, token)))
@@ -160,14 +168,14 @@ def scan(mode, token, root=None, gh=None):
             pr = opened[0]
             if unpushed(clone, b):
                 if live and git(clone, "push", "origin", "%s:refs/heads/%s" % (b, b), token=token)[0] == 0: res["actions"].append("%s: pushed new commits to PR #%s" % (b, pr["number"]))
-                else: res["attention"].append("%s: unpushed commits on PR #%s" % (b, pr["number"]))
+                else: res["attention"].append("%s: unpushed commits on PR #%s. Next: push it (or run the guard in live mode)" % (b, pr["number"]))
             if pr.get("mergeable") == "CONFLICTING":
                 r = merge_main_clean(clone, b, token, live)
                 if r == "merged": res["actions"].append("%s: merged main into PR #%s" % (b, pr["number"]))
-                else: res["attention"].append("PR #%s (%s) conflicts with main: %s" % (pr["number"], b, "needs a person" if r == "conflict" else r))
+                else: res["attention"].append("PR #%s (%s) conflicts with main: %s" % (pr["number"], b, "needs a person. Next: merge main by hand in the %s worktree" % b if r == "conflict" else r))
         for w in worktrees(clone):
             files = dirty_addon_files(w)
-            if files: res["attention"].append("uncommitted add-on edits in %s: %d file(s), e.g. %s" % (os.path.basename(w), len(files), files[0]))
+            if files: res["attention"].append("uncommitted add-on edits in %s: %d file(s), e.g. %s. Next: commit or discard in %s" % (os.path.basename(w), len(files), files[0], os.path.basename(w)))
     except Exception as e:
         res["error"] = "%s: %s" % (type(e).__name__, scrub(e, token))
     return res
