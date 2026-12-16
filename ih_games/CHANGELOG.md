@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.25.0] - 2026-12-16
+- Held game reports no longer sound fresh (task #541). Facts sent to the persona now carry `age_minutes` and a plain `when` phrase ("last night", "earlier this evening", ...); if the report is older than 90 minutes the fallback `suggested_text` gets a "(last night)" style prefix.
+- New option `session_cutoff` (default `23:00`): a batch of only finished play sessions is sent in quiet hours until this time. Trophies and mixed batches still wait for `quiet_end`. Set it to `quiet_start` for the old behaviour.
+
 ## [0.24.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
