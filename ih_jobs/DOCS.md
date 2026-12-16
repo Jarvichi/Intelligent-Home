@@ -359,6 +359,8 @@ Both plugins must use the same `media_out`, `share_out` and `skip_name_regex` va
 
 **Plugin files.** Set the option `files_token` to let the host read and seed plugin state under `/data/<plugin>/`. Empty means off (403). Send `Authorization: Bearer <files_token>` (wrong token: 401). `GET /plugin/<name>/files` lists `{"files": {name: bytes}}`; `GET /plugin/<name>/file/<file>` returns the raw file (404 if missing); `POST /plugin/<name>/import` with `{"files": {name: text}, "overwrite": false}` writes files atomically (mode 0600) and answers `{"ok": true, "written": [...], "skipped": [...]}`. Only plugin names that exist and file names matching `[A-Za-z0-9_][A-Za-z0-9_.-]*.json` or `.jsonl` are accepted. Every file is checked first (valid JSON, every `.jsonl` line valid JSON); one bad file rejects the whole request (400) and nothing is written. Body limit 1 MiB (413). Without `overwrite`, existing files are skipped.
 
+**Run a job now (0.47.0).** `POST /run/<job>` with `Authorization: Bearer <files_token>` runs one built-in job (`backupstore`, `metoffice`) or a registered child add-on once, in its current mode, and answers `{"ok", "job", "mode"}`. Unknown job: 400. Same job again within 30 s: 429. A test-mode job stays in test mode. The Jobs page uses it for the Retry (failed jobs) and Run now buttons through its own `POST api/run`.
+
 **Run a plugin now (0.10.1).** `POST /plugin/<name>/run` with the same `files_token` runs a configured timer plugin (`daily` or `every`) at once, in its current mode, and answers `{"ok", "plugin", "mode"}`. Service plugins (their own thread) answer 409, as does a plugin that is not configured.
 
 ##### Plugin `mail_inbox` (0.10.0)
