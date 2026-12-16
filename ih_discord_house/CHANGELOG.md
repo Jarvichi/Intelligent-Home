@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.23] - 2026-12-16
+- `where is <name>`: the names are no longer built into the code. New option `where_names` (comma-separated); if empty, the names in the `presence` option are used. Set one of them live to keep the command working. Test and changelog wording now use placeholder names. (task #629)
+
 ## [0.2.22] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
@@ -13,7 +16,7 @@
 - New logo and icon (purple house with a brain). No code change.
 
 ## [0.2.18] - 2026-11-30
-- New command `where is <name>` (andrew, claire, rob) and `who is where`: asks the ih_where add-on (GET /where) and posts its answer. Everyone may ask about everyone. If ih_where cannot be reached it says so. New options `where_url`, `where_token`.
+- New command `where is <name>` (the names in the options) and `who is where`: asks the ih_where add-on (GET /where) and posts its answer. Everyone may ask about everyone. If ih_where cannot be reached it says so. New options `where_url`, `where_token`.
 
 ## [0.2.17] - 2026-11-27
 - Move the page to the shadcn/ui look (shared ih_ui) and trim custom styles that fought it.

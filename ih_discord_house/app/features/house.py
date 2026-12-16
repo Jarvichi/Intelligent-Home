@@ -50,7 +50,8 @@ def help_text(cfg):
     if cfg.get('health_url'):
         cmds.append("**system status** (is the house software healthy)")
     if cfg.get('where_url'):
-        cmds.append("**where is andrew** (or claire, rob) / **who is where**")
+        names = known_names(cfg)
+        cmds.append("**where is %s** (or %s) / **who is where**" % (names[0], ", ".join(names[1:])) if len(names) > 1 else "**where is %s**" % (names[0] if names else "<name>"))
     cmds += ["**shop** (the shopping list, grouped by aisle)", "**got milk, bread** (tick things off)"]
     if cfg['catchup_cmd']:
         cmds.append("**catchup on / off / status** (%s)" % cfg['catchup_label'])
@@ -84,19 +85,25 @@ def health_reply(cfg, fetch=health_fetch):
         return "UNKNOWN: the health summary could not be reached right now."
 
 
-WHERE_NAMES = ("andrew", "claire", "rob")
-WHERE_ONE_RE = re.compile(r"where(?:'s|s| is| are)\s+(?:is\s+)?(andrew|claire|rob)")
+WHERE_ONE_PREFIX = r"where(?:'s|s| is| are)\s+(?:is\s+)?"
 WHERE_ALL_RE = re.compile(r"who(?:'s|s| is| are)\s+where|where\s+(?:is|are)\s+(?:everyone|everybody|all of us|we all|the family)")
 
 
-def where_names(text):
-    """None if not a 'where' command, else the list of people to ask about (WHERE_NAMES)."""
+def known_names(cfg):
+    """The people 'where is <name>' may ask about: option where_names, else the names in the presence option."""
+    names = [n.strip().lower() for n in str(cfg.get('where_names') or '').split(',') if n.strip()]
+    return names or sorted(cfg.get('presence') or {})
+
+
+def where_names(text, names):
+    """None if not a 'where' command, else the list of people to ask about (names = known_names(cfg))."""
     t = text.strip().lower().rstrip("?!. ")
-    m = WHERE_ONE_RE.fullmatch(t)
-    if m:
-        return [m.group(1)]
-    if WHERE_ALL_RE.fullmatch(t):
-        return list(WHERE_NAMES)
+    if names:
+        m = re.fullmatch(WHERE_ONE_PREFIX + "(" + "|".join(re.escape(n) for n in names) + ")", t)
+        if m:
+            return [m.group(1)]
+    if WHERE_ALL_RE.fullmatch(t) and names:
+        return list(names)
     return None
 
 
@@ -337,7 +344,7 @@ class Feature:
             return S.got_reply(items, done, unsure, missing), None
         if self.cfg.get('health_url') and HEALTH_RE.fullmatch(tl):
             return health_reply(self.cfg, self.health_fetch), None
-        wn = where_names(text)
+        wn = where_names(text, known_names(self.cfg))
         if wn:
             return where_reply(self.cfg, wn, self.where_fetch), None
         v = View(self.c.ha.states())

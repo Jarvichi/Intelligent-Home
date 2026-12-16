@@ -51,6 +51,7 @@ DEFAULTS = {
     'status_device': {},                 # optional {"label": "Tablet", "battery": "sensor.x", "seen": "sensor.y"}
     'aliases': {},                       # extra words per command, e.g. {"status": "tablet|boiler", "free": "tariff"}
     'where_url': '',                     # ih_where base URL, e.g. http://<host>:8862 ; '' = 'where is <name>' is not offered
+    'where_names': '',                   # comma-separated names 'where is <name>' accepts; '' = the names in 'presence'
     'where_token': '',                   # bearer api_token of ih_where (never logged or posted)
     'health_url': '',                    # IH Orchestrator base URL; '' = 'system status' is not offered (default OFF)
     'health_token': '',                  # bearer key of the orchestrator /health/summary (never logged or posted)
