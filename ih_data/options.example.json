@@ -52,6 +52,7 @@
   "places_countrycodes": "gb",
   "osrm_url": "https://router.project-osrm.org",
   "games_clients": [],
+  "parcels_clients": [],
   "games_players": [],
   "steam_api_key": "",
   "igdb_client_id": "",

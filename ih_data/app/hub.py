@@ -11,9 +11,9 @@ import hmac, json, re, time
 import health
 from ihlib import log as ihlog
 from sources import SOURCES, ready
-from providers import apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, places, rail, route, showtimes, streaming, weather, metoffice
+from providers import apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, parcels, places, rail, route, showtimes, streaming, weather, metoffice
 
-PROVIDERS = {costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search}
+PROVIDERS = {parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search}
 PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'player', 'q', 'radius', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
@@ -59,6 +59,7 @@ class Hub:
         self.mo = metoffice.MetOffice(opts, clock=clock, opener=metoffice_opener, state_path=metoffice_path, log=log)
         self.cars = car.parse_cars(opts.get('cars'))
         self.costs = costs.Costs(db, opts, clock=clock)
+        self.parcels = parcels.Parcels(opts)
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
         self.flights = flights.Flights(opts, clock=clock, opener=flights_opener)
         self.flight_schedule = flight_schedule.FlightSchedule(opts, clock=clock, opener=flight_schedule_opener)
@@ -121,6 +122,8 @@ class Hub:
         now = self.clock()
         if topic == 'costs' and not self.costs.allows(client):
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # money numbers only reach the clients named in costs_clients
+        if topic == 'parcels' and not self.parcels.allows(client):
+            return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # parcel info is personal: only the clients named in parcels_clients
         if topic == 'games' and not self.games.allows(client):
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # personal game data only reaches the clients named in games_clients
         if count:
@@ -163,6 +166,8 @@ class Hub:
                 data = p.get(self.apple_music, clean, now)
             elif topic == 'property_search':
                 data = p.get(self.property, clean, now)
+            elif topic == 'parcels':
+                data = p.get(self.parcels, self.ha, clean, now)
             elif topic == 'costs':
                 data = p.get(self.costs, clean, now)
             elif topic == 'games':
