@@ -10,15 +10,16 @@ One number per setting. 0 = never / off, 5 = middle, 10 = as much as possible.
   banter_level     teasing / cheeky tone     (prompt only)
   reminders_level  how often it reminds      (prompt only)
   funny_level, sarcastic_level, warm_level, blunt_level   personality traits (prompt only; added 31 Oct 2026)
+  voice_level      how often to send a voice note (prompt only; default 0 = never, so only personas that are given a voice tool and a level use it)
 No numeric caps. A persona may have one fixed prompt line (option fixed_rule); persona-specific defaults come from options, not code.
 """
 import math, re
 
 NAMES = ('emoji_level', 'gif_level', 'checkin_level', 'humour_level', 'formality_level', 'verbosity_level', 'banter_level', 'reminders_level',
-         'funny_level', 'sarcastic_level', 'warm_level', 'blunt_level')
+         'funny_level', 'sarcastic_level', 'warm_level', 'blunt_level', 'voice_level')
 
 GENERIC = {'emoji_level': 2, 'gif_level': 5, 'checkin_level': 5, 'humour_level': 5, 'formality_level': 5, 'verbosity_level': 5, 'banter_level': 5, 'reminders_level': 5,
-           'funny_level': 5, 'sarcastic_level': 5, 'warm_level': 5, 'blunt_level': 5}
+           'funny_level': 5, 'sarcastic_level': 5, 'warm_level': 5, 'blunt_level': 5, 'voice_level': 0}
 DEFAULTS = {}      # persona-specific defaults are set through the per-persona options (no persona names in code)
 CAPS = {}
 FIXED_RULES = {}   # per-persona fixed prompt line comes from the persona option fixed_rule
@@ -124,7 +125,9 @@ _LINES = {
     'sarcastic_level': ((0, 'Never be sarcastic. Say what you mean.'), (3, 'Allow a dry, gentle sarcastic remark now and then, never at their expense.'), (6, 'Use light sarcasm often, always clearly playful.'), (9, 'Be sarcastic a lot, but never unkind.'), (10, 'Sarcasm is your default voice, but never cruel.')),
     'warm_level': ((0, 'Stay neutral and businesslike.'), (3, 'Be polite, with only a little warmth.'), (6, 'Be friendly and kind.'), (9, 'Be very warm and encouraging.'), (10, 'Be as warm and caring as you can.')),
     'blunt_level': ((0, 'Soften everything and cushion bad news.'), (3, 'Be gentle but clear.'), (6, 'Be direct: say it plainly, kindly.'), (9, 'Be very blunt: no padding, no hedging.'), (10, 'Be brutally honest, never rude.')),
+    'voice_level': ((0, 'Never send a voice note, even if asked (say it is switched off).'), (3, 'Send a voice note only when they ask, or at a rare moment where hearing your voice really fits.'), (6, 'Send a voice note now and then, about 1 reply in 8, when it suits (a warm hello, a joke, a short reaction). Never two in a row.'), (10, 'Send a voice note often, about 1 reply in 3: your voice is part of your style. Keep each one short.')),
 }
+VOICE_RULES = 'Voice notes: at most 2 sentences (about 15 seconds), no private details (they pass through a chat service), and send the normal text reply too unless the note says it all.'
 
 
 def describe(name, level):
@@ -142,6 +145,8 @@ def prompt_block(levels, key=None, fixed_rule=None):
     lines = ['Behaviour settings (scale 0 to 10, set by the owner; follow them):']
     for n in NAMES:
         lines.append('- %s %d/10: %s' % (n[:-6], lv[n], describe(n, lv[n])))
+    if lv['voice_level'] > 0:
+        lines.append('- ' + VOICE_RULES)
     rule = fixed_rule if isinstance(fixed_rule, str) and fixed_rule.strip() else (FIXED_RULES.get(str(key).lower()) if key else None)
     if rule:
         lines.append('- Fixed rule: ' + rule.strip())
