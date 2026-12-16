@@ -28,7 +28,8 @@ def read_options(path=None):
             "work_url": str(o.get("work_url") or ""), "idle_max_s": int(o.get("idle_max_s") or 300), "idle_check_s": int(o.get("idle_check_s") or 15),
             "ingest_token": str(o.get("ingest_token") or "").strip(),
             "pr_guard": o.get("pr_guard") if o.get("pr_guard") in ("off", "live") else "dry", "github_token": str(o.get("github_token") or "").strip(),
-            "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/")}
+            "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/"),
+            "reply_shadow": "rob" if o.get("reply_shadow") == "rob" else "off"}
     # module_key is deliberately NOT read here: only app/addon_call.py reads it from the options file, so it never reaches the worker's environment.
 
 
@@ -119,11 +120,29 @@ def _waiting(opts, wq=None):
         return False
 
 
+def reply_shadow_status():
+    """Counts only, never text (private chats)."""
+    try:
+        import reply_shadow
+        return {k: reply_shadow.STATE[k] for k in ("on", "key", "seen", "replied", "failed", "last_id", "last_at")}
+    except Exception:
+        return None
+
+
+def start_reply_shadow():
+    """Slice 1 of the reply job: silent copy of the persona reply, nothing posted. A failure here must never stop the runner."""
+    try:
+        import reply_shadow
+        threading.Thread(target=reply_shadow.loop, args=(read_options,), kwargs={"home": HOME}, daemon=True).start()
+    except Exception as e:
+        STATE["problems"] = STATE["problems"] + [f"reply shadow not started: {type(e).__name__}"]
+
+
 class Health(BaseHTTPRequestHandler):
     def do_GET(self):
         ok = self.path.startswith("/healthz") or self.path.startswith("/status")
         body = json.dumps({"ok": True, "mode": STATE["mode"], "paused": STATE["paused"], "last_pass": STATE["last_pass"], "last_result": STATE["last_result"],
-                           "problems": STATE["problems"], "pr_guard": STATE["pr_guard"]} if ok else {"error": "not found"}).encode()
+                           "problems": STATE["problems"], "pr_guard": STATE["pr_guard"], "reply_shadow": reply_shadow_status()} if ok else {"error": "not found"}).encode()
         self.send_response(200 if ok else 404); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
 
     def log_message(self, *a): pass
@@ -157,6 +176,7 @@ def main():
     threading.Thread(target=lambda: HTTPServer(("0.0.0.0", PORT), Health).serve_forever(), daemon=True).start()
     threading.Thread(target=guard_loop, daemon=True).start()
     start_ui()
+    start_reply_shadow()
     while True:
         opts = read_options()
         mcp = install_mcp_config(opts)
