@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.48.0] - 2026-12-17
+- New plugin `daily_status` (task #633): the 06:00 Discord morning card (weather and what to wear, yesterday's electricity and gas, bins, car charge, dishwasher, low batteries, family calendar today, birthdays) with the weather icon as thumbnail, replacing the Home Assistant automation of the same name. Birthdays come from the `week7` attribute published by `birthdays_feed`. Every house value (channel, entities, icons folder) is a plugin setting; an empty entity setting leaves that line out. Dry by default: it logs the card and posts nothing; live it posts once a day. Do not set it live while the old automation is still on. New `ctx.discord.post_rich(channel_id, text, embeds, file)` (channel post with embeds and one file, dry-aware). Tested with fake states (card text, birthdays, dry and live, once a day); not tested against the real Discord or the real icon files.
+
 ## [0.47.0] - 2026-12-16
 - Retry / Run now (task #650): new `POST /run/<job>` with the same `files_token` as the plugin routes (no token set: 403, wrong token: 401). It runs one built-in job or registered child add-on through the normal `dispatch()` and answers `{ok, job, mode}`. An unknown name is 400; a second run of the same job within 30 s is 429 (stops double clicks). A job in test mode stays in test mode on a manual run, and the answer says so. The Jobs page proxies it as `POST api/run` (the token is read inside the add-on, never sent to the browser) and shows a Retry button on failing rows and the "What matters now" list, and Run now on the others. Not covered: plugin rows (Plugin kind) have no button; they keep their own `POST /plugin/<name>/run`.
 

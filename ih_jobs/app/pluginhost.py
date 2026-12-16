@@ -84,6 +84,17 @@ class Discord:
         return True
 
 
+    def post_rich(self, channel_id, text='', embeds=None, file=None, token_option='discord_token'):
+        """Channel post with embeds and one optional file ((filename, bytes), shown as attachment://<filename>). True if really sent; False in dry (card logged)."""
+        if self.dry:
+            self.log('[DRY] would post to the configured channel: ' + ihlib.log.one_line(text, 400) + (' [+file %s]' % file[0] if file else ''))
+            if embeds:
+                self.log('[DRY] embed: ' + ihlib.log.one_line(json.dumps(embeds, ensure_ascii=False), 1500))
+            return False
+        ihlib.discord.post_rich(self.opts.get(token_option) or '', channel_id, text, embeds, file, self.opener)
+        return True
+
+
 class PluginCtx:
     def __init__(self, name, settings, dry, now, ha, discord, state, log, http=None, data=None, opts=None, trigger='manual'):
         self.name, self.settings, self.dry, self.now = name, settings, dry, now
