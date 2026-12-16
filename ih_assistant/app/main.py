@@ -132,6 +132,21 @@ def parse_data_tokens(v):
     return out
 
 
+PHONE_DEFAULT_URL = 'http://172.30.32.1:8864'   # ih_phone host port
+PHONE_TIMEOUT_S = 5
+PHONE_HEART = ('heart_rate', 'resting_heart_rate', 'walking_heart_rate', 'heart_pulse')   # the only health metrics this add-on ever passes on
+
+
+def parse_phone_tokens(v):
+    """phone_tokens = list of 'persona:person:token' lines (0.49.0): the ih_phone token of the one person this persona may read. Bad lines are skipped."""
+    out = {}
+    for line in (v if isinstance(v, list) else []):
+        p = [x.strip() for x in str(line).split(':', 2)]
+        if len(p) == 3 and re.fullmatch(r'[a-z0-9_-]{1,32}', p[0].lower()) and re.fullmatch(r'[a-z0-9_-]{1,32}', p[1].lower()) and len(p[2]) >= 16:
+            out[p[0].lower()] = (p[1].lower(), p[2])
+    return out
+
+
 # What an assistant may ask the Data hub unless the owner lists topics for it in `data_topics` (default deny: anything not named here is refused
 # in this add-on BEFORE the hub is called; the hub's own client_topics list is the second lock). House and private topics (car, fires, costs, games) are NOT here.
 DEFAULT_DATA_TOPICS = ('weather', 'news', 'rail', 'bus', 'flights', 'flight_schedule', 'streaming', 'apple_music_search', 'showtimes', 'places', 'route', 'lookup')
@@ -339,6 +354,7 @@ def load_options(path):
             'presence_entities': parse_presence_entities(o.get('presence_entities')),
             'weather_url': str(o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'weather_token': str(o.get('weather_token') or '').strip(),
             'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')), 'data_topics': parse_data_topics(o.get('data_topics')),
+            'phone_url': str(o.get('phone_url') or PHONE_DEFAULT_URL).strip().rstrip('/'), 'phone_tokens': parse_phone_tokens(o.get('phone_tokens')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
             'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
@@ -369,6 +385,7 @@ class Assistant:
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
         self.diary_opener = None     # urlopen-like for the shared diary call to ih_brain (tests inject a fake)
+        self.phone_opener = None     # urlopen-like for the private heart-rate lookup (tests inject a fake)
         self.where_opener = None     # urlopen-like for the who-is-where lookup (tests inject a fake)
         self.facts_opener = facts_opener   # urlopen-like, for the orchestrator facts (tests inject a fake)
         self.ha = ha   # Home Assistant client (calendar_events, state); None = no HA
@@ -2762,6 +2779,35 @@ class Assistant:
         rows = [{'topic': t, 'how': (DATA_SPECS.get(t) or (0, 0, ''))[2], 'about': listed[t]} for t in sorted(mine & set(listed))]
         return 200, {'ok': True, 'available': True, 'topics': rows}
 
+    def phone_heart_view(self, key):
+        """Private heart rate of THIS persona's one person, from ih_phone (GET <phone_url>/phone/<person>/latest, bearer = this persona's own token from phone_tokens).
+        Only a persona with a token and not a household persona (Hearth) gets anything; ih_phone applies its own per-person token and audit as the second lock.
+        Only the four heart metrics are passed on. The numbers are never logged and never sent to ih_ai_layer: the caller shows them in the private chat only.
+        Logs the persona and the HTTP status only. -> (code, body)"""
+        mine = (self.opts.get('phone_tokens') or {}).get(key)
+        persona = next((p for p in (self.opts.get('personas') or []) if p.get('key') == key), None)
+        if not mine or (persona or {}).get('household'):
+            return 200, {'ok': False, 'available': False, 'text': 'Heart rate is not available to you. Say so; do not guess.'}
+        person, token = mine
+        req = urllib.request.Request('%s/phone/%s/latest' % (self.opts.get('phone_url') or PHONE_DEFAULT_URL, person), headers={'Authorization': 'Bearer ' + token})
+        try:
+            with (self.phone_opener or urllib.request.urlopen)(req, timeout=PHONE_TIMEOUT_S) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            self.log('persona %s: phone lookup refused (HTTP %s)' % (key, e.code))
+            return 200, {'ok': False, 'available': False, 'text': 'Heart rate is not available right now.'}
+        except Exception as e:
+            self.log('persona %s: phone lookup failed (%s)' % (key, type(e).__name__))
+            return 200, {'ok': False, 'available': False, 'text': 'I could not reach the phone data just now.'}
+        metrics = data.get('metrics') if isinstance(data, dict) else None
+        if not isinstance(metrics, dict):
+            return 200, {'ok': False, 'available': False, 'text': 'The phone data gave an answer I could not read.'}
+        heart = {m: metrics[m] for m in PHONE_HEART if isinstance(metrics.get(m), dict)}
+        if not heart:
+            return 200, {'ok': False, 'available': False, 'text': 'No heart rate readings yet.'}
+        return 200, {'ok': True, 'available': True, 'private': True, 'heart': heart,
+                     'note': 'Private health numbers: say them in this private chat only. Do not repeat them anywhere else, do not save them to notes or the brain, and say how old each reading is (at = unix seconds).'}
+
     def news_view(self, key, limit='5', unseen='0'):
         """Headlines from the ih_news add-on (GET <news_url>/stories, bearer news_token, read only: never calls /seen, so the Kindle unseen count is unchanged).
         Plain-sentence answers when off or failing; the token is never logged. -> (code, body)"""
@@ -3336,6 +3382,8 @@ def make_handler(app):
             if method == 'GET' and act == 'data' and len(parts) >= 4:
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 return self._send(*app.data_view(key, '/'.join(parts[3:]), q, plain=q.get('format') == 'text'))
+            if method == 'GET' and act == 'phone' and len(parts) == 4 and parts[3] == 'heart':
+                return self._send(*app.phone_heart_view(key))
             if method == 'GET' and act == 'news' and len(parts) == 3:
                 q = parse_qs(u.query)
                 return self._send(*app.news_view(key, (q.get('limit') or ['5'])[0], (q.get('unseen') or ['0'])[0]))
@@ -3459,7 +3507,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), opts['news_token'], opts['where_token'], opts['brain_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])

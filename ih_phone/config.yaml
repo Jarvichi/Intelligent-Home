@@ -1,5 +1,5 @@
 name: "Intelligent Home - Phone"
-version: "0.1.1"
+version: "0.2.0"
 slug: ih_phone
 image: "ghcr.io/jarvichi/{arch}-ih_phone"
 description: "Read-only copy of each person's phone and health sensors (HA companion app) in its own database. Serves each assistant only its own person's data, and only for people who said yes. No service calls, nothing leaves the house."

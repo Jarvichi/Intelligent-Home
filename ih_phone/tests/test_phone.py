@@ -82,3 +82,21 @@ class T(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WithingsTests(unittest.TestCase):
+    def test_withings_pulse_second_prefix_and_only_allowlisted(self):
+        class HA:
+            def get(self, path, timeout=30):
+                s = lambda e, v: {'entity_id': e, 'state': v, 'attributes': {'unit_of_measurement': 'bpm'}}
+                return [s('sensor.pa_heart_rate', '61'), s('sensor.withings_heart_pulse', '64'), s('sensor.withings_secret_thing', '1'),
+                        s('sensor.other_heart_pulse', '70')]
+        tmp = tempfile.mkdtemp()
+        db = ihdb.open(os.path.join(tmp, 'ih.db'), E.MIGRATIONS)
+        e = E.Engine(db, HA(), {'owners': ['person_a||sensor.pa_,sensor.withings_'], 'tokens': ['person_a|' + TA], 'enabled_people': ['person_a']}, clock=lambda: 1_800_000_000)
+        e.collect()
+        got = {r[0]: r[1] for r in db.query("SELECT metric,value FROM samples WHERE person='person_a'")}
+        self.assertEqual(got, {'heart_rate': '61', 'heart_pulse': '64'})
+        c, b = e.serve(TA, '/phone/person_a/latest')
+        self.assertEqual(b['metrics']['heart_pulse']['value'], '64')
+        self.assertEqual(e.serve(TB, '/phone/person_a/latest')[0], 401)

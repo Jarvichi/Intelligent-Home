@@ -27,6 +27,8 @@
   "data_url": "http://172.30.32.1:8870",
   "data_tokens": ["clara:REPLACE_ME_16_OR_MORE_CHARS"],
   "data_topics": [],
+  "phone_url": "http://172.30.32.1:8864",
+  "phone_tokens": [],
   "news_url": "http://172.30.32.1:8860",
   "news_token": "",
   "where_url": "http://172.30.32.1:8862",

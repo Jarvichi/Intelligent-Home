@@ -1,11 +1,11 @@
 """ih_phone engine: allow-listed phone/health sensors -> SQLite, per-person. Read-only towards HA (state reads only)."""
 import json, re, time
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 # Only these sensor suffixes (after the owner's prefix) are ever stored. Anything else is ignored.
 ALLOW = re.compile(r'^(battery_level|battery_state|steps|activity|distance|floors_(ascended|descended)|connection_type|'
                    r'health_steps|active_energy|resting_energy|flights_climbed|vo2_max|stand_goal|move_goal|weight|body_fat|'
-                   r'heart_rate|resting_heart_rate|walking_heart_rate|respiratory_rate|blood_oxygen|water|'
+                   r'heart_rate|heart_pulse|resting_heart_rate|walking_heart_rate|respiratory_rate|blood_oxygen|water|'
                    r'sleep(_[a-z_]+)?|time_in_bed|awake|core|deep|rem)$')
 # Never stored (location detail, network identity).
 DENY = re.compile(r'(ssid|bssid|geocoded|location|latitude|longitude|address|ip_)')
