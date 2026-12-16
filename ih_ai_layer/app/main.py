@@ -3,7 +3,7 @@ import json, logging, os, sys, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ailayer, job_history
+import ailayer, job_history, trust_store
 from providers import art
 
 PORT = 8801
@@ -46,7 +46,7 @@ def make_handler(layer):
         def do_POST(self):
             p = self.path.split('?')[0]
             n = int(self.headers.get('Content-Length') or 0)
-            if p not in ('/request', '/feedback', '/register', '/jobs/ingest'):
+            if p not in ('/request', '/feedback', '/register', '/jobs/ingest', '/trust'):
                 self.send_error(404); return
             if n > (MAX_BODY_IMAGE if p == '/request' else MAX_BODY_INGEST if p == '/jobs/ingest' else MAX_BODY):
                 self.send_error(413); return
@@ -71,6 +71,16 @@ def make_handler(layer):
                     self._send(200, {'ok': True, 'imported': job_history.import_audit(store, obj['audit_events'], obj.get('notes'))}); return
                 ok = store.ingest(obj)
                 self._send(200 if ok else 400, {'ok': ok}); return
+            if p == '/trust':
+                # Monthly trust test summary pushed by Jobs: admin token only, fixed fields only, own file in the data folder.
+                if scope != 'admin':
+                    self._send(403, {'ok': False, 'error': 'forbidden'}); return
+                try:
+                    obj = json.loads(raw)
+                except ValueError:
+                    self._send(400, {'ok': False, 'error': 'bad json'}); return
+                ok, why = trust_store.ingest(layer.data, obj)
+                self._send(200 if ok else 400, {'ok': ok, 'note': why} if ok else {'ok': False, 'error': why}); return
             if scope == 'games_art' and p != '/request':
                 self._send(403, {'ok': False, 'error': 'forbidden'}); return
             if layer.stopped():
