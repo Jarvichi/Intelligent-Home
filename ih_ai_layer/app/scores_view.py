@@ -4,7 +4,7 @@ IQ = 80% test + 20% live when both exist (the old trust_test.py rule without hum
 no question text, answers, keys or tokens. The trust add-on being off or unreachable gives a clear message and no rows."""
 import json, os, time, urllib.request
 
-import today
+import today, trust_store
 
 TRUST_URL = 'http://172.30.32.1:8810/scores'
 CACHE_S = 5
@@ -72,10 +72,16 @@ def scores(fetch_t=fetch_trust, fetch_s=today.fetch_status, clock=time.time):
     now = clock()
     if _cache['v'] is not None and now - _cache['t'] < CACHE_S:
         return _cache['v']
+    t = None
     try:
-        t = fetch_t()
+        t = trust_store.latest_scores(os.environ.get('IHA_DATA', '/data'))   # pushed by the Jobs trust plugin: preferred
     except Exception:
         t = None
+    if t is None:
+        try:
+            t = fetch_t()   # old pull from ih_jobs_trust, until that add-on is retired
+        except Exception:
+            t = None
     try:
         s = fetch_s()
     except Exception:

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.13.4] - 2026-12-16
+- New `POST /trust` (admin token only): the Jobs trust plugin pushes its monthly AI trust test summary here (task #649). Fixed fields only (month, date, dry flag, per AI: test mark, scored count, "made things up" flag); anything else is dropped, no questions or answers are accepted. Stored in the data folder (`trust_pushed.json`), one record per month, newest 12 months. A dry or forced run never replaces a real run of the same month. Bad key = 401, other token = 403, bad fields = 400.
+- The "AI scores" card now prefers the pushed data and falls back to the old pull from `ih_jobs_trust` (port 8810) when nothing has been pushed, so nothing breaks until that add-on is retired.
+
 ## [0.13.3] - 2026-12-15
 - Showtimes now come only from the ih_data hub. The SerpApi showtimes fallback is removed; if the hub is not set up or down, the answer is a clear error. The SerpApi key option stays, because web search and game art still use it.
 
