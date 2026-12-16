@@ -125,9 +125,35 @@
       ['Runs', job.runs], ['Errors', job.errors],
       ['Last error', job.last_error ? job.last_error : 'None']
     ]));
+    if (runnable(job)) wrap.append(runButton(job, r.status === 'failed'));
     if (!job.family) { const b = document.createElement('ih-button'); b.setAttribute('variant', 'secondary'); b.setAttribute('data-job-page', job.name); b.textContent = 'Open job page'; wrap.append(b); }
     if (trust && job.name === trustName()) wrap.append(trustDetail());
     return wrap;
+  }
+  // Retry (failed rows) / Run now: only built-in jobs and family add-ons can be run from here (the add-on refuses any other name).
+  function runnable(job) { return !!job && (job.family ? !!job.key : job.kind === 'Built-in job'); }
+  function runButton(job, failedRow, slot) {
+    const b = document.createElement('ih-button');
+    if (slot) b.setAttribute('slot', slot);
+    if (!failedRow) b.setAttribute('variant', 'secondary');
+    b.setAttribute('data-run-job', job.family ? job.key : job.name); b.setAttribute('data-run-label', job.name);
+    b.textContent = failedRow ? 'Retry' : 'Run now';
+    return b;
+  }
+  async function runJob(btn) {
+    const msg = $('run-msg'), name = btn.getAttribute('data-run-job'), label = btn.getAttribute('data-run-label') || name;
+    btn.setAttribute('loading', '');
+    msg.hidden = false; msg.textContent = 'Running ' + label + '…';
+    try {
+      const r = await fetch(base + 'api/run', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job: name }) });
+      let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
+      const how = j.mode === 'dry' ? ' (test mode: nothing live was changed)' : '';
+      if (r.ok && j.ok) msg.textContent = label + ' ran' + how + '.';
+      else if (r.ok) msg.textContent = label + ' ran but did not finish OK' + how + '.';
+      else msg.textContent = label + ' not run: ' + (j.why || j.error || 'error ' + r.status);
+    } catch (e) { msg.textContent = label + ' not run: the page could not reach the add-on.'; }
+    btn.removeAttribute('loading');
+    refresh();
   }
   function trustDetail() {
     const rows = Array.isArray(trust.rows) ? trust.rows : [];
@@ -197,6 +223,8 @@
       if (it.openPr) { b.setAttribute('data-url', it.url); b.textContent = 'Open PR'; }
       else { b.setAttribute('variant', 'secondary'); b.setAttribute('data-open-job', it.name); b.textContent = 'Open details'; }
       row.append(b);
+      const jr = allRows().find((j) => j.name === it.name);
+      if (runnable(jr)) row.append(runButton(jr, true, 'actions'));
       box.append(row);
     }
   }
@@ -247,6 +275,8 @@
   document.addEventListener('click', (e) => {
     const u = e.target.closest('[data-url]');
     if (u && /^https:\/\//.test(u.getAttribute('data-url'))) { window.open(u.getAttribute('data-url'), '_blank', 'noopener'); return; }
+    const rn = e.target.closest('[data-run-job]');
+    if (rn) { if (!rn.hasAttribute('loading')) runJob(rn); return; }
     const pg = e.target.closest('[data-job-page]');
     if (pg) { location.href = 'job?name=' + encodeURIComponent(pg.getAttribute('data-job-page')); return; }
     const o = e.target.closest('[data-open-job]');

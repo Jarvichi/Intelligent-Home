@@ -208,6 +208,23 @@ def stock_change(body,ha=None):
   ha.call_service('input_number','set_value',{'entity_id':ent,'value':new})
   return 200,{'ok':True,'type':t,'stock':int(new)}
  except Exception: return 502,{'ok':False,'error':'Home Assistant did not accept the change.'}
+def run_job(body,opener=None,options=None):
+ """POST /api/run {job}: run one job now through the add-on's own POST /run/<job> (files_token read here, never sent to the browser). Returns (http_code, dict)."""
+ import re
+ j=str((body or {}).get('job') or '') if isinstance(body,dict) else ''
+ if not re.fullmatch(r'[A-Za-z0-9_\-]{1,60}',j): return 400,{'ok':False,'error':'Bad request.'}
+ try:
+  tok=str(json.load(open(options or os.environ.get('IHJ_OPTIONS','/data/options.json'))).get('files_token') or '').strip()
+ except Exception: tok=''
+ if not tok: return 503,{'ok':False,'error':'Run now is not set up (no files_token).'}
+ req=urllib.request.Request('http://127.0.0.1:%d/run/%s'%(INFO['health_port'],j),data=b'{}',method='POST',headers={'Authorization':'Bearer '+tok,'Content-Type':'application/json'})
+ try:
+  with (opener or urllib.request.urlopen)(req,timeout=60) as r: out=json.loads(r.read(4096)); code=r.status
+ except urllib.error.HTTPError as e:
+  try: out=json.loads(e.read(4096)); code=e.code
+  except Exception: return 502,{'ok':False,'error':'The job runner did not answer.'}
+ except Exception: return 502,{'ok':False,'error':'The job runner did not answer.'}
+ return code,{'ok':out.get('ok') is True,'job':j,'mode':str(out.get('mode') or '')[:20],'why':str(out.get('why') or '')[:120]}
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
@@ -257,14 +274,14 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
   route=self.path.split('?',1)[0]
-  big={'/api/playlist/remove','/api/property/search','/api/property/pause','/api/property/refresh'}
+  big={'/api/playlist/remove','/api/property/search','/api/property/pause','/api/property/refresh','/api/run'}
   if route!='/api/battery/stock' and route not in big: return self.send_error(404)
   try:
    n=int(self.headers.get('Content-Length') or 0)
    if n<=0 or n>(4096 if route in big else 1024): raise ValueError
    body=json.loads(self.rfile.read(n))
   except Exception: return self.reply(400,b'{"ok":false,"error":"Bad request."}','application/json; charset=utf-8')
-  fn={'/api/playlist/remove':playlist_remove,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh}.get(route,stock_change)
+  fn={'/api/playlist/remove':playlist_remove,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh,'/api/run':run_job}.get(route,stock_change)
   code,out=fn(body)
   self.reply(code,json.dumps(out).encode(),'application/json; charset=utf-8')
  def reply(self,code,body,typ):

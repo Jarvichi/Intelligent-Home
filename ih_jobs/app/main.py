@@ -24,6 +24,7 @@ VERSION = '0.16.2'
 DEFAULT_INGEST_URL = 'http://172.30.32.1:8790'   # the Supervisor gateway seen from an add-on; the orchestrator add-on listens there
 SOURCE = 'ih_jobs'
 JOBS = ('backupstore', 'metoffice')   # built-in jobs
+RUN_NOW_GAP_S = 30     # POST /run/<job>: at most one manual run per job in this time
 # 0.15.3: any Jobs child add-on may register its own job name, not only the built-in ones.
 CHILD_JOB_RE = re.compile(r'^[a-z][a-z0-9_]{1,31}$')
 RUNNERS = {'backupstore': backupstore.run, 'metoffice': metoffice.run}
@@ -112,6 +113,7 @@ class Module:
         self.thread = None
         self.children = {}          # job -> dict(name, slug, version, url, mode, healthy, status, seen)
         self.children_lock = threading.Lock()
+        self.run_now_at, self.lock_run_now = {}, threading.Lock()   # job -> last manual run time (rate limit)
         self.child_rejected = 0
         self.forward_results = {}   # job -> (time, ok)
         self.plugins = None         # pluginhost.Host (set by main())
@@ -244,6 +246,22 @@ class Module:
         if not self.opts.get('run_builtin_jobs', True):
             return False
         return self.run_job(name, trigger)
+
+    def run_now(self, name, now=None):
+        """0.47.0: manual run from the Jobs page. Returns (http_code, body). Known jobs only (built-in or registered child); one run per job per RUN_NOW_GAP_S;
+        dry/live stays as the job's own mode says (a dry job stays dry)."""
+        name = str(name or '')
+        if name not in JOBS and name not in self.children:
+            return 400, {'ok': False, 'why': 'unknown job'}
+        now = time.time() if now is None else now
+        with self.lock_run_now:
+            prev = self.run_now_at.get(name)
+            if prev is not None and now - prev < RUN_NOW_GAP_S:
+                return 429, {'ok': False, 'job': name, 'why': 'ran a moment ago, wait %d s' % int(RUN_NOW_GAP_S - (now - prev) + 0.999)}
+            self.run_now_at[name] = now
+        mode = self.mode(name) if name in JOBS else str((self.children.get(name) or {}).get('mode') or 'unknown')
+        ok = self.dispatch(name, 'manual')
+        return 200, {'ok': bool(ok), 'job': name, 'mode': mode}
 
     def start_run_all(self, delay=START_DELAY_S, sleep=time.sleep):
         """Run every job once after `delay` s (the sensors vanish at an HA restart)."""
@@ -506,6 +524,14 @@ def make_handler(mod):
             n = int(self.headers.get('Content-Length') or 0)
             if p.startswith('/plugin/'):
                 self._post_import(p, n); return
+            if p.startswith('/run/'):   # 0.47.0: run one job now (the Jobs page; same files_token as the plugin routes)
+                tok = mod.opts.get('files_token') or ''
+                if not tok:
+                    self._reply(403, {'ok': False, 'why': 'files_token not set'}); return
+                if not hmac.compare_digest(('Bearer ' + tok).encode(), (self.headers.get('Authorization') or '').encode()):
+                    self._reply(401, {'ok': False, 'why': 'unauthorized'}); return
+                code, out = mod.run_now(p[5:])
+                self._reply(code, out); return
             if p not in ('/register', '/trigger') or n > 16384:
                 self.send_error(404 if p not in ('/register', '/trigger') else 413); return
             raw = self.rfile.read(n); sig = self.headers.get(jobs_link.HEADER)

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.47.0] - 2026-12-16
+- Retry / Run now (task #650): new `POST /run/<job>` with the same `files_token` as the plugin routes (no token set: 403, wrong token: 401). It runs one built-in job or registered child add-on through the normal `dispatch()` and answers `{ok, job, mode}`. An unknown name is 400; a second run of the same job within 30 s is 429 (stops double clicks). A job in test mode stays in test mode on a manual run, and the answer says so. The Jobs page proxies it as `POST api/run` (the token is read inside the add-on, never sent to the browser) and shows a Retry button on failing rows and the "What matters now" list, and Run now on the others. Not covered: plugin rows (Plugin kind) have no button; they keep their own `POST /plugin/<name>/run`.
+
 ## [0.46.16] - 2026-12-16
 - Trust plugin pushes its result (task #649): after each monthly run it POSTs a small summary to the AI layer's new `/trust` (ih_ai_layer 0.13.3 or newer), using the same `ai_layer_url` and `ai_layer_token` as the questions. Fixed fields only: month, date, dry flag, forced flag, and per AI the test mark, scored count and "made things up" flag. No question or answer text. A forced "run now" is sent marked dry and forced, so the layer never lets it replace a real month. A failed push is logged (status code only) and never fails the run; an older AI layer simply answers 404. Nothing else changes.
 
