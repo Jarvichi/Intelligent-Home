@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.0] - 2026-12-16
+- New option `reply_shadow` (off by default, or `rob`). Slice 1 of the reply job (task 659): silently writes the reply Rob's assistant would give, using Claude with NO tools, into a private work file in the add-on data folder. It never posts, never consumes the inbox and never logs message text; the host persona runner keeps answering. The health page shows counts only. Slices 2 onward (tools, cutover) are separate pull requests.
+
 ## [0.7.4] - 2026-12-13
 - PR guard: a branch whose PR was closed by a person (same tip) is no longer reopened every hour (PRs 600, 602, 604, 605). It says so in the attention list instead. A branch whose only difference from main is changelog or version text counts as already merged.
 
