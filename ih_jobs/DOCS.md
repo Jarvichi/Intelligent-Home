@@ -146,8 +146,8 @@ Dry: logs the message it would send; no DM, no picture fetch, no state change.
 ```
 car_charge: one evening heads-up by Discord DM about the electric car: it looks at tomorrow's events (with a place) in ONE calendar, works out the
 driving distance from home, and says whether tonight's charge covers it. Sends at most one card + one message per evening, inside a send window.
-Only the place text of an event goes to the free OpenStreetMap geocoder (Nominatim, cached) and coordinates to the OSRM router; event titles never leave the add-on
-except in the DM itself. Runs every 10 minutes; sends once per day.
+Only the place text of an event goes to the ih_data hub (/data/places) and coordinates to /data/route; event titles never leave the add-on except in the DM itself.
+The hub is the only source (needs add-on options data_url and data_token); if it cannot answer, the run logs an "ih_data hub ..." error, sends nothing and retries. Runs every 10 minutes; sends once per day.
 Every house value comes from settings (JSON in plugins[].settings):
   user_id, token_option      Discord user id to DM; add-on option holding the bot token (default discord_token)
   calendar_entity            the ONE calendar entity to read

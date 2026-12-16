@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.14] - 2026-12-15
+- car_charge (task #684, part of #583): removed the direct Nominatim and OSRM calls. The ih_data hub (/data/places, /data/route) is now the only source. If the hub is not set up (data_url / data_token), is down or refuses the token, the run logs a clear "ih_data hub ..." error, sends nothing, saves nothing new for that lookup and tries again in 10 minutes. The `user_agent` setting is no longer used (still accepted). Needs data_url and data_token set on the live add-on (they were already for the hub path).
+
 ## [0.46.13] - 2026-12-15
 - One Jobs page (Andrew 15 Dec 2026, task #678): the Manager no longer has its own Jobs tab; this page is the only one. The job list now opens sorted problem-first (failed, then not run yet, then OK, then off) instead of by next run, as the Manager list did. Sorting by any column still works. Not carried over: the Manager's "Make live / Make test mode" buttons (this page is read-only; change modes in the add-on settings) and the settings key names.
 
