@@ -1,9 +1,9 @@
-"""ih_news engine: poll feeds, store stories and Kindle pictures in the add-on's own database."""
+"""ih_news engine: poll the ih_data hub, store stories and Kindle pictures in the add-on's own database."""
 import json, time, threading
 from datetime import datetime, timezone, timedelta
 import feed as F, imaging as I, article as A, datahub
 
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 ARTICLES_PER_POLL = 10
 ARTICLE_TRIES = 3
 ARTICLE_DELAY = 0.5
@@ -24,34 +24,21 @@ def now_iso(clock=time.time):
 
 
 class Engine:
-    def __init__(self, db, opts, log=print, clock=time.time, opener=None, sleep=time.sleep):
+    def __init__(self, db, opts, log=print, clock=time.time, opener=None, sleep=time.sleep, hub=None):
         self.db, self.opts, self.log, self.clock, self.opener, self.sleep = db, opts, log, clock, opener, sleep
         self.live = opts.get('mode') == 'live'
         self.last = {'at': None, 'source': None, 'fetched': 0, 'new': 0, 'images_ok': 0, 'images_failed': 0, 'articles_ok': 0, 'articles_failed': 0, 'error': None, 'dry': not self.live}
         self.lock = threading.Lock()
-        self.hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # headlines from ih_data when both options are set
-
-    def _feeds(self):
-        o = self.opts
-        return [(n, o.get(k)) for n, k in (('primary', 'primary_url'), ('fallback', 'fallback_url')) if o.get(k)]
+        self.hub = hub or datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # headlines come only from ih_data
 
     def get_stories(self):
-        """Try the BBC first; if it fails or is empty use the Guardian. -> (source name, stories)."""
+        """Try the BBC (primary) first; if the hub fails or is empty use the Guardian (fallback). -> (source name, stories, errors)."""
         errs = []
-        for name, url in self._feeds():
+        for name, source in (('primary', 'bbc'), ('fallback', 'guardian')):
             try:
-                stories = self.hub.stories(url, 30)
-                if stories:
-                    return name, stories, errs
-            except Exception as e:
-                errs.append('%s hub: %s' % (name, type(e).__name__))
-            try:
-                stories = F.parse(F.fetch(url, self.opener), 'bbc' if 'bbc' in url else 'guardian' if 'guardian' in url else name)
-                if stories:
-                    return name, stories, errs
-                errs.append('%s: no stories' % name)
-            except Exception as e:
-                errs.append('%s: %s' % (name, type(e).__name__))
+                return name, self.hub.stories(source, 30), errs
+            except datahub.HubError as e:
+                errs.append('%s: %s' % (name, e))
         return None, [], errs
 
     def make_picture(self, url):
