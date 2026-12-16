@@ -1,8 +1,6 @@
 {
   "api_token": "",
   "api_admin_token": "",
-  "rtt_api_token": "",
-  "rtt_token_type": "access",
   "rail_cache_seconds": 300,
   "jobs_url": "",
   "jobs_token": "",

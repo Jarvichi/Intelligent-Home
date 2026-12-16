@@ -1,5 +1,5 @@
 name: "Intelligent Home - Transport"
-version: "0.15.1"
+version: "0.16.0"
 slug: ih_transport
 image: "ghcr.io/jarvichi/{arch}-ih_transport"
 description: "Buses, trains, cars and selected flight information in one place."
@@ -21,8 +21,6 @@ ports:
 options:
   api_token: ""
   api_admin_token: ""
-  rtt_api_token: ""
-  rtt_token_type: access
   rail_cache_seconds: 300
   jobs_url: ""
   jobs_token: ""
@@ -38,8 +36,6 @@ options:
 schema:
   api_token: password
   api_admin_token: password?
-  rtt_api_token: password?
-  rtt_token_type: list(access|refresh)
   rail_cache_seconds: int(180,3600)
   jobs_url: str?
   jobs_token: password?

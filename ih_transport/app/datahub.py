@@ -45,7 +45,7 @@ class Hub:
 
     def rail(self, station, destination=''):
         """Train departures from the hub (GET <data_url>/data/rail?from=..&to=..): {services, updated_at, stale, cached, notice?} or None when the hub cannot answer
-        (not set, down, token rejected, Realtime Trains not configured there, bad answer). The caller then asks Realtime Trains itself. Answers are cached for 30 s."""
+        (not set, down, token rejected, Realtime Trains not configured there, bad answer). The caller then reports a clear error. Answers are cached for 30 s."""
         if not self.enabled:
             return None
         key = 'rail:%s:%s' % (station, destination)

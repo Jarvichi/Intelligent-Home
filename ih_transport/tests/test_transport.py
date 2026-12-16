@@ -35,22 +35,9 @@ class RailTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.path=Path(self.temp.name)/'state.db'; self.now=1000000
-        self.source=Opener({'services':[{'temporalData':{'departure':{'scheduleAdvertised':'09:00','realtimeForecast':'09:03'}},'locationMetadata':{'platform':{'planned':'2'}},'destination':[{'location':{'description':'Example'}}]}]})
-        self.rail=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
-    def test_cache_and_stale_after_rate_limit(self):
-        first=self.rail.search('ABC'); self.assertEqual(first['services'][0]['platform'],'2'); self.assertEqual(first['services'][0]['destination'],'Example')
-        self.assertTrue(self.rail.search('ABC')['cached']); self.assertEqual(len(self.source.requests),1)
-        self.now+=301
-        self.source.data=urllib.error.HTTPError('https://data.rtt.io',429,'limited',{'Retry-After':'120'},io.BytesIO())
-        result=self.rail.search('ABC'); self.assertTrue(result['stale'])
-        other=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
-        with self.assertRaises(rail.RailError): other.search('XYZ')
-        self.assertEqual(len(self.source.requests),2)
-    def test_shared_budget_across_instances(self):
-        for _ in range(9): self.rail._reserve()
-        other=rail.Rail(self.path,'token',clock=lambda:self.now,opener=self.source)
-        with self.assertRaises(rail.RailError): other._reserve()
-        self.now+=61; other._reserve()
+        self.rail=rail.Rail(self.path,clock=lambda:self.now)
+    def test_no_direct_realtime_trains_fetcher(self):
+        for name in ('search','_request','_reserve','_token','_refresh_token','normalise','AuthenticationError'): self.assertFalse(hasattr(self.rail,name) or hasattr(rail,name),name)
     def test_station_directory_does_not_send_token_and_uses_cache(self):
         class CsvResponse:
             def __enter__(self): return self
@@ -71,43 +58,6 @@ class RailTests(unittest.TestCase):
         self.now += 31 * 86400
         self.rail.opener = Opener(urllib.error.URLError('offline'))
         self.assertTrue(self.rail.stations()['stale'])
-
-    def test_authentication_failure_has_actionable_error(self):
-        self.source.data = urllib.error.HTTPError('https://data.rtt.io',401,'unauthorised',{},io.BytesIO())
-        with self.assertRaisesRegex(rail.RailError, 'token and token type'):
-            self.rail.search('ABC')
-
-    def test_refresh_token_detected_after_access_rejected(self):
-        class Sequence:
-            def __init__(self): self.calls = []
-            def open(self, request, timeout=0):
-                self.calls.append(request)
-                if len(self.calls) == 1:
-                    raise urllib.error.HTTPError(request.full_url, 401, 'unauthorised', {}, io.BytesIO())
-                if len(self.calls) == 2:
-                    self.assert_refresh(request)
-                    return Response({'token':'short-lived', 'validUntil':'2099-01-01T00:00:00Z'})
-                return Response({'services':[]})
-            def assert_refresh(self, request):
-                if not request.full_url.endswith('/api/get_access_token'): raise AssertionError('Expected token exchange')
-        source = Sequence(); self.rail.opener = source
-        self.rail.search('ABC')
-        self.assertEqual(len(source.calls), 3)
-        self.assertEqual(source.calls[-1].get_header('Authorization'), 'Bearer short-lived')
-        self.rail.search('XYZ')
-        self.assertEqual(len(source.calls), 4)
-        self.assertEqual(source.calls[-1].get_header('Authorization'), 'Bearer short-lived')
-
-    def test_forbidden_does_not_try_refresh(self):
-        self.source.data = urllib.error.HTTPError('https://data.rtt.io', 403, 'forbidden', {}, io.BytesIO())
-        with self.assertRaisesRegex(rail.RailError, 'account permissions'): self.rail.search('ABC')
-        self.assertEqual(len(self.source.requests), 1)
-
-    def test_invalid_code_makes_no_request(self):
-        with self.assertRaises(ValueError): self.rail.search('ABC&token=oops')
-        self.assertFalse(self.source.requests)
-    def test_unexpected_shapes_are_safe(self):
-        self.assertEqual(rail.normalise({'services':[{'temporalData':[]},{'temporalData':'x'}]}),[])
 
 class EntityDirectoryTests(unittest.TestCase):
     def test_only_safe_entity_fields_are_returned(self):
@@ -639,14 +589,19 @@ class DataHubTests(unittest.TestCase):
         self.assertEqual(svc.flight_status('BAW123'),{'configured':True,'available':False,'flight':None,'schedule':None,'schedule_available':False,'date':'','phase':'undated','days_until':None})
         self.assertEqual(main.Services(tempfile.mkdtemp(),{},ha=object()).flight_status('BAW123'),{'configured':False,'available':False,'flight':None,'schedule':None,'schedule_available':False,'date':'','phase':'undated','days_until':None})
         with self.assertRaises(ValueError): svc.flight_status('BAW123','2027-02-30')
-    def test_departures_hub_first_then_local(self):
+    def test_departures_only_from_hub(self):
         import tempfile, main
         svc=main.Services(tempfile.mkdtemp(),{'data_url':'http://hub:8870','data_token':'tok'},ha=object())
         svc.hub.opener=HubOpener(self.RAIL)
         self.assertEqual(svc.departures('abc')['services'][0]['destination'],'Example')
         svc.hub.opener=HubOpener(None,fail=True); svc.hub._cache.clear()
-        with self.assertRaisesRegex(rail.RailError,'Configure the Realtime Trains token'): svc.departures('abc')   # hub down, no local token: old behaviour
+        with self.assertRaisesRegex(rail.RailError,'not answering'): svc.departures('abc')   # hub down: clear error, no direct Realtime Trains call
         with self.assertRaises(ValueError): svc.departures('a b')
+        svc.hub.opener=HubOpener({'ok':False}); svc.hub._cache.clear()
+        with self.assertRaisesRegex(rail.RailError,'not answering'): svc.departures('abc')   # hub answers not-ok
+        nohub=main.Services(tempfile.mkdtemp(),{'rtt_api_token':'x'},ha=object())
+        with self.assertRaisesRegex(rail.RailError,'need the ih_data hub'): nohub.departures('abc')
+        self.assertFalse(nohub.overview()['rail_configured'])
     def test_real_fake_server(self):
         import http.server, threading
         seen=[]
