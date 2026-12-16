@@ -1,4 +1,4 @@
-"""SerpApi showtimes via the ih_data hub: fake servers only, no real network."""
+"""Showtimes (hub only, no SerpApi) via the ih_data hub: fake servers only, no real network."""
 import json, os, sys, tempfile, unittest, urllib.error
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 import datahub
@@ -47,17 +47,17 @@ class T(unittest.TestCase):
         self.assertTrue(r['ok']); self.assertIn('18:00, 20:30', r['answer']); self.assertNotIn('Other', r['answer']); self.assertEqual(r['source'], 'ih_data')
         self.assertEqual(len(calls), 1); self.assertEqual(p.used_today(), 0); self.assertEqual(p.status()['hub_hits'], 1)
 
-    def test_hub_down_falls_back(self):
+    def test_hub_down_gives_clear_error_no_serpapi(self):
         for bad in (OSError('down'), urllib.error.HTTPError('u', 503, 'x', {}, None), {'ok': False}, {'ok': True, 'data': {'showings': []}}):
             p, calls = self.prov(bad)
             r = self.ask(p)
-            self.assertTrue(r['ok']); self.assertIn('10:00', r['answer']); self.assertEqual(p.used_today(), 1)
-            self.assertTrue(any('serpapi.com' in c for c in calls))
+            self.assertFalse(r['ok']); self.assertIn('IH Data hub', r['answer']); self.assertEqual(p.used_today(), 0)
+            self.assertFalse(any('serpapi.com' in c for c in calls))
 
-    def test_hub_unset_never_called(self):
+    def test_hub_unset_clear_error_never_called(self):
         p, calls = self.prov(HUB, hub_on=False)
-        self.assertIn('10:00', self.ask(p)['answer'])
-        self.assertFalse(any('/data/' in c for c in calls))
+        r = self.ask(p)
+        self.assertFalse(r['ok']); self.assertIn('not set up', r['answer']); self.assertEqual(calls, [])
 
 
 if __name__ == '__main__':

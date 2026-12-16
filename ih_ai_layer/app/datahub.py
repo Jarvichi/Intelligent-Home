@@ -1,6 +1,6 @@
 """Showtimes from the ih_data hub (GET <data_url>/data/showtimes?cinema=..&film=.., bearer data_token = this add-on's entry in ih_data `clients`).
 Anything that goes wrong (no url or token, hub down, 4xx/5xx such as no SerpApi key in the hub, empty or bad answer) gives None and the caller
-asks SerpApi directly as before. Rail, bus, weather and places are not fetched directly by this add-on, so nothing else is read from the hub."""
+gives a clear error (SerpApi is no longer asked for showtimes). Rail, bus, weather and places are not fetched directly by this add-on, so nothing else is read from the hub."""
 import json, urllib.parse, urllib.request
 
 MAX_BYTES = 512 * 1024
