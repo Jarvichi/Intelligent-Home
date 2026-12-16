@@ -3,7 +3,7 @@ import io, json, os, sys, unittest, urllib.error
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 from main import Assistant, DATA_SPECS, DEFAULT_DATA_TOPICS, check_data_query, parse_data_tokens, parse_data_topics
 
-TOK = {'clara': 'clara-token-0123456789', 'rob': 'rob-token-0123456789ab'}
+TOK = {'clara': 'clara-token-abcdefabcdef', 'robin': 'robin-token-0123456789ab'}
 
 
 class Resp(io.BytesIO):
@@ -21,7 +21,7 @@ def make(opener=None, tokens=TOK, topics=None):
 
 class DataTests(unittest.TestCase):
     def test_parse(self):
-        self.assertEqual(parse_data_tokens(['Clara:abcdefghijklmnop', 'bad', 'rob:short', 'x y:abcdefghijklmnop']), {'clara': 'abcdefghijklmnop'})
+        self.assertEqual(parse_data_tokens(['Clara:abcdefghijklmnop', 'bad', 'robin:short', 'x y:abcdefghijklmnop']), {'clara': 'abcdefghijklmnop'})
         self.assertEqual(parse_data_tokens(None), {})
 
     def test_own_token_and_url(self):
@@ -32,14 +32,14 @@ class DataTests(unittest.TestCase):
         a = make(op)
         c, r = a.data_view('clara', 'car/abc', {'days': '2'})
         self.assertTrue(r['ok']); self.assertEqual(r['data'], {'x': 1})
-        a.data_view('rob', 'weather')
+        a.data_view('robin', 'weather')
         self.assertEqual(seen[0][:2], ('http://x:8870/data/car/abc?days=2', 'Bearer ' + TOK['clara']))
-        self.assertEqual(seen[1][:2], ('http://x:8870/data/weather', 'Bearer ' + TOK['rob']))
+        self.assertEqual(seen[1][:2], ('http://x:8870/data/weather', 'Bearer ' + TOK['robin']))
         self.assertLessEqual(seen[0][2], 10)
 
     def test_no_token_for_persona(self):
         def op(*a, **k): raise AssertionError('must not call')
-        c, r = make(op).data_view('claire', 'weather')
+        c, r = make(op).data_view('sam', 'weather')
         self.assertFalse(r['ok']); self.assertIn('not set up', r['text'])
 
     def test_bad_topic(self):
@@ -66,7 +66,7 @@ class DataTests(unittest.TestCase):
         self.assertFalse(r['ok'])
 
     def test_stale(self):
-        c, r = make(lambda req, timeout=None: Resp(json.dumps({'data': {}, 'stale': True}).encode())).data_view('rob', 'weather')
+        c, r = make(lambda req, timeout=None: Resp(json.dumps({'data': {}, 'stale': True}).encode())).data_view('robin', 'weather')
         self.assertTrue(r['stale'])
 
 
@@ -80,15 +80,15 @@ class ScopeTests(unittest.TestCase):
         def op(*a, **k): raise AssertionError('hub must not be called')
         a = make(op, topics={})
         for t in ('car', 'car/abc', 'costs', 'games/steam', 'fires'):
-            c, r = a.data_view('rob', t)
+            c, r = a.data_view('robin', t)
             self.assertFalse(r['ok']); self.assertIn('not allowed', r['text'])
         self.assertIn('not allowed', a.logs[0])
 
     def test_own_line_replaces_default(self):
-        self.assertEqual(parse_data_topics(['Clara: weather, car', 'bad line', 'rob:']), {'clara': {'weather', 'car'}, 'rob': set()})
-        a = make(lambda *x, **k: Resp(b'{}'), topics={'rob': {'news'}})
-        self.assertIn('not allowed', a.data_view('rob', 'weather')[1]['text'])
-        self.assertTrue(a.data_view('rob', 'news')[1]['ok'])
+        self.assertEqual(parse_data_topics(['Clara: weather, car', 'bad line', 'robin:']), {'clara': {'weather', 'car'}, 'robin': set()})
+        a = make(lambda *x, **k: Resp(b'{}'), topics={'robin': {'news'}})
+        self.assertIn('not allowed', a.data_view('robin', 'weather')[1]['text'])
+        self.assertTrue(a.data_view('robin', 'news')[1]['ok'])
         self.assertEqual(a.data_view('clara', 'weather')[1]['ok'], True)    # no line for clara: default list
 
     def test_query_checked_per_topic(self):
@@ -132,13 +132,13 @@ class ScopeTests(unittest.TestCase):
 
     def test_topic_list_is_intersection_with_hub(self):
         hub = {'topics': [{'topic': 'weather', 'description': 'w'}, {'topic': 'car', 'description': 'c'}, {'topic': 'flight_schedule', 'description': 'f'}]}
-        a = make(lambda req, timeout=None: Resp(json.dumps(hub).encode()), topics={'clara': {'weather', 'car', 'streaming', 'flight_schedule'}, 'rob': {'weather'}})
+        a = make(lambda req, timeout=None: Resp(json.dumps(hub).encode()), topics={'clara': {'weather', 'car', 'streaming', 'flight_schedule'}, 'robin': {'weather'}})
         c, r = a.data_topics_view('clara')
         self.assertEqual([t['topic'] for t in r['topics']], ['car', 'flight_schedule', 'weather'])     # streaming: the hub does not list it for this token
         self.assertIn('date=', [t for t in r['topics'] if t['topic'] == 'flight_schedule'][0]['how'])
-        self.assertEqual([t['topic'] for t in a.data_topics_view('rob')[1]['topics']], ['weather'])
+        self.assertEqual([t['topic'] for t in a.data_topics_view('robin')[1]['topics']], ['weather'])
         a = make(lambda req, timeout=None: Resp(json.dumps(hub).encode()), topics={})
-        self.assertNotIn('car', [t['topic'] for t in a.data_topics_view('rob')[1]['topics']])
+        self.assertNotIn('car', [t['topic'] for t in a.data_topics_view('robin')[1]['topics']])
 
     def test_every_spec_topic_is_in_default_or_private(self):
         self.assertTrue(set(DATA_SPECS) <= set(DEFAULT_DATA_TOPICS))

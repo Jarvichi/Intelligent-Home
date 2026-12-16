@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Host helper for the ih_assistant add-on (stage 1). Stdlib only. Never prints the token.
-SOURCE OF TRUTH: this file (ih_assistant/bridge/ in the IH repo, task #576). On the host, house_bot/assistant_bridge.py is a small loader that runs a synced copy of it
+SOURCE OF TRUTH: this file (ih_assistant/bridge/ in the IH repo, task #576). On the host, host_scripts/assistant_bridge.py is a small loader that runs a synced copy of it
 (see ih_assistant/bridge/README.md); the state files it uses (cursors, assistant_files, persona_sessions, persona_actions.log, persona_handoff.txt) stay next to the loader.
 usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox, print new events, exit (like dm_watch.py)
        assistant_bridge.py send <key> "text" [--reply-to <message id>]
        assistant_bridge.py send <key> "text" --correction       resend after a STALE hold, text must say what it corrects (4 Dec 2026)
        assistant_bridge.py send <key> "text" --gif "search words"   also sends ONE GIF link, only if the behaviour levels allow it (max one per chat)
        assistant_bridge.py behaviour <key>                      the behaviour block to follow for this reply (also printed by wait)
-       assistant_bridge.py levels <key> | setlevel <key> <setting> <0-10, or 11 = Spinal Tap one louder>   show / override levels (persona_levels.json); chat command 'set <persona> <setting> <n>' works in your own assistant's chat; Andrew can set any persona
+       assistant_bridge.py levels <key> | setlevel <key> <setting> <0-10, or 11 = Spinal Tap one louder>   show / override levels (persona_levels.json); chat command 'set <persona> <setting> <n>' works in your own assistant's chat; the owner can set any persona
        assistant_bridge.py asked <key> <setting>               record that you asked the calibration question for <setting> (wait offers it, rarely)
        assistant_bridge.py typing <key> [msg id]               with a message id: keep typing until a reply or 5 min
        assistant_bridge.py ask <key> "text"                    question with tick / cross / question reactions (add --buttons for Yes / No / Not sure buttons; the tap arrives as a "button" event)
@@ -44,13 +44,13 @@ The last event id handed over is remembered in assistant_bridge_<key>.cursor nex
 import json, os, re, subprocess, sys, time, urllib.request, urllib.error, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
-    import persona_levels as PL   # host module (house_bot/persona_levels.py); not present when the tests run in the repo
+    import persona_levels as PL   # host module (host_scripts/persona_levels.py); not present when the tests run in the repo
 except ImportError:
     PL = None
 
 D = os.path.dirname(os.path.abspath(__file__))
 URL = os.environ.get('IH_ASSISTANT_URL', 'http://172.30.32.1:8830').rstrip('/')
-SECRETS = os.environ.get('IH_SECRETS', '/homeassistant/secrets.yaml')
+SECRETS = os.environ.get('IH_SECRETS', '/homeassistant/secrets.yaml')   # privacy-scan: ignore LOCAL_TERM
 KEY_RE = re.compile(r'^[a-z][a-z0-9_]{1,20}$')
 
 
@@ -74,7 +74,9 @@ def call(method, path, body=None, timeout=15):
             return e.code, None
 
 
-ANDREW_KEYS = ('clara', 'house', 'hearth')   # personas whose chat partner is Andrew: only there a 'set ...' message is a command
+# person words a persona may wrongly type in the text slot; set IH_BRIDGE_PERSON_WORDS (comma list) on the host. 'clara' is always included.
+PERSON_WORDS = tuple(sorted({'clara'} | {w.strip().lower() for w in os.environ.get('IH_BRIDGE_PERSON_WORDS', '').split(',') if w.strip()}))
+OWNER_KEYS = ('clara', 'house', 'hearth')   # personas whose chat partner is the owner: only there a 'set ...' message is a command
 
 
 def get_behaviour(key):
@@ -171,7 +173,7 @@ def show(ev, key=None):
     t = ev.get('type')
     if t == 'message':
         try:
-            res = PL.run_command(ev.get('text') or '', key in ANDREW_KEYS, chat_key=key)
+            res = PL.run_command(ev.get('text') or '', key in OWNER_KEYS, chat_key=key)
         except Exception:
             res = None
         if res:
@@ -197,7 +199,7 @@ def show(ev, key=None):
         f = ev.get('facts') or {}
         print('#%s %s from %s | facts: %s | suggested: %s' % (ev['id'], t, ev.get('source'), '; '.join('%s=%s' % (k, v) for k, v in f.items()), ev.get('suggested_text') or ''))
         if t == 'reminder_due' and ev.get('source') == 'owner_message':
-            print('   -> this is ANDREW writing to you from the dashboard (not a reminder): reply as if he typed it in your chat, in your own voice, WITHOUT --reply-to.')
+            print('   -> this is the OWNER writing to you from the dashboard (not a reminder): reply as if he typed it in your chat, in your own voice, WITHOUT --reply-to.')
         elif t == 'reminder_due':
             print('   -> write ONE short message in your own voice from these facts (the suggested text is the gist) and send it WITHOUT --reply-to. KEEP EVERY CONCRETE DETAIL (what, when, where, numbers, links, who) exactly; only the wording is yours. If the text starts with a reminder label (e.g. a clock emoji and "Reminder you set"), keep that label. Respect quiet hours.')
     elif t == 'from_persona':
@@ -369,9 +371,9 @@ def main():
         return cmd_wait(key_arg(2))
     if cmd == 'send':
         key = key_arg(2)
-        # 2 Dec 2026: a persona session once typed `send clara andrew "text"` and only the word 'andrew' went out (Clara's DMs showed just his name).
+        # 2 Dec 2026: a persona session once typed `send clara <person> "text"` and only the person word went out (the DMs showed just a name).
         # A lone person word in the text slot, followed by the real text, is dropped.
-        if len(sys.argv) > 4 and sys.argv[3].lower() in ('andrew', 'rob', 'claire', 'clara') and not sys.argv[4].startswith('--'):
+        if len(sys.argv) > 4 and sys.argv[3].lower() in PERSON_WORDS and not sys.argv[4].startswith('--'):
             del sys.argv[3]
         if len(sys.argv) < 4:
             sys.exit(__doc__)
@@ -391,7 +393,7 @@ def main():
             body['gif'] = sys.argv[sys.argv.index('--gif') + 1]
             if '--gif-asked' in sys.argv:   # the person asked for a GIF: the add-on skips the dice roll and gap (0.9.11)
                 body['gif_asked'] = True
-        # 4 Dec 2026 (Andrew, after two conflicting replies): say which event this draft is based on (the last one handed over by `wait`).
+        # 4 Dec 2026 (owner, after two conflicting replies): say which event this draft is based on (the last one handed over by `wait`).
         # If a newer message from the person has arrived, the add-on holds the reply as stale (409) and nothing is sent.
         try:
             body['based_on'] = int(open(os.path.join(D, 'assistant_bridge_%s.cursor' % key)).read().strip())
@@ -421,7 +423,7 @@ def main():
         print(PL.run_command('levels ' + key_arg(2), True))
     elif cmd == 'setlevel':
         print(PL.run_command('set %s %s' % (key_arg(2), ' '.join(sys.argv[3:5])), True) or 'usage: setlevel <key> <setting> <0-10>')
-    elif cmd == 'diary':   # 6 Dec 2026 (task 566, Andrew OK all assistants): diary <key> add|mark|read [--flags]
+    elif cmd == 'diary':   # 6 Dec 2026 (task 566, owner OK all assistants): diary <key> add|mark|read [--flags]
         key = key_arg(2)
         sub = sys.argv[3] if len(sys.argv) > 3 else ''
         def opt(name):
@@ -642,7 +644,7 @@ def main():
             sys.exit(__doc__)
         code, r = call('POST', '/persona/%s/tell/%s' % (frm, to), {'text': sys.argv[4]})
         print('told' if code == 200 else 'failed %s: %s' % (code, (r or {}).get('why')))
-    elif cmd == 'handoff-done':   # assistant_bridge.py handoff-done <key> "the request" "how it was resolved": closes the matching open handoff task (19 Nov 2026, Andrew)
+    elif cmd == 'handoff-done':   # assistant_bridge.py handoff-done <key> "the request" "how it was resolved": closes the matching open handoff task (19 Nov 2026, owner)
         key = key_arg(2)
         if len(sys.argv) < 5: sys.exit(__doc__)
         try:
@@ -665,7 +667,7 @@ def main():
         used = 0
         if os.path.exists(alog):
             used = sum(1 for l in open(alog) if l.startswith(today) and (' %s %s ' % (key, cmd)) in l)
-        limit = 40   # shopping: 40 a day. Handoffs have NO daily cap (Andrew 10 Dec 2026), only a rate limit below.
+        limit = 40   # shopping: 40 a day. Handoffs have NO daily cap (owner 10 Dec 2026), only a rate limit below.
         if cmd == 'handoff':
             now = datetime.datetime.now()
             recent = 0
@@ -700,8 +702,8 @@ def main():
                 inbox_client.deliver('handoff', 'persona_handoff', '%s %s: %s' % (today, key, items[0]))
             except Exception:
                 pass
-            # 7 Nov nudge in #claude removed 27 Nov 2026 (Andrew): the answer goes back to the persona, not #claude
-            try:   # 8 Nov 2026 (Andrew chose option A): the handoff also becomes a work-queue item whose result comes back to the persona (brain projects/ih-claude-inbox/plan)
+            # 7 Nov nudge in #claude removed 27 Nov 2026 (Owner): the answer goes back to the persona, not #claude
+            try:   # 8 Nov 2026 (owner chose option A): the handoff also becomes a work-queue item whose result comes back to the persona (brain projects/ih-claude-inbox/plan)
                 sys.path.insert(0, D); import handoff_results
                 hq = handoff_results.enqueue(key, items[0])
             except Exception:

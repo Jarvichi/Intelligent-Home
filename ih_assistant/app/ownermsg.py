@@ -1,5 +1,5 @@
-"""Owner messages to a persona (task #448, from house_bot/assistant_tell.py). Pure functions, no I/O.
-Andrew types a long text on the dashboard card; one event holds about 900 characters, so longer text goes as parts 'part 1/2: ...'.
+"""Owner messages to a persona (task #448, from host_scripts/assistant_tell.py). Pure functions, no I/O.
+The owner types a long text on the dashboard card; one event holds about 900 characters, so longer text goes as parts 'part 1/2: ...'.
 Same cut rules as the host script: split on lines first, a very long line is cut at a space."""
 
 PART_MAX = 850

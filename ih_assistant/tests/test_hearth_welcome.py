@@ -11,8 +11,8 @@ import test_hearth as TH   # noqa: E402  (fixtures)
 import hearth as hm   # noqa: E402
 import welcome as W   # noqa: E402
 
-EXTRA = {'ai_enabled': True, 'weather_entity': 'weather.home', 'fire_entities': ['input_boolean.snug_fire=the snug'], 'others_home': ['switch.andrew_home=Andrew'],
-         'calendar_entity': 'calendar.claire', 'calendar_hours': 12}
+EXTRA = {'ai_enabled': True, 'weather_entity': 'weather.home', 'fire_entities': ['input_boolean.snug_fire=the snug'], 'others_home': ['switch.alex_home=Alex'],
+         'calendar_entity': 'calendar.sam', 'calendar_hours': 12}
 
 
 def build(now=TH.T(17), ai=None, extra=EXTRA, lines=None):
@@ -22,8 +22,8 @@ def build(now=TH.T(17), ai=None, extra=EXTRA, lines=None):
     ha.set('binary_sensor.front', 'off')
     ha.set('weather.home', 'cloudy', temperature=3.4)
     ha.set('input_boolean.snug_fire', 'on')
-    ha.set('switch.andrew_home', 'on')
-    ha.cal['calendar.claire'] = [{'summary': 'Dentist', 'start': {'dateTime': (now + datetime.timedelta(hours=2)).isoformat()}}]
+    ha.set('switch.alex_home', 'on')
+    ha.cal['calendar.sam'] = [{'summary': 'Dentist', 'start': {'dateTime': (now + datetime.timedelta(hours=2)).isoformat()}}]
     opt = copy.deepcopy(TH.HEARTH)
     opt['picard'].update(extra)
     if lines is not None:
@@ -37,12 +37,12 @@ class Facts(unittest.TestCase):
     def test_facts_cover_weather_fire_company_and_calendar(self):
         h, *_ = build()
         f = ' '.join(W.gather_facts(h, 'Pat'))
-        for want in ('evening', 'cloudy, 3 degrees', 'fire is lit in the snug', 'Andrew is already at home', 'Pat has this coming up: Dentist'):
+        for want in ('evening', 'cloudy, 3 degrees', 'fire is lit in the snug', 'Alex is already at home', 'Pat has this coming up: Dentist'):
             self.assertIn(want, f)
 
     def test_unlit_fire_and_missing_entities_are_just_left_out(self):
         h, ha, *_ = build()
-        ha.set('input_boolean.snug_fire', 'off'); ha.set('switch.andrew_home', 'off'); ha.cal['calendar.claire'] = []
+        ha.set('input_boolean.snug_fire', 'off'); ha.set('switch.alex_home', 'off'); ha.cal['calendar.sam'] = []
         f = ' '.join(W.gather_facts(h, 'Pat'))
         self.assertNotIn('fire', f); self.assertNotIn('Dentist', f); self.assertIn('Nobody else is home', f)
         del ha.s['weather.home']
@@ -56,7 +56,7 @@ class Facts(unittest.TestCase):
 class Text(unittest.TestCase):
     def test_model_line_is_used_when_clean(self):
         seen = []
-        h, ha, spk, _ = build(ai=lambda prompt, model: seen.append(prompt) or 'Welcome home, Pat. The fire in the snug burns bright, and Andrew keeps the watch.')
+        h, ha, spk, _ = build(ai=lambda prompt, model: seen.append(prompt) or 'Welcome home, Pat. The fire in the snug burns bright, and Alex keeps the watch.')
         r = h.picard()
         self.assertEqual((r['spoke'], r['source']), (True, 'ai'))
         self.assertIn('fire in the snug', spk.calls[0]['text'])

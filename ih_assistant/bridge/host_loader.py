@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host loader for the assistants' command-line client (task #576). Install it as claude_scripts/house_bot/assistant_bridge.py (copy this file).
+"""Host loader for the assistants' command-line client (task #576). Install it as scripts/host_scripts/assistant_bridge.py (copy this file).
 The real client is ih_assistant/bridge/assistant_bridge.py in the IH repo. On each run the loader makes sure a copy of it from origin/main sits next to itself
 (assistant_bridge_synced.py, refreshed at most once an hour, atomic, checked to compile) and runs THAT in its own namespace, so `import assistant_bridge`
 (persona_runner, persona_dates, ...) and the state files next to it (cursors, assistant_files, persona_sessions, logs) work as before.
@@ -12,7 +12,7 @@ import time
 D = os.path.dirname(os.path.abspath(__file__))
 SYNCED = os.path.join(D, 'assistant_bridge_synced.py')
 LOCAL = os.path.join(D, 'assistant_bridge_local.py')
-REPO = os.environ.get('IH_REPO_CLONE', '/homeassistant/claude_scripts/ih/repo')
+REPO = os.environ.get('IH_REPO_CLONE', os.path.join(os.path.dirname(D), 'ih', 'repo'))
 PATH_IN_REPO = 'ih_assistant/bridge/assistant_bridge.py'
 MAX_AGE = 3600
 

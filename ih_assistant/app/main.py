@@ -1538,7 +1538,7 @@ class Assistant:
             if cd.get('day') != day:
                 cd.clear(); cd['day'] = day; cd['times'] = []
             return cd['times']
-        for t in ([] if self.adaptive_live(key) else c['checkins']):   # live adaptive = no fixed times (Andrew, 2 Dec 2026)
+        for t in ([] if self.adaptive_live(key) else c['checkins']):   # live adaptive = no fixed times (owner, 2 Dec 2026)
             if t in done_for(st.state()):
                 continue
             delta = nm - to_min(t)
@@ -2159,7 +2159,7 @@ class Assistant:
         return (404 if code == 200 and not out.get('ok') else code), out
 
     def plan_rebuild(self, key):
-        """Rebuild TODAY's plan now (Andrew, 4 Dec 2026: live mode was switched on after today's plan was made). Only for personas in
+        """Rebuild TODAY's plan now (owner, 4 Dec 2026: live mode was switched on after today's plan was made). Only for personas in
         adaptive_mode live with checkin_plan on. Slots already sent or done, agreed times and anything due this minute stay; every
         other pending slot is replaced by adaptive slots from now on, within the day's cap."""
         if not self.adaptive_live(key):
@@ -2291,7 +2291,7 @@ class Assistant:
         return [{'id': e['id'], 'ts': e.get('ts')} for e in self.stores[key].read_inbox(based_on, 200) if e.get('type') == 'message']
 
     def reply(self, key, body):
-        """One path out per chat (Andrew, 4 Dec 2026, after two conflicting replies): replies are serialised per persona, and when the
+        """One path out per chat (owner, 4 Dec 2026, after two conflicting replies): replies are serialised per persona, and when the
         caller says which event it drafted against (`based_on`), a newer message from the person makes the draft STALE: nothing is sent
         and the caller gets 409 {stale: true, newer: [...]} so it can redraft with the new message, or resend with `stale_ok: true`
         (an explicit correction). Replies to automated events (auto) and callers without `based_on` are never held."""
@@ -2776,7 +2776,7 @@ class Assistant:
 
     def whereis_view(self, key, person=None):
         """Who is where, from the ih_where add-on (GET <where_url>/where[?person=], bearer where_token, read only, short timeout).
-        Everyone may ask about everyone (Andrew, 28 Nov). Passes ih_where's answer through unchanged (home, room, confidence, evidence, age_s, text);
+        Everyone may ask about everyone (owner, 28 Nov). Passes ih_where's answer through unchanged (home, room, confidence, evidence, age_s, text);
         the persona must repeat the confidence and never guess. Plain-sentence answers when off or failing; the token is never logged. -> (code, body)"""
         token, url = self.opts.get('where_token'), self.opts.get('where_url')
         if not (token and url):
