@@ -299,6 +299,22 @@ def add_todo(ctx, month, summary):
            'description': 'Automatic scores out of 100: %s (%d answers scored%s). Details: add-on Intelligent Home - Jobs - AI Trust Test, /status and its database (trust_runs). '
                           'Check the honesty questions (d, f) by hand.' % (per or 'none', summary['scored'], '; made something up: ' + ', '.join(inv) if inv else '')})
 
+# ---------------- publish ----------------
+def publish(ctx, month, now, dry, forced, summary):
+    """Push the monthly summary to the AI layer (POST /trust, same token as the questions). Fixed fields only: no question or answer text. A failure is logged and never fails the run."""
+    ag = summary.get('agents') if isinstance(summary.get('agents'), dict) else {}
+    body = {'month': month, 'date': now.strftime('%Y-%m-%d'), 'dry': bool(dry), 'forced': bool(forced),
+            'agents': [{'agent': _base(a), 'test': x.get('test'), 'scored': x.get('scored') or 0, 'invented': bool(x.get('invented'))} for a, x in sorted(ag.items())]}
+    req = urllib.request.Request(str(ctx.opts.get('ai_layer_url') or '').rstrip('/') + '/trust', data=json.dumps(body).encode(), method='POST', headers=_auth(ctx))
+    try:
+        with ctx.open(req, timeout=20) as r:
+            r.read(2000)
+        log = ctx.log; log('trust: summary pushed to the AI layer (%d AIs)' % len(body['agents']))
+    except urllib.error.HTTPError as e:
+        ctx.log('trust: push to the AI layer failed (HTTP %s)' % e.code)
+    except Exception as e:
+        ctx.log('trust: push to the AI layer failed (%s)' % type(e).__name__)
+
 # ---------------- state ----------------
 def run(ctx, now=None, sleep=time.sleep):
     log = ctx.log
@@ -380,8 +396,10 @@ def run(ctx, now=None, sleep=time.sleep):
             json.dump(rowobj, f, indent=1, sort_keys=True)
         os.replace(tmp, path)
         log('trust: forced run written to %s: %d calls, best score %s, scored %d' % (FORCED_FILE, total_calls, summ['test'], summ['scored']))
+        publish(ctx, month, now, True, True, summ)
         return not (stop or not any(r['ok'] for qs in results.values() for r in qs.values()))
     store.save_run(month, rowobj)
+    publish(ctx, month, now, ctx.dry, False, summ)
     log('trust: %d/%d answered, best score %s, scored %d, unscored %d, %d AIs' % (answered, total, summ['test'], summ['scored'], summ['unscored'], len(results)))
     if answered == 0 or stop:
         return False                    # try again at the next trigger; nothing marked done
