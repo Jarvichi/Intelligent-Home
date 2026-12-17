@@ -67,6 +67,20 @@ class Guard(unittest.TestCase):
         sh(self.clone, "push", "-q", "origin", "tmp:main"); sh(self.clone, "checkout", "-q", "--detach", "origin/main"); sh(self.clone, "fetch", "-q", "origin")
         self.assertIn("every commit", P.already_merged(self.clone, "c1", []))
 
+    def test_mixed_branch_counts_only_new_commits(self):
+        self.branch("mx"); sh(self.clone, "checkout", "-q", "mx")
+        open(os.path.join(self.clone, "ih_x", "c.txt"), "w").write("c\n"); sh(self.clone, "add", "-A"); sh(self.clone, "commit", "-qm", "second")
+        sh(self.clone, "checkout", "-q", "-B", "tmp", "origin/main"); sh(self.clone, "cherry-pick", "mx~1")
+        sh(self.clone, "push", "-q", "origin", "tmp:main"); sh(self.clone, "checkout", "-q", "--detach", "origin/main"); sh(self.clone, "fetch", "-q", "origin")
+        self.assertEqual(P.new_commits(self.clone, "mx", 99), 1)
+        r = P.scan("dry", "", self.root, self.gh([]))
+        self.assertTrue(any("mx: 1 new commit(s), no PR" in x and "Next:" in x for x in r["attention"]))
+
+    def test_already_merged_message_has_next_step(self):
+        self.branch("stale"); self._land_on_main("stale")
+        r = P.scan("dry", "", self.root, self.gh([]))
+        self.assertTrue(any("Next: git branch -D stale" in x for x in r["attention"]))
+
     def test_same_title_merged_pr_detected(self):
         self.branch("t1"); self._land_on_main("t1", "changed later\n")
         self.assertEqual(P.already_merged(self.clone, "t1", []), "")

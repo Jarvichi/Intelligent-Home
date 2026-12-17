@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.1] - 2026-12-16
+- PR guard: every message now ends with a next step ("Next: ..."). "No PR" counts only the commits main does not already have (git cherry), and an already-merged branch says which command deletes it. Nothing is deleted automatically.
+
 ## [0.8.0] - 2026-12-16
 - New option `reply_shadow` (off by default, or `rob`). Slice 1 of the reply job (task 659): silently writes the reply Rob's assistant would give, using Claude with NO tools, into a private work file in the add-on data folder. It never posts, never consumes the inbox and never logs message text; the host persona runner keeps answering. The health page shows counts only. Slices 2 onward (tools, cutover) are separate pull requests.
 
