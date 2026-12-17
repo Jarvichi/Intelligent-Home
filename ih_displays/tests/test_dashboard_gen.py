@@ -19,12 +19,14 @@ CONFIG={'generators':{
     'family':{'title':'Photos','path':'photos','icon':'mdi:image-multiple','root':'albums/example'},
     'spend':{'title':'Spend','path':'spend','icon':'mdi:chart-bar','spend_entity':'sensor.example_spend','due_entity':'sensor.example_due','price_entity':'sensor.example_prices'},
     'share':{'title':'Share','path':'share','icon':'mdi:qrcode','wifi_png_base64':PNG,'wifi_name':'Example','family_png_base64':PNG},
+    'recipes':{'title':'Recipes','path':'recipes','icon':'mdi:chef-hat','recipe_entity':'sensor.example_recipe','eat_entity':'input_datetime.example_eat','plan_entity':'sensor.example_plan','select_entity':'input_select.example_recipe','start_script':'script.example_start','stop_script':'script.example_stop','refresh_script':'script.example_refresh','manager_url':'/local/example.html'},
+    'meal_plan':{'title':'Meals','path':'meals','icon':'mdi:calendar-week','day_entities':['input_select.example_d%d'%i for i in range(7)],'shopping_script':'script.example_shop','staples':[{'name':'Basics','entity':'input_boolean.example_basics','items':['Milk','Bread']}]},
     'static_view':{'view':{'title':'Guide','path':'guide','type':'sections','sections':[]}}}}
 
 class Tests(unittest.TestCase):
     def test_valid_and_views(self):
         self.assertTrue(g.validate(CONFIG))
-        self.assertEqual(g.paths(CONFIG),{'assets':'assets','family':'photos','spend':'spend','share':'share','static_view':'guide'})
+        self.assertEqual(g.paths(CONFIG),{'assets':'assets','family':'photos','spend':'spend','share':'share','static_view':'guide','recipes':'recipes','meal_plan':'meals'})
     def test_assets_uses_config_entities(self):
         text=json.dumps(g.build(CONFIG,'assets'))
         self.assertIn('sensor.example_low',text);self.assertIn('sensor.example_high',text)
@@ -39,6 +41,26 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(g.build(CONFIG,'share')['sections']),2)
         only=json.loads(json.dumps(CONFIG));del only['generators']['share']['wifi_png_base64']
         self.assertEqual(len(g.build(only,'share')['sections']),1)
+    def test_recipes_and_meal_plan(self):
+        r=g.build(CONFIG,'recipes');text=json.dumps(r)
+        for k in ('@RECIPE@','@EAT@','@PLAN@'):self.assertNotIn(k,text)
+        self.assertIn('sensor.example_recipe',text);self.assertIn('script.example_start',text)
+        self.assertEqual([t['title'] for t in r['sections'][0]['cards'][0]['tabs']],['Recipe list','Cook and timeline'])
+        m=g.build(CONFIG,'meal_plan');tabs=m['sections'][0]['cards'][0]['tabs']
+        self.assertEqual([t['title'] for t in tabs],['This week','Staples'])
+        self.assertEqual(tabs[1]['cards'][3]['rows'][0]['items'],'- Milk\n- Bread')
+        self.assertIn('input_select.example_d6',json.dumps(m))
+        no=json.loads(json.dumps(CONFIG));del no['generators']['meal_plan']['staples']
+        self.assertEqual(len(g.build(no,'meal_plan')['sections'][0]['cards'][0]['tabs']),1)
+    def test_rejects_bad_recipes_and_meals(self):
+        def bad(mod):
+            c=json.loads(json.dumps(CONFIG));mod(c['generators']);self.assertFalse(g.validate(c))
+        bad(lambda x:x['recipes'].update(manager_url='http://elsewhere/x'))
+        bad(lambda x:x['recipes'].update(manager_url='/local/../x'))
+        bad(lambda x:x['recipes'].update(start_script='nope'))
+        bad(lambda x:x['meal_plan'].update(day_entities=['input_select.a']))
+        bad(lambda x:x['meal_plan'].update(staples=[{'name':'x','entity':'bad','items':[]}]))
+        bad(lambda x:x['meal_plan'].update(staples=[{'name':'x','entity':'input_boolean.a','items':[],'extra':1}]))
     def test_rejects_bad_config(self):
         def bad(mod):
             c=json.loads(json.dumps(CONFIG));mod(c['generators']);self.assertFalse(g.validate(c))

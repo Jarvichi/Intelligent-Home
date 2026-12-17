@@ -4,7 +4,7 @@ The generic code ships with the add-on. Everything house specific (entity ids, t
 lives in one JSON config stored in the add-on's private data folder, imported and edited from the admin page.
 This module only builds dashboard JSON (Lovelace views). It never deploys and never talks to Home Assistant.
 
-Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view.
+Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan.
 """
 import base64
 import binascii
@@ -208,8 +208,126 @@ def static_build(p):
     return json.loads(json.dumps(p['view']))
 
 
+# ---------------------------------------------------------------- recipes (cook view) and meal plan
+URL = re.compile(r'^/local/[A-Za-z0-9_./-]{1,120}$')
+_R = "{% set r = state_attr('@RECIPE@', 'recipe') or {} %}"
+RECIPE_TEMPLATES = {
+    'timeline': _R + """{% set eat = states('@EAT@')[:5] %}
+{%- if r.get('steps') -%}
+**{{ r.get('title', '') }}** · oven {{ r.get('oven', '?') }}° · eat at **{{ eat }}**
+
+| Time | Step |
+|---|---|
+{% for s in r.get('steps') | sort(attribute='before', reverse=true) -%}
+{%- set t = (today_at(eat) - timedelta(minutes=s.get('before', 0))).strftime('%H:%M') -%}
+| {{ t }} | {{ s.get('short') or s.get('text') }} |
+{% endfor %}
+{%- else -%}
+Pick a recipe above.
+{%- endif %}""",
+    'lists': _R + """{% if r.get('prep') %}**Prep**
+{% for p in r.get('prep') %}- {{ p }}
+{% endfor %}{% endif %}
+{% if r.get('shopping') %}**Shopping**
+{% for p in r.get('shopping') %}- {{ p }}
+{% endfor %}{% endif %}""",
+    'status': """{% set c = states('@PLAN@') %}{% if c == 'on' %}Cooking now: **{{ state_attr('@PLAN@', 'title') }}**, eating at {{ state_attr('@PLAN@', 'eat') }}.{% else %}Not cooking. Pick a recipe, set the time, press **Cook this now**.{% endif %}""",
+}
+RECIPES_REQ = ('title', 'path', 'icon', 'recipe_entity', 'eat_entity', 'plan_entity', 'select_entity', 'start_script', 'stop_script')
+RECIPES_OPT = ('refresh_script', 'manager_url', 'builder_url', 'start_confirm')
+
+
+def recipes_valid(p):
+    if not _keys(p, RECIPES_REQ, RECIPES_OPT) or not _common(p):
+        return False
+    if not all(_entity(p[k]) for k in RECIPES_REQ[3:]) or not (p.get('refresh_script') is None or _entity(p['refresh_script'])):
+        return False
+    return all(p.get(k) is None or (isinstance(p[k], str) and bool(URL.fullmatch(p[k])) and '..' not in p[k]) for k in ('manager_url', 'builder_url')) and _text(p.get('start_confirm', ''), 200, True)
+
+
+def _tabs(cards_by_tab, columns):
+    tabs = [{'title': t, 'cards': c} for t, c in cards_by_tab]
+    return [{'type': 'grid', 'column_span': columns, 'cards': [{'type': 'custom:house-section-tabs', 'tabs': tabs}]}]
+
+
+def _button(name, icon, label, entity, confirm=None, data=None):
+    tap = {'action': 'perform-action', 'perform_action': entity}
+    if data:
+        tap['data'] = data
+    if confirm:
+        tap['confirmation'] = {'text': confirm}
+    return {'type': 'button', 'name': name, 'icon': icon, 'action_name': label, 'tap_action': tap}
+
+
+def recipes_build(p):
+    fill = lambda t: t.replace('@RECIPE@', p['recipe_entity']).replace('@EAT@', p['eat_entity']).replace('@PLAN@', p['plan_entity'])
+    md = lambda key: {'type': 'markdown', 'content': fill(RECIPE_TEMPLATES[key])}
+    ents = [p['select_entity'], p['eat_entity'],
+            _button('Cook this now', 'mdi:play-circle', 'Start', p['start_script'], p.get('start_confirm', 'Start cooking mode?')),
+            _button('Stop cooking mode', 'mdi:stop-circle', 'Stop', p['stop_script'], 'Stop cooking mode?')]
+    if p.get('builder_url'):
+        ents.append({'type': 'button', 'name': 'Recipe builder (add or edit recipes)', 'icon': 'mdi:pencil', 'action_name': 'Open', 'tap_action': {'action': 'url', 'url_path': p['builder_url']}})
+    if p.get('refresh_script'):
+        ents.append(_button('Refresh the recipe list', 'mdi:refresh', 'Refresh', p['refresh_script']))
+    listing = [_head('Recipe list', 'mdi:book-open-variant')]
+    if p.get('manager_url'):
+        listing.append({'type': 'iframe', 'url': p['manager_url'], 'aspect_ratio': '100%', 'grid_options': {'rows': 10, 'columns': 'full'}})
+    cook = [_head('Cook', 'mdi:chef-hat'), md('status'), {'type': 'entities', 'entities': ents},
+            _head('Timeline', 'mdi:timeline-clock'), md('timeline'), _head('Prep and shopping', 'mdi:format-list-checks'), md('lists')]
+    return {'title': p['title'], 'path': p['path'], 'icon': p['icon'], 'type': 'sections', 'max_columns': 3, 'cards': [],
+            'sections': _tabs([('Recipe list', listing), ('Cook and timeline', cook)], 3)}
+
+
+MEAL_REQ = ('title', 'path', 'icon', 'day_entities', 'shopping_script')
+MEAL_OPT = ('usual_week_script', 'refresh_script', 'skip_values', 'staples')
+MEAL_SKIP = ['-', 'Freestyle', 'Eating out', 'Takeaway', 'Leftovers', 'unknown']
+
+
+def meal_plan_valid(p):
+    if not _keys(p, MEAL_REQ, MEAL_OPT) or not _common(p) or not _entity(p['shopping_script']):
+        return False
+    days = p['day_entities']
+    if not isinstance(days, list) or len(days) != 7 or not all(_entity(d) for d in days):
+        return False
+    if not all(p.get(k) is None or _entity(p[k]) for k in ('usual_week_script', 'refresh_script')):
+        return False
+    skip = p.get('skip_values', MEAL_SKIP)
+    if not isinstance(skip, list) or len(skip) > 20 or not all(_text(v, 60, True) for v in skip):
+        return False
+    st = p.get('staples', [])
+    if not isinstance(st, list) or len(st) > 40:
+        return False
+    return all(isinstance(g, dict) and set(g) == {'name', 'entity', 'items'} and _text(g['name']) and _entity(g['entity'])
+               and isinstance(g['items'], list) and len(g['items']) <= 100 and all(_text(i, 100) for i in g['items']) for g in st)
+
+
+def meal_plan_build(p):
+    skip = p.get('skip_values', MEAL_SKIP)
+    days = p['day_entities']
+    count = "{% set ns = namespace(n=0) %}" + ''.join("{%% set v = states('%s') %%}{%% if v not in %s %%}{%% set ns.n = ns.n + 1 %%}{%% endif %%}" % (d, json.dumps(skip)) for d in days)
+    week = count + "{{ ns.n }} home-cooked meal{{ '' if ns.n == 1 else 's' }} planned this week. **Shopping list** merges their ingredients and adds them to the shopping list."
+    ents = list(days)
+    if p.get('usual_week_script'):
+        ents.append(_button('Fill in our usual week', 'mdi:calendar-refresh', 'Fill', p['usual_week_script']))
+    ents.append(_button('Shopping list for the week', 'mdi:cart', 'Send', p['shopping_script']))
+    if p.get('refresh_script'):
+        ents.append(_button('Refresh the recipe list', 'mdi:refresh', 'Refresh', p['refresh_script']))
+    tabs = [('This week', [_head('This week', 'mdi:calendar-week'), {'type': 'entities', 'entities': ents}, {'type': 'markdown', 'content': week}])]
+    st = p.get('staples', [])
+    if st:
+        table = {'type': 'custom:house-table-card', 'title': 'What is in each group', 'row_key': 'id', 'search': False, 'expand': True,
+                 'expand_fields': [{'key': 'items', 'label': 'Items'}],
+                 'rows': [{'id': i, 'name': g['name'], 'n': len(g['items']), 'items': '\n'.join('- ' + x for x in g['items'])} for i, g in enumerate(st)],
+                 'columns': [{'key': 'name', 'label': 'Group', 'grow': True}, {'key': 'n', 'label': 'Items', 'type': 'number', 'align': 'right'}]}
+        tabs.append(('Staples', [_head('Staples', 'mdi:basket'), {'type': 'entities', 'entities': [{'entity': g['entity'], 'name': g['name']} for g in st]},
+                                 {'type': 'markdown', 'content': 'Switched-on groups are added to the week\'s list as **Staples: ...**. Tap a group below to see what is in it.'}, table]))
+    return {'title': p['title'], 'path': p['path'], 'icon': p['icon'], 'type': 'sections', 'max_columns': 2, 'cards': [], 'sections': _tabs(tabs, 2)}
+
+
+
 GENERATORS = {'assets': (assets_valid, assets_build), 'family': (family_valid, family_build), 'spend': (spend_valid, spend_build),
-              'share': (share_valid, share_build), 'static_view': (static_valid, static_build)}
+              'share': (share_valid, share_build), 'static_view': (static_valid, static_build),
+              'recipes': (recipes_valid, recipes_build), 'meal_plan': (meal_plan_valid, meal_plan_build)}
 
 
 def validate(value):
