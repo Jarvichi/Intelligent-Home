@@ -1,4 +1,4 @@
-"""PSN NPSSO token expiry alert (task 199, Andrew 23 Nov 2026).
+"""PSN NPSSO token expiry alert (task 199).
 The token lives about 60 days. The option psn_npsso_expires (ISO UTC) says when it ends. 12 h before, one Discord message goes to
 the first player's assistant and one IH Tasks item (shows as a Kindle TO DO row). The token itself is never read or logged here.
 'Already alerted' lives in ih.db (ihlib KV) keyed by the expiry value + state: a restart never repeats, a new date re-arms."""
