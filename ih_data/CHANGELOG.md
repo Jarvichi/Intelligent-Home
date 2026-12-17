@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.24.0] - 2026-12-16
+- New topic `parcels` (IH task #641): `GET /data/parcels` lists the parcels on the way from the Evri sensors in Home Assistant (found by name pattern, read only, no outside call, no new secret). Per parcel: status, expected date or window, last update, delivered flag. Tracking numbers and addresses are never returned. Same contract as the other topics (30 s cache, last good answer served stale up to 6 h when every Evri sensor is unavailable), and it shows on the health card. Only clients named in the new option `parcels_clients` (default nobody) may ask (403 otherwise). No client is switched: nothing tracks parcels through the hub yet.
+
 ## [0.23.0] - 2026-12-15
 - Hard cutover (IH task #677): the property search, pause and alert now live on the ih_jobs `property_alert` page, which sends the search as request parameters. Removed from ih_data: the Property tab (`property.js`, markup, nav), the endpoints `/api/property`, `/api/property/search`, `/reset`, `/pause`, `/refresh` (and all POST handling), the saved-settings file code (`/data/property_settings.json`), the `paused` field in `property_search` answers, and the options `property_area`, `property_identifier`, `property_min_price`, `property_max_price`, `property_min_beds`, `property_radius`, `property_added_days`.
 - `property_search` now REQUIRES `area`. With no area it answers `configured: false` with the note "No area given. Send area= ..." and makes no upstream call. Parameter validation and the `search_id` formula are unchanged. Kept: `rapidapi_key`, `property_max_pages`, `property_cache_h`, `property_monthly_cap`, quota counter, /auto-complete lookup, usage log, health.

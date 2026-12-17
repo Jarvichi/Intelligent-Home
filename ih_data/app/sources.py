@@ -8,6 +8,9 @@ SOURCES = {
     'costs': dict(title='Running costs', source='Home Assistant cost sensors (Octopus electricity and gas, heating); kept day by day in the hub database', safe=True,
                   holds='Pounds for electricity, gas and heating: today, this week, this month and the last N days. Numbers only. Only the clients named in costs_clients may ask.',
                   params=[('days', 'optional, 1 to 366, default 30')], example='/data/costs?days=7', preview={'days': '7'}, option='costs_clients'),
+    'parcels': dict(title='Parcels', source='Evri parcel sensors in Home Assistant (found by name; read only, no outside call)', safe=True,
+                    holds='Parcels on the way: status, expected date or window, last update. No tracking numbers. Only the clients named in parcels_clients may ask.',
+                    params=[], example='/data/parcels', preview={}, option='parcels_clients'),
     'fires': dict(title='Log-burner fires', source='Fire Advisor plugin of IH Jobs (the owner keeps the history; this only reads it)', safe=True,
                   holds='Every fire lit: start, end, room, room temperature before and after, outside temperature. Not who was at home.',
                   params=[('days', 'optional, only fires from the last N days'), ('limit', 'optional, newest N, up to 500')], example='/data/fires?days=30',
@@ -77,6 +80,8 @@ def ready(topic, hub):
         return bool(hub.cars)
     if topic == 'costs':
         return bool(hub.costs.allowed)
+    if topic == 'parcels':
+        return bool(hub.parcels.allowed)
     if topic == 'games':
         return hub.games.ready()
     if topic == 'rail':

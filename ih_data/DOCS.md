@@ -103,3 +103,5 @@ Add `app/providers/<topic>.py` with `TOPIC`, `DESCRIPTION`, `get(ha, params, now
 ## Met Office inside ih_data (0.14.0)
 Options: `weather_direct` (`off` default, `shadow`, `live`), `met_office_key` (the Met Office DataHub key; same kind of key the Jobs metoffice job uses), `zone_entity` (default `zone.home`, gives the place). `shadow` serves the Jobs-sensor answer and compares the direct one (3 days, highs and lows within 1 C; kept in `/data/metoffice_shadow.json`). `live` serves the direct answer only while the last 3 comparisons matched, else the old one. The API is called at most once every 55 minutes. The `/data/weather` answer shape is unchanged.
 
+
+`GET /data/parcels` (0.24.0): parcels on the way, read from the Evri sensors in Home Assistant (found by name; no outside call). `data` = `on_the_way`, `count`, `sensors`, `parcels` (each `status`, `expected`, `updated`, `delivered`). No tracking numbers or addresses. Only clients named in `parcels_clients` may ask (403 otherwise). When every Evri sensor is unavailable the last good answer is served flagged stale (up to 6 h).
