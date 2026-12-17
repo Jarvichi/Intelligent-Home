@@ -27,6 +27,9 @@ PLAYFUL = [
 ]
 
 
+FRESH_MIN = 90   # reports older than this get an age phrase
+
+
 def _dt(t):
     try:
         return datetime.datetime.fromisoformat(t)
@@ -45,6 +48,32 @@ def _is_quiet(now_dt, q_start_str, q_end_str):
     if qs <= qe:
         return qs <= t <= qe
     return t >= qs or t <= qe
+
+def _when_phrase(event_dt, now_dt):
+    """Plain phrase for how long ago an event was ('' when it is recent)."""
+    age = (now_dt - event_dt).total_seconds() / 60.0
+    if age < FRESH_MIN:
+        return ""
+    h = event_dt.hour
+    if h >= 21 or h < 5:
+        return "last night"
+    if event_dt.date() < now_dt.date():
+        return "yesterday"
+    if h >= 17:
+        return "earlier this evening"
+    if h >= 12:
+        return "this afternoon"
+    return "earlier today"
+
+
+def _session_cutoff_ok(now_dt, q_start_str, cutoff_str):
+    """True when now is inside quiet hours but still before the late cut-off for finished sessions."""
+    try:
+        qs, co = _parse_time(q_start_str), _parse_time(cutoff_str)
+    except Exception:
+        return False
+    return qs < co and qs <= now_dt.time() < co
+
 
 def _flat(v):
     return v if isinstance(v, (int, float, bool)) else str(v if v is not None else "")[:300]
@@ -189,9 +218,11 @@ def run(ctx, now=None):
         in_quiet = _is_quiet(now_dt, p.get("quiet_start") or q_start, p.get("quiet_end") or q_end)   # per-player override
 
         # Check constraints
-        if in_quiet:
+        only_sessions = all(e.get("kind") == "session" for e in valid_events)
+        if in_quiet and not (only_sessions and _session_cutoff_ok(
+                now_dt, p.get("quiet_start") or q_start, opts.get("session_cutoff", "23:00"))):
             continue
-            
+
         if is_playing and not has_big:
             continue
 
@@ -213,6 +244,15 @@ def run(ctx, now=None):
         else:
             tmpl = rnd.choice(PLAYFUL if p.get("voice") == "playful" else TEMPLATES[kind])
         msg_text = tmpl.format(game=game, events_summary=summary_str)
+        last_ev_dt = _dt(valid_events[-1]["time"])
+        age_min, when = None, ""
+        try:
+            age_min = int((now_dt - last_ev_dt).total_seconds() // 60)
+            when = _when_phrase(last_ev_dt, now_dt)
+        except Exception:
+            pass
+        if when:
+            msg_text = "(%s) %s" % (when, msg_text)
 
         msg_payload = {
             "player": pkey,
@@ -251,6 +291,9 @@ def run(ctx, now=None):
         elif a_url and sent_ok:
             facts = {"player": pkey, "kind": kind, "game": game, "events": len(valid_events), "big": has_big,
                      "summary": summary_str, "sessions": sum(1 for e in valid_events if e.get("kind") == "session"), "event_time": valid_events[-1]["time"]}
+            if age_min is not None:
+                facts["age_minutes"] = max(age_min, 0)
+                facts["when"] = when or "just now"
             names = [str(e.get("achievement")) for e in valid_events if e.get("kind") == "trophy_named" and e.get("achievement")]
             if names:
                 facts["trophies"] = "; ".join(names)

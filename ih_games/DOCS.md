@@ -61,6 +61,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `providers_enabled` | No | list |
 | `quiet_start` | No | str. Default: `22:00`. |
 | `quiet_end` | No | str. Default: `08:00`. |
+| `session_cutoff` | No | str. Default: `23:00`. A batch of only finished play sessions (no trophies) may still be sent in quiet hours until this time. Set it equal to `quiet_start` for the old behaviour. |
 | `timezone` | No | str. Default: `Europe/London`. |
 | `ingest_url` | No | Status page address (orchestrator). Default: `http://172.30.32.1:8790`. |
 | `ingest_token` | Yes | Token for the status page (orchestrator). Same value there. |

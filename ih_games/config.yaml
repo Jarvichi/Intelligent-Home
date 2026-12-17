@@ -1,6 +1,6 @@
 
 name: "Intelligent Home - Games"
-version: "0.24.1"
+version: "0.25.0"
 slug: ih_games
 image: "ghcr.io/jarvichi/{arch}-ih_games"
 description: "Game activity facts feeds and chat message orchestrator. DRY-RUN by default."
@@ -44,6 +44,7 @@ options:
     - "steam_library"
   quiet_start: "22:00"
   quiet_end: "08:00"
+  session_cutoff: "23:00"
   timezone: "Europe/London"
   ingest_url: "http://172.30.32.1:8790"
   ingest_token: ""
@@ -103,6 +104,7 @@ schema:
     - str
   quiet_start: str
   quiet_end: str
+  session_cutoff: str?
   timezone: str
   ingest_url: str
   ingest_token: password
