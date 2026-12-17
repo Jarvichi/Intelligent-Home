@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.18.0] - 2026-12-16
+- Broker pilot (task #621, 1 of 5). The reminder pass now asks the Orchestrator broker first for the Claude-inbox token (secret `ih_tasks_inbox_token`) and address (add-on `ih_orchestration_inbox`). If the broker is not set up, off, down, or gives no answer, the old options `inbox_url` and `inbox_token` are used exactly as before. New optional options `broker_url` and `broker_key` (empty = broker not used). One log line per source, never the value: `inbox token: broker` or `inbox token: option (broker: <reason>)`. The old options stay for now; they are removed in a later version after a clean day.
+- New `app/brokerlookup.py` and a copy of `ihlib/broker.py` in `app/ihlib/`. `api_token` and `owner_token` stay in options.
+
 ## [0.17.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

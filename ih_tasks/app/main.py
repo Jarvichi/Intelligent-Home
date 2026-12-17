@@ -43,10 +43,11 @@ sys.path.insert(0, HERE)
 import dash as DASH
 import mirror as MIRROR
 import reminders as RMD
+import brokerlookup as BL
 import model as M
 from store import TaskStore
 
-VERSION = '0.17.0'
+VERSION = '0.18.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -116,7 +117,7 @@ def load_options(path=None):
             'dayplan': text('dayplan', 'off') if text('dayplan', 'off') in ('off', 'dry', 'live') else 'off', 'dayplan_entity': text('dayplan_entity'),
             'dayplan_minutes': _minutes(o.get('dayplan_minutes'), 15),
             'dash': text('dash', 'off') if text('dash', 'off') in ('off', 'dry', 'live') else 'off', 'dash_entity': text('dash_entity'), 'dash_minutes': _minutes(o.get('dash_minutes'), 5),
-            'dayplan_people': {str(x['id']).strip(): str(x['name']).strip() for x in (o.get('dayplan_people') or []) if isinstance(x, dict) and x.get('id') and x.get('name')}, 'inbox_url': text('inbox_url'), 'inbox_token': text('inbox_token'), 'reminder_hour': _hour(o.get('reminder_hour'))}
+            'dayplan_people': {str(x['id']).strip(): str(x['name']).strip() for x in (o.get('dayplan_people') or []) if isinstance(x, dict) and x.get('id') and x.get('name')}, 'inbox_url': text('inbox_url'), 'inbox_token': text('inbox_token'), 'broker_url': text('broker_url'), 'broker_key': text('broker_key'), 'reminder_hour': _hour(o.get('reminder_hour'))}
 
 
 def check_fields(d, allowed, required):
@@ -425,7 +426,7 @@ def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, lo
     except Exception as e:
         log('mirror failed (%s)', type(e).__name__)
     try:
-        RMD.run(first, opts, hour, log=log)
+        RMD.run(first, BL.effective(opts, log), hour, log=log)
     except Exception as e:
         log('reminder pass failed (%s)', type(e).__name__)
     if today != day:
@@ -461,7 +462,7 @@ def main():
         return lambda: {'version': VERSION, 'counts': store.counts(), 'schema': store.db.schema_version(),
                         'mirror': {'mode': opts['mirror'], 'entity_set': bool(opts['mirror_entity']), 'last': last_mirror},
                         'owner_token_set': bool(opts['owner_token']), 'backup': dict(backup_status),
-                        'reminder_delivery': {'pending': store.reminder_delivery_status(), 'configured': bool(opts.get('inbox_url') and opts.get('inbox_token'))}}
+                        'reminder_delivery': {'pending': store.reminder_delivery_status(), 'configured': bool(opts.get('inbox_url') and opts.get('inbox_token')) or bool(opts.get('broker_url') and opts.get('broker_key'))}}
 
     lg.info('ih_tasks %s starting: API %s, owner token %s, mirror %s, tasks %s', VERSION, 'on' if opts['api_token'] else 'OFF (no api_token)',
             'set' if opts['owner_token'] else 'not set (approve on the page only)', opts['mirror'], sum(first.counts().values()))

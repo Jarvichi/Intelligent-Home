@@ -61,6 +61,8 @@ The `api_token` can never act as the owner. If both tokens are set to the same t
 | `mirror` | `off` | `off`, `dry` (log what would change) or `live`. See "Mirror". |
 | `mirror_entity` | empty | The to-do list to mirror to, for example `todo.my_list`. |
 | `mirror_minutes` | 5 | Minutes between mirror passes (1 to 120). |
+| `inbox_url`, `inbox_token` | see config | Claude inbox address and token for reminders. Used only when the broker (below) gives no answer. |
+| `broker_url`, `broker_key` | empty | Orchestrator broker address and this add-on's module key (0.18.0). When both are set, the inbox token (secret `ih_tasks_inbox_token`) and address (add-on `ih_orchestration_inbox`) are asked from the broker first; anything it does not answer comes from the two options above. Empty = broker not used. The log says `inbox token: broker` or `inbox token: option (broker: <reason>)`, never the value. |
 | `dayplan` | off | Day plan sensor (0.13.0): `off`, `dry` (log the row count only) or `live` (publish). |
 | `dayplan_entity` | empty | Sensor to write, for example `sensor.claude_day_plan_ih` while it runs next to the old one. |
 | `dayplan_minutes` | 15 | Minutes between day plan builds (1 to 240). |
