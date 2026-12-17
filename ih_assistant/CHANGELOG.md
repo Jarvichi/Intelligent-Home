@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.48.0] - 2026-12-16
+- New per-persona dial `voice_level` (0 to 10): how often the persona sends a voice note. Default 0 (never), so nothing changes until you set it. Prompt only, like humour_level: 1-3 only when asked or a rare moment, 4-6 about 1 reply in 8, 7-10 about 1 in 3; above 0 the prompt also says max 2 sentences, no private details, and send the text reply too. The voice tool itself is not part of this add-on.
+
 ## [0.47.3] - 2026-12-16
 - Privacy clean-up (task #629): no household names or host folder names are built into comments, docs, tests or the changelog any more ("the owner", placeholder names). The command-line client's list of person words (a persona typing a name in the text slot) now comes from the environment variable `IH_BRIDGE_PERSON_WORDS` (comma list; 'clara' is always included); set it on the host to keep the full guard. The host loader's default repo clone folder is now worked out from its own location (same folder as before). No other behaviour change.
 
