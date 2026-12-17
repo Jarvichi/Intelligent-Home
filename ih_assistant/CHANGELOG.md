@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.49.0] - 2026-12-16
+- Private heart rate (task 653). New `GET /persona/<key>/phone/heart` asks ih_phone (`phone_url`, default `http://172.30.32.1:8864`) for that person's latest `heart_rate`, `resting_heart_rate`, `walking_heart_rate` and `heart_pulse` (Withings) and passes on only those four. Needs a `phone_tokens` line `persona:person:token` (the persona's own ih_phone token); a persona without one, and any household persona (Hearth), gets "not available". The numbers are never logged (persona and HTTP status only) and never sent to ih_ai_layer. Off until the option is set.
+
 ## [0.48.0] - 2026-12-16
 - New per-persona dial `voice_level` (0 to 10): how often the persona sends a voice note. Default 0 (never), so nothing changes until you set it. Prompt only, like humour_level: 1-3 only when asked or a rare moment, 4-6 about 1 reply in 8, 7-10 about 1 in 3; above 0 the prompt also says max 2 sentences, no private details, and send the text reply too. The voice tool itself is not part of this add-on.
 

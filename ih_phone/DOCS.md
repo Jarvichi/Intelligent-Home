@@ -13,7 +13,7 @@ Read-only: reads HA states, never calls a service. Health data never leaves the 
 - `/healthz` is open.
 
 ## Stored
-Only allow-listed metrics (battery, steps, activity, health set, sleep, heart rate) plus `zone` (zone name). Never SSID, address or coordinates.
+Only allow-listed metrics (battery, steps, activity, health set, sleep, heart rate, Withings pulse as `heart_pulse`) plus `zone` (zone name). Never SSID, address or coordinates.
 
 ## Restore
 Stop the add-on, copy the newest `/data/backup` file over `/data/ih.db`, delete `ih.db-wal` and `ih.db-shm`, start.
