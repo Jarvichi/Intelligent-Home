@@ -31,7 +31,7 @@ class T(unittest.TestCase):
         return diary.handle(self.adb, opts, persona, body, NOW, self.opener)
 
     def test_shared_is_forwarded_with_persona_as_author(self):
-        code, out = self.call({'text': 'Lesson', 'topic': 'rob-learning-to-drive', 'author': 'someone-else'})
+        code, out = self.call({'text': 'Lesson', 'topic': 'robin-learning-to-drive', 'author': 'someone-else'})
         self.assertEqual(code, 200)
         url, auth, sent = self.sent[0]
         self.assertEqual(url, 'http://brain.test:8820/diary/add')
@@ -45,9 +45,9 @@ class T(unittest.TestCase):
         self.assertEqual(code, 200); self.assertTrue(out['private'])
         self.assertEqual(self.sent, [])
         self.assertEqual(len(self.adb.diary_rows('clara')), 1)
-        self.assertEqual(self.adb.diary_rows('rob'), [])
+        self.assertEqual(self.adb.diary_rows('robin'), [])
         self.assertIn('Clinic visit', self.call({'op': 'read', 'private': True})[1]['text'])
-        self.assertEqual(self.call({'op': 'read', 'private': True}, persona='rob')[1]['count'], 0)
+        self.assertEqual(self.call({'op': 'read', 'private': True}, persona='robin')[1]['count'], 0)
         for op in ('add', 'mark', 'read'):
             self.call({'op': op, 'private': 'true', 'text': 'x', 'id': 'zzzz', 'status': 'done'})
         self.assertEqual(self.sent, [])

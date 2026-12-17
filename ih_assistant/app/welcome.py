@@ -1,4 +1,4 @@
-"""Hearth's Picard welcome (task: Andrew 7 Dec 2026): a short personal line instead of a random canned one.
+"""Hearth's Picard welcome (task: owner 7 Dec 2026): a short personal line instead of a random canned one.
 Facts about the moment (weather, the fire, who else is home, time of day, an upcoming calendar event) go to a model through the ih_ai_layer add-on with a
 skeleton prompt; the model plays Captain Picard and writes ONE or two spoken sentences. If the model is off, slow or answers badly, the canned lines are used.
 Everything outside is injectable (opener, clock) so the tests never touch the network. Nothing here logs prompt or answer text."""
@@ -9,7 +9,7 @@ import urllib.request
 
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 # "Make it so" and "Engage" are NOT canned lines on their own. The model may use them only in context, as the captain's approval of something the line has just said
-# (the fire is lit, the kettle is ready); never as the greeting itself (Andrew 7 Dec 2026).
+# (the fire is lit, the kettle is ready); never as the greeting itself (owner 7 Dec 2026).
 DEFAULT_LINES = [
     'Welcome home, {name}. The bridge has been awaiting your return.',
     'Ah, {name}. Welcome aboard. Tea, Earl Grey, hot, is the only reasonable response to a day like this.',
@@ -55,7 +55,7 @@ def parse(pc):
         'weather_entity': _ent(pc.get('weather_entity')),
         'outdoor_temp_entity': _ent(pc.get('outdoor_temp_entity')),
         'fire_entities': _pairs(pc.get('fire_entities')),      # 'input_boolean.snug_fire_lit=the snug'
-        'others_home': _pairs(pc.get('others_home')),          # 'switch.andrew_home=Andrew' (the person arriving is not listed)
+        'others_home': _pairs(pc.get('others_home')),          # 'switch.alex_home=Alex' (the person arriving is not listed)
         'calendar_entity': _ent(pc.get('calendar_entity')),    # opt-in: the title of the next event goes to the AI provider
         'calendar_hours': _num(pc.get('calendar_hours'), 1, 72, 12),
     }

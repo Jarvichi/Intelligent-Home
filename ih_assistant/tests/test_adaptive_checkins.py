@@ -312,7 +312,7 @@ class OffWorkTests(unittest.TestCase):
 
     def test_words_title_and_timed_events(self):
         f = Assistant._off_work_event; d = datetime.date(2026, 10, 23)
-        self.assertTrue(f(self.ev('Andrew off work', '2026-10-23', '2026-10-24'), d, self.W))
+        self.assertTrue(f(self.ev('Alex off work', '2026-10-23', '2026-10-24'), d, self.W))
         self.assertFalse(f(self.ev('Dentist', '2026-10-23', '2026-10-24'), d, self.W))
         self.assertFalse(f({'summary': 'Holiday', 'start': {'dateTime': '2026-10-23T09:00:00Z'}, 'end': {'dateTime': '2026-10-23T10:00:00Z'}}, d, self.W))
         self.assertFalse(f(self.ev('Holiday', '2026-10-23', '2026-10-24'), d, []))          # off by default

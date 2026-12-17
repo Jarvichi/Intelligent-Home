@@ -1,6 +1,7 @@
 """Host loader for the bridge (task #576): sync from origin/main, keep the old copy on any problem, run the client in the loader's own namespace."""
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -84,7 +85,7 @@ class RunsClient(unittest.TestCase):
     def test_loader_runs_the_client_as_main_and_as_a_module(self):
         d = tempfile.mkdtemp()
         loader = os.path.join(d, 'assistant_bridge.py')
-        open(loader, 'w').write(open(LOADER).read().replace("REPO = os.environ.get('IH_REPO_CLONE', '/homeassistant/claude_scripts/ih/repo')", "REPO = '/nonexistent'"))
+        open(loader, 'w').write(re.sub(r"(?m)^REPO = os\.environ\.get\('IH_REPO_CLONE'.*$", "REPO = '/nonexistent'", open(LOADER).read()))
         open(os.path.join(d, 'assistant_bridge_local.py'), 'w').write(open(CLIENT).read())
         env = dict(os.environ, IH_LOADER_NO_RUN='')
         r = subprocess.run([sys.executable, loader], capture_output=True, text=True, env=env, timeout=30)

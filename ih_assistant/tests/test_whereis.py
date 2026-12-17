@@ -17,7 +17,7 @@ def make(token='sekrit-token', url='http://x:8862', opener=None):
     return a
 
 
-ONE = {'person': 'rob', 'home': True, 'room': 'kitchen', 'confidence': 'likely', 'evidence': ['kitchen motion 2 min ago'], 'age_s': 120, 'text': 'Probably in the kitchen.'}
+ONE = {'person': 'robin', 'home': True, 'room': 'kitchen', 'confidence': 'likely', 'evidence': ['kitchen motion 2 min ago'], 'age_s': 120, 'text': 'Probably in the kitchen.'}
 
 
 class WhereIsTests(unittest.TestCase):
@@ -25,10 +25,10 @@ class WhereIsTests(unittest.TestCase):
         seen = {}
         def op(req, timeout=None):
             seen['url'] = req.full_url; seen['auth'] = req.get_header('Authorization'); seen['t'] = timeout
-            return Resp(json.dumps({'people': {'rob': ONE}}).encode())
+            return Resp(json.dumps({'people': {'robin': ONE}}).encode())
         c, r = make(opener=op).whereis_view('aa')
         self.assertEqual(c, 200); self.assertTrue(r['ok'])
-        self.assertEqual(r['where']['people']['rob']['confidence'], 'likely')
+        self.assertEqual(r['where']['people']['robin']['confidence'], 'likely')
         self.assertEqual(seen['url'], 'http://x:8862/where')
         self.assertEqual(seen['auth'], 'Bearer sekrit-token')
         self.assertLessEqual(seen['t'], 10)
@@ -39,18 +39,18 @@ class WhereIsTests(unittest.TestCase):
         def op(req, timeout=None):
             seen['url'] = req.full_url
             return Resp(json.dumps(ONE).encode())
-        c, r = make(opener=op).whereis_view('aa', 'Rob')
-        self.assertEqual(seen['url'], 'http://x:8862/where?person=rob')
+        c, r = make(opener=op).whereis_view('aa', 'Robin')
+        self.assertEqual(seen['url'], 'http://x:8862/where?person=robin')
         self.assertEqual(r['where']['room'], 'kitchen')
 
     def test_room_unknown_passes_through(self):
         d = dict(ONE, room=None, confidence='none', text='Home, room unknown.')
-        c, r = make(opener=lambda req, timeout=None: Resp(json.dumps(d).encode())).whereis_view('aa', 'rob')
+        c, r = make(opener=lambda req, timeout=None: Resp(json.dumps(d).encode())).whereis_view('aa', 'robin')
         self.assertIsNone(r['where']['room']); self.assertEqual(r['where']['confidence'], 'none')
 
     def test_bad_person_rejected_without_call(self):
         def op(*a, **k): raise AssertionError('must not call')
-        c, r = make(opener=op).whereis_view('aa', 'rob&x=1/../')
+        c, r = make(opener=op).whereis_view('aa', 'robin&x=1/../')
         self.assertEqual(c, 400); self.assertFalse(r['ok'])
 
     def test_off_without_token(self):

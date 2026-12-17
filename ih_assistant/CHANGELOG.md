@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.47.3] - 2026-12-16
+- Privacy clean-up (task #629): no household names or host folder names are built into comments, docs, tests or the changelog any more ("the owner", placeholder names). The command-line client's list of person words (a persona typing a name in the text slot) now comes from the environment variable `IH_BRIDGE_PERSON_WORDS` (comma list; 'clara' is always included); set it on the host to keep the full guard. The host loader's default repo clone folder is now worked out from its own location (same folder as before). No other behaviour change.
+
 ## [0.47.2] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
@@ -10,12 +13,12 @@
 - The assistants may ask the new Data hub topic `apple_music_search` (artist name in `q`, 1 to 80 characters: top Apple Music match, genre, origin, latest albums; ih_data 0.18.0). It is in the default topic list and has a checked shape (`q` only). To grant it for a persona with its own `data_topics` line, add it there and in ih_data `client_topics`.
 
 ## [0.46.0] - 2026-12-14
-- The assistants can query all the Data hub topics they are allowed (Andrew, 14 Dec 2026), with scopes. Default deny: a persona may ask only `weather, news, rail, bus, flights, flight_schedule, streaming, showtimes, places, route, lookup`. House and private topics (`car`, `fires`, `costs`, `games`) are refused here before the hub is called, unless the owner names them for that persona in the new option `data_topics` (lines `persona:topic,topic`; the line is the exact list for that persona and replaces the default). The hub's own `client_topics` list (ih_data 0.17.0) is the second lock.
+- The assistants can query all the Data hub topics they are allowed (Owner, 14 Dec 2026), with scopes. Default deny: a persona may ask only `weather, news, rail, bus, flights, flight_schedule, streaming, showtimes, places, route, lookup`. House and private topics (`car`, `fires`, `costs`, `games`) are refused here before the hub is called, unless the owner names them for that persona in the new option `data_topics` (lines `persona:topic,topic`; the line is the exact list for that persona and replaces the default). The hub's own `client_topics` list (ih_data 0.17.0) is the second lock.
 - Questions are checked per topic before they leave: a topic with a known shape takes only its own params with valid values (flight_schedule: `flight`, `date`; streaming: `title`, `country`; and so on), so no booking reference or free text can be passed on. Hub 403 gives "not allowed", hub 400 gives its short reason.
 - New: `GET /persona/<key>/data` lists the topics this persona may ask (own list intersected with the hub's list for its token) with how to ask. `GET /persona/<key>/data/<topic>?format=text` returns the hub's short plain-text answer as `text` (flights, flight schedule with terminal and gate, streaming, weather, news, rail...). Bridge: `assistant_bridge.py data <key>` lists topics; `data <key> <topic> name=value ...` prints a plain answer (`--json` for the raw data); values may contain spaces (`"title=The Bear"`). Query values and answers are never logged.
 
 ## [0.45.1] - 2026-12-10
-- Bridge `handoff`: the daily cap of 20 is gone (Andrew, 10 Dec 2026: never cap). Replaced by a rate limit of 6 handoffs per 10 minutes per assistant. Shopping keeps its 40 a day.
+- Bridge `handoff`: the daily cap of 20 is gone (Owner, 10 Dec 2026: never cap). Replaced by a rate limit of 6 handoffs per 10 minutes per assistant. Shopping keeps its 40 a day.
 
 ## [0.45.0] - 2026-12-08
 - Generic read-only lookup in the Data hub (task #587): `GET /persona/<key>/data/<topic>` (for example `weather`, `rail`, `bus`, `car/<id>`) and `assistant_bridge.py data <key> <topic> [name=value ...]`. Each assistant uses its own token: new option `data_tokens` is a list of `persona:token` lines (one line per assistant, same token as that assistant's line in ih_data `clients`); `data_url` defaults to `weather_url`. A topic the hub does not serve yet answers "not available yet". Tokens are never logged and are masked in logs. The existing `weather` route is unchanged.
@@ -24,19 +27,19 @@
 - Shadow record (task #489): each day's `state.shadow` entry now has `held`, the adaptive slot times that `quiet_if_messaged_h` would hold given the person's messages that day so far (times only). Empty for the 00:00 plan. Nothing is sent. The gap part was already fixed in 0.37.0 (planner uses the persona's `min_gap_h`).
 
 ## [0.44.0] - 2026-12-07
-- Weather now comes from the new Data hub add-on (ih_data), not the removed Met Office add-on (Andrew, 7 Dec 2026: jobs and assistants get data through the same interface). `weather_url` now defaults to `http://172.30.32.1:8870` and `weather_token` is this assistant's token in ih_data's `clients` option. `GET /persona/<key>/weather?days=N` (1 to 7, default 3) and `assistant_bridge.py weather <key> [now|today|week|N]` return today plus the next days. Before, every lookup failed with "could not reach the weather service" because nothing answered on port 8799. A stale answer from the hub is flagged `stale: true`.
+- Weather now comes from the new Data hub add-on (ih_data), not the removed Met Office add-on (Owner, 7 Dec 2026: jobs and assistants get data through the same interface). `weather_url` now defaults to `http://172.30.32.1:8870` and `weather_token` is this assistant's token in ih_data's `clients` option. `GET /persona/<key>/weather?days=N` (1 to 7, default 3) and `assistant_bridge.py weather <key> [now|today|week|N]` return today plus the next days. Before, every lookup failed with "could not reach the weather service" because nothing answered on port 8799. A stale answer from the hub is flagged `stale: true`.
 
 ## [0.43.1] - 2026-12-07
-- Picard welcome: "Make it so" and "Engage" may be used again, but only in context (Andrew 7 Dec 2026): the prompt tells the model to use them only as the captain approving something the line has just said, never as the greeting. A line that opens with the phrase, or uses it twice, still falls back to the `lines`. No Data voice is needed (task #577 is dropped).
+- Picard welcome: "Make it so" and "Engage" may be used again, but only in context (Owner 7 Dec 2026): the prompt tells the model to use them only as the captain approving something the line has just said, never as the greeting. A line that opens with the phrase, or uses it twice, still falls back to the `lines`. No Data voice is needed (task #577 is dropped).
 
 ## [0.43.0] - 2026-12-07
-- Hearth's Picard welcome is personal (Andrew 7 Dec 2026, after Claire said the lines were too simple and sometimes made no sense). New `hearth.picard` settings: `ai_enabled` (off by default), `ai_model`, `ai_max_chars` (260), `weather_entity` / `outdoor_temp_entity`, `fire_entities` (`entity=the snug`), `others_home` (`entity=Name`), `calendar_entity` + `calendar_hours` (opt-in: the title of the next event is sent to the AI provider). With `ai_enabled` the facts of the moment (time of day, weather and temperature, the fire, who else is home, an upcoming event) go to the model through the ih_ai_layer add-on (new options `ai_layer_url`, `ai_layer_token`) with a skeleton prompt; the model plays Picard and writes one or two spoken sentences. Anything unusable (empty, too long, links or markup, "Make it so", "Engage") or an unreachable layer falls back to the `lines`.
+- Hearth's Picard welcome is personal (Owner 7 Dec 2026, after Sam said the lines were too simple and sometimes made no sense). New `hearth.picard` settings: `ai_enabled` (off by default), `ai_model`, `ai_max_chars` (260), `weather_entity` / `outdoor_temp_entity`, `fire_entities` (`entity=the snug`), `others_home` (`entity=Name`), `calendar_entity` + `calendar_hours` (opt-in: the title of the next event is sent to the AI provider). With `ai_enabled` the facts of the moment (time of day, weather and temperature, the fire, who else is home, an upcoming event) go to the model through the ih_ai_layer add-on (new options `ai_layer_url`, `ai_layer_token`) with a skeleton prompt; the model plays Picard and writes one or two spoken sentences. Anything unusable (empty, too long, links or markup, "Make it so", "Engage") or an unreachable layer falls back to the `lines`.
 - "Make it so" and "Engage" are no longer built-in lines: they only make sense as the answer to a Data line ("System ready for execution, sir"). A Data voice is a later step.
 - The welcome now waits `delay_s` (default 30 s, 0 turns it off) after the door opens, then runs its usual checks (just arrived, hours, not in the last hour), so it no longer fires the instant the door opens.
 - `GET /hearth/preview?event=welcome` shows the line Hearth would write right now and the facts it used; nothing is spoken.
 
 ## [0.42.1] - 2026-12-07
-- The assistants' command-line client `assistant_bridge.py` now lives in this repo (`ih_assistant/bridge/`, task #576, Andrew 7 Dec 2026), with its tests and a host loader that runs the origin/main copy (refreshed hourly, last copy kept if offline). No change to the add-on itself. See `bridge/README.md`.
+- The assistants' command-line client `assistant_bridge.py` now lives in this repo (`ih_assistant/bridge/`, task #576, Owner 7 Dec 2026), with its tests and a host loader that runs the origin/main copy (refreshed hourly, last copy kept if offline). No change to the add-on itself. See `bridge/README.md`.
 
 ## [0.42.0] - 2026-12-06
 - Assistant diary (task #566): `POST /persona/<key>/diary` (body `op`: add, mark or read). Shared entries are forwarded to the ih_brain add-on (new options `brain_url`, `brain_token`); the persona is always the author. Private entries (`private: true`) are kept only in this add-on's own database (new table `diary_private`, schema 3, per person) and are never sent to ih_brain. `GET /persona/<key>/diary` reads. New card on the add-on page shows a person's private diary.
@@ -71,7 +74,7 @@
 
 ## [0.39.1] - 2026-12-04
 ### Fixed
-- Check-ins no longer stall after a chat (Andrew 4 Dec 2026, IH task #499): the rule 'last message is unanswered' counted every ordinary reply to him as an unanswered question, so after any chat all random check-ins were held for up to 6 h (09:45 and 12:15 were lost). Only the persona's own check-ins and questions now count, and only while newer than his last message.
+- Check-ins no longer stall after a chat (Owner 4 Dec 2026, IH task #499): the rule 'last message is unanswered' counted every ordinary reply to him as an unanswered question, so after any chat all random check-ins were held for up to 6 h (09:45 and 12:15 were lost). Only the persona's own check-ins and questions now count, and only while newer than his last message.
 ### Added
 - Catch-up: a deferred check-in that reaches its time limit still sends once, unless a hard rule applies (quiet hours, daily cap, waking hours) or he messaged within `quiet_if_messaged_h`.
 
@@ -89,11 +92,11 @@
 
 ## [0.38.0] - 2026-12-04
 ### Added
-- One path out per chat (Andrew, 4 Dec 2026, after two conflicting replies to one message): `POST /persona/<key>/reply` now takes the persona's replies one at a time (a lock per chat), and an optional `based_on` (the last inbox event id the persona was handed). If a newer message from the person has arrived since, the reply is held as STALE: nothing is sent and the answer is `409 {stale: true, newer: [{id, ts}]}`. The persona then reads the new message and redrafts, or resends with `stale_ok: true` as an explicit correction. Replies to automated events and callers that send no `based_on` behave as before.
+- One path out per chat (Owner, 4 Dec 2026, after two conflicting replies to one message): `POST /persona/<key>/reply` now takes the persona's replies one at a time (a lock per chat), and an optional `based_on` (the last inbox event id the persona was handed). If a newer message from the person has arrived since, the reply is held as STALE: nothing is sent and the answer is `409 {stale: true, newer: [{id, ts}]}`. The persona then reads the new message and redrafts, or resends with `stale_ok: true` as an explicit correction. Replies to automated events and callers that send no `based_on` behave as before.
 
 ## [0.37.0] - 2026-12-04
 ### Added
-- Adaptive check-ins can go LIVE (task #454, Andrew 4 Dec 2026): `adaptive_mode: live` (with `checkin_plan` on) makes the adaptive planner build the day's real plan. Slots are kind `adaptive` with a reason (`score 0.xx`, `explore`, `health`, `friday_pulse`); agreed times are kept; the fixed `checkins` times no longer fire (no fixed times). Never more than the day's cap (`max_per_day` scaled by `checkin_level`, counting what was already sent). Every send-time check is unchanged: quiet hours, cap, `quiet_if_messaged_h` (holds and retries, never drops), spoke recently, unanswered, gap, presence, busy.
+- Adaptive check-ins can go LIVE (task #454, Owner 4 Dec 2026): `adaptive_mode: live` (with `checkin_plan` on) makes the adaptive planner build the day's real plan. Slots are kind `adaptive` with a reason (`score 0.xx`, `explore`, `health`, `friday_pulse`); agreed times are kept; the fixed `checkins` times no longer fire (no fixed times). Never more than the day's cap (`max_per_day` scaled by `checkin_level`, counting what was already sent). Every send-time check is unchanged: quiet hours, cap, `quiet_if_messaged_h` (holds and retries, never drops), spoke recently, unanswered, gap, presence, busy.
 - `checkin_due` events from a health or Friday-pulse slot carry `topic: "health"` / `"friday_pulse"`.
 - `GET /persona/<key>/plan` also returns `mode`, each slot's reason (`why`), `live_log` (14 days of adaptive slot outcomes: sent / skipped / held-by, times and reasons only) and `shadow`, for the weekly review.
 ### Changed
