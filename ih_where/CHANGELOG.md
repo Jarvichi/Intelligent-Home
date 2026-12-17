@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-17
+- New option `bssid_firm_people` (`room=person`): a Wi-Fi node reading places only the listed people in that room. Anyone else on that node gets a weak "probably upstairs, room unclear"; newer motion or a room-light change in any room beats it. Empty option = old behaviour (task #639).
+
 ## [0.18.2] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
