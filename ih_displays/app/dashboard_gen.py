@@ -4,7 +4,7 @@ The generic code ships with the add-on. Everything house specific (entity ids, t
 lives in one JSON config stored in the add-on's private data folder, imported and edited from the admin page.
 This module only builds dashboard JSON (Lovelace views). It never deploys and never talks to Home Assistant.
 
-Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan.
+Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs (the last two build several views: {'views': [...]}).
 """
 import base64
 import binascii
@@ -325,9 +325,122 @@ def meal_plan_build(p):
 
 
 
+# ---------------------------------------------------------------- games launch views
+APP_SLUG = re.compile(r'^[a-z0-9_]{1,64}$')
+SUB = re.compile(r'^[a-z][a-z0-9_-]{0,63}$')
+GAMES_REQ = ('app_slug', 'players')
+GAMES_OPT = ('research', 'research_title', 'research_icon', 'card_type')
+
+
+def games_valid(p):
+    if not _keys(p, GAMES_REQ, GAMES_OPT) or not isinstance(p['app_slug'], str) or not APP_SLUG.fullmatch(p['app_slug']):
+        return False
+    pl = p['players']
+    if not isinstance(pl, list) or not 1 <= len(pl) <= 12:
+        return False
+    keys = []
+    for x in pl:
+        if not isinstance(x, dict) or set(x) != {'key', 'name'} or not isinstance(x['key'], str) or not SUB.fullmatch(x['key']) or not _text(x['name'], 60):
+            return False
+        keys.append(x['key'])
+    return (len(set(keys)) == len(keys) and 'research' not in keys and isinstance(p.get('research', True), bool) and _text(p.get('research_title', 'Research'), 60)
+            and bool(ICON.fullmatch(p.get('research_icon', 'mdi:flask-outline'))) and bool(re.fullmatch(r'custom:[a-z0-9-]{1,64}', p.get('card_type', 'custom:house-games-card'))))
+
+
+def games_build(p):
+    """One redirect view per player (old /<path>/<player> urls keep working) plus an optional research view, all pointing into the Games add-on."""
+    card_type = p.get('card_type', 'custom:house-games-card')
+
+    def view(title, path, icon=None):
+        card = {'type': card_type, 'mode': 'redirect', 'target': '/app/%s/%s' % (p['app_slug'], path), 'grid_options': {'columns': 'full'}}
+        v = {'title': title, 'path': path}
+        if icon:
+            v['icon'] = icon
+        v.update({'type': 'sections', 'max_columns': 4, 'sections': [{'type': 'grid', 'column_span': 4, 'cards': [card]}], 'cards': []})
+        return v
+    views = [view(x['name'], x['key']) for x in p['players']]
+    if p.get('research', True):
+        views.append(view(p.get('research_title', 'Research'), 'research', p.get('research_icon', 'mdi:flask-outline')))
+    return {'views': views}
+
+
+# ---------------------------------------------------------------- heating sub-tabs (segmented tab row drawn as SVG)
+HT_CSS = """svg { max-width: 560px; width: 100% !important; height: auto; display: block; margin: 0 auto; font-family: -apple-system, "SF Pro Text", Inter, Roboto, system-ui, sans-serif; }
+.track { fill: color-mix(in srgb, var(--primary-text-color, #1f2328) 7%, transparent); }
+.seg { cursor: pointer; } .seg rect { fill: transparent; } .seg text { font-size: 13px; font-weight: 600; fill: var(--secondary-text-color, #6b7280); }
+.seg.on rect { fill: var(--card-background-color, #fff); filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.18)); } .seg.on text { fill: var(--primary-text-color, #1f2328); font-weight: 800; }
+.seg:not(.on):hover rect { fill: color-mix(in srgb, var(--primary-text-color, #1f2328) 5%, transparent); }"""
+HT_REQ = ('tabs', 'nav_base', 'asset_base')
+HT_OPT = ('version', 'file_prefix', 'css_name')
+ASSET_BASE = re.compile(r'^/local/[A-Za-z0-9_./-]{1,100}$')
+NAV_BASE = re.compile(r'^/[a-z][a-z0-9_-]{0,63}$')
+FILE = re.compile(r'^[A-Za-z0-9_-]{1,40}$')
+
+
+def heating_tabs_valid(p):
+    if not _keys(p, HT_REQ, HT_OPT) or not isinstance(p['tabs'], list) or not 2 <= len(p['tabs']) <= 8:
+        return False
+    paths = []
+    for t in p['tabs']:
+        if not isinstance(t, dict) or not set(('path', 'title', 'icon')) <= set(t) <= set(('path', 'title', 'icon', 'visible', 'sections', 'view_title')):
+            return False
+        if not (isinstance(t['path'], str) and PATH.fullmatch(t['path']) and _text(t['title'], 30) and isinstance(t['icon'], str) and ICON.fullmatch(t['icon'])):
+            return False
+        if not isinstance(t.get('visible', True), bool) or not _text(t.get('view_title', 'x'), 60):
+            return False
+        sections = t.get('sections', [])
+        if not isinstance(sections, list) or len(sections) > 10 or len(json.dumps(sections).encode()) > MAX_VIEW:
+            return False
+        paths.append(t['path'])
+    version = p.get('version', 1)
+    return (len(set(paths)) == len(paths) and isinstance(p['nav_base'], str) and bool(NAV_BASE.fullmatch(p['nav_base'])) and isinstance(p['asset_base'], str) and bool(ASSET_BASE.fullmatch(p['asset_base'])) and '..' not in p['asset_base']
+            and isinstance(version, int) and not isinstance(version, bool) and 0 <= version <= 100000 and all(isinstance(p.get(k, 'x'), str) and FILE.fullmatch(p.get(k, 'x')) for k in ('file_prefix', 'css_name')))
+
+
+def _ht_names(p, active=None):
+    prefix, css = p.get('file_prefix', 'heattabs'), p.get('css_name', 'heattabs')
+    return prefix, css, ('%s-%s.svg' % (prefix, active) if active else None)
+
+
+def heating_tabs_assets(p):
+    """{file name: text} to be placed under asset_base: the shared stylesheet and one tab-row SVG per active tab."""
+    tw, th, pad = 420, 40, 3
+    prefix, css, _ = _ht_names(p)
+    out = {css + '.css': HT_CSS}
+    tabs = p['tabs']
+    sw = (tw - 2 * pad) / len(tabs)
+    for active in tabs:
+        o = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d"><rect class="track" x="0" y="0" width="%d" height="%d" rx="%s"/>' % (tw, th, tw, th, th / 2)]
+        for k, t in enumerate(tabs):
+            x = pad + k * sw
+            o.append('<g id="tab_%s" class="seg%s"><rect x="%.1f" y="%d" width="%.1f" height="%d" rx="%s"/><text x="%.1f" y="%s" text-anchor="middle">%s</text></g>' % (
+                t['path'].replace('-', '_'), ' on' if t is active else '', x, pad, sw, th - 2 * pad, (th - 2 * pad) / 2, x + sw / 2, th / 2 + 4.5, t['title'].replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')))
+        o.append('</svg>')
+        out['%s-%s.svg' % (prefix, active['path'])] = ''.join(o)
+    return out
+
+
+def heating_tabs_build(p):
+    version = p.get('version', 1)
+    prefix, css, _ = _ht_names(p)
+    views = []
+    for i, t in enumerate(p['tabs']):
+        rules = [{'element': 'tab_' + x['path'].replace('-', '_'), 'tap_action': {'action': 'navigate', 'navigation_path': '%s/%s' % (p['nav_base'], x['path'])}} for x in p['tabs']]
+        card = {'type': 'custom:floorplan-card', 'full_height': False, 'grid_options': {'columns': 'full'},
+                'config': {'image': {'location': '%s/%s-%s.svg?v=%d' % (p['asset_base'], prefix, t['path'], version), 'cache': False},
+                           'stylesheet': {'location': '%s/%s.css?v=%d' % (p['asset_base'], css, version), 'cache': False}, 'rules': rules}}
+        v = {'title': t['title'] if i == 0 else t.get('view_title', t['title']), 'path': t['path'], 'icon': t['icon'], 'type': 'sections', 'max_columns': 4,
+             'sections': [{'type': 'grid', 'column_span': 4, 'cards': [card]}] + json.loads(json.dumps(t.get('sections', []))), 'cards': []}
+        if not t.get('visible', i == 0):
+            v['visible'] = False
+        views.append(v)
+    return {'views': views}
+
+
 GENERATORS = {'assets': (assets_valid, assets_build), 'family': (family_valid, family_build), 'spend': (spend_valid, spend_build),
               'share': (share_valid, share_build), 'static_view': (static_valid, static_build),
-              'recipes': (recipes_valid, recipes_build), 'meal_plan': (meal_plan_valid, meal_plan_build)}
+              'recipes': (recipes_valid, recipes_build), 'meal_plan': (meal_plan_valid, meal_plan_build),
+              'games': (games_valid, games_build), 'heating_tabs': (heating_tabs_valid, heating_tabs_build)}
 
 
 def validate(value):
@@ -349,7 +462,11 @@ def build(value, name):
 
 def paths(value):
     """view path per generator, for the status line."""
-    return {n: build(value, n)['path'] for n in value['generators']}
+    out = {}
+    for n in value['generators']:
+        v = build(value, n)
+        out[n] = v['path'] if 'path' in v else ','.join(x['path'] for x in v['views'])
+    return out
 
 
 class DashboardConfig:

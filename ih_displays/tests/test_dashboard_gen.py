@@ -21,12 +21,17 @@ CONFIG={'generators':{
     'share':{'title':'Share','path':'share','icon':'mdi:qrcode','wifi_png_base64':PNG,'wifi_name':'Example','family_png_base64':PNG},
     'recipes':{'title':'Recipes','path':'recipes','icon':'mdi:chef-hat','recipe_entity':'sensor.example_recipe','eat_entity':'input_datetime.example_eat','plan_entity':'sensor.example_plan','select_entity':'input_select.example_recipe','start_script':'script.example_start','stop_script':'script.example_stop','refresh_script':'script.example_refresh','manager_url':'/local/example.html'},
     'meal_plan':{'title':'Meals','path':'meals','icon':'mdi:calendar-week','day_entities':['input_select.example_d%d'%i for i in range(7)],'shopping_script':'script.example_shop','staples':[{'name':'Basics','entity':'input_boolean.example_basics','items':['Milk','Bread']}]},
+    'games':{'app_slug':'abc123_example_games','players':[{'key':'alpha','name':'Alpha'},{'key':'beta','name':'Beta'}]},
+    'heating_tabs':{'nav_base':'/example-home','asset_base':'/local/example','version':2,'tabs':[
+        {'path':'heat','title':'Overview','icon':'mdi:radiator','sections':[{'type':'grid','cards':[{'type':'markdown','content':'x'}]}]},
+        {'path':'heat-race','title':'Race','icon':'mdi:flag','view_title':'Heat: Race'},
+        {'path':'heat-up','title':'Up','icon':'mdi:home'}]},
     'static_view':{'view':{'title':'Guide','path':'guide','type':'sections','sections':[]}}}}
 
 class Tests(unittest.TestCase):
     def test_valid_and_views(self):
         self.assertTrue(g.validate(CONFIG))
-        self.assertEqual(g.paths(CONFIG),{'assets':'assets','family':'photos','spend':'spend','share':'share','static_view':'guide','recipes':'recipes','meal_plan':'meals'})
+        self.assertEqual(g.paths(CONFIG),{'assets':'assets','family':'photos','spend':'spend','share':'share','static_view':'guide','recipes':'recipes','meal_plan':'meals','games':'alpha,beta,research','heating_tabs':'heat,heat-race,heat-up'})
     def test_assets_uses_config_entities(self):
         text=json.dumps(g.build(CONFIG,'assets'))
         self.assertIn('sensor.example_low',text);self.assertIn('sensor.example_high',text)
@@ -52,6 +57,37 @@ class Tests(unittest.TestCase):
         self.assertIn('input_select.example_d6',json.dumps(m))
         no=json.loads(json.dumps(CONFIG));del no['generators']['meal_plan']['staples']
         self.assertEqual(len(g.build(no,'meal_plan')['sections'][0]['cards'][0]['tabs']),1)
+    def test_games_views(self):
+        v=g.build(CONFIG,'games')['views']
+        self.assertEqual([x['path'] for x in v],['alpha','beta','research'])
+        self.assertEqual(v[0]['sections'][0]['cards'][0]['target'],'/app/abc123_example_games/alpha')
+        self.assertEqual(v[2]['icon'],'mdi:flask-outline');self.assertNotIn('icon',v[0])
+        no=json.loads(json.dumps(CONFIG));no['generators']['games']['research']=False
+        self.assertEqual(len(g.build(no,'games')['views']),2)
+    def test_heating_tabs(self):
+        ht=CONFIG['generators']['heating_tabs'];v=g.build(CONFIG,'heating_tabs')['views']
+        self.assertEqual([x['title'] for x in v],['Overview','Heat: Race','Up'])
+        self.assertNotIn('visible',v[0]);self.assertFalse(v[1]['visible']);self.assertFalse(v[2]['visible'])
+        self.assertEqual(len(v[0]['sections']),2);self.assertEqual(len(v[1]['sections']),1)
+        cfg=v[1]['sections'][0]['cards'][0]['config']
+        self.assertEqual(cfg['image']['location'],'/local/example/heattabs-heat-race.svg?v=2')
+        self.assertEqual([r['tap_action']['navigation_path'] for r in cfg['rules']],['/example-home/heat','/example-home/heat-race','/example-home/heat-up'])
+        a=g.heating_tabs_assets(ht)
+        self.assertEqual(sorted(a),['heattabs-heat-race.svg','heattabs-heat-up.svg','heattabs-heat.svg','heattabs.css'])
+        self.assertEqual(a['heattabs-heat-race.svg'].count('seg on'),1);self.assertIn('id="tab_heat_race" class="seg on"',a['heattabs-heat-race.svg'])
+    def test_rejects_bad_games_and_tabs(self):
+        def bad(mod):
+            c=json.loads(json.dumps(CONFIG));mod(c['generators']);self.assertFalse(g.validate(c))
+        bad(lambda x:x['games'].update(app_slug='../x'))
+        bad(lambda x:x['games'].update(players=[]))
+        bad(lambda x:x['games'].update(players=[{'key':'research','name':'R'}]))
+        bad(lambda x:x['games'].update(players=[{'key':'a','name':'A'},{'key':'a','name':'B'}]))
+        bad(lambda x:x['games'].update(card_type='script'))
+        bad(lambda x:x['heating_tabs'].update(tabs=x['heating_tabs']['tabs'][:1]))
+        bad(lambda x:x['heating_tabs'].update(asset_base='/local/../x'))
+        bad(lambda x:x['heating_tabs'].update(nav_base='house'))
+        bad(lambda x:x['heating_tabs']['tabs'][1].update(path='heat'))
+        bad(lambda x:x['heating_tabs'].update(file_prefix='a/b'))
     def test_rejects_bad_recipes_and_meals(self):
         def bad(mod):
             c=json.loads(json.dumps(CONFIG));mod(c['generators']);self.assertFalse(g.validate(c))

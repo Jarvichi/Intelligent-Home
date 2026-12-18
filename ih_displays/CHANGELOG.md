@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.0] - 2026-12-17
+- Dashboard generators `games` (one launch view per player plus an optional research view, each redirecting into the Games add-on; add-on slug, players and card type come from the config) and `heating_tabs` (a segmented tab row drawn as SVG on every heating view; tab list, urls and each tab's own cards come from the config). `heating_tabs_assets()` returns the stylesheet and one SVG per tab for the caller to place under the asset url; output matches the old script byte for byte. Build and preview only, no deploy, no files written. Tests added.
+
 ## [0.14.0] - 2026-12-16
 - Dashboard generators `recipes` (cook view: recipe picker, timeline, prep and shopping lists, start/stop buttons, optional recipe manager iframe) and `meal_plan` (seven day pickers, shopping button, optional staples tab) added to the admin-imported config. All entity ids, scripts and urls come from the config; nothing house-specific is in the code. Build and preview only, no deploy. Tests added.
 
