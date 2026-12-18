@@ -1,4 +1,4 @@
-"""ih_octopus core: pure decision logic (no network). Picks which Octoplus free-hour slots to book.
+"""octopus_booking helper: pure decision logic (no network). Picks which Octoplus free-hour slots to book.
 
 A slot is a dict from the integration's `available_events`: {code, start, end, token_cost}.
 Score of a slot = the kWh the house normally uses in that time, from the last weeks of real hourly usage
@@ -43,7 +43,7 @@ def clean_slots(raw, now):
     return sorted(out, key=lambda x: (x['start'], x['code']))
 
 
-def usage_profile(rows, now, tz, weeks=8):
+def usage_profile(rows, now, tz, weeks=8):  # kept for tests and callers that hold raw hourly rows
     """{(weekday, hour): mean kWh} over the last `weeks` weeks.
     rows: [{'start': epoch seconds or ISO text of the hour, 'change': kWh used in that hour}]. Hours are placed in local time `tz`."""
     since = now - timedelta(weeks=weeks)
@@ -161,3 +161,17 @@ def status_text(decision, live):
         return None
     texts = ', '.join(p['text'] for p in decision['pairs'])
     return ('booking ' if live else 'would book ') + texts
+
+
+def profile_from_hub(rows):
+    """{(weekday, hour): kWh} from the ih_data `octopus` topic's `usage` list [{weekday, hour, kwh}]. Bad rows dropped."""
+    out = {}
+    for r in rows or []:
+        try:
+            k = (int(r['weekday']), int(r['hour']))
+            v = float(r['kwh'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 <= k[0] <= 6 and 0 <= k[1] <= 23 and v >= 0:
+            out[k] = v
+    return out

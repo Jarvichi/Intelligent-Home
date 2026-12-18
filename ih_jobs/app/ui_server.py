@@ -50,6 +50,20 @@ def plan_check_payload(data_dir=None):
   rows=plan_check.read_matrix(os.path.join(data_dir or DATA,'plan_check'))
  except Exception: return {'available':False}
  return {'available':bool(rows),'rows':rows}
+def octopus_payload(data_dir=None):
+ """Octopus free-hour booking card: the last decision and the last notes. Names and statuses only (no entity ids, codes or tokens)."""
+ try:
+  from plugins import octopus_booking
+  st=octopus_booking.read_state(os.path.join(data_dir or DATA,'octopus_booking'))
+ except Exception: return {'available':False}
+ last=st.get('last') or {}
+ if not last: return {'available':False}
+ rows=[{'id':'mode','item':'Mode','status':str(last.get('mode',''))[:10]},{'id':'tokens','item':'Tokens banked','status':str(last.get('tokens','unknown'))[:10]},
+  {'id':'decision','item':'Decision','status':str(last.get('reason',''))[:160]}]
+ for i,pr in enumerate(last.get('pairs') or []): rows.append({'id':'pair%d'%i,'item':'Pair %d'%(i+1),'status':str(pr.get('text',''))[:60]})
+ for i,e in enumerate((st.get('log') or [])[:10]): rows.append({'id':'log%d'%i,'item':str(e.get('time',''))[:19].replace('T',' '),'status':str(e.get('text',''))[:160]})
+ if st.get('last_error'): rows.append({'id':'err','item':'Last error','status':str(st['last_error'])[:160]})
+ return {'available':True,'rows':rows}
 def playlist_payload(name,offset=0,limit=50,data_dir=None):
  """One playlist's songs, one page at a time: title and artist, in playlist order. Read-only."""
  try:
@@ -263,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
    out=playlists_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/property':
    out=property_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
+  if path=='/api/octopus':
+   out=octopus_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   if path=='/api/plan-check':
    out=plan_check_payload(); return self.reply(200,json.dumps(out).encode(),'application/json; charset=utf-8')
   name=ASSETS.get(path)

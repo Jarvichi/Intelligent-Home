@@ -105,3 +105,5 @@ Options: `weather_direct` (`off` default, `shadow`, `live`), `met_office_key` (t
 
 
 `GET /data/parcels` (0.24.0): parcels on the way, read from the Evri sensors in Home Assistant (found by name; no outside call). `data` = `on_the_way`, `count`, `sensors`, `parcels` (each `status`, `expected`, `updated`, `delivered`). No tracking numbers or addresses. Only clients named in `parcels_clients` may ask (403 otherwise). When every Evri sensor is unavailable the last good answer is served flagged stale (up to 6 h).
+
+`GET /data/octopus` (0.26.0): Octoplus free-hour facts from the Octopus Energy integration in Home Assistant (entities found by name; no outside call). `data` = `tokens` (balance or null), `available` (slots on offer: `code`, `start`, `end`, `token_cost`, future only), `booked_future` (booked free hours not yet over), `usage` (mean kWh per `weekday` 0 = Monday and `hour`, over the last `weeks` = 8, in `timezone`), `usage_ok`. Facts only: it never books; the ih_jobs `octopus_booking` plugin decides and books.

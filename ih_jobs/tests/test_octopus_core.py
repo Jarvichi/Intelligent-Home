@@ -1,11 +1,11 @@
-"""ih_octopus decision logic: scoring from real usage, token fit, more than one pair, already booked. Run: python3 -m unittest discover -s ih_octopus/tests"""
+"""octopus_booking decision logic (plugins/_octopus_core): scoring from real usage, token fit, more than one pair, already booked."""
 import sys, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
-import core
+from plugins import _octopus_core as core
 
 UTC = timezone.utc
 TZ = ZoneInfo('Europe/London')

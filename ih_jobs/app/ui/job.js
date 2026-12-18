@@ -45,6 +45,16 @@
       rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : []).map((r) => Object.assign({}, r, { statusText: STATUS[r.status] || 'Listed' })),
       onJson: propRender, fields: propFields
     },
+    octopus_booking: {
+      api: 'api/octopus', noun: 'items', sort: 'item', dir: 'asc',
+      empty: 'No data: the free-hour check has not run yet.',
+      note: 'Octoplus free-hour booking: the last decision and notes. Dry mode only says what it would book.',
+      columns: [
+        { key: 'item', label: 'Item', primary: true },
+        { key: 'status', label: 'Status' }
+      ],
+      rows: (j) => (j.available && Array.isArray(j.rows) ? j.rows : [])
+    },
     plan_check: {
       api: 'api/plan-check', noun: 'months', sort: 'month', dir: 'desc',
       empty: 'No data: no plan has been checked yet.',
