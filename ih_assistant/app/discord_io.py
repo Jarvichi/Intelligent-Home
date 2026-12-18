@@ -67,6 +67,7 @@ class Discord:
         try:
             with self.opener(req, timeout=30) as r:
                 out = json.loads(r.read() or b'{}')
+            self.last_file_id = str(out['id']) if out.get('id') else None   # 0.50.0: so a reaction can be traced to its GIF
             return bool(out.get('id'))
         except urllib.error.HTTPError as e:
             raise DiscordError('http %d' % e.code)

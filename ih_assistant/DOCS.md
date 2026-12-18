@@ -28,7 +28,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `timezone` | No | Time zone for check-ins and quiet hours. Default: `Europe/London`. |
 | `facts_url` | No | Setting `facts_url`. |
 | `facts_key` | No | Setting `facts_key`. |
-| `giphy_api_key` | No | GIPHY key. With it, a reply that carries `gif` search words also sends one PG GIF picture (attached, not a link), if the persona's gif level allows and none went out in the last `gif_gap_minutes`. Half the time a fitting picture from the cache is reused. |
+| `giphy_api_key` | No | GIPHY key. With it, a reply that carries `gif` search words also sends one PG GIF picture (attached, not a link), if the persona's gif level allows and none went out in the last `gif_gap_minutes`. Half the time a fitting picture from the cache is reused (70% when one marked good fits). The person rates a sent GIF with a thumbs up / heart (good) or thumbs down / cross (bad) reaction, or by replying "use again" / "never again" within 30 minutes; a bad GIF is never sent again. Manual: `POST /gif/<id>/verdict` with `{"verdict": "good"|"bad"|"clear"}` and `GET /gif/ratings` (bearer token). |
 | `gif_gap_minutes` | No | Minimum minutes between two GIFs in one chat. Default 10. |
 | `usage_autoreply` | No | Default true. When a person's message stays unanswered for 60 seconds while Claude usage is out, the persona's bot posts one automatic message (see Usage auto-reply). false = off. |
 | `usage_sensor_extra_enabled` | No | Sensor that says `True` when extra usage credits are on. Default `sensor.claude_usage_andrew_pro_extra_usage_enabled`. | <!-- privacy-scan: ignore LOCAL_TERM -->
@@ -179,7 +179,7 @@ The add-on keeps its own working data in one SQLite file, `/data/ih.db` (shared 
 | `personas/<key>/inbox.jsonl` (the people's message text) | **Stays a file** | Holds private message text. Moving it adds no protection and no feature, and the reply-progress check compares it with the state row. Left alone on purpose in this step |
 | `options.json` (tokens, passwords, keys) | Stays a file | Supervisor owns it. Secrets are never stored in the database or its snapshots |
 | `STOP`, `STOP_AUTOREPLY` | Stay files | Kill switches you create by hand |
-| `gif_cache.json`, `gifs/` | Stay files | Rebuildable cache and pictures |
+| `gif_cache.json`, `gifs/` | Stay files | Pictures are a rebuildable cache; the good/bad verdicts in `gif_cache.json` are not (a first-write backup is kept as `gif_cache.json.bak`) |
 | add-on log | Stays text | Human readable |
 | `trash/<key>/` | New folder | Old JSON files wait here 30 days, then are deleted |
 | `backup/` | New folder | Nightly snapshots of `ih.db`, newest 3 |
