@@ -10,6 +10,7 @@ NOW = 1_796_731_200.0   # 2026-12-08 12:00 UTC (a Tuesday)
 TOK = 'client-token-0123456789'
 TOKEN_ID = 'sensor.octopus_energy_acct1_octoplus_weekend_happy_hour_tokens'
 EVENT_ID = 'event.octopus_energy_acct1_octoplus_power_up_events'
+FREE_ID = 'event.octopus_energy_acct1_octoplus_free_electricity_session_events'
 STAT = 'octopus_energy:electricity_meter1_previous_accumulative_consumption'
 
 
@@ -18,10 +19,14 @@ def iso(h):
 
 
 class FakeHA:
-    def __init__(self, tokens='6', avail=None, booked=None, entities=True, stats=True):
+    def __init__(self, tokens='6', avail=None, booked=None, entities=True, stats=True, free=None, only_free=False):
         self.entities, self.stats = entities, stats
         self.s = {TOKEN_ID: {'entity_id': TOKEN_ID, 'state': tokens, 'attributes': {}},
                   EVENT_ID: {'entity_id': EVENT_ID, 'state': 'x', 'attributes': {'available_events': avail or [], 'events': booked or []}}}
+        if free is not None:
+            self.s[FREE_ID] = {'entity_id': FREE_ID, 'state': 'x', 'attributes': {'events': free}}
+        if only_free:
+            del self.s[TOKEN_ID], self.s[EVENT_ID]
 
     def get(self, path, timeout=30):
         if path == 'states':
@@ -77,6 +82,30 @@ class T(unittest.TestCase):
         s, b = h.get('octopus', {}, 'jobs')
         self.assertIn('6 token(s)', h.text('octopus', b))
         self.assertIn('octopus', [t['topic'] for t in h.topics('jobs')])
+
+    def test_free_sessions(self):
+        def e(a, b): return {'start': iso(a), 'end': iso(b), 'duration_in_minutes': 60.0}
+        # NOW is 12:00 UTC (12:00 London, winter); today is the 8th
+        free = [e(-2, -1), e(0, 1), e(2, 3), e(24, 25), e(24 * 20, 24 * 20 + 1), {'start': 'nope', 'end': iso(1)}]
+        s, b = hub(FakeHA(free=free)).get('octopus', {}, 'jobs')
+        d = b['data']
+        self.assertEqual(s, 200)
+        self.assertEqual([r['start'][11:16] for r in d['today']], ['10:00', '12:00', '14:00'])
+        self.assertEqual([r['live_now'] for r in d['today']], [False, True, False])
+        self.assertTrue(d['live_now'])
+        self.assertEqual(len(d['upcoming']), 1)
+        self.assertEqual(d['today'][1]['minutes'], 60)
+        self.assertEqual(d['tokens'], 6)         # old fields unchanged
+
+    def test_no_free_entity_gives_empty_lists(self):
+        d = hub(FakeHA()).get('octopus', {}, 'jobs')[1]['data']
+        self.assertEqual((d['today'], d['upcoming'], d['live_now']), ([], [], False))
+
+    def test_free_entity_alone_is_enough_and_text(self):
+        h = hub(FakeHA(free=[], only_free=True))
+        s, b = h.get('octopus', {}, 'jobs')
+        self.assertEqual((s, b['data']['tokens']), (200, None))
+        self.assertIn('No free-electricity session today', h.text('octopus', b))
 
     def test_read_only(self):
         for name in ('book', 'join', 'call_service', 'post'):
