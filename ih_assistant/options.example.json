@@ -35,6 +35,7 @@
   "where_token": "",
   "brain_url": "http://172.30.32.1:8820",
   "brain_token": "",
+  "inbox_add_token": "",
   "diary_past_days": 7,
   "diary_ahead_days": 14,
   "hearth": {

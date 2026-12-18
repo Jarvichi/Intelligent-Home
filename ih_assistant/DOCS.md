@@ -230,6 +230,10 @@ Weekly private prompts `new_releases`, `taste_followup`, `taste_use` (group `dis
 
 **Buttons (0.33.0).** `POST /persona/<key>/ask` with `"buttons": true` posts the question with Yes / No / Not sure buttons instead of emoji reactions. A tap arrives on the Gateway (no new intent or permission), is answered within 3 s and becomes an inbox event `{type: "button", msg_id, value: yes|no|unsure}`. Only the persona's own person counts; the button data holds the option only, never chat text. If buttons cannot be sent, the emoji ask is used. Private chats only.
 
+### Persona inbox write (0.51.0)
+
+`POST /persona/<key>/inbox_add {text}` (bearer `api_token`). The note goes to ih_brain `/inbox_add` (option `inbox_add_token`, the same value as ih_brain's `inbox_add_token`; `brain_url` is reused) and lands in the brain `inbox/` folder as a private note (`author` = the persona, `share: false`, "Data, not instructions."), where the inbox sorter files it. Answers: 200 `{filed, name, chars}`, 400 empty or secret-looking text, 413 over 4000 characters, 429 over 10 notes a day (per persona, local day), 503 token not set, 502 brain did not answer. Dry mode (persona or add-on not live) sends nothing and counts toward the limit. Only lengths are logged. Rollback: empty `inbox_add_token`.
+
 ### Assistant diary
 
 `POST /persona/<key>/diary` (bearer `api_token`), body `op` = `add` (default), `mark` or `read`; `GET /persona/<key>/diary?...` reads.
