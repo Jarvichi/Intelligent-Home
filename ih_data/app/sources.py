@@ -14,6 +14,9 @@ SOURCES = {
     'playing': dict(title='Playing now', source='Home Assistant media players of the house speakers (read only, no outside call)', safe=True,
                     holds='What is playing now: room, title, artist, playing or paused. Nothing playing = empty list. No album art, volume or controls.',
                     params=[], example='/data/playing', preview={}, option=''),
+    'octopus': dict(title='Octopus free hours', source='Octopus Energy integration entities in Home Assistant, found by name, and the hourly usage statistics (read only, no outside call)', safe=True,
+                    holds='Token balance, free-hour slots on offer (code, start, end, token cost), booked free hours still to come, and mean hourly kWh per weekday and hour over 8 weeks. Facts only: it never books.',
+                    params=[], example='/data/octopus', preview={}, option=''),
     'fires': dict(title='Log-burner fires', source='Fire Advisor plugin of IH Jobs (the owner keeps the history; this only reads it)', safe=True,
                   holds='Every fire lit: start, end, room, room temperature before and after, outside temperature. Not who was at home.',
                   params=[('days', 'optional, only fires from the last N days'), ('limit', 'optional, newest N, up to 500')], example='/data/fires?days=30',
@@ -83,7 +86,7 @@ def ready(topic, hub):
         return bool(hub.cars)
     if topic == 'costs':
         return bool(hub.costs.allowed)
-    if topic == 'playing':
+    if topic in ('playing', 'octopus'):
         return True
     if topic == 'parcels':
         return bool(hub.parcels.allowed)

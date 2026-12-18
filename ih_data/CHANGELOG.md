@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.26.0] - 2026-12-18
+- New topic `octopus` (IH PR 702): `GET /data/octopus` gives the Octoplus free-hour facts from the Octopus Energy integration in Home Assistant (entities found by name, read only, no outside call, no new secret): token balance, free-hour slots on offer (code, start, end, token_cost), number of booked free hours still to come, and the mean hourly kWh per weekday and hour over the last 8 weeks (long-term statistics, hours in the house time zone). Facts only: nothing is booked here; the ih_jobs `octopus_booking` plugin decides. No token sensor or event entity found gives 503 (last good answer served stale). A missing usage statistic gives `usage_ok: false` and an empty `usage`. Clients with a `client_topics` line must have `octopus` added before they can ask; no client is switched by this release.
+
 ## [0.25.0] - 2026-12-17
 - New topic `playing` (IH task #663): `GET /data/playing` says what is playing now on the house speakers (HomePods) from their Home Assistant media players: room, title, artist, playing or paused. Read only, no outside call, no new secret. A fixed list of speakers with a room name (the duplicate kitchen, dining room and snug entities are not read); idle, off and unavailable speakers are left out; nothing playing gives an empty list. No album art, volume or controls. Text form (`?format=text`) gives lines like "Kitchen: Title by Artist". Same contract as the other topics (30 s cache, last good answer served stale when no speaker can be read). Clients with a `client_topics` line must have `playing` added to it before they can ask (403 otherwise); no client is switched by this release.
 
