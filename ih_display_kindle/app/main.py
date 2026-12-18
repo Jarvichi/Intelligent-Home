@@ -28,6 +28,7 @@ import house_floors
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
+HOST_PEERS=('127.0.0.1','172.30.32.1')   # the Home Assistant host only; exact match
 SCREENS=('main','dinner','home','birthdays','menu','cooking','loading','tyres','news','story')
 SAMPLE_COOKING={'title':'Sample dinner','eat':'18:30','oven_target':180,'next':[{'at':'18:00','text':'Put the tray in'}],'steps':[{'at':'17:45','text':'Heat the oven','done':True},{'at':'18:00','text':'Put the tray in'}],'prep':[{'text':'Chop the onions'}]}
 SAMPLE_TYRES={'fl':32,'tfl':35,'fr':33,'tfr':35,'rl':24,'trl':35,'rr':34,'trr':35}
@@ -51,7 +52,7 @@ def grey(data):
     except Exception:
         return data
 
-def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts=None,png_encoder=png,variants=None,menu=None,html=None,editor=None,news=None):
+def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts=None,png_encoder=png,variants=None,menu=None,html=None,editor=None,news=None,render_only=False):
     def main_picture(data,alert_data):
         if html:
             value=html.png(data,alert_data)
@@ -112,7 +113,8 @@ def make_handler(store,ingress=False,peer=PEER,sources=None,snapshot=None,alerts
             if not ingress:
                 if method=='GET' and path=='/healthz':return self.reply(200,{'ok':True})
                 return self.reply(404,{'error':'Not found.'})
-            if self.client_address[0]!=peer:return self.reply(403,{'error':'Forbidden.'})
+            if self.client_address[0] not in ((peer,) if isinstance(peer,str) else tuple(peer)):return self.reply(403,{'error':'Forbidden.'})
+            if render_only and not (method=='GET' and path=='/api/render.png'):return self.reply(404,{'error':'Not found.'})
             if method=='GET' and path in ASSETS:
                 name,kind=ASSETS[path];return self.reply(200,(ROOT/name).read_bytes(),kind)
             if method=='POST' and path=='/api/sources/import':
@@ -229,9 +231,11 @@ def main():
         surface=device_surface.DeviceSurface(snapshot,alert_reader or (lambda:None),cooking.menu,cooking,actions,png,ha,sources.read,html=html,news=news,speaker=speaker,house=house)
         device_store=device_frames.DeviceFrames(surface.dispatch,dispatch_many=surface.dispatch_many)
         handler=device_http.make_handler(device_store,surface.build,opts.get('device_token',''),(html.card if html else None),surface.prefetch_screens)
-        class DeviceHandler(handler):
+        render_cls=make_handler(store,True,HOST_PEERS,snapshot=snapshot,alerts=alert_reader,menu=cooking.menu,render_only=True)
+        class DeviceHandler(handler,render_cls):
             def do_GET(self):
                 if self.path=='/healthz':return self.send(200,'{"ok":true}','application/json')
+                if urlparse(self.path).path=='/api/render.png':return render_cls.run(self,'GET')   # host-only picture for safe_deploy, no token
                 return super().do_GET()
         ThreadingHTTPServer(('0.0.0.0',8841),DeviceHandler).serve_forever()
     else:ThreadingHTTPServer(('0.0.0.0',8841),make_handler(store)).serve_forever()
