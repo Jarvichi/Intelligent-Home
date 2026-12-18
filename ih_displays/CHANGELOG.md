@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.0] - 2026-12-18
+- Dashboard generator `sections_view`: a view of headed sections whose cards come from the config (tile, gauge, history graph, markdown, table, or any other card as raw config). This covers the admin tech pages (health, robots, network, backups, rates, bulbs). Entity ids, titles and layout all come from the config; checked against the old robots view, which it reproduces exactly. Build and preview only, no deploy. Tests added.
+
 ## [0.15.0] - 2026-12-17
 - Dashboard generators `games` (one launch view per player plus an optional research view, each redirecting into the Games add-on; add-on slug, players and card type come from the config) and `heating_tabs` (a segmented tab row drawn as SVG on every heating view; tab list, urls and each tab's own cards come from the config). `heating_tabs_assets()` returns the stylesheet and one SVG per tab for the caller to place under the asset url; output matches the old script byte for byte. Build and preview only, no deploy, no files written. Tests added.
 

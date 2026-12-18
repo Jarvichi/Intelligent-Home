@@ -4,7 +4,7 @@ The generic code ships with the add-on. Everything house specific (entity ids, t
 lives in one JSON config stored in the add-on's private data folder, imported and edited from the admin page.
 This module only builds dashboard JSON (Lovelace views). It never deploys and never talks to Home Assistant.
 
-Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs (the last two build several views: {'views': [...]}).
+Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs, sections_view (games and heating_tabs build several views: {'views': [...]}).
 """
 import base64
 import binascii
@@ -437,10 +437,92 @@ def heating_tabs_build(p):
     return {'views': views}
 
 
+# ---------------------------------------------------------------- sections view (tile / gauge / table sections, e.g. an admin health page)
+KINDS = ('tile', 'gauge', 'markdown', 'history', 'table', 'raw')
+SV_REQ = ('title', 'path', 'icon', 'sections')
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and -1e9 < v < 1e9
+
+
+def _card_valid(c):
+    if not isinstance(c, dict) or c.get('kind') not in KINDS:
+        return False
+    k = c['kind']
+    if k == 'tile':
+        return set(c) <= {'kind', 'entity', 'name', 'icon'} and _entity(c.get('entity')) and _text(c.get('name', 'x'), 80) and (c.get('icon') is None or bool(ICON.fullmatch(str(c['icon']))))
+    if k == 'gauge':
+        sev = c.get('severity')
+        return (set(c) <= {'kind', 'entity', 'name', 'min', 'max', 'severity', 'attribute', 'unit'} and _entity(c.get('entity')) and _text(c.get('name', 'x'), 80)
+                and _num(c.get('min', 0)) and _num(c.get('max', 100)) and c.get('min', 0) < c.get('max', 100) and _text(c.get('attribute', 'x'), 60) and _text(c.get('unit', '%'), 12)
+                and (sev is None or (isinstance(sev, dict) and set(sev) <= {'green', 'yellow', 'red'} and all(_num(v) for v in sev.values()))))
+    if k == 'markdown':
+        return set(c) <= {'kind', 'content'} and _text(c.get('content'), 20000)
+    if k == 'history':
+        e = c.get('entities')
+        return (set(c) <= {'kind', 'title', 'hours', 'entities'} and _text(c.get('title', 'x'), 80) and isinstance(c.get('hours', 24), int) and not isinstance(c.get('hours', 24), bool)
+                and 1 <= c.get('hours', 24) <= 720 and isinstance(e, list) and 1 <= len(e) <= 12 and all(_entity(x) for x in e))
+    cfg = c.get('config')
+    if k == 'table':
+        return set(c) == {'kind', 'config'} and isinstance(cfg, dict) and _entity(cfg.get('entity')) and 'type' not in cfg and len(json.dumps(cfg).encode()) <= 64 * 1024
+    return set(c) == {'kind', 'config'} and isinstance(cfg, dict) and isinstance(cfg.get('type'), str) and bool(re.fullmatch(r'[a-z][a-z0-9:_-]{0,60}', cfg['type'])) and len(json.dumps(cfg).encode()) <= 64 * 1024
+
+
+def sections_view_valid(p):
+    if not _keys(p, SV_REQ, ('max_columns',)) or not _common(p) or not isinstance(p['sections'], list) or not 1 <= len(p['sections']) <= 20:
+        return False
+    if not isinstance(p.get('max_columns', 4), int) or isinstance(p.get('max_columns', 4), bool) or not 1 <= p.get('max_columns', 4) <= 4:
+        return False
+    for s in p['sections']:
+        if not isinstance(s, dict) or not {'heading', 'icon', 'cards'} <= set(s) <= {'heading', 'icon', 'cards', 'column_span'}:
+            return False
+        span = s.get('column_span', 1)
+        if not (_text(s['heading'], 80) and ICON.fullmatch(str(s['icon'])) and isinstance(span, int) and not isinstance(span, bool) and 1 <= span <= 4):
+            return False
+        if not isinstance(s['cards'], list) or not 1 <= len(s['cards']) <= 30 or not all(_card_valid(c) for c in s['cards']):
+            return False
+    return len(json.dumps(p).encode()) <= MAX_VIEW
+
+
+def _sv_card(c):
+    k = c['kind']
+    if k == 'tile':
+        out = {'type': 'tile', 'entity': c['entity']}
+        for key in ('name', 'icon'):
+            if key in c:
+                out[key] = c[key]
+        return out
+    if k == 'gauge':
+        out = {'type': 'gauge', 'entity': c['entity'], 'name': c.get('name', c['entity']), 'min': c.get('min', 0), 'max': c.get('max', 100), 'needle': False}
+        for key in ('attribute', 'unit', 'severity'):
+            if key in c:
+                out[key] = c[key]
+        return out
+    if k == 'markdown':
+        return {'type': 'markdown', 'content': c['content']}
+    if k == 'history':
+        return {'type': 'history-graph', 'title': c.get('title', ''), 'hours_to_show': c.get('hours', 24), 'entities': list(c['entities'])}
+    if k == 'table':
+        return {'type': 'custom:house-table-card', **c['config']}
+    return json.loads(json.dumps(c['config']))
+
+
+def sections_view_build(p):
+    sections = []
+    for s in p['sections']:
+        sec = {'type': 'grid', 'cards': [_head(s['heading'], s['icon'])] + [_sv_card(c) for c in s['cards']]}
+        if s.get('column_span', 1) > 1:
+            sec['column_span'] = s['column_span']
+        sections.append(sec)
+    return {'title': p['title'], 'path': p['path'], 'icon': p['icon'], 'type': 'sections', 'max_columns': p.get('max_columns', 4), 'sections': sections, 'cards': []}
+
+
 GENERATORS = {'assets': (assets_valid, assets_build), 'family': (family_valid, family_build), 'spend': (spend_valid, spend_build),
               'share': (share_valid, share_build), 'static_view': (static_valid, static_build),
               'recipes': (recipes_valid, recipes_build), 'meal_plan': (meal_plan_valid, meal_plan_build),
-              'games': (games_valid, games_build), 'heating_tabs': (heating_tabs_valid, heating_tabs_build)}
+              'games': (games_valid, games_build), 'heating_tabs': (heating_tabs_valid, heating_tabs_build),
+              'sections_view': (sections_view_valid, sections_view_build)}
 
 
 def validate(value):
