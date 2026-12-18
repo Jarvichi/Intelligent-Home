@@ -1,0 +1,14 @@
+{
+  "title": "Octopus free hours",
+  "purpose": "Books the Octoplus free electricity hours when tokens allow, choosing the hours the house uses most.",
+  "description": "Reads the token balance and the free-hour slots from the Octopus integration, scores each slot from the last 8 weeks of real hourly usage, and picks the best back-to-back pair that fits the tokens (and more pairs while tokens remain). In dry mode it only writes what it would book. This page is read-only.",
+  "health_port": 8826,
+  "health_path": "/healthz",
+  "navigation": [
+    "Shows dry or live mode and the token balance",
+    "Shows the last decision and the pairs it would book",
+    "Lists every free-hour slot with its token cost and expected kWh",
+    "Keeps a log of the decisions"
+  ],
+  "access": "Home Assistant authenticated ingress only"
+}

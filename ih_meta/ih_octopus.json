@@ -1,0 +1,7 @@
+{
+  "requires": [],
+  "ui": {
+    "title": "Octopus free hours",
+    "purpose": "Books the Octoplus free electricity hours with your tokens, choosing the hours the house uses most."
+  }
+}

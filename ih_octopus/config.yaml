@@ -1,0 +1,43 @@
+name: "Intelligent Home - Octopus free hours"
+version: "0.1.0"
+slug: ih_octopus
+image: "ghcr.io/jarvichi/{arch}-ih_octopus"
+description: "Books the Octoplus weekend happy-hour free electricity hours. Picks the best back-to-back pair that fits the token balance, scored from the last 8 weeks of real hourly usage, and books more pairs while tokens allow. DRY by default: it only says what it would book."
+arch:
+  - aarch64
+startup: application
+boot: auto
+init: false
+watchdog: "http://[HOST]:[PORT:8826]/healthz"
+ingress: true
+ingress_port: 8099
+panel_title: "IH · Octopus free hours"
+panel_icon: mdi:flash
+panel_admin: true
+homeassistant_api: true
+ports:
+  8826/tcp: 8826
+ports_description:
+  8826/tcp: "Health and status (/healthz, /status)"
+options:
+  dry: true
+  poll_seconds: 300
+  history_weeks: 8
+  max_pairs: 2
+  token_entity: ""
+  event_entity: ""
+  usage_statistic: ""
+  pause_entity: "input_boolean.auto_book_free_electricity"
+  status_entity: "input_text.free_electricity_auto_book_status"
+  old_automation: "automation.octopus_auto_book_free_hours"
+schema:
+  dry: bool
+  poll_seconds: int(60,3600)
+  history_weeks: int(2,26)
+  max_pairs: int(1,5)
+  token_entity: str?
+  event_entity: str?
+  usage_statistic: str?
+  pause_entity: str?
+  status_entity: str?
+  old_automation: str?
