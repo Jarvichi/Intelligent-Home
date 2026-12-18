@@ -1,4 +1,4 @@
-"""Discord presence listener (Andrew 27 Nov 2026): which game a watched person is playing on their PC, from Discord's "Playing X".
+"""Discord presence listener: which game a watched person is playing on their PC, from Discord's "Playing X".
 
 One Gateway websocket (dgateway_base: the same client the assistant add-on uses) with the GUILDS and GUILD_PRESENCES intents.
 GUILD_PRESENCES is a PRIVILEGED intent: it must be switched on for the bot in the Discord developer portal (Bot page), or Discord
