@@ -5,6 +5,18 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const field = (label, value) => { const d = el('div', 'src-field'); d.appendChild(el('b', '', label)); d.appendChild(el('span', '', value)); return d; };
 
+  /* Table above the raw data: when, kind, token cost. Values go in with textContent only. */
+  function table(pre, d) {
+    const old = pre.previousElementSibling; if (old && old.className === 'src-table') old.remove();
+    const t = el('table', 'src-table'), hd = el('tr');
+    for (const h of ['Start', 'End', 'Kind', 'Tokens', 'Live now']) hd.appendChild(el('th', '', h));
+    t.appendChild(hd);
+    const add = (r, kind) => { const tr = el('tr'); for (const v of [r.start.replace('T', ' '), r.end.slice(11), kind, r.token_cost == null ? '' : String(r.token_cost), r.live_now ? 'yes' : '']) tr.appendChild(el('td', '', v)); t.appendChild(tr); };
+    (d.today || []).forEach((r) => add(r, 'free today')); (d.upcoming || []).forEach((r) => add(r, 'free later')); (d.bookable || []).forEach((r) => add(r, 'bookable'));
+    t.appendChild(Object.assign(el('caption', '', 'Token balance: ' + (d.tokens == null ? 'unknown' : d.tokens))));
+    pre.parentNode.insertBefore(t, pre);
+  }
+
   async function load(pre, topic, params) {
     pre.textContent = 'Loading…';
     const qs = new URLSearchParams(params || {}).toString();
@@ -12,6 +24,7 @@
       const r = await fetch(base + 'api/preview/' + encodeURIComponent(topic) + (qs ? '?' + qs : ''), { cache: 'no-store' });
       const j = await r.json();
       pre.textContent = JSON.stringify(j, null, 2).slice(0, 8000);
+      if (topic === 'octopus_free' && j.data) table(pre, j.data);
     } catch (e) { pre.textContent = 'Could not load.'; }
   }
 

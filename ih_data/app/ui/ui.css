@@ -58,3 +58,4 @@
 #main-tabs [role=tab]:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 [role=tabpanel][hidden]{display:none}
 ih-table{margin-top:8px}
+.src-table{width:100%;margin:0 0 8px;border-collapse:collapse;font-size:12px}.src-table th,.src-table td{padding:4px 6px;text-align:left;border-bottom:1px solid var(--ih-border,#8884)}.src-table caption{caption-side:bottom;text-align:left;padding-top:4px}

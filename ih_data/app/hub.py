@@ -11,9 +11,9 @@ import hmac, json, re, time
 import health
 from ihlib import log as ihlog
 from sources import SOURCES, ready
-from providers import apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, parcels, places, playing, rail, route, showtimes, streaming, weather, metoffice
+from providers import apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus_free, parcels, places, playing, rail, route, showtimes, streaming, weather, metoffice
 
-PROVIDERS = {parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search, playing.TOPIC: playing}
+PROVIDERS = {octopus_free.TOPIC: octopus_free, parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search, playing.TOPIC: playing}
 PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'player', 'q', 'radius', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
@@ -166,6 +166,8 @@ class Hub:
                 data = p.get(self.apple_music, clean, now)
             elif topic == 'property_search':
                 data = p.get(self.property, clean, now)
+            elif topic == 'octopus_free':
+                data = p.get(None, self.ha, clean, now)
             elif topic == 'parcels':
                 data = p.get(self.parcels, self.ha, clean, now)
             elif topic == 'costs':

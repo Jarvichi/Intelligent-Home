@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.25.0] - 2026-12-18
+- New topic `octopus_free` (IH task #671): `GET /data/octopus_free` gives today's free-electricity sessions (start, end, live now), the next 14 days, bookable Power Up slots with `token_cost`, the weekend happy hour token balance, and which slots that balance can pay for. Read only, found by name from the Octoplus entities in Home Assistant; no outside call, no secret, nothing stored. Sessions come from the free_electricity_session_events entity because live sessions are set there, not in the available/joined lists. Same contract as other topics (30 s cache, last good answer served stale up to 6 h). The Sources tab shows a table for it. Any client allowed by `client_topics` may ask.
+
 ## [0.25.0] - 2026-12-17
 - New topic `playing` (IH task #663): `GET /data/playing` says what is playing now on the house speakers (HomePods) from their Home Assistant media players: room, title, artist, playing or paused. Read only, no outside call, no new secret. A fixed list of speakers with a room name (the duplicate kitchen, dining room and snug entities are not read); idle, off and unavailable speakers are left out; nothing playing gives an empty list. No album art, volume or controls. Text form (`?format=text`) gives lines like "Kitchen: Title by Artist". Same contract as the other topics (30 s cache, last good answer served stale when no speaker can be read). Clients with a `client_topics` line must have `playing` added to it before they can ask (403 otherwise); no client is switched by this release.
 
