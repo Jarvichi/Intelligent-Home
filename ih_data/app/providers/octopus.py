@@ -1,7 +1,7 @@
 """Octopus provider: facts for the Octoplus free-electricity hours (read only, no outside call, no new secret). Facts only: it never books anything.
 
 Entities are found by name (the Octopus Energy integration's token sensor and power-up event entity), nothing is hard-coded.
-Returns: the token balance, the free-hour slots on offer (code, start, end, token_cost), how many booked free hours have not ended yet,
+Returns: today's free sessions (`today`, `upcoming` 14 days, `live_now`; from the free_electricity_session_events entity), the token balance, the free-hour slots on offer (code, start, end, token_cost), how many booked free hours have not ended yet,
 and the mean hourly kWh per weekday and hour over the last 8 weeks (Home Assistant long-term statistics, hours in the house time zone).
 The booking decision lives in the ih_jobs `octopus_booking` plugin.
 """
@@ -14,6 +14,9 @@ TOKEN_SUFFIX = '_octoplus_weekend_happy_hour_tokens'
 EVENT_SUFFIX = '_octoplus_power_up_events'
 WEEKS = 8
 MAX_SLOTS = 60
+FREE_SUFFIX = '_octoplus_free_electricity_session_events'
+UPCOMING_DAYS = 14
+MAX_SESSIONS = 100
 
 
 def parse_dt(value):
@@ -38,6 +41,33 @@ def find_entities(states):
         if not ev and eid.startswith('event.octopus_energy_') and eid.endswith(EVENT_SUFFIX):
             ev = eid
     return tok, ev
+
+
+def find_free(states):
+    """Entity id of the free-electricity session events entity ('' when not found). First match in sorted order."""
+    for eid in sorted(s.get('entity_id', '') for s in states or [] if isinstance(s, dict)):
+        if eid.startswith('event.octopus_energy_') and eid.endswith(FREE_SUFFIX):
+            return eid
+    return ''
+
+
+def sessions(raw, now, tz):
+    """Free sessions from the free_electricity_session_events attribute `events` (ported from PR 703): (today, upcoming, live_now).
+    today = starting on the local calendar day of `now`; upcoming = the next UPCOMING_DAYS local days. Items: {start, end, minutes, live_now} (ISO in `tz`)."""
+    day0 = now.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    day1, horizon = day0 + timedelta(days=1), day0 + timedelta(days=1 + UPCOMING_DAYS)
+    rows = []
+    for it in raw or []:
+        a, b = (parse_dt(it.get('start')), parse_dt(it.get('end'))) if isinstance(it, dict) else (None, None)
+        if not a or not b or b <= a:
+            continue
+        mins = _int(it.get('duration_in_minutes')) or int((b - a).total_seconds() // 60)
+        rows.append((a, {'start': a.astimezone(tz).isoformat(timespec='minutes'), 'end': b.astimezone(tz).isoformat(timespec='minutes'),
+                         'minutes': mins, 'live_now': a <= now < b}))
+    rows.sort(key=lambda r: r[0])
+    today = [r for a, r in rows if day0 <= a.astimezone(tz) < day1]
+    upcoming = [r for a, r in rows if day1 <= a.astimezone(tz) < horizon][:MAX_SESSIONS]
+    return today, upcoming, any(r['live_now'] for r in today)
 
 
 def _int(v):
@@ -114,28 +144,40 @@ def _history(ha, now, tz):
         return [], False
 
 
-def build(tokens_state, event_state, profile, usage_ok, tzname, now):
+def build(tokens_state, event_state, profile, usage_ok, tzname, now, free_state=None, tz=timezone.utc):
     """Answer from the two entity states (HA state dicts or None) and the usage profile."""
     nowdt = datetime.fromtimestamp(now, timezone.utc)
     attrs = (event_state or {}).get('attributes') if isinstance((event_state or {}).get('attributes'), dict) else {}
     slots = clean_slots(attrs.get('available_events'), nowdt)
+    fattrs = (free_state or {}).get('attributes') if isinstance((free_state or {}).get('attributes'), dict) else {}
+    today, upcoming, live = sessions(fattrs.get('events'), nowdt, tz)
     return {'tokens': _int((tokens_state or {}).get('state')), 'available': slots, 'booked_future': future_booked(attrs.get('events'), nowdt),
-            'usage': profile, 'usage_ok': bool(usage_ok), 'weeks': WEEKS, 'timezone': tzname, 'read_at': now}
+            'usage': profile, 'usage_ok': bool(usage_ok), 'weeks': WEEKS, 'timezone': tzname, 'read_at': now,
+            'today': today, 'upcoming': upcoming, 'live_now': live}
 
 
 def get(ha, params, now):
     """No Octopus token sensor or event entity found: LookupError (the hub serves its last good answer stale)."""
-    tok, ev = find_entities(ha.get('states', 15))
-    if not tok and not ev:
-        raise LookupError('no Octopus token sensor or power-up event entity found')
+    states = ha.get('states', 15)
+    tok, ev = find_entities(states)
+    free = find_free(states)
+    if not tok and not ev and not free:
+        raise LookupError('no Octopus token sensor, power-up or free-session event entity found')
     ts = ha.get('states/' + tok, 5) if tok else None
     es = ha.get('states/' + ev, 5) if ev else None
+    fs = ha.get('states/' + free, 5) if free else None
     tz, tzname = _zone(ha)
     prof, ok = _history(ha, datetime.fromtimestamp(now, timezone.utc), tz)
-    return build(ts, es, prof, ok, tzname, now)
+    return build(ts, es, prof, ok, tzname, now, fs, tz)
 
 
 def text(d):
     toks = 'unknown' if d.get('tokens') is None else str(d['tokens'])
     s = '%s token(s), %d free-hour slot(s) on offer, %d booked still to come' % (toks, len(d.get('available') or []), d.get('booked_future') or 0)
-    return s + ('' if d.get('usage_ok') else ' (no usage history)')
+    s += '' if d.get('usage_ok') else ' (no usage history)'
+    lines = [s]
+    for r in d.get('today') or []:
+        lines.append('Free today %s-%s%s' % (r['start'][11:16], r['end'][11:16], ' (live now)' if r['live_now'] else ''))
+    if d.get('today') == []:
+        lines.append('No free-electricity session today.')
+    return '\n'.join(lines)

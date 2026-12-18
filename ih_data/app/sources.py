@@ -15,7 +15,7 @@ SOURCES = {
                     holds='What is playing now: room, title, artist, playing or paused. Nothing playing = empty list. No album art, volume or controls.',
                     params=[], example='/data/playing', preview={}, option=''),
     'octopus': dict(title='Octopus free hours', source='Octopus Energy integration entities in Home Assistant, found by name, and the hourly usage statistics (read only, no outside call)', safe=True,
-                    holds='Token balance, free-hour slots on offer (code, start, end, token cost), booked free hours still to come, and mean hourly kWh per weekday and hour over 8 weeks. Facts only: it never books.',
+                    holds='Token balance, free-hour slots on offer (code, start, end, token cost), booked free hours still to come, the free-electricity sessions of today sessions (start, end, live now) and the next 14 days, and mean hourly kWh per weekday and hour over 8 weeks. Facts only: it never books.',
                     params=[], example='/data/octopus', preview={}, option=''),
     'fires': dict(title='Log-burner fires', source='Fire Advisor plugin of IH Jobs (the owner keeps the history; this only reads it)', safe=True,
                   holds='Every fire lit: start, end, room, room temperature before and after, outside temperature. Not who was at home.',

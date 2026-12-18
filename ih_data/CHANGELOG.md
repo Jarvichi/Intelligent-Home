@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.27.0] - 2026-12-18
+- The `octopus` topic gains today's free-electricity sessions (IH task #671; folds the free-session facts of PR 703 / task #671 into the octopus topic, so there is one topic and no `octopus_free`). New fields, read from the Octoplus free_electricity_session_events entity (found by name, attribute `events`): `today` (sessions starting today, Europe/London), `upcoming` (the next 14 days), `live_now`; each session has `start`, `end`, `minutes`, `live_now`. Fields that were already there are unchanged (the ih_jobs `octopus_booking` plugin is not affected); the free-session entity alone is now enough for an answer. The Sources tab shows a table of sessions and slots on offer. Read only, no outside call, no new secret.
+
 ## [0.26.0] - 2026-12-18
 - New topic `octopus` (IH PR 702): `GET /data/octopus` gives the Octoplus free-hour facts from the Octopus Energy integration in Home Assistant (entities found by name, read only, no outside call, no new secret): token balance, free-hour slots on offer (code, start, end, token_cost), number of booked free hours still to come, and the mean hourly kWh per weekday and hour over the last 8 weeks (long-term statistics, hours in the house time zone). Facts only: nothing is booked here; the ih_jobs `octopus_booking` plugin decides. No token sensor or event entity found gives 503 (last good answer served stale). A missing usage statistic gives `usage_ok: false` and an empty `usage`. Clients with a `client_topics` line must have `octopus` added before they can ask; no client is switched by this release.
 
