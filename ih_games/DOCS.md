@@ -38,7 +38,7 @@ Next to "Last played" a card shows one box: quest progress when the game's tool 
 
 ### PC games from Discord (`discord_presence`, 0.17.0)
 What a person plays on their PC, read from Discord's "Playing X" (the Discord desktop app detects PC games by itself).
-1. Discord developer portal, the bot (the House Bot), **Bot**, Privileged Gateway Intents: switch **Presence Intent** ON and save. Without it Discord refuses the connection (close code 4014) and the log says so.
+1. Discord developer portal, the bot, **Bot**, Privileged Gateway Intents: switch **Presence Intent** ON and save. Without it Discord refuses the connection (close code 4014) and the log says so.
 2. The person must share a server with the bot and have *Settings, Activity Privacy, Share your detected activity* ON.
 3. Options: `discord_presence_token` = the bot token; on the player add `discord_user_id` (their Discord user id); add `discord_presence` to `providers_enabled`; restart the add-on.
 Only the ids in `discord_user_id` are looked at, everybody else's presence is dropped on arrival. Only the game name is kept (data/presence_<player>.json, feed `discord_presence_<player>.json`). A session of 20 minutes or more becomes a "Played X for about N min" event; the live game is `current.now_playing`, and announcements to that person are held back while it is set.

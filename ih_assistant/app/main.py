@@ -1,7 +1,7 @@
 """Intelligent Home - Assistant - Personas (ih_assistant): transport, schedule and profile for several personas (stdlib only).
 The reply text is written elsewhere (the host); this add-on moves messages in and out, queues check-in events and keeps one
 SEPARATE datastore per persona. Dry-run by default."""
-import base64, binascii, datetime, hmac, json, logging, os, re, secrets, signal, sys, threading, time, uuid
+import base64, binascii, datetime, hmac, json, logging, os, re, secrets, shutil, signal, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.error, urllib.parse, urllib.request
 from urllib.parse import urlparse, parse_qs
@@ -28,7 +28,7 @@ import welcome as welcomemod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.42.0'
+VERSION = '0.50.0'
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -66,6 +66,14 @@ FACT_TIMEOUT_S = 5
 GIF_MAX_BYTES = 8 * 1024 * 1024
 GIF_CACHE_MAX = 300   # pictures kept for reuse; the oldest go first
 GIF_REUSE_CHANCE = 0.5
+GIF_REUSE_CHANCE_GOOD = 0.7   # 0.50.0: when a GIF the person marked good fits
+GIF_SENT_KEEP_S = 7 * 86400   # 0.50.0: message id -> GIF id is remembered this long (last GIF_SENT_MAX)
+GIF_SENT_MAX = 50
+GIF_WATCH_S = 86400           # 0.50.0: a sent GIF is checked for a thumbs reaction for 24 h (the newest 10)
+GIF_REPLY_WINDOW_S = 1800     # 0.50.0: "never again" / "use again" counts for the last GIF only within 30 min
+GIF_GOOD_EMOJI = ('\U0001F44D', '\u2764\ufe0f', '\u2764')
+GIF_BAD_EMOJI = ('\U0001F44E', '\u274C')
+GIF_REPLY_RE = re.compile(r'^\s*(never again|use again)\b', re.I)
 GIF_STOP = {'the', 'and', 'for', 'with', 'you', 'that', 'this', 'gif', 'your'}
 GIF_WORDS_MAX = 60
 ENTITY_RE = re.compile(r'^[a-z_]+\.[a-z0-9_]{1,80}$')
@@ -1103,6 +1111,10 @@ class Assistant:
             if str(m.get('author', {}).get('id')) != uid:
                 continue
             self.maybe_intro(key)
+            try:
+                self.gif_rate_last(key, m.get('content'))   # 0.50.0
+            except Exception as e:
+                self.log('persona %s: gif rating failed (%s)' % (key, type(e).__name__))
             ev = {'type': 'message', 'msg_id': m['id'], 'text': str(m.get('content') or ''),
                              'attachments': len(m.get('attachments') or []),
                              'files': [{'n': i, 'name': safe_name(a.get('filename')), 'size': int(a.get('size') or 0), 'type': str(a.get('content_type') or '')}
@@ -2378,9 +2390,17 @@ class Assistant:
             return []
 
     def gif_cache_save(self, items):
-        items = items[-GIF_CACHE_MAX:]
+        bad = [i for i in items if i.get('verdict') == 'bad']   # 0.50.0: a banned GIF stays listed for good (so GIPHY cannot bring it back)
+        items = [i for i in items if i.get('verdict') != 'bad'][-GIF_CACHE_MAX:] + bad
         d = os.path.join(self.data_dir, 'gifs')
-        keep = {i['file'] for i in items}
+        keep = {i['file'] for i in items if i.get('verdict') != 'bad' and i.get('file')}   # the picture file of a bad one is deleted
+        bak = os.path.join(self.data_dir, 'gif_cache.json.bak')
+        cur = os.path.join(self.data_dir, 'gif_cache.json')
+        if os.path.exists(cur) and not os.path.exists(bak):
+            try:
+                shutil.copyfile(cur, bak)   # 0.50.0: one backup before the first write by the version that has verdicts
+            except OSError:
+                pass
         try:
             for f in os.listdir(d):
                 if f not in keep:
@@ -2416,10 +2436,12 @@ class Assistant:
             if not asked and now - float(st.state().get('last_gif') or 0) < gap:
                 return 'skipped: too soon'
             cache = self.gif_cache()
-            fitting = [i for i in cache if self.gif_fits(tokens, i) and os.path.exists(os.path.join(self.data_dir, 'gifs', i['file']))]
+            fitting = [i for i in cache if i.get('verdict') != 'bad' and i.get('file') and self.gif_fits(tokens, i) and os.path.exists(os.path.join(self.data_dir, 'gifs', i['file']))]
+            weighted = [j for i in fitting for j in ([i, i] if i.get('verdict') == 'good' else [i])]   # 0.50.0: a good one counts double
+            chance = GIF_REUSE_CHANCE_GOOD if any(i.get('verdict') == 'good' for i in fitting) else GIF_REUSE_CHANCE
             item, how = None, 'new'
-            if fitting and self.rng() < GIF_REUSE_CHANCE:
-                item, how = fitting[int(self.rng() * len(fitting)) % len(fitting)], 'reused'
+            if fitting and self.rng() < chance:
+                item, how = weighted[int(self.rng() * len(weighted)) % len(weighted)], 'reused'
             elif self.opts.get('giphy_api_key'):
                 try:
                     item = self.gif_fetch(words, tokens, cache)
@@ -2432,11 +2454,68 @@ class Assistant:
             if not self.discord[key].send_file(self._channel(key), os.path.join(self.data_dir, 'gifs', item['file'])):
                 return 'send failed'
             st.update_state(lambda s: s.__setitem__('last_gif', now))
+            self.gif_remember_sent(key, item['id'], now)
             self.log('persona %s: gif sent (%s)' % (key, how))
             return 'sent (%s)' % how
         except Exception as e:
             self.log('persona %s: gif failed (%s)' % (key, type(e).__name__))
             return 'failed'
+
+    def gif_remember_sent(self, key, gid, now):
+        """0.50.0: remember which GIF a Discord message was (last GIF_SENT_MAX, GIF_SENT_KEEP_S) so a reaction or a reply can rate it;
+        the message is also watched for reactions."""
+        mid = getattr(self.discord.get(key), 'last_file_id', None)
+        if not mid:
+            return
+        def add(s):
+            g = [x for x in s.get('gif_sent', []) if now - x['ts'] < GIF_SENT_KEEP_S][-(GIF_SENT_MAX - 1):]
+            g.append({'msg_id': str(mid), 'gif': gid, 'ts': now}); s['gif_sent'] = g
+        self.stores[key].update_state(add)
+
+    def gif_verdict_set(self, gid, verdict):
+        """0.50.0: good / bad / clear for one GIF id. A bad id that is not cached yet is added as a stub so GIPHY cannot bring it back.
+        -> (http code, body)."""
+        if verdict not in ('good', 'bad', 'clear') or not re.fullmatch(r'[A-Za-z0-9]{3,40}', str(gid or '')):
+            return 400, {'ok': False, 'why': 'gif id and verdict (good, bad or clear) needed'}
+        with self.__dict__.setdefault('_gif_lock', threading.RLock()):
+            cache = self.gif_cache()
+            item = next((i for i in cache if i['id'] == gid), None)
+            if item is None:
+                if verdict != 'bad':
+                    return 404, {'ok': False, 'why': 'GIF not in the cache'}
+                item = {'id': gid, 'file': '', 'tokens': []}; cache.append(item)
+            if verdict == 'clear':
+                item.pop('verdict', None)
+            else:
+                item['verdict'] = verdict
+            self.gif_cache_save(cache)
+        return 200, {'ok': True, 'id': gid, 'verdict': None if verdict == 'clear' else verdict}
+
+    def gif_ratings(self):
+        c = self.gif_cache()
+        return 200, {'ok': True, 'count': len(c), 'good': [{'id': i['id'], 'tokens': i.get('tokens', [])} for i in c if i.get('verdict') == 'good'],
+                     'bad': [{'id': i['id'], 'tokens': i.get('tokens', [])} for i in c if i.get('verdict') == 'bad'],
+                     'unrated': [{'id': i['id'], 'tokens': i.get('tokens', [])} for i in c if not i.get('verdict')]}
+
+    def gif_rate_message(self, key, msg_id, verdict):
+        """0.50.0: rate the GIF that was sent as Discord message msg_id. -> True if it was one of ours."""
+        now = self.clock()
+        for x in self.stores[key].state().get('gif_sent', []):
+            if x['msg_id'] == str(msg_id) and now - x['ts'] < GIF_SENT_KEEP_S:
+                self.gif_verdict_set(x['gif'], verdict)
+                self.log('persona %s: gif rated %s' % (key, verdict))
+                return True
+        return False
+
+    def gif_rate_last(self, key, text):
+        """0.50.0: a reply 'never again' / 'use again' rates the last GIF sent, if that was within GIF_REPLY_WINDOW_S."""
+        m = GIF_REPLY_RE.match(str(text or ''))
+        if not m:
+            return False
+        sent = self.stores[key].state().get('gif_sent', [])
+        if not sent or self.clock() - sent[-1]['ts'] > GIF_REPLY_WINDOW_S:
+            return False
+        return self.gif_rate_message(key, sent[-1]['msg_id'], 'bad' if m.group(1).lower() == 'never again' else 'good')
 
     def gif_fetch(self, words, tokens, cache):
         """Search GIPHY, download one picture into the cache. -> the cache item, or None."""
@@ -2445,7 +2524,10 @@ class Assistant:
         with opener('https://api.giphy.com/v1/gifs/search?' + q, timeout=10) as r:
             data = json.load(r).get('data') or []
         cands = []
+        banned = {i['id'] for i in cache if i.get('verdict') == 'bad'}
         for g in data[:5]:
+            if str(g.get('id', '')) in banned:
+                continue   # 0.50.0: marked bad, never again
             im = (g.get('images') or {})
             url = ((im.get('downsized') or im.get('original') or {}).get('url') or '')
             if re.fullmatch(r'[A-Za-z0-9]{3,40}', str(g.get('id', ''))) and re.match(r'https://[a-z0-9.\-]*giphy\.com/', url):
@@ -3021,6 +3103,8 @@ class Assistant:
         s0 = st.state()
         asks = [a for a in s0.get('asks', []) if now - a['ts'] < ASK_KEEP_S]
         asks += [a for a in s0.get('watch', []) if now - a['ts'] < WATCH_KEEP_S and a['msg_id'] not in {x['msg_id'] for x in asks}]
+        gifs = {x['msg_id']: x for x in s0.get('gif_sent', []) if now - x['ts'] < GIF_WATCH_S}   # 0.50.0
+        asks += [{'msg_id': m, 'ts': x['ts']} for m, x in list(gifs.items())[-10:] if m not in {a['msg_id'] for a in asks}]
         if not asks or now - s0.get('react_at', 0) < self.react_every(key):
             return 0
         st.update_state(lambda s: s.__setitem__('react_at', now))
@@ -3038,6 +3122,9 @@ class Assistant:
                     k = '%s:%s' % (a['msg_id'], name)
                     cur.add(k)
                     if k not in seen:
+                        if a['msg_id'] in gifs and (e['name'] in GIF_GOOD_EMOJI or e['name'] in GIF_BAD_EMOJI):
+                            self.gif_rate_message(key, a['msg_id'], 'good' if e['name'] in GIF_GOOD_EMOJI else 'bad')   # 0.50.0: a rating, not a chat event
+                            continue
                         st.append_event({'type': 'reaction', 'msg_id': a['msg_id'], 'emoji': e['name']}); added += 1
         st.update_state(lambda s: s.__setitem__('react_seen', sorted(cur)[-100:]))
         return added
@@ -3349,6 +3436,15 @@ def make_handler(app):
                 return self._send(200, app.status())
             if method == 'GET' and parts == ['hearth', 'preview']:
                 return self._send(*app.hearth_preview((parse_qs(u.query).get('event') or ['armed'])[0]))
+            if method == 'GET' and parts == ['gif', 'ratings']:
+                return self._send(*app.gif_ratings())
+            if method == 'POST' and len(parts) == 3 and parts[0] == 'gif' and parts[2] == 'verdict':
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    gb = json.loads(self.rfile.read(n) or b'{}') if n <= 4096 else {}
+                except ValueError:
+                    gb = {}
+                return self._send(*app.gif_verdict_set(parts[1], str((gb or {}).get('verdict', ''))))
             if len(parts) < 3 or parts[0] != 'persona' or parts[1] not in app.stores:
                 return self._send(404, {'ok': False})
             key, act = parts[1], parts[2]

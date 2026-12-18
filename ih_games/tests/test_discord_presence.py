@@ -5,7 +5,7 @@ import dgateway_base as G
 from providers import discord_presence as P
 from jobs import common
 
-PLAYER = {"key": "rob", "discord_user_id": "111"}
+PLAYER = {"key": "p1", "discord_user_id": "111"}
 T0 = datetime.datetime(2026, 11, 27, 20, 0, tzinfo=datetime.timezone.utc)
 
 
@@ -53,15 +53,15 @@ class TrackerAndProviderTests(unittest.TestCase):
             self.assertFalse(tr.update("222", "Doom"))
             self.assertTrue(tr.update("111", "Doom"))
             self.assertFalse(tr.update("111", "Doom"))
-            f = json.load(open(os.path.join(d, "presence_rob.json")))
+            f = json.load(open(os.path.join(d, "presence_p1.json")))
             self.assertEqual((f["game"], f["since"]), ("Doom", T0.isoformat(timespec="seconds")))
-            self.assertEqual(os.listdir(d), ["presence_rob.json"])
+            self.assertEqual(os.listdir(d), ["presence_p1.json"])
 
     def run_provider(self, d, game, minute):
-        json.dump({"game": game}, open(os.path.join(d, "presence_rob.json"), "w"))
+        json.dump({"game": game}, open(os.path.join(d, "presence_p1.json"), "w"))
         ctx = common.Ctx(dry=True, log=lambda m: None, data_dir=d, opts={})
         P.run(ctx, PLAYER, now=T0 + datetime.timedelta(minutes=minute))
-        return json.load(open(os.path.join(d, "feeds", "discord_presence_rob.json")))
+        return json.load(open(os.path.join(d, "feeds", "discord_presence_p1.json")))
 
     def test_long_session_becomes_an_event_short_one_does_not(self):
         with tempfile.TemporaryDirectory() as d:
@@ -77,14 +77,14 @@ class TrackerAndProviderTests(unittest.TestCase):
     def test_no_user_id_or_no_listener_file_changes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             ctx = common.Ctx(dry=True, log=lambda m: None, data_dir=d, opts={})
-            P.run(ctx, {"key": "rob"}, now=T0)
+            P.run(ctx, {"key": "p1"}, now=T0)
             P.run(ctx, PLAYER, now=T0)
             self.assertFalse(os.path.exists(os.path.join(d, "feeds")))
 
     def test_start_needs_a_token_and_a_watched_player(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(D.start(d, [PLAYER], ""))
-            self.assertIsNone(D.start(d, [{"key": "rob"}], "tok"))
+            self.assertIsNone(D.start(d, [{"key": "p1"}], "tok"))
 
 
 if __name__ == "__main__":

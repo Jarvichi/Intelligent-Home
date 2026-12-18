@@ -1,7 +1,10 @@
 # Changelog
 
-## [0.25.1] - 2026-12-17
+## [0.25.2] - 2026-12-18
 - New game tool `tribes_of_midgard` (task #161): the game card shows Steam achievements earned out of the game's total (Steam app 858820). Read-only; uses the existing `steam_api_key` and the player's `steam_id` or `steam_profile_url`; needs public Steam game details. Only earned achievement names are kept, so unearned ones (which can name bosses) are never shown. No quest list and no save-file reading: no verifiable source exists.
+
+## [0.25.1] - 2026-12-17
+- Privacy clean-up (task #629): personal names removed from comments, docs and test fixtures. No behaviour change.
 
 ## [0.25.0] - 2026-12-16
 - Held game reports no longer sound fresh (task #541). Facts sent to the persona now carry `age_minutes` and a plain `when` phrase ("last night", "earlier this evening", ...); if the report is older than 90 minutes the fallback `suggested_text` gets a "(last night)" style prefix.

@@ -53,6 +53,19 @@ def pairs(items):
     return out
 
 
+def firm_people(opts):
+    """{room: {people}} from option bssid_firm_people ('room=person'; repeat the room for several people).
+    Only these people are placed in that room by its Wi-Fi node; anyone else on that node is a weak reading."""
+    out = {}
+    for item in opts.get('bssid_firm_people') or []:
+        if isinstance(item, str) and '=' in item:
+            room, who = item.split('=', 1)
+            room, who = valid_room(room), who.strip().lower()
+            if room and who:
+                out.setdefault(room, set()).add(who)
+    return out
+
+
 def valid_room(value):
     room = slug(value)
     return room if room and len(room) <= 64 and room not in ('unknown', 'unavailable', 'none', 'home', 'not_home') else None
@@ -281,7 +294,7 @@ def room_context(states, opts):
     return result
 
 
-def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None, source_kinds=None, rooms=None, switches=None, adj=None):
+def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None, source_kinds=None, rooms=None, switches=None, adj=None, firm=None):
     """-> dict {person, home, room, confidence, evidence, age_s, text}. Pure function."""
     rooms = rooms or ROOMS
     name = person.capitalize()
@@ -301,12 +314,19 @@ def decide(person, homes, motion, wifi, window_s, wifi_available, wifi_ages=None
         ev.append({'kind': 'wifi_node', 'room': wroom, 'age_s': wifi_age, 'detail': 'phone connected to this room\'s Wi-Fi node; sticky, so it may lag behind the person'})
         # Fresher motion beats a sticky reading: in a room linked to the node's room, or anywhere once the reading is stale (> 2 windows).
         stale = wifi_age > 2 * window_s
+        # Weak node: this room's node has a firm-people list and this person is not on it (bssid_firm_people).
+        weak_node = bool(firm and firm.get(wroom) and person not in firm[wroom])
         alone_home = all(h is False for q, h in homes.items() if q != person)
         # Most recent data wins (owner rule, 1 Dec 2026). When the person is the only one home, any motion newer than the Wi-Fi reading
         # beats it, in any room and even after the recent window has passed (the phone only reports when its app wakes).
         # With others home motion cannot say who moved, so the old rule stays: the window, and a linked room unless the reading is stale.
         pool = sorted(motion.items(), key=lambda x: x[1]) if alone_home else recent
-        newer = [(r, a) for r, a in pool if r != wroom and a < wifi_age and (alone_home or stale or not adj or r in adj.get(wroom, ()))]
+        newer = [(r, a) for r, a in pool if r != wroom and a < wifi_age and (weak_node or alone_home or stale or not adj or r in adj.get(wroom, ()))]
+        if weak_node and not newer:
+            # Last resort only: nothing newer anywhere (motion or a bedside lamp), and the node room itself is not this person's firm room.
+            ev[-1]['detail'] += '; this person is not listed as firm for that room, so it is only a weak sign'
+            return {'person': person, 'home': True, 'room': None, 'confidence': 'weak', 'evidence': ev, 'age_s': wifi_age,
+                    'text': '%s: home, probably upstairs, room unclear (on the %s Wi-Fi node %s, but that node is not a sure sign for them).' % (name, nice(wroom), mins(wifi_age))}
         if newer:
             room, age = newer[0]
             ev.append({'kind': 'motion', 'entity': rooms.get(room, ''), 'room': room, 'age_s': int(age), 'detail': 'someone, not who; newer than the Wi-Fi node reading'})
@@ -779,7 +799,11 @@ class Engine:
                 if t is not None:
                     self.changed[person] = t
         homes = {p: home_state(states, p, self.switches) for p in self.people}
-        people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches, adjacency(self.opts)) for p in self.people}
+        people = {p: decide(p, homes, motion, signals, self.window_s(), available, ages, kinds, rooms, self.switches, adjacency(self.opts), firm_people(self.opts)) for p in self.people}
+        # A weak node reading (person not firm for that node's room) must not seed last-known position, stay-put or the odds: drop it as a signal.
+        for p, a in people.items():
+            if kinds.get(p) == 'wifi_node' and a['room'] is None and a['confidence'] == 'weak':
+                signals.pop(p, None); ages.pop(p, None); kinds.pop(p, None)
         for a in people.values():
             for e in a['evidence']:
                 if e.get('kind') == 'motion' and e.get('room') in light_rooms:
