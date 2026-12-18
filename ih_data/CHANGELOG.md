@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.25.0] - 2026-12-17
+- New topic `playing` (IH task #663): `GET /data/playing` says what is playing now on the house speakers (HomePods) from their Home Assistant media players: room, title, artist, playing or paused. Read only, no outside call, no new secret. A fixed list of speakers with a room name (the duplicate kitchen, dining room and snug entities are not read); idle, off and unavailable speakers are left out; nothing playing gives an empty list. No album art, volume or controls. Text form (`?format=text`) gives lines like "Kitchen: Title by Artist". Same contract as the other topics (30 s cache, last good answer served stale when no speaker can be read). Clients with a `client_topics` line must have `playing` added to it before they can ask (403 otherwise); no client is switched by this release.
+
 ## [0.24.0] - 2026-12-16
 - New topic `parcels` (IH task #641): `GET /data/parcels` lists the parcels on the way from the Evri sensors in Home Assistant (found by name pattern, read only, no outside call, no new secret). Per parcel: status, expected date or window, last update, delivered flag. Tracking numbers and addresses are never returned. Same contract as the other topics (30 s cache, last good answer served stale up to 6 h when every Evri sensor is unavailable), and it shows on the health card. Only clients named in the new option `parcels_clients` (default nobody) may ask (403 otherwise). No client is switched: nothing tracks parcels through the hub yet.
 
