@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.27.0] - 2026-12-24
+- New game tool `xcom2` (XCOM 2, task #186): hand-ticked campaign-phase checklist (early, middle, late, final stretch) plus optional counts for soldiers lost and campaign month, ticked in chat. Names are spoiler-free; the list is not verified in game. No automatic campaign tracking (no API, saves stay on the PC). Play time stays automatic from the Steam feed when it covers the player. Achievement names are not shown.
+
 ## [0.26.0] - 2026-12-21
 - Sam & Max 103 (The Mole, the Mob and the Meatball) achievements-left note (task #698). When the game leaves "now playing" and at least one achievement unlocked during that session, the Steam provider adds one `achievements_left` event ("N achievements left: ..."). Locked list = Steam schema minus unlocked; hidden ones are only counted. No new API calls, no AI. The orchestrator sends it like other messages (quiet hours, dry-run default and daily limits still apply). Other games are unaffected.
 
