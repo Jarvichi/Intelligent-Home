@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.12.0] - 2026-12-18
+- 3D floor plan: new **Details** switch in the View panel (off by default, remembered per device). It draws furniture outlines, light dots (yellow when the room has a light on) and interior door swings on the floor slabs. Data is an optional `details` list per floor in the floor plan file (see `floorplan.default.json`); missing or bad entries are ignored and the 3D view looks exactly as before.
+
 ## [0.11.0] - 2026-12-15
 - Family (non-admin) users can open IH · House (`panel_admin: false`, like IH Shopping). The add-on asks Home Assistant who is an admin (`config/auth/list`, cached 60 s; anything unclear counts as not admin).
 - Family users can look but not change: the spare-stock - and + buttons are greyed out with "Only an admin can change this", and `POST /api/battery/stock` answers 403 for them. The Networks tab is admin only. `/api/house` now carries `me.admin`.

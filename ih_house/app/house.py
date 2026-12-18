@@ -407,6 +407,40 @@ def valid_plan(plan):
     return plan
 
 
+def clean_details(items, limit=400):
+    """Optional per-floor 3D detail shapes (furniture, lights, interior doors), as plain numbers only. Anything malformed is dropped, never raised.
+    furniture: {kind, x, y, w, h} or {kind, points: [[x,y],...]}; light: {kind, x, y, room?}; door: {kind, x1, y1, x2, y2, swing: 1|-1} (x1,y1 is the hinge)."""
+    def nums(d, keys):
+        try:
+            v = [float(d[k]) for k in keys]
+        except (KeyError, TypeError, ValueError):
+            return None
+        return v if all(abs(x) < 100000 and x == x for x in v) else None
+    out = []
+    for it in (items if isinstance(items, list) else [])[:limit]:
+        if not isinstance(it, dict):
+            continue
+        kind = it.get('kind')
+        if kind == 'furniture':
+            if isinstance(it.get('points'), list):
+                pts = [nums({'x': q[0], 'y': q[1]}, ('x', 'y')) if isinstance(q, (list, tuple)) and len(q) == 2 else None for q in it['points'][:24]]
+                if len(pts) >= 3 and all(pts):
+                    out.append({'kind': kind, 'points': pts})
+            else:
+                v = nums(it, ('x', 'y', 'w', 'h'))
+                if v and v[2] > 0 and v[3] > 0:
+                    out.append({'kind': kind, 'x': v[0], 'y': v[1], 'w': v[2], 'h': v[3]})
+        elif kind == 'light':
+            v = nums(it, ('x', 'y'))
+            if v:
+                out.append({'kind': kind, 'x': v[0], 'y': v[1], 'room': str(it.get('room') or '')[:60]})
+        elif kind == 'door':
+            v = nums(it, ('x1', 'y1', 'x2', 'y2'))
+            if v and (v[0], v[1]) != (v[2], v[3]):
+                out.append({'kind': kind, 'x1': v[0], 'y1': v[1], 'x2': v[2], 'y2': v[3], 'swing': -1 if it.get('swing') == -1 else 1})
+    return out
+
+
 def load_plan(read_override, read_default):
     """The override file if it parses and is valid, otherwise the shipped default. Each argument is a callable returning text (or raising)."""
     for reader in (read_override, read_default):
@@ -585,7 +619,7 @@ def floor_payload(heating, where, batteries, by_id=None, areas=None, plan=None):
             if opens[str(o['id'])]['open'] or opens[str(o['id'])]['unlocked']:
                 what = 'open' if opens[str(o['id'])]['open'] else 'unlocked'
                 notes.append({'room': o.get('room'), 'kind': what if what == 'unlocked' else 'open', 'text': '%s is %s.' % (str(o.get('name') or o['id'])[:50], what)})
-    shown = {'floors': [{'slug': f['slug'], 'title': f['title'], 'svg': f['svg']} for f in (plan or {}).get('floors') or []],
+    shown = {'floors': [{'slug': f['slug'], 'title': f['title'], 'svg': f['svg'], 'details': clean_details(f.get('details'))} for f in (plan or {}).get('floors') or []],
              'rooms': {k: {'name': str(rc.get('name') or k)[:40], 'label': rc.get('label')} for k, rc in plan_rooms.items()}}
     return {'available': bool(rooms), 'rooms': rooms, 'notes': notes[:30], 'people_home': len(home), 'people_placed': placed, 'plan': shown, 'openings': opens}
 

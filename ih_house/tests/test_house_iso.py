@@ -139,6 +139,29 @@ class Iso(unittest.TestCase):
         self.assertEqual(out, [5] * 5)
 
 
+@unittest.skipUnless(shutil.which('node'), 'node not installed')
+class Details(unittest.TestCase):
+    def test_shapes(self):
+        r = node('I.detailShapes([{kind:"furniture",x:0,y:0,w:10,h:5},{kind:"furniture",points:[[0,0],[1,0]]},{kind:"light",x:3,y:4,room:"k"},{kind:"door",x1:0,y1:0,x2:10,y2:0,swing:1},{kind:"door",x1:1,y1:1,x2:1,y2:1},{kind:"x"},null])')
+        self.assertEqual([s['kind'] for s in r], ['furniture', 'light', 'door'])
+        self.assertEqual(len(r[0]['pts']), 4)
+        d = r[2]
+        self.assertAlmostEqual(d['leaf'][0], 0, 5); self.assertAlmostEqual(d['leaf'][1], 10, 5)   # quarter turn from the closed position
+
+    def test_not_a_list(self):
+        self.assertEqual(node('I.detailShapes("x")'), [])
+
+    def test_default_plan_details_clean(self):
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+        import house
+        plan = json.load(open(PLAN))
+        items = plan['floors'][0]['details']
+        self.assertEqual(len(house.clean_details(items)), len(items))
+        self.assertEqual(house.clean_details([{'kind': 'light', 'x': 'a', 'y': 1}, 5, {'kind': 'furniture', 'x': 1, 'y': 1, 'w': 0, 'h': 2}]), [])
+        self.assertEqual(house.clean_details('bad'), [])
+
+
 if __name__ == '__main__':
     unittest.main()
 
