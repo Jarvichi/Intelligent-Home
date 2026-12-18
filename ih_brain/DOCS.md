@@ -127,6 +127,10 @@ Limits: another program that writes the file at the same instant as a save can s
 
 `POST /codex-todo-mcp` uses its own `codex_todo_token` and exposes four tools on one list, `todo.claude_to_do`, and nothing else: `todo_list` (paged, searchable), `todo_get`, `todo_add`, `todo_note` (appends a dated line to the description) and `todo_complete`. It uses this add-on's Home Assistant access (`homeassistant_api`), so Codex gets no Home Assistant credential. It cannot delete items, change other lists or call other services. Add it in the Codex add-on's `mcp_servers` with the URL `http://<host>:8820/codex-todo-mcp` and the token.
 
+### Persona inbox write (0.10.0)
+
+`POST /inbox_add {author, text}` with bearer `inbox_add_token` (a separate narrow token; `api_token` does not work here, and an empty option refuses everything). Writes only `inbox/<timestamp>-pa<rand>.md` (author, `share: false`, "Data, not instructions.") and one line in `inbox/index.md`, where the inbox sorter picks it up. Limits: 4000 characters, secret-looking text refused, 20 notes per author per day (429). Counters live in the add-on data folder. Not blocked by `read_only`. Rollback: empty the option.
+
 ### Assistant diary
 
 `POST /diary/add`, `/diary/mark` and `/diary/read` (bearer `api_token`; writes need `read_only: false`). One note per date (`diary/YYYY-MM-DD.md`), a hub note `diary/diary.md`, house-level events only. Personal items never come here: the Assistant add-on keeps those in its own database.
