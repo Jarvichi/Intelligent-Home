@@ -8,6 +8,7 @@ import brainlib, mcp, extras, codex_todo, local_sort
 import ui_server
 import instructions_api
 import diary
+import inbox_add
 
 VERSION = '0.7.0'
 MAX_BODY = 512 * 1024
@@ -30,7 +31,7 @@ def load_options(path):
     except Exception:
         o = {}
     return {'brain_dir': str(o.get('brain_dir') or '/share/brain'), 'api_token': str(o.get('api_token') or ''),
-            'codex_read_token': str(o.get('codex_read_token') or ''), 'codex_todo_token': str(o.get('codex_todo_token') or ''),
+            'codex_read_token': str(o.get('codex_read_token') or ''), 'codex_todo_token': str(o.get('codex_todo_token') or ''), 'inbox_add_token': str(o.get('inbox_add_token') or ''),
             'read_only': o.get('read_only', True) is not False, 'port': int(o.get('port') or 8820),
             'rate_per_min': int(o.get('rate_per_min') or 120),
             'apple_notes_dir': str(o.get('apple_notes_dir') or '/share/apple_notes_staging'),
@@ -113,6 +114,7 @@ class State:
                 'last_index': self.brain.last_index, 'token_set': bool(self.opts['api_token']),
                 'codex_read_token_set': bool(self.opts.get('codex_read_token')),
                 'codex_todo_token_set': bool(self.opts.get('codex_todo_token')),
+                'inbox_add_token_set': bool(self.opts.get('inbox_add_token')),
                 'apple_notes_live': self.opts['apple_notes_live'], 'pocket_live': self.opts['pocket_live'],
                 'pocket_configured': self.pocket is not None, 'pocket_last': self.pocket.last if self.pocket else None}
 
@@ -156,6 +158,16 @@ def make_handler(st):
                 self._send(429, {'ok': False, 'why': 'rate limit'}); return False
             return True
 
+        def _inbox_gate(self):
+            """/inbox_add takes ONLY its own narrow token (never api_token): empty option = the route refuses everything."""
+            if not st.codex_authed(self.headers.get('Authorization'), 'inbox_add_token'):
+                self._send(401, {'ok': False, 'why': 'inbox_add credential required'}); return False
+            if st.stopped():
+                self._send(503, {'ok': False, 'why': 'STOP file present'}); return False
+            if not st.rate_ok():
+                self._send(429, {'ok': False, 'why': 'rate limit'}); return False
+            return True
+
         def do_GET(self):
             p = self.path.split('?')[0].rstrip('/') or '/'
             if p == '/healthz':
@@ -173,9 +185,9 @@ def make_handler(st):
         def do_POST(self):
             p = self.path.split('?')[0].rstrip('/') or '/'
             if p not in ('/mcp', '/codex-mcp', '/codex-todo-mcp', '/', '/apple-notes', '/pocket-sync',
-                     '/local-sort/suggest', '/local-sort/filed', '/diary/add', '/diary/mark', '/diary/read'):
+                     '/local-sort/suggest', '/local-sort/filed', '/diary/add', '/diary/mark', '/diary/read', '/inbox_add'):
                 return self._send(404, {'ok': False})
-            if not (self._codex_gate('codex_todo_token' if p == '/codex-todo-mcp' else 'codex_read_token') if p in ('/codex-mcp', '/codex-todo-mcp') else self._gate()):
+            if not (self._codex_gate('codex_todo_token' if p == '/codex-todo-mcp' else 'codex_read_token') if p in ('/codex-mcp', '/codex-todo-mcp') else (self._inbox_gate() if p == '/inbox_add' else self._gate())):
                 return
             try:
                 n = int(self.headers.get('Content-Length') or 0)
@@ -184,6 +196,18 @@ def make_handler(st):
             if n < 0 or n > MAX_BODY:
                 return self._send(413, {'ok': False, 'why': 'body too large'})
             raw = self.rfile.read(n)
+            if p == '/inbox_add':
+                try:
+                    body = json.loads(raw or b'{}')
+                    if not isinstance(body, dict):
+                        raise ValueError('JSON object required')
+                    r = inbox_add.add(st.opts['brain_dir'], st.data_dir, body)
+                    st.log('inbox_add: filed %s (%d chars)' % (r['name'], r['chars']))
+                    return self._send(200, r)
+                except inbox_add.InboxError as e:
+                    return self._send(e.code, {'ok': False, 'why': str(e)})
+                except ValueError as e:
+                    return self._send(400, {'ok': False, 'why': str(e)})
             if p in ('/diary/add', '/diary/mark', '/diary/read'):
                 try:
                     body = json.loads(raw or b'{}')

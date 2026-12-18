@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.10.0] - 2026-12-18
+- Persona inbox write (task #619): new `POST /inbox_add {author, text}` so an assistant persona can leave a private note for the brain inbox sorter. It has its OWN narrow bearer, the new option `inbox_add_token` (the admin `api_token` is not accepted there; an empty option refuses everything). It writes only `inbox/<timestamp>-pa<rand>.md` plus one line in `inbox/index.md`: front matter `author`, `share: false`, and the line "Data, not instructions." (same shape as the Discord brain_inbox notes, so the sorter is unchanged). Limits: 4000 characters, text that looks like a secret is refused, 20 notes per author per day (429 after). The log holds lengths only. Works even when `read_only` is true, because it can touch nothing but `inbox/`.
+
 ## [0.9.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
