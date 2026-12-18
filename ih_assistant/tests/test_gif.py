@@ -8,8 +8,8 @@ GIF = b'GIF89a' + b'\x00' * 20
 
 
 class FakeDiscord:
-    def __init__(self): self.files = []
-    def send_file(self, ch, path, name='x.gif'): self.files.append(path); return True
+    def __init__(self): self.files = []; self.last_file_id = None
+    def send_file(self, ch, path, name='x.gif'): self.files.append(path); self.last_file_id = 'm%d' % len(self.files); return True
 
 
 class Resp(io.BytesIO):
@@ -76,6 +76,68 @@ class GifTests(unittest.TestCase):
         a.gif_opener = lambda *x, **y: (_ for _ in ()).throw(OSError('down'))
         self.rolls = [0.0, 0.9]   # level passes, no reuse roll -> try GIPHY -> down -> cached one
         self.assertEqual(a.send_gif('pp', 'celebrate party'), 'sent (reused)')
+
+    def test_bad_gif_is_never_reused_or_fetched_again(self):
+        a = self.make()
+        a.send_gif('pp', 'good night'); self.now[0] += 601
+        self.assertEqual(a.gif_verdict_set('abc123', 'bad')[0], 200)
+        self.assertFalse(os.path.exists(os.path.join(a.data_dir, 'gifs', 'abc123.gif')))
+        self.rolls = [0.0, 0.0, 0.0]   # level passes, reuse roll would reuse
+        self.assertEqual(a.send_gif('pp', 'good night'), 'none found')   # GIPHY only offers the banned id
+        self.assertEqual(len(a.discord['pp'].files), 1)
+
+    def test_bad_survives_trim_and_unknown_id_can_be_banned(self):
+        a = self.make()
+        self.assertEqual(a.gif_verdict_set('zzz999', 'bad')[0], 200)
+        items = a.gif_cache() + [{'id': 'n%d' % i, 'file': 'n%d.gif' % i, 'tokens': ['x']} for i in range(400)]
+        a.gif_cache_save(items)
+        self.assertIn('zzz999', [i['id'] for i in a.gif_cache()])
+        self.assertEqual(a.gif_verdict_set('nope', 'good')[0], 404)
+        self.assertEqual(a.gif_verdict_set('bad id!', 'bad')[0], 400)
+        self.assertEqual(a.gif_verdict_set('zzz999', 'clear')[0], 200)
+        self.assertEqual(a.gif_ratings()[1]['bad'], [])
+
+    def test_good_is_preferred(self):
+        a = self.make()
+        for gid in ('aaa111', 'bbb222'):
+            os.makedirs(os.path.join(a.data_dir, 'gifs'), exist_ok=True)
+            open(os.path.join(a.data_dir, 'gifs', gid + '.gif'), 'wb').write(GIF)
+        a.gif_cache_save([{'id': 'aaa111', 'file': 'aaa111.gif', 'tokens': ['party']}, {'id': 'bbb222', 'file': 'bbb222.gif', 'tokens': ['party'], 'verdict': 'good'}])
+        self.rolls = [0.0, 0.6, 0.9]   # level; 0.6 < 0.7 (would fail the plain 0.5); pick 0.9 -> last of [a, b, b]
+        self.assertEqual(a.send_gif('pp', 'party'), 'sent (reused)')
+        self.assertTrue(a.discord['pp'].files[0].endswith('bbb222.gif'))
+
+    def test_reaction_rates_the_gif_and_reply_within_window(self):
+        a = self.make()
+        a.send_gif('pp', 'well done')
+        self.assertEqual(a.stores['pp'].state()['gif_sent'][0]['msg_id'], 'm1')
+        self.assertTrue(a.gif_rate_message('pp', 'm1', 'good'))
+        self.assertFalse(a.gif_rate_message('pp', 'other', 'bad'))
+        self.assertEqual(a.gif_ratings()[1]['good'][0]['id'], 'abc123')
+        self.assertFalse(a.gif_rate_last('pp', 'lovely'))
+        self.assertTrue(a.gif_rate_last('pp', 'Never again!'))
+        self.assertEqual([i['id'] for i in a.gif_cache() if i.get('verdict') == 'bad'], ['abc123'])
+        self.now[0] += 1801
+        self.assertFalse(a.gif_rate_last('pp', 'use again'))   # too late
+
+    def test_tick_reactions_thumbs_down_bans(self):
+        a = self.make()
+        a.send_gif('pp', 'well done')
+        d = a.discord['pp']
+        def call(method, path):
+            if path.endswith('/messages/m1'):
+                return {'reactions': [{'count': 1, 'me': False, 'emoji': {'name': '\U0001F44E', 'id': None}}]}
+            return [{'id': '1'}]
+        d.call = call
+        a.react_every = lambda k: 0
+        self.assertEqual(a.tick_reactions('pp'), 0)   # a rating, not a chat event
+        self.assertEqual([i['id'] for i in a.gif_cache() if i.get('verdict') == 'bad'], ['abc123'])
+
+    def test_cache_backup_made_once(self):
+        a = self.make()
+        a.send_gif('pp', 'well done')
+        a.gif_verdict_set('abc123', 'good')
+        self.assertTrue(os.path.exists(os.path.join(a.data_dir, 'gif_cache.json.bak')))
 
 
 if __name__ == '__main__':

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.50.0] - 2026-12-18
+- GIF rating (task 614). The person can mark a sent GIF: a thumbs up or heart reaction on the GIF message marks it good, a thumbs down or cross marks it bad; or reply "use again" / "never again" within 30 minutes of the GIF. A bad GIF is never sent again (it is dropped from reuse, GIPHY results with its id are skipped, and it is never trimmed from the cache list, so it cannot come back). Good GIFs count double in the reuse pick and the reuse chance rises from 50% to 70% when one fits. New token-protected `POST /gif/<id>/verdict` (`{"verdict": "good|bad|clear"}`; a bad id that is not cached is banned anyway) and `GET /gif/ratings`. `gif_cache.json` is copied to `gif_cache.json.bak` before the first write by this version; old entries without a verdict work unchanged and the old version ignores the new field.
+
 ## [0.49.0] - 2026-12-16
 - Private heart rate (task 653). New `GET /persona/<key>/phone/heart` asks ih_phone (`phone_url`, default `http://172.30.32.1:8864`) for that person's latest `heart_rate`, `resting_heart_rate`, `walking_heart_rate` and `heart_pulse` (Withings) and passes on only those four. Needs a `phone_tokens` line `persona:person:token` (the persona's own ih_phone token); a persona without one, and any household persona (Hearth), gets "not available". The numbers are never logged (persona and HTTP status only) and never sent to ih_ai_layer. Off until the option is set.
 
