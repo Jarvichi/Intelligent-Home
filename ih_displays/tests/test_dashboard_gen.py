@@ -1,3 +1,4 @@
+import copy
 import base64
 import http.client
 import json
@@ -26,12 +27,15 @@ CONFIG={'generators':{
         {'path':'heat','title':'Overview','icon':'mdi:radiator','sections':[{'type':'grid','cards':[{'type':'markdown','content':'x'}]}]},
         {'path':'heat-race','title':'Race','icon':'mdi:flag','view_title':'Heat: Race'},
         {'path':'heat-up','title':'Up','icon':'mdi:home'}]},
+    'sections_view':{'title':'Health','path':'health','icon':'mdi:heart-pulse','max_columns':3,'sections':[
+        {'heading':'At a glance','icon':'mdi:shield-home','cards':[{'kind':'tile','entity':'switch.example_one','name':'One'},{'kind':'gauge','entity':'sensor.example_cpu','name':'CPU','severity':{'green':0,'yellow':65,'red':80},'min':20,'max':90},{'kind':'history','title':'Day','entities':['switch.example_one']}]},
+        {'heading':'Table','icon':'mdi:table','column_span':2,'cards':[{'kind':'table','config':{'entity':'sensor.example_table','attribute':'rows','columns':[{'key':'a','label':'A'}]}},{'kind':'markdown','content':'hi'},{'kind':'raw','config':{'type':'custom:example-card','x':1}}]}]},
     'static_view':{'view':{'title':'Guide','path':'guide','type':'sections','sections':[]}}}}
 
 class Tests(unittest.TestCase):
     def test_valid_and_views(self):
         self.assertTrue(g.validate(CONFIG))
-        self.assertEqual(g.paths(CONFIG),{'assets':'assets','family':'photos','spend':'spend','share':'share','static_view':'guide','recipes':'recipes','meal_plan':'meals','games':'alpha,beta,research','heating_tabs':'heat,heat-race,heat-up'})
+        self.assertEqual(g.paths(CONFIG),{'assets':'assets','family':'photos','spend':'spend','share':'share','sections_view':'health','static_view':'guide','recipes':'recipes','meal_plan':'meals','games':'alpha,beta,research','heating_tabs':'heat,heat-race,heat-up'})
     def test_assets_uses_config_entities(self):
         text=json.dumps(g.build(CONFIG,'assets'))
         self.assertIn('sensor.example_low',text);self.assertIn('sensor.example_high',text)
@@ -116,6 +120,24 @@ class Tests(unittest.TestCase):
             store=g.DashboardConfig(pathlib.Path(t)/'sub'/'c.json');self.assertIsNone(store.read())
             with self.assertRaises(ValueError):store.save({'generators':{'assets':{}}})
             store.save(CONFIG);self.assertEqual(store.read(),CONFIG)
+
+class SectionsView(unittest.TestCase):
+    def test_build(self):
+        v=g.build(CONFIG,'sections_view');self.assertEqual(v['path'],'health');self.assertEqual(v['max_columns'],3)
+        a,b=v['sections'];self.assertEqual(a['cards'][0]['heading'],'At a glance');self.assertNotIn('column_span',a);self.assertEqual(b['column_span'],2)
+        self.assertEqual(a['cards'][2],{'type':'gauge','entity':'sensor.example_cpu','name':'CPU','min':20,'max':90,'needle':False,'severity':{'green':0,'yellow':65,'red':80}})
+        self.assertEqual(a['cards'][3]['type'],'history-graph');self.assertEqual(b['cards'][1]['type'],'custom:house-table-card');self.assertEqual(b['cards'][3]['type'],'custom:example-card')
+    def test_rejects(self):
+        def bad(fn):
+            c=copy.deepcopy(CONFIG);fn(c['generators']['sections_view']);self.assertFalse(g.validate(c))
+        bad(lambda x:x['sections'][0]['cards'][0].update(entity='bad id'))
+        bad(lambda x:x['sections'][0]['cards'].append({'kind':'nope'}))
+        bad(lambda x:x['sections'][0]['cards'][1].update(min=100,max=1))
+        bad(lambda x:x['sections'][1]['cards'][0]['config'].update(type='x'))
+        bad(lambda x:x['sections'][1]['cards'][2]['config'].update(type='Bad Type'))
+        bad(lambda x:x['sections'][0].update(column_span=9))
+        bad(lambda x:x.update(sections=[]))
+        bad(lambda x:x.update(max_columns=True))
 
 class Api(unittest.TestCase):
     def setUp(self):
