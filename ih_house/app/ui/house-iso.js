@@ -105,6 +105,27 @@
     return best;
   }
 
+  // Details layer (furniture, lights, interior doors) as flat plan-coordinate geometry. Pure, tested under node.
+  // Returns [{kind, pts}] for furniture (closed outline), [{kind:'light', c}] and [{kind:'door', hinge, tip, arc, leaf}] (arc = points of the swing, leaf = hinge to open end).
+  function detailShapes(items) {
+    const ok = (v) => typeof v === 'number' && isFinite(v), out = [];
+    (Array.isArray(items) ? items : []).forEach((it) => {
+      if (!it || typeof it !== 'object') return;
+      if (it.kind === 'furniture') {
+        if (Array.isArray(it.points)) { const pts = it.points.filter((q) => Array.isArray(q) && ok(q[0]) && ok(q[1])); if (pts.length >= 3 && pts.length === it.points.length) out.push({ kind: 'furniture', pts: pts }); }
+        else if ([it.x, it.y, it.w, it.h].every(ok) && it.w > 0 && it.h > 0) out.push({ kind: 'furniture', pts: [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]] });
+      } else if (it.kind === 'light') { if (ok(it.x) && ok(it.y)) out.push({ kind: 'light', c: [it.x, it.y], room: it.room || '' }); }
+      else if (it.kind === 'door') {
+        if (![it.x1, it.y1, it.x2, it.y2].every(ok)) return;
+        const dx = it.x2 - it.x1, dy = it.y2 - it.y1, r = Math.hypot(dx, dy); if (!r) return;
+        const sw = it.swing === -1 ? -1 : 1, a0 = Math.atan2(dy, dx), arc = [];
+        for (let i = 0; i <= 8; i++) { const a = a0 + sw * (Math.PI / 2) * i / 8; arc.push([it.x1 + r * Math.cos(a), it.y1 + r * Math.sin(a)]); }
+        out.push({ kind: 'door', hinge: [it.x1, it.y1], tip: [it.x2, it.y2], arc: arc, leaf: arc[arc.length - 1] });
+      }
+    });
+    return out;
+  }
+
   const NS = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in (attrs || {})) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = String(text); return n; };
   const num = (n, k) => Number(n.getAttribute(k));
@@ -135,7 +156,7 @@
         return { key: key, name: cfg.name || key, points: pts, cx: cfg.label ? cfg.label[0] : Math.round((b.minX + b.maxX) / 2), cy: cfg.label ? cfg.label[1] : Math.round((b.minY + b.maxY) / 2), w: b.maxX - b.minX }; });
       const marks = Array.from(doc.querySelectorAll('g[data-door], line[data-window]')).map((n) => ({ id: n.getAttribute('data-door') || n.getAttribute('data-window'), win: n.localName === 'line', node: n }));
       const stairs = Array.from(doc.querySelectorAll('rect.stairs')).map((r) => ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)));
-      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks };
+      return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks, details: detailShapes(f.details) };
     }).filter((f) => f.rooms.length);
   }
 
@@ -206,6 +227,16 @@
         host.append(mg);
       });
       rs.forEach((r) => fg.append(groups.get(r)));
+      // details (off unless o.details): flat furniture outlines, light dots and interior door swings on the slab, under the walls and labels
+      if (o.details && !kiosk && (f.details || []).length) {
+        const dg = mk('g', { class: 'iso-details' }), pl = (pts) => pts.map((q) => pt(q[0], q[1], zt + 0.5).map((v) => Math.round(v * 10) / 10).join(',')).join(' ');
+        f.details.forEach((s) => {
+          if (s.kind === 'furniture') dg.append(mk('polygon', { class: 'iso-furn', points: pl(s.pts) }));
+          else if (s.kind === 'door') { dg.append(mk('polyline', { class: 'iso-darc', points: pl(s.arc) }), mk('polyline', { class: 'iso-dleaf', points: pl([s.hinge, s.leaf]) })); }
+          else if (s.kind === 'light') { const q = pt(s.c[0], s.c[1], zt + 0.5), on = !!s.room && ((rooms[s.room] || {}).lights || 0) > 0; dg.append(mk('circle', { class: 'iso-dlight' + (on ? ' on' : ''), cx: q[0], cy: q[1], r: 3.2 * K })); }
+        });
+        fg.append(dg);
+      }
       wallsOut.forEach((wg) => fg.append(wg));
       svg.append(fg);
       // flat labels on top of the whole floor: name, temperature, flags, people, door and lock icons
@@ -243,6 +274,6 @@
     return svg;
   }
 
-  const api = { project: project, parsePoints: parsePoints, boundsOf: boundsOf, edgesOf: edgesOf, orderRooms: orderRooms, orderRoomsYaw: orderRoomsYaw, precedes: precedes, wallPrecedes: wallPrecedes, orderWalls: orderWalls, viewDir: viewDir, levelZ: levelZ, explodedGap: explodedGap, parsePlan: parsePlan, kioskAlert: kioskAlert, kioskText: kioskText, edgeFor: edgeFor, WALL: WALL, SLAB: SLAB, render: render };
+  const api = { project: project, parsePoints: parsePoints, boundsOf: boundsOf, edgesOf: edgesOf, orderRooms: orderRooms, orderRoomsYaw: orderRoomsYaw, precedes: precedes, wallPrecedes: wallPrecedes, orderWalls: orderWalls, viewDir: viewDir, levelZ: levelZ, explodedGap: explodedGap, parsePlan: parsePlan, kioskAlert: kioskAlert, kioskText: kioskText, edgeFor: edgeFor, detailShapes: detailShapes, WALL: WALL, SLAB: SLAB, render: render };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.HouseIso = api;
 })();
