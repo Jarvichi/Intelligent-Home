@@ -22,11 +22,11 @@ from urllib.parse import urlparse, parse_qs
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
-import bus_client, inboxdb
+import bus_client, inboxdb, doorbell
 import filequeue
 from filequeue import CONSUMER_RE
 
-VERSION = '0.3.4'
+VERSION = '0.4.0'
 DATA = os.environ.get('IHI_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
 PORT = int(os.environ.get('IHI_PORT', '8800'))
@@ -75,7 +75,7 @@ def load_options(path=None):
     return {'module': name if bus_client.NAME_RE.match(name) else DEFAULT_MODULE,
             'signing_key': _text(o.get('signing_key')), 'log_payloads': o.get('log_payloads') is True, 'shadow': o.get('shadow') is not False,   # anything but an explicit false = shadow
             'channel_keys': keys, 'ack_emoji': _text(o.get('ack_emoji'))[:16] or DEFAULT_EMOJI, 'retention_days': days,
-            'api_token': _text(o.get('api_token')),
+            'api_token': _text(o.get('api_token')), 'doorbell_live': o.get('doorbell_live') is True,
             'mqtt_host': _text(o.get('mqtt_host')) or 'core-mosquitto', 'mqtt_port': int(o.get('mqtt_port') or 1883),
             'mqtt_user': _text(o.get('mqtt_user')) or DEFAULT_MODULE, 'mqtt_password': str(o.get('mqtt_password') or ''),
             'ingest_url': (_text(o.get('ingest_url')) or DEFAULT_INGEST_URL).rstrip('/'), 'ingest_token': _text(o.get('ingest_token'))}
@@ -241,6 +241,7 @@ class Module:
                            'reactions_failed': self.react_failed, 'events': self.events, 'event_duplicates': self.event_dup, 'rejected': sum((self.client.rejected if self.client else {}).values())},
                 'queue': self.queue.stats(), 'db': self.queue.health(), 'db_degraded': self.queue.degraded is not None,
                 'last_in_s': None if self.last_in is None else int(now - self.last_in),
+                'doorbell': self.doorbell.status() if getattr(self, 'doorbell', None) else None,
                 'would_total': self.ring.would, 'last_would': list(self.ring.would_lines)[-10:]}
 
 
@@ -390,6 +391,7 @@ def main():
             time.sleep(5)
     threading.Thread(target=pusher, daemon=True).start()
     threading.Thread(target=ticker, daemon=True).start()
+    mod.doorbell = doorbell.start(mod.digest, opts['doorbell_live'], log=lg.info)
     mod.queue.start_maintenance()   # nightly snapshot + restore check, daily trash purge
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(mod)).serve_forever()
 

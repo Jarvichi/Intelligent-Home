@@ -32,6 +32,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `ack_emoji` | No | Emoji put on each message. Default: `👀`. |
 | `retention_days` | No | Days to keep the queue (1 to 30). Default: `7`. |
 | `api_token` | Yes | Bearer token for `/queue` and `/ack`. Empty = refused |
+| `doorbell_live` | No | `false` (default) = dry run, logs `[DRY] doorbell would ring`. `true` = type the fixed count line into the Claude tmux session (socket `/share/agents/tmux-discord.sock`). A file `STOP` in `/share/agents` forces dry at once |
 | `mqtt_host` | No | MQTT broker host (default: the Mosquitto add-on). |
 | `mqtt_port` | No | MQTT broker port. Default: `1883`. |
 | `mqtt_user` | No | MQTT user name for this add-on. Default: `ih_orchestration_inbox`. |

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.0] - 2026-12-18
+- Add the doorbell: the add-on can type ONE fixed line (counts and checked kind names, never message text) into the Claude tmux session over a socket in /share/agents. Same timing rules as the old host script. Off by default (`doorbell_live` false = logs `[DRY] doorbell would ring`); a `STOP` file next to the socket forces dry at once. Maps `share`; installs tmux.
+
 ## [0.3.8] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
