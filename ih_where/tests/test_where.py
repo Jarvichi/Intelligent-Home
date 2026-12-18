@@ -797,6 +797,33 @@ class BssidNode(unittest.TestCase):
         r = self.eng(s).run_once()['people']['person_a']
         self.assertEqual(r['age_s'], 90)
 
+    def test_firm_people_other_person_is_weak_without_newer_clue(self):
+        r = self.run_a(self.A1, opts={'bssid_firm_people': ['kitchen=person_b']})
+        self.assertIsNone(r['room'])
+        self.assertEqual(r['confidence'], 'weak')
+        self.assertIn('upstairs, room unclear', r['text'])
+
+    def test_firm_people_newer_motion_any_room_beats_weak_node(self):
+        r = self.run_a(self.A1, age=600, motion={'hall': 30}, opts={'bssid_firm_people': ['kitchen=person_b']})
+        self.assertEqual(r['room'], 'hall')
+
+    def test_firm_people_listed_person_keeps_old_behaviour(self):
+        r = self.run_a(self.A1, opts={'bssid_firm_people': ['kitchen=person_a']})
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'likely'))
+
+    def test_firm_people_empty_option_is_old_behaviour(self):
+        r = self.run_a(self.A1)
+        self.assertEqual((r['room'], r['confidence']), ('kitchen', 'likely'))
+
+    def test_firm_people_other_room_unaffected(self):
+        r = self.run_a(self.A2, opts={'bssid_firm_people': ['kitchen=person_b']})
+        self.assertEqual(r['room'], 'hall')
+
+    def test_firm_people_bedside_lamp_beats_weak_node(self):
+        r = self.run_a(self.A1, age=600, extra={'light.bedside': st('on', lc=NOW - 20)},
+                       opts={'bssid_firm_people': ['kitchen=person_b'], 'room_light_entities': ['hall=light.bedside']})
+        self.assertEqual(r['room'], 'hall')
+
     def test_newer_motion_in_linked_room_beats_older_wifi(self):
         r = self.run_a(self.A1, age=300, motion={'hall': 30}, opts={'room_links': ['kitchen=hall']})
         self.assertEqual(r['room'], 'hall')
