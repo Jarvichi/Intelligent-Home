@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.51.0] - 2026-12-18
+- Persona inbox write (task #619). New token-protected `POST /persona/<key>/inbox_add {text}`: a persona leaves a private note for the brain inbox sorter. It is forwarded to ih_brain `POST /inbox_add` (needs ih_brain 0.10.0) with its own narrow token, the new option `inbox_add_token` (not `brain_token`). The persona is always the author; the note is `share: false`. Limits: 4000 characters, secret-looking text refused, 10 notes a day per persona (429 after; the brain also caps 20 a day). Dry mode sends nothing and logs only the length. The log never holds the text. Empty option: the route answers 503.
+
 ## [0.50.0] - 2026-12-18
 - GIF rating (task 614). The person can mark a sent GIF: a thumbs up or heart reaction on the GIF message marks it good, a thumbs down or cross marks it bad; or reply "use again" / "never again" within 30 minutes of the GIF. A bad GIF is never sent again (it is dropped from reuse, GIPHY results with its id are skipped, and it is never trimmed from the cache list, so it cannot come back). Good GIFs count double in the reuse pick and the reuse chance rises from 50% to 70% when one fits. New token-protected `POST /gif/<id>/verdict` (`{"verdict": "good|bad|clear"}`; a bad id that is not cached is banned anyway) and `GET /gif/ratings`. `gif_cache.json` is copied to `gif_cache.json.bak` before the first write by this version; old entries without a verdict work unchanged and the old version ignores the new field.
 

@@ -24,6 +24,7 @@ import hearth as hearthmod
 import inbox_events as inboxmod
 import ownermsg as ownermsgmod
 import diary as diarymod
+import inboxadd
 import welcome as welcomemod
 import selfprompts as selfmod
 import random
@@ -364,7 +365,7 @@ def load_options(path):
             'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')), 'data_topics': parse_data_topics(o.get('data_topics')),
             'phone_url': str(o.get('phone_url') or PHONE_DEFAULT_URL).strip().rstrip('/'), 'phone_tokens': parse_phone_tokens(o.get('phone_tokens')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
-            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(),
+            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
             'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diarymod.AHEAD))),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
@@ -392,6 +393,7 @@ class Assistant:
         self.data_opener = None      # urlopen-like for the generic data lookup (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
+        self.inbox_opener = None     # urlopen-like for the inbox write call to ih_brain (tests inject a fake)
         self.diary_opener = None     # urlopen-like for the shared diary call to ih_brain (tests inject a fake)
         self.phone_opener = None     # urlopen-like for the private heart-rate lookup (tests inject a fake)
         self.where_opener = None     # urlopen-like for the who-is-where lookup (tests inject a fake)
@@ -3264,6 +3266,28 @@ class Assistant:
             self.log('persona %s: diary %s refused (HTTP %s)' % (key, body.get('op') or 'add', code))
         return code, out
 
+    def inbox_add(self, key, body):
+        """Persona inbox write (task #619): a private note for the brain inbox sorter, sent to ih_brain with its own narrow token.
+        Limit: inboxadd.DAILY_MAX per persona per local day (429). Dry: nothing is sent, only the length is logged. Text is never logged."""
+        if key not in self.stores:
+            return 404, {'ok': False, 'why': 'unknown persona'}
+        text, bad = inboxadd.check_text(body if isinstance(body, dict) else {})
+        if bad:
+            return bad
+        st = self.stores[key]
+        now = self.now()
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        if sum(1 for t in st.outbox_stamps(('inbox_add',)) if t >= midnight) >= inboxadd.DAILY_MAX:
+            return 429, {'ok': False, 'why': 'daily limit reached (%d notes a day per persona)' % inboxadd.DAILY_MAX}
+        if not self.is_live(key):
+            st.log_outbox({'kind': 'inbox_add', 'chars': len(text), 'mode': 'dry'})
+            self.log('persona %s: [DRY] would file an inbox note (%d chars)' % (key, len(text)))
+            return 200, {'ok': True, 'filed': False, 'dry': True, 'chars': len(text)}
+        code, out = inboxadd.forward(self.opts, key, text, self.inbox_opener)
+        st.log_outbox({'kind': 'inbox_add', 'chars': len(text), 'mode': 'live', 'ok': code == 200})
+        self.log('persona %s: inbox note %s (%d chars%s)' % (key, 'filed' if code == 200 else 'refused', len(text), '' if code == 200 else ', HTTP %s' % code))
+        return code, out
+
     def owner_messages(self, key, limit=10):
         """The last owner messages sent to this persona: time, characters, parts, mode. Never the text."""
         if key not in self.stores:
@@ -3555,6 +3579,8 @@ def make_handler(app):
                 return self._send(*app.owner_message(key, body))
             if act == 'diary' and len(parts) == 3:
                 return self._send(*app.diary(key, body))
+            if act == 'inbox_add' and len(parts) == 3:
+                return self._send(*app.inbox_add(key, body))
             if act == 'remind' and len(parts) == 3:
                 return self._send(*app.remind_add(key, body))
             if act == 'remind' and len(parts) == 4 and parts[3] == 'cancel':
@@ -3603,7 +3629,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
