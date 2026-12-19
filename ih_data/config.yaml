@@ -1,5 +1,5 @@
 name: "Intelligent Home - Data"
-version: "0.27.0"
+version: "0.28.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
 description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, Apple Music artists, a property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
@@ -46,6 +46,8 @@ options:
   bus_deck_types: []
   cars: []
   costs_clients: []
+  sensors_clients: []
+  sensors_entities: []
   parcels_clients: []
   fires_url: ""
   fires_token: ""
@@ -117,6 +119,10 @@ schema:
   cars:
     - str
   costs_clients:
+    - str
+  sensors_clients:
+    - str
+  sensors_entities:
     - str
   parcels_clients:
     - str

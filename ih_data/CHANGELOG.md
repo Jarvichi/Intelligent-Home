@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.28.0] - 2026-12-19
+- New topic `sensors` (IH task #680): `GET /data/sensors` gives the current value, unit and last-changed time of a short list of Home Assistant temperature, humidity and battery sensors (for example the snug Twinguard), so an assistant can answer "how warm is the snug?". Read only, live state, no database, no outside call, no new secret. Only entities listed in the new option `sensors_entities` (lines `entity_id|label`) are ever shown, and only if Home Assistant gives them the device class temperature, humidity or battery. A missing or unavailable sensor says `unavailable`. Optional `?room=snug` keeps the sensors whose label contains the word. Served only to the clients named in the new option `sensors_clients` (default nobody; others get 403); clients with a `client_topics` line must also have `sensors` added. Nothing is switched on by this release.
+
 ## [0.27.0] - 2026-12-18
 - The `octopus` topic gains today's free-electricity sessions (IH task #671; folds the free-session facts of PR 703 / task #671 into the octopus topic, so there is one topic and no `octopus_free`). New fields, read from the Octoplus free_electricity_session_events entity (found by name, attribute `events`): `today` (sessions starting today, Europe/London), `upcoming` (the next 14 days), `live_now`; each session has `start`, `end`, `minutes`, `live_now`. Fields that were already there are unchanged (the ih_jobs `octopus_booking` plugin is not affected); the free-session entity alone is now enough for an answer. The Sources tab shows a table of sessions and slots on offer. Read only, no outside call, no new secret.
 
