@@ -77,3 +77,5 @@ const tick=()=>new Promise(r=>setTimeout(r,0));
  assert(calls.some(c=>c[0]==='bus/watch/a1b2c3d4a1b2c3d4'&&c[1]==='DELETE'));
  console.log('Native Buses tab: sub-tabs, status, timetable, double-decker record, look-up and watch form all render and call the API.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+assert.deepStrictEqual(Array.from(B.windowCells({stop:'',days:['mon','fri'],start:'07:00',end:'09:00',adj:''})),['All stops','Mon, Fri','07:00','09:00']);
+assert.equal(B.windowCells({stop:'s1',days:['sat'],start:'07:45',end:'',adj:'+25'})[3],'usual time +25');

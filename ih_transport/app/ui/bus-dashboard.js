@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const DAYS = [['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
-  const VIEWS = [['college','College bus'],['promise','Double-decker'],['lookup','Look up'],['watches','Watches']];
+  const VIEWS = [['college','College bus'],['promise','Double-decker'],['lookup','Look up'],['watches','Watches'],['windows','Bus windows']];
   const STATUS_FIELDS = [['stop','Stop'],['usual','Usual bus'],['arrives','Expected at stop'],['direction','Direction'],['eta_min','Minutes away'],['late_min','Minutes late'],['deck','Deck'],['vehicle','Bus'],['note','Note'],['updated','Checked']];
   const RESULTS = [['kept','Double-decker kept'],['broken','Single-decker'],['unknown','Unknown'],['no_bus','No bus seen'],['no_info','No information']];
   const BADGE = {kept:'ok', broken:'bad', unknown:'muted', no_bus:'warn', no_info:'warn'};
@@ -223,12 +223,55 @@
     function draw() { drawList(); drawForm(); }
     load(); return root;
   }
+  /* ---------------- Bus windows ---------------- */
+  /* One table row of the bus windows: when the ih_data hub may ask the bus feed. Usual-time rows (no To) keep their minutes before/after. */
+  function windowCells(r) {
+    const days = (r.days || []).map(d => d[0].toUpperCase() + d.slice(1)).join(', ');
+    return [r.stop ? r.stop : 'All stops', days, shown(r.start), r.end ? r.end : (r.adj ? 'usual time ' + r.adj : 'usual time')];
+  }
+  function viewWindows() {
+    const root = text('div', null, 'bus-view'); const list = text('div', null, 'bus-section card'); const form = text('div', null, 'bus-section card');
+    root.append(list, form);
+    let state = null, editing = null;
+    const msg = text('p', '', 'muted'); msg.setAttribute('role', 'status');
+    const say = e => { msg.textContent = (e && e.message) || 'Could not save.'; const bad = e && e.data && e.data.bad; if (Array.isArray(bad) && bad.length) msg.textContent += ' Bad lines: ' + bad.join(' ; '); };
+    async function load() { try { state = await tools.api('bus/windows'); draw(); } catch (e) { list.replaceChildren(text('h3', 'Bus windows'), text('p', e.message || 'Bus windows are unavailable.', 'muted')); } }
+    function drawList() {
+      list.replaceChildren(text('h3', 'Bus windows'), text('p', 'The times when the ih_data hub may ask the bus feed. Outside them it keeps the last answer and makes no call. Saved here and sent to the hub together.', 'muted'));
+      if (state.note) list.append(text('p', state.note, 'bus-markdown'));
+      if (!state.rows.length) { list.append(text('p', 'No windows: the hub may ask at any time.', 'muted')); return; }
+      const rows = state.rows.map(r => {
+        const acts = text('td', null, 'actions');
+        acts.append(button('Edit', 'btn-outline', () => { editing = r; msg.textContent = ''; drawForm(); }));
+        let armed = false; const rm = button('Remove', 'btn-outline', async () => { if (!armed) { armed = true; rm.textContent = 'Confirm removal'; return; } try { state = await tools.api('bus/windows/' + r.id, {method: 'DELETE'}); editing = null; msg.textContent = 'Saved and sent to the hub.'; draw(); } catch (e) { say(e); rm.textContent = 'Remove'; armed = false; } });
+        acts.append(rm); return windowCells(r).concat([acts]);
+      });
+      list.append(table(['Stop', 'Days', 'From', 'To', ''], rows));
+    }
+    function drawForm() {
+      const w = editing; form.replaceChildren(text('h3', w ? 'Edit window' : 'Add a window'));
+      const stop = input('text', w ? w.stop : '', {'aria-label': 'Stop', placeholder: 'Stop code, empty = all stops', maxlength: '40', list: 'bus-window-stops'});
+      const dl = text('datalist'); dl.id = 'bus-window-stops';
+      const seen = {}; ['morning', 'return'].forEach(j => ((state.stops || {})[j] || []).forEach(s => { if (!seen[s.key]) { seen[s.key] = 1; const o = text('option', s.name); o.value = s.key; dl.append(o); } }));
+      const start = input('time', w ? w.start : '07:00', {'aria-label': 'From'}), end = input('time', w ? w.end : '09:00', {'aria-label': 'To'});
+      const days = text('div', null, 'bus-days'); const boxes = {};
+      DAYS.forEach(([k, label]) => { const c = input('checkbox', ''); c.checked = !!(w && w.days.indexOf(k) >= 0); c.setAttribute('aria-label', label); boxes[k] = c; const l = text('label', null, 'bus-day'); l.append(c, text('span', label.slice(0, 3))); days.append(l); });
+      const save = button(w ? 'Save changes' : 'Add window', 'btn', async () => {
+        const value = {stop: stop.value.trim(), days: DAYS.map(d => d[0]).filter(k => boxes[k].checked), start: start.value, end: end.value, adj: w && !end.value ? w.adj : ''};
+        try { state = await tools.api('bus/windows' + (w ? '/' + w.id : ''), tools.json(w ? 'PUT' : 'POST', value)); editing = null; msg.textContent = 'Saved and sent to the hub.'; draw(); } catch (e) { say(e); }
+      });
+      const actions = text('div', null, 'actions'); actions.append(save); if (w) actions.append(button('Cancel', 'btn-outline', () => { editing = null; drawForm(); }));
+      form.append(dl, field('Stop', stop), field('Days', days), field('From', start), field('To (empty = usual time)', end), actions, msg);
+    }
+    function draw() { drawList(); drawForm(); }
+    load(); return root;
+  }
   function render() {
     const root = rootEl; if (!root) return;
     const tabs = text('div', null, 'bus-view-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Bus views');
     VIEWS.forEach(([key, label]) => { const b = text('button', label); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(key === view)); b.onclick = () => { view = key; render(); }; tabs.append(b); });
     body = text('div', null, 'bus-body'); body.setAttribute('role', 'tabpanel');
-    body.append(view === 'college' ? viewCollege(data) : view === 'promise' ? viewPromise(data) : view === 'lookup' ? viewLookup() : viewWatches());
+    body.append(view === 'college' ? viewCollege(data) : view === 'promise' ? viewPromise(data) : view === 'lookup' ? viewLookup() : view === 'windows' ? viewWindows() : viewWatches());
     root.replaceChildren(tabs, body);
   }
   async function load(force) {
@@ -253,5 +296,5 @@
     if (!mounted || (view !== 'college' && view !== 'promise') || Date.now() - lastLoad < 30000) return;
     try { await load(true); const active = document.activeElement; if (!active || !rootEl.contains || !rootEl.contains(active)) render(); } catch (_) {}
   }
-  window.IHBusDashboard = {start, refresh, statusFields, narrative, weeklyRows, weekRows, closedRows, historyRows};
+  window.IHBusDashboard = {start, refresh, statusFields, narrative, weeklyRows, weekRows, closedRows, historyRows, windowCells};
 })();
