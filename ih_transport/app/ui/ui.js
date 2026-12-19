@@ -15,7 +15,7 @@
   async function api(path, options) {
     const response = await fetch('api/' + path, options);
     let data; try { data = await response.json(); } catch (_) { throw new Error('The service returned an unexpected response.'); }
-    if (!response.ok) throw new Error(data.error || 'The request could not be completed.');
+    if (!response.ok) { const err = new Error(data.error || 'The request could not be completed.'); err.data = data; throw err; }
     return data;
   }
   const json = (method, body) => ({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
