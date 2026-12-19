@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.2] - 2026-12-19
+- Image now includes `openssh-client` (ssh, scp). Andrew approved it for task 388 (read-only look at the Kindle's old scripts). It adds only the programs; no key or host is added by this change.
+
 ## [0.8.1] - 2026-12-16
 - PR guard: every message now ends with a next step ("Next: ..."). "No PR" counts only the commits main does not already have (git cherry), and an already-merged branch says which command deletes it. Nothing is deleted automatically.
 
