@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.52.0] - 2026-12-19
+- The assistants may ask the new Data hub topic `apple_music_playlists` (task #720, part of #664; needs ih_data 0.28.0 and ih_jobs 0.50.0): the playlists the iPhone Shortcut sends, as a short summary (playlist names with song counts and updated time, top 10 artists with Heavy Rotation counted first), or with `name=<playlist>` up to 50 songs of that one playlist. It is in the default topic list and has a checked shape (`name` only, 1 to 200 characters). For a persona with its own `data_topics` line, add `apple_music_playlists` to that line, and add it to the client's `client_topics` line in ih_data if there is one. Read only; nothing leaves the house.
+
 ## [0.51.0] - 2026-12-18
 - Persona inbox write (task #619). New token-protected `POST /persona/<key>/inbox_add {text}`: a persona leaves a private note for the brain inbox sorter. It is forwarded to ih_brain `POST /inbox_add` (needs ih_brain 0.10.0) with its own narrow token, the new option `inbox_add_token` (not `brain_token`). The persona is always the author; the note is `share: false`. Limits: 4000 characters, secret-looking text refused, 10 notes a day per persona (429 after; the brain also caps 20 a day). Dry mode sends nothing and logs only the length. The log never holds the text. Empty option: the route answers 503.
 

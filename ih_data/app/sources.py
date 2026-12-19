@@ -59,6 +59,10 @@ SOURCES = {
                                holds='Top Apple Music artist match for a name: genre, origin, short bio and latest albums.',
                                params=[('q', 'artist name (required)')],
                                example='/data/apple_music_search?q=<artist>', preview=None, option='rapidapi_key, apple_music_monthly_cap'),
+    'apple_music_playlists': dict(title='Apple Music playlists', source='ih_jobs apple_music plugin (the playlists the iPhone Shortcut sends; read over the home network, no Apple account)', safe=True,
+                                  holds='Playlist names with song counts and updated time, and the top 10 artists across them (Heavy Rotation counts 3 times). With a name: up to 50 songs of that playlist.',
+                                  params=[('name', 'optional playlist name: up to 50 songs of that one playlist')],
+                                  example='/data/apple_music_playlists', preview={}, option='apple_playlists_url, apple_playlists_token'),
     'property_search': dict(title='Homes for sale', source='Rightmove via RapidAPI; the search comes from the request parameters; cached, monthly call cap', safe=False,
                             holds='Homes for sale that match the search, newest first: price, bedrooms, address, type, link, date added and first photo.',
                             params=[('area', 'area text or Rightmove identifier (required)'), ('min_price', 'pounds, 0 = any'), ('max_price', 'pounds, 0 = any'), ('min_beds', '0 = any'), ('radius', 'miles, snapped to 0, 0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40'), ('added_days', '1, 3, 7 or 14')], example='/data/property_search?area=<area>', preview=None, option='rapidapi_key, property_max_pages, property_cache_h, property_monthly_cap'),
@@ -109,6 +113,8 @@ def ready(topic, hub):
         return hub.streaming.configured()
     if topic == 'apple_music_search':
         return hub.apple_music.configured()
+    if topic == 'apple_music_playlists':
+        return hub.playlists.configured()
     if topic == 'property_search':
         return hub.property.configured()
     return True     # news, places and route use public sources with built-in defaults
