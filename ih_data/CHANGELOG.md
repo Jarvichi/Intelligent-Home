@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.29.0] - 2026-12-19
+- Bus poll windows can be stored and edited through the hub (IH task #717, part 1 of #691). New `GET/PUT/DELETE /data/bus/windows`: PUT `{"windows": [lines]}` replaces the whole list, GET returns `{"windows", "source": "stored"|"option"}`, DELETE drops the stored list. New option `bus_admin_clients` (default empty = nobody) names the clients that may write (403 for others). Every line is checked with the same parser as the `bus_windows` option; a line it would silently drop gives 400 with the bad lines and nothing is stored. The list is kept in `ih.db` (new table, migration 5), the poll policy is rebuilt at once and cached bus answers are dropped. A stored list wins; with none stored the `bus_windows` option applies as before, so nothing changes until the first save. The option itself is never changed.
+
 ## [0.28.0] - 2026-12-19
 - New topic `sensors` (IH task #680): `GET /data/sensors` gives the current value, unit and last-changed time of a short list of Home Assistant temperature, humidity and battery sensors (for example the snug Twinguard), so an assistant can answer "how warm is the snug?". Read only, live state, no database, no outside call, no new secret. Only entities listed in the new option `sensors_entities` (lines `entity_id|label`) are ever shown, and only if Home Assistant gives them the device class temperature, humidity or battery. A missing or unavailable sensor says `unavailable`. Optional `?room=snug` keeps the sensors whose label contains the word. Served only to the clients named in the new option `sensors_clients` (default nobody; others get 403); clients with a `client_topics` line must also have `sensors` added. Nothing is switched on by this release.
 
