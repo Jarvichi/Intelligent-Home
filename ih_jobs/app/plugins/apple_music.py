@@ -84,6 +84,27 @@ def read_tracks(folder, name, offset=0, limit=50):
         con.close()
 
 
+def http_playlists(folder, rest, query):
+    """GET /plugin/apple_music/playlists[/<name>] -> (code, obj). Read-only; never creates the database; never logs names."""
+    from urllib.parse import unquote
+    if rest == ['playlists']:
+        return 200, {'playlists': read_playlists(folder)}
+    if len(rest) != 2:
+        return 404, {'ok': False, 'why': 'not found'}
+    name = unquote(rest[1])
+    if not name or len(name) > 200:
+        return 400, {'ok': False, 'why': 'bad name'}
+    try:
+        offset = max(0, int(query.get('offset', 0)))
+        limit = max(1, min(int(query.get('limit', 50)), 500))
+    except (TypeError, ValueError):
+        return 400, {'ok': False, 'why': 'bad offset or limit'}
+    total, tracks = read_tracks(folder, name, offset, limit)
+    if not total and not tracks:
+        return 404, {'ok': False, 'why': 'unknown playlist'}
+    return 200, {'name': name, 'total': total, 'tracks': tracks}
+
+
 def delete_playlist(folder, name):
     """Remove one playlist and its songs (Remove button on the Jobs page). True when it existed. Never creates the database."""
     if not os.path.exists(os.path.join(folder, DB_NAME)):
