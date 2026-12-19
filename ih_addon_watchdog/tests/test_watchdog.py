@@ -95,6 +95,17 @@ class T(unittest.TestCase):
     def started(self, slug='a', **kw):
         self.sup.i[slug] = dict({'state': 'started', 'boot': 'auto', 'ingress': True, 'ingress_port': 8000, 'ip_address': '1.2.3.4'}, **kw)
 
+    def test_failure_line_has_type_reason_and_no_secret(self):
+        lines = []
+        self.wd.log = lines.append
+        self.opts['tasks_token'] = 'sekrit-value-123'
+        self.started(); self.http['ok'] = False
+        self.sup.logs = lambda s: (_ for _ in ()).throw(ValueError('bad sekrit-value-123'))
+        self.run_cycles(3)
+        text = ' '.join(lines)
+        self.assertIn('read log of a failed: ValueError: bad ***', text)
+        self.assertNotIn('sekrit-value-123', text)
+
     def test_healthy_nothing_happens(self):
         self.started(); self.run_cycles(5)
         self.assertEqual(self.sup.restarted, []); self.assertEqual(self.tasks.added, [])

@@ -2,8 +2,9 @@
 (text + optional capability + optional context), output is an answer from a registered AI agent add-on.
 Request text is never stored or put in /status. Logs hold metadata only (ids, caller, capability, agent, model, sizes, timings, result) unless option log_payloads is true:
 then each log line also carries the first 200 chars of the request and of the answer. Keys, tokens, signatures and headers are never logged."""
-import collections, json, os, re, threading, time, urllib.parse, urllib.request, uuid
+import collections, concurrent.futures, json, os, re, threading, time, urllib.parse, urllib.request, uuid
 import datahub
+import guard
 import health
 import jobs_link
 import providers as provmod
@@ -19,7 +20,8 @@ CAP_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 MODEL_RE = re.compile(r'^[A-Za-z0-9._:/-]{1,60}$')
 TRACE_ID_RE = re.compile(r'^[a-f0-9]{32}$')
 SPAN_ID_RE = re.compile(r'^[a-f0-9]{16}$')
-VERSION = '0.4.9'
+VERSION = '0.5.0'
+MAX_FANOUT = 6          # most providers one /ask_many call may name
 USAGE_FILE, USAGE_KEEP = 'usage.jsonl', 2000
 
 
@@ -230,6 +232,7 @@ def load_options(path):
         except (TypeError, ValueError):
             return d
     return {'api_token': str(o.get('api_token') or '').strip(), 'games_art_token': str(o.get('games_art_token') or '').strip(), 'register_key': str(o.get('register_key') or '').strip(),
+            'guard': str(o.get('guard', True)).lower() not in ('false', '0', 'no', 'off'), 'guard_words': guard._words(o.get('guard_words')),
             'shadow': bool(o.get('shadow', True)), 'agent_timeout_s': num('agent_timeout_s', 20, 1, 60),
             'rate_per_min': num('rate_per_min', 30, 1, 600), 'max_tries': num('max_tries', 2, 1, 5),
             'log_payloads': str(o.get('log_payloads', False)).lower() in ('true', '1', 'yes'),
@@ -669,11 +672,98 @@ class Layer:
         w = self.agent_why.pop(rid, None)
         return out(False, "The agents for 'general_qa' did not answer (%d tried)." % tried, None, {'error': w} if w else None)
 
+    @staticmethod
+    def _local_only(name, a):
+        """True for an agent that keeps the prompt in the house (a local model): the guard is skipped for it."""
+        loc = a.get('local')
+        return bool(getattr(loc, 'LOCAL_ONLY', False)) or (loc is None and 'ollama' in name)
+
+    def ask_many(self, obj):
+        """-> (http code, response dict). One prompt to several named providers in parallel; every answer and every per-provider error comes back.
+        The privacy guard applies exactly as for /request. Never logs obj['text']."""
+        t0 = self.clock()
+        text, names = obj.get('text'), obj.get('providers')
+        rid = obj.get('request_id')
+        if rid is None:
+            rid = 'm%d' % int(t0 * 1000)
+        cap = obj.get('capability') or 'general_qa'
+        ctx = obj.get('context')
+        if (not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT or not isinstance(rid, str) or not ID_RE.match(rid)
+                or not isinstance(cap, str) or not CAP_RE.match(cap) or (ctx is not None and not isinstance(ctx, dict))
+                or not isinstance(names, list) or not names or len(names) > MAX_FANOUT
+                or not all(isinstance(n, str) and NAME_RE.match(n) for n in names)):
+            return 400, {'ok': False, 'error': 'need text, a simple request_id and providers (1-%d names)' % MAX_FANOUT}
+        try:
+            tmo = max(1, min(60, int(obj.get('timeout_s') or self.opts['agent_timeout_s'])))
+        except (TypeError, ValueError):
+            return 400, {'ok': False, 'error': 'bad timeout_s'}
+        caller = obj.get('caller') or (ctx or {}).get('caller')
+        tbl = self.table()
+        full, seen = [], set()
+        for n in names:
+            f = n if n in tbl else 'ih_ai_layer_' + n
+            if f not in seen:
+                seen.add(f); full.append((n, f))
+        self.counts['ask_many'] += 1
+        answers, errors, todo = {}, {}, []
+        now = self.clock()
+        for short, f in full:
+            a = tbl.get(f)
+            if a is None or now - a['seen'] > AGENT_LIVE_S or not a['healthy']:
+                errors[short] = 'not_available'
+            elif cap not in a['capabilities']:
+                errors[short] = 'no_capability'
+            else:
+                todo.append((short, f))
+        if self.opts['shadow'] and todo:
+            for short, f in todo:
+                answers[short] = {'answer': "[dry] shadow mode: would ask agent '%s'. No agent was called." % f, 'ms': 0, 'mode': 'dry'}
+            todo = []
+        results = {}
+
+        def work(short, f, i):
+            sub = '%s-%d' % (rid[:50], i)
+            a0 = self.clock()
+            ans = self._ask(f, text, cap, ctx or {}, sub, None, caller)
+            ms = int((self.clock() - a0) * 1000)
+            results[short] = (ans, ms, self.agent_why.pop(sub, None))
+            self.meta.pop(sub, None)
+            self._record(cap, f, ans is not None, ms)
+            self._usage(caller, f, cap, None, ans is not None, ms)
+        if todo:
+            ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(todo))
+            futs = {ex.submit(work, short, f, i): short for i, (short, f) in enumerate(todo)}
+            done, _ = concurrent.futures.wait(futs, timeout=tmo)
+            ex.shutdown(wait=False)
+            for fu, short in futs.items():
+                if fu not in done:
+                    errors[short] = 'timeout'
+                    continue
+                if fu.exception():
+                    errors[short] = 'error'
+                    continue
+                ans, ms, why = results[short]
+                if ans is None:
+                    errors[short] = why or 'failed'
+                else:
+                    answers[short] = {'answer': ans, 'ms': ms}
+        took = int((self.clock() - t0) * 1000)
+        self._logline('ask_many', rid, caller, '%d/%d' % (len(answers), len(full)), cap, None, text, bool(answers), '', took, None, None)
+        return 200, {'ok': bool(answers), 'answers': answers, 'errors': errors, 'capability': cap, 'took_ms': took, 'request_id': rid}
+
     def _ask(self, name, text, cap, ctx, rid, model=None, caller=None, trace_spans=None, parent_span_id=None, score=None, image=None):
         """Signed POST to the agent's /ask. -> answer string or None. Errors are logged by type only. Logs one 'try' line per call."""
         a = self.table().get(name)
         if a is None:
             return None
+        if self.opts.get('guard', True) and not self._local_only(name, a):
+            hit = guard.check(text, self.opts.get('guard_words'))
+            if hit:
+                # refused before anything leaves the house; not a provider failure (no health or score change for the provider)
+                self.counts['guard_blocked'] += 1
+                self.log('guard blocked id=%s agent=%s reason=%s' % (_tag(rid), _tag(name), hit))
+                self.agent_why[rid] = 'guard_' + hit
+                return None
         t0, ok, ans, why, meta = self.clock(), False, None, None, {}
         try:
             if a.get('local'):

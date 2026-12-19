@@ -9,6 +9,8 @@
   "fail_threshold": 5,
   "cooldown_minutes": 30,
   "log_payloads": false,
+  "guard": true,
+  "guard_words": [],
   "providers": [
     {
       "name": "groq",

@@ -418,7 +418,7 @@
     return wrap;
   }
 
-  const RENDER = { floor, networks, status, heating, where, batteries, security, energy };
+  const RENDER = { floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
 
   function drawTabs() {
     const nav = $('tabs'); nav.replaceChildren();

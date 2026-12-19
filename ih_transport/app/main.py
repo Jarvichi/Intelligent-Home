@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 
 import bus
 import busplan
+import buswindows
 import cars
 import datahub
 import entities
@@ -40,6 +41,8 @@ class Services:
         self.history_cache={}
         self.hub = datahub.Hub(opts.get('data_url'), opts.get('data_token'))   # car state from ih_data when both options are set
         self.bus = bus.Bus(self.root, opts, self.ha, opener=jobs_opener)
+        self.windows = buswindows.BusWindows(self.root / 'transport.sqlite')
+        self.windows_lock = threading.Lock(); self.windows_note = ''; self.windows_synced = False
         self.fuel = fuel.FuelLog(self.root, legacy_dir=str(self.bus.folder))   # shares the add-on database /data/ih.db with the bus deck answers
     def departures(self, station, destination=''):
         """Train departures, only from the ih_data hub (it holds the Realtime Trains token). Raises ValueError for bad codes, rail.RailError when the hub is not set or cannot answer."""
@@ -133,6 +136,28 @@ class Services:
     def delete_bus_watch(self, ident):
         self.bus.save_local(busplan.delete_watch(self.bus.config(),ident))
         return self.bus_watch_state()
+    def windows_state(self):
+        return {'rows':self.windows.list(),'days':[[d,busplan.DAY_LABELS[d]] for d in buswindows.DAYS],'stops':busplan.stop_options(self.bus.config()),'hub':self.hub.enabled,'note':self.windows_note,'synced':self.windows_synced}
+    def windows_sync(self):
+        """Start-up (and retry from the page): first time, seed the rows from the hub's current lines; afterwards re-send the stored list so the hub and this add-on agree. Never raises; the outcome is in `windows_note`."""
+        with self.windows_lock:
+            if not self.hub.enabled:
+                self.windows_note='The ih_data hub is not set (data_url and data_token in the Transport settings): bus windows are kept here but not sent.'; self.windows_synced=False; return
+            if not self.windows.seeded():
+                got,why=self.hub.windows_get()
+                if got is None: self.windows_note=why; self.windows_synced=False; return
+                rows=[buswindows.parse_line(x) for x in got['windows']]
+                if any(r is None for r in rows): self.windows_note='The hub holds a bus window line this page cannot show, so nothing was copied. Fix it in ih_data.'; self.windows_synced=False; return
+                self.windows.replace(rows); self.windows_note='Copied %d bus window line(s) from the ih_data hub (%s).'%(len(rows),got['source'] or 'unknown source'); self.windows_synced=True; return
+            try: self.hub.windows_put(self.windows.lines()); self.windows_note=''; self.windows_synced=True
+            except buswindows.Invalid as e: self.windows_note=str(e); self.windows_synced=False
+    def windows_change(self, op, row=None, ident=None):
+        with self.windows_lock:
+            if not self.windows.seeded(): raise buswindows.Invalid('Bus windows are not loaded yet: '+(self.windows_note or 'try again in a moment.'))
+            rows=self.windows.proposed(op,row,ident)
+            self.hub.windows_put(self.windows.lines(rows))   # raises when the hub says no: nothing is stored
+            self.windows.replace(rows); self.windows_note=''; self.windows_synced=True
+        return self.windows_state()
     def bus_lookup(self, stop='', route='', journey='', now=None):
         """Read-only: usual buses from the saved schedule (else the published schedule sensor) and, when the ih_data hub answers, live buses on the line. Never calls BODS itself."""
         cfg=self.bus.config(); settings=self.bus.settings(); now=now or datetime.now(ZoneInfo(str(self.opts.get('timezone') or 'Europe/London')))
@@ -246,6 +271,13 @@ class Handler(BaseHTTPRequestHandler):
             match=re.fullmatch(r'/bus/watch/([a-f0-9]{16})',path)
             if match and admin and method=='PUT': return self.reply(200,self.svc.save_bus_watch(self.body(),match.group(1)))
             if match and admin and method=='DELETE': return self.reply(200,self.svc.delete_bus_watch(match.group(1)))
+            if method=='GET' and path=='/bus/windows' and admin:
+                if not self.svc.windows_synced: self.svc.windows_sync()
+                return self.reply(200,self.svc.windows_state())
+            if method=='POST' and path=='/bus/windows' and admin: return self.reply(201,self.svc.windows_change('add',self.body()))
+            match=re.fullmatch(r'/bus/windows/([a-f0-9]{32})',path)
+            if match and admin and method=='PUT': return self.reply(200,self.svc.windows_change('edit',self.body(),match.group(1)))
+            if match and admin and method=='DELETE': return self.reply(200,self.svc.windows_change('delete',None,match.group(1)))
             if method=='GET' and path=='/bus/lookup' and admin:
                 q=parse_qs(parsed.query); g=lambda k:(q.get(k) or [''])[0][:80]
                 return self.reply(200,self.svc.bus_lookup(g('stop'),g('route'),g('journey') if g('journey') in busplan.JOURNEYS else ''))
@@ -261,6 +293,8 @@ class Handler(BaseHTTPRequestHandler):
                         code,value=bus.bus_watch.http_overrides(str(self.svc.bus.folder),method,self.body() if method=='POST' else None)
                     return self.reply(code,value)
             return self.reply(404,{'error':'Not found.'})
+        except buswindows.HubRefused as e:
+            return self.reply(400,{'error':str(e),'bad':e.bad})
         except (ValueError,busplan.Invalid,store.Invalid,cars.Invalid,fuel.Invalid,rail.RailError,bus.BusError) as e:
             return self.reply(400,{'error':str(e)})
         except Exception:
@@ -283,6 +317,7 @@ def main():
         if not isinstance(opts,dict): opts={}
     except (OSError,ValueError): opts={}
     svc=Services(root,opts)
+    threading.Thread(target=svc.windows_sync,daemon=True,name='bus-windows').start()
     threading.Thread(target=svc.bus.loop,daemon=True,name='bus').start()
     threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',8865),make_handler(svc,True)).serve_forever,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8864),make_handler(svc)).serve_forever()

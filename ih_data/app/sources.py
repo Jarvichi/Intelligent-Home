@@ -8,6 +8,9 @@ SOURCES = {
     'costs': dict(title='Running costs', source='Home Assistant cost sensors (Octopus electricity and gas, heating); kept day by day in the hub database', safe=True,
                   holds='Pounds for electricity, gas and heating: today, this week, this month and the last N days. Numbers only. Only the clients named in costs_clients may ask.',
                   params=[('days', 'optional, 1 to 366, default 30')], example='/data/costs?days=7', preview={'days': '7'}, option='costs_clients'),
+    'sensors': dict(title='House sensors', source='A short list of Home Assistant temperature, humidity and battery sensors chosen in sensors_entities (read only, no outside call)', safe=True,
+                    holds='Label, value, unit and last changed of each listed sensor; unavailable ones say so. Only the clients named in sensors_clients may ask.',
+                    params=[('room', 'optional word in the label, e.g. snug')], example='/data/sensors?room=snug', preview={}, option='sensors_entities, sensors_clients'),
     'parcels': dict(title='Parcels', source='Evri parcel sensors in Home Assistant (found by name; read only, no outside call)', safe=True,
                     holds='Parcels on the way: status, expected date or window, last update. No tracking numbers. Only the clients named in parcels_clients may ask.',
                     params=[], example='/data/parcels', preview={}, option='parcels_clients'),
@@ -88,6 +91,8 @@ def ready(topic, hub):
         return bool(hub.costs.allowed)
     if topic in ('playing', 'octopus'):
         return True
+    if topic == 'sensors':
+        return bool(hub.sensors.allowed and hub.sensors.entities)
     if topic == 'parcels':
         return bool(hub.parcels.allowed)
     if topic == 'games':

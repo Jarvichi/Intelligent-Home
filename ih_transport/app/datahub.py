@@ -1,7 +1,7 @@
 """Car state from the ih_data hub (GET <data_url>/data/car/<id>, read only, short timeout, bearer data_token = this add-on's entry in ih_data `clients`).
 The hub id of a car is its name in lower case, spaces as `_`, other characters dropped (the same rule the hub's `cars` option expects). Anything that goes
 wrong (no url or token, hub down, car unknown, bad answer) gives no overlay and the car is built from Home Assistant entities as before. Answers are cached for 30 s."""
-import json, re, time, urllib.parse, urllib.request
+import json, re, time, urllib.error, urllib.parse, urllib.request
 
 CACHE_S = 30
 MAX_BYTES = 256 * 1024
@@ -171,3 +171,50 @@ class Hub:
             if out is not None:
                 return out
         return None
+
+    def _windows_request(self, method, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {'Authorization': 'Bearer ' + self.token}
+        if data is not None:
+            headers['Content-Type'] = 'application/json'
+        return urllib.request.Request('%s/data/bus/windows' % self.url, data=data, headers=headers, method=method)
+
+    def windows_get(self):
+        """The hub's bus window lines: ({'windows': [...], 'source': 'stored'|'option'}, '') or (None, reason) when it cannot answer."""
+        if not self.enabled:
+            return None, 'The ih_data hub is not set (data_url and data_token in the Transport settings).'
+        try:
+            with self.opener(self._windows_request('GET'), timeout=8) as r:
+                doc = json.loads(r.read(MAX_BYTES))
+        except urllib.error.HTTPError as e:
+            return None, 'The ih_data hub refused this add-on (403): add it to the hub clients.' if e.code == 403 else 'The ih_data hub answered with an error (%s).' % e.code
+        except (OSError, ValueError):
+            return None, 'The ih_data hub is not answering.'
+        if not isinstance(doc, dict) or not isinstance(doc.get('windows'), list):
+            return None, 'The ih_data hub gave an answer this add-on does not understand (update ih_data?).'
+        return {'windows': [str(x) for x in doc['windows']][:200], 'source': str(doc.get('source') or '')}, ''
+
+    def windows_put(self, lines):
+        """Replace the hub's list. Returns the lines the hub now holds; raises buswindows.Invalid (HubRefused with `bad` lines for a 400) when it did not accept them."""
+        import buswindows
+        if not self.enabled:
+            raise buswindows.Invalid('The ih_data hub is not set (data_url and data_token in the Transport settings), so bus windows cannot be saved.')
+        try:
+            with self.opener(self._windows_request('PUT', {'windows': list(lines)}), timeout=8) as r:
+                doc = json.loads(r.read(MAX_BYTES))
+        except urllib.error.HTTPError as e:
+            if e.code == 403:
+                raise buswindows.Invalid('The ih_data hub refused this add-on (403): add it to the hub clients.')
+            try:
+                doc = json.loads(e.read(MAX_BYTES))
+            except (OSError, ValueError, AttributeError):
+                doc = {}
+            if e.code == 400 and isinstance(doc, dict):
+                bad = [str(x) for x in (doc.get('bad') or []) if isinstance(x, (str, int))][:20] if isinstance(doc.get('bad'), list) else []
+                raise buswindows.HubRefused('The ih_data hub rejected the list: %s' % str(doc.get('error') or 'bad lines')[:200], bad)
+            raise buswindows.Invalid('The ih_data hub answered with an error (%s).' % e.code)
+        except (OSError, ValueError):
+            raise buswindows.Invalid('The ih_data hub is not answering. Nothing was saved.')
+        if not isinstance(doc, dict) or not doc.get('ok'):
+            raise buswindows.HubRefused('The ih_data hub rejected the list: %s' % str((doc or {}).get('error') or 'not accepted')[:200] if isinstance(doc, dict) else 'not accepted')
+        return [str(x) for x in (doc.get('windows') or [])]

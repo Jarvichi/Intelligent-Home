@@ -4,6 +4,7 @@ import json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ihlib import db as ihdb
+from ihlib import log as ihlog
 import core, clients
 
 DATA = os.environ.get('IHWD_DATA', '/data')
@@ -14,6 +15,7 @@ DEFAULTS = {'mode': 'dry', 'interval_seconds': 60, 'failed_probes': 3, 'cooldown
             'never_restart': [], 'media_players': [], 'media_probe_enabled': True, 'media_probe_clip': '', 'tasks_url': '', 'tasks_token': '',
             'discord_bot_token': '', 'discord_channel_id': '', 'claude_channel_id': '', 'claude_unanswered_minutes': 5, 'claude_dm_chats': [],
             'token_clara': '', 'token_assistant_rob': '', 'token_assistant_claire': ''}
+VERSION = '0.3.2'
 STATE = {'last_cycle': 0, 'error': ''}
 
 
@@ -107,6 +109,7 @@ def loop(d, wd, get_opts):
             wd.cycle(); wd.media_cycle(); wd.discord_check(); STATE['error'] = ''
         except Exception as e:
             STATE['error'] = type(e).__name__
+            wd.fail_log('watchdog cycle', e)
         STATE['last_cycle'] = time.time()
         if time.time() - last_prune > 86400:
             d.execute('DELETE FROM incidents WHERE at<?', (time.time() - 30 * 86400,)); d.execute('DELETE FROM restarts WHERE at<?', (time.time() - 3 * 86400,)); last_prune = time.time()
@@ -115,6 +118,7 @@ def loop(d, wd, get_opts):
 
 if __name__ == '__main__':
     d, kv, wd, get_opts = make()
+    ihlog.startup(print, 'ih_addon_watchdog', VERSION, secrets=ihlog.secret_values(get_opts()), data=DATA, db=os.path.join(DATA, 'ih.db'), mode=get_opts()['mode'])
     threading.Thread(target=ThreadingHTTPServer(('0.0.0.0', 8851), health_handler()).serve_forever, daemon=True).start()
     threading.Thread(target=ThreadingHTTPServer(('0.0.0.0', 8850), handler(d, kv, wd, get_opts)).serve_forever, daemon=True).start()
     loop(d, wd, get_opts)

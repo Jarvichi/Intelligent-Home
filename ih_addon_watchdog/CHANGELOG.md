@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.2] - 2026-12-19
+- Standard failure logging (`ihlib.log`, task #674): failed checks, restarts, log reads, task filing and the main loop now log one line with the error type, the reason and the place (secrets from the options scrubbed), instead of the type alone. First log line at boot says name, version and data paths. No behaviour change.
+
 ## [0.3.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
