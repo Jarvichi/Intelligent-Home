@@ -27,6 +27,7 @@ def private_base_url(raw):
 
 class Ollama(Provider):
     NAME, LABEL, VERSION = 'ollama', 'Ollama', '0.1.0'
+    LOCAL_ONLY = True                 # the prompt stays in the house: the privacy guard is skipped
     DEFAULT_MODEL = 'llama3.2'
     KEY_OPTION = ''
     KEY_REQUIRED = False

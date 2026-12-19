@@ -11,10 +11,10 @@ import hmac, json, re, time
 import health
 from ihlib import log as ihlog
 from sources import SOURCES, ready
-from providers import apple_music_playlists, apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus, parcels, places, playing, rail, route, showtimes, streaming, weather, metoffice
+from providers import apple_music_playlists, apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus, parcels, places, playing, rail, route, sensors, showtimes, streaming, weather, metoffice
 
-PROVIDERS = {parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, apple_music_playlists.TOPIC: apple_music_playlists, property_search.TOPIC: property_search, playing.TOPIC: playing, octopus.TOPIC: octopus}
-PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'name', 'player', 'q', 'radius', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
+PROVIDERS = {apple_music_playlists.TOPIC: apple_music_playlists, parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search, playing.TOPIC: playing, octopus.TOPIC: octopus, sensors.TOPIC: sensors}
+PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'name', 'player', 'q', 'radius', 'room', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
 MIGRATIONS = [
@@ -60,6 +60,7 @@ class Hub:
         self.cars = car.parse_cars(opts.get('cars'))
         self.costs = costs.Costs(db, opts, clock=clock)
         self.parcels = parcels.Parcels(opts)
+        self.sensors = sensors.Sensors(opts)
         self.fires = fires.Fires(opts, clock=clock, opener=fires_opener)
         self.flights = flights.Flights(opts, clock=clock, opener=flights_opener)
         self.flight_schedule = flight_schedule.FlightSchedule(opts, clock=clock, opener=flight_schedule_opener)
@@ -125,6 +126,8 @@ class Hub:
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # money numbers only reach the clients named in costs_clients
         if topic == 'parcels' and not self.parcels.allows(client):
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # parcel info is personal: only the clients named in parcels_clients
+        if topic == 'sensors' and not self.sensors.allows(client):
+            return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # house sensor values only reach the clients named in sensors_clients
         if topic == 'games' and not self.games.allows(client):
             return 403, {'topic': topic, 'ok': False, 'error': 'not allowed for this client'}     # personal game data only reaches the clients named in games_clients
         if count:
@@ -173,6 +176,8 @@ class Hub:
                 data = p.get(self.parcels, self.ha, clean, now)
             elif topic == 'costs':
                 data = p.get(self.costs, clean, now)
+            elif topic == 'sensors':
+                data = p.get(self.sensors, self.ha, clean, now)
             elif topic == 'games':
                 data = p.get(self.games, clean, now)
             else:
@@ -190,7 +195,7 @@ class Hub:
                 ihlog.report(self.log, 'last_good save', e)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'fires', 'flights', 'flight_schedule', 'costs', 'news', 'showtimes', 'places', 'route', 'lookup', 'games', 'streaming', 'apple_music_search', 'apple_music_playlists', 'property_search'):
+            if topic in ('rail', 'bus', 'car', 'fires', 'flights', 'flight_schedule', 'costs', 'sensors', 'news', 'showtimes', 'places', 'route', 'lookup', 'games', 'streaming', 'apple_music_search', 'apple_music_playlists', 'property_search'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             ihlog.report(self.log, topic, e)
             self.health.error(topic, e)
