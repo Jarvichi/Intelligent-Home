@@ -34,7 +34,7 @@ def answer(eng, query):
         return 503, {'error': 'location data is stale', 'last_update': last.get('at')}
     person = (parse_qs(query).get('person') or [''])[0].strip().lower()
     if not person:
-        return 200, {k: last[k] for k in ('at', 'version', 'window_min', 'wifi_available', 'notes', 'unavailable_rooms', 'activity', 'context', 'timeline', 'story', 'preview', 'people')}
+        return 200, {k: last[k] for k in ('at', 'version', 'window_min', 'wifi_available', 'notes', 'unavailable_rooms', 'activity', 'context', 'timeline', 'people')}
     if person not in last['people']:
         return 404, {'error': 'unknown person', 'people': list(last['people'])}
     return 200, last['people'][person]
@@ -60,6 +60,8 @@ def make_handler(eng, token):
                 return self._send(401, {'error': 'unauthorized'})
             if u.path == '/where':
                 return self._send(*answer(eng, u.query))
+            if u.path.startswith('/training/'):
+                return self._send(*eng.training.get(u.path[len('/training/'):].strip('/'), parse_qs(u.query), eng.extra_for))
             self._send(404, {'error': 'not found'})
 
         def log_message(self, *a):
@@ -94,6 +96,7 @@ def main():
                     lg.info('snapshot failed (%s)', type(e).__name__)
             time.sleep(max(10, int(opts.get('interval_s', 30))))
     threading.Thread(target=ticker, daemon=True).start()
+    threading.Thread(target=eng.training.run_logger, daemon=True).start()
     threading.Thread(target=ui_server.make_server(eng, E.VERSION, UI_PORT).serve_forever, daemon=True).start()
     Server(('0.0.0.0', PORT), make_handler(eng, lambda: opts.get('api_token', ''))).serve_forever()
 

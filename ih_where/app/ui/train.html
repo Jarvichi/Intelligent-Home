@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Where training · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="train.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
+  <ih-app class="wh-app">
+    <main class="wh-main">
+      <div class="ih-page-heading">
+        <h1 id="page-title">Where: training</h1>
+        <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      </div>
+      <p class="wh-purpose">Stand in a room, tap it on the plan, wait about a minute, then walk to the next one. <a href="./">Back to Where</a></p>
+      <p id="setup" class="ih-empty-inline" hidden></p>
+      <ih-card class="wh-card">
+        <div class="tr-bar">
+          <label>Who <select id="person"></select></label>
+          <button id="btn-moving" type="button" class="tr-btn">Moving</button>
+          <button id="btn-out" type="button" class="tr-btn">Out</button>
+        </div>
+        <p id="status" class="ih-metadata" role="status"></p>
+        <div id="floor-tabs" class="wh-tabs" role="tablist" aria-label="Floors"></div>
+        <div id="plan" class="tr-plan"></div>
+        <p id="plan-empty" class="ih-empty-inline" hidden></p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Prediction now</h2>
+        <div id="pred" class="tr-pred"></div>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Live signal (dBm)</h2>
+        <p class="ih-metadata">Latest reading per board in the last 30 s, from the Home Assistant RSSI sensors of the BLE proxy boards.</p>
+        <div id="bars"></div>
+        <p id="bars-empty" class="ih-empty-inline" hidden>No readings yet.</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Samples per room</h2>
+        <p class="ih-metadata">A stretch is one label; the model needs at least 3 per room. Windows are the 10 s slices with a reading that the model learned from.</p>
+        <div class="tr-scroll"><table class="tr-table" id="samples"><thead><tr><th>Room</th><th>Stretches</th><th>Windows</th><th></th></tr></thead><tbody></tbody></table></div>
+        <p id="samples-empty" class="ih-empty-inline" hidden>No data</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Recent labels</h2>
+        <ul id="labels" class="wh-list"></ul>
+        <p id="labels-empty" class="ih-empty-inline" hidden>No data: no labels yet.</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Data sources</h2>
+        <ul id="sources" class="wh-list"></ul>
+      </ih-card>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js?v=nav1"></script>
+  <script src="train.js"></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+{
+ "_help": "Trimmed copy of a house floor plan: rooms, doors and doorways only.",
+ "floors": [
+  {
+   "slug": "ground",
+   "title": "Ground floor",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"living_room\" points=\"99,937 99,689 349,689 349,937 319,937 304,967 279,979 189,979 164,967 149,937\"/><polygon data-room=\"dining_room\" points=\"99,689 99,454 315,454 315,689\"/><polygon data-room=\"kitchen\" points=\"14,454 14,14 219,14 219,454\"/><polygon data-room=\"cloakroom\" points=\"219,454 219,389 315,389 315,454\"/><polygon data-room=\"foyer\" points=\"349,937 349,860.3 420,860 421,937\"/><polygon data-room=\"hallway\" points=\"349,860.3 349,689 315,689 315,389 421,389 420,860\"/><polygon data-room=\"snug\" points=\"219,389 219,199 421,199 421,389\"/><polygon data-room=\"utility_room\" points=\"219,199 219,14 421,14 421,199\"/><rect xmlns=\"http://www.w3.org/2000/svg\" class=\"stairs\" x=\"371\" y=\"454\" width=\"50\" height=\"175\"/><g data-door=\"door_front\"><line class=\"dleaf\" x1=\"406\" y1=\"937\" x2=\"406\" y2=\"887\"/><path class=\"darc\" d=\"M406,887 A50,50 0 0,1 356,937\"/><line class=\"dclosed\" x1=\"406\" y1=\"937\" x2=\"356\" y2=\"937\"/></g><g data-door=\"door_porch\"><line class=\"dleaf\" x1=\"361.1\" y1=\"860.3\" x2=\"361.1\" y2=\"812.1\"/><path class=\"darc\" d=\"M361.1,812.1 A48.2,48.2 0 0,0 409.3,860.3\"/><line class=\"dclosed\" x1=\"361.1\" y1=\"860.3\" x2=\"409.3\" y2=\"860.3\"/></g><g data-door=\"door_living\"><line class=\"dleaf\" x1=\"349\" y1=\"689\" x2=\"299\" y2=\"689\"/><path class=\"darc\" d=\"M299,689 A50,50 0 0,1 349,739\"/><line class=\"dclosed\" x1=\"349\" y1=\"689\" x2=\"349\" y2=\"739\"/></g><g data-door=\"door_dining\"><line class=\"dleaf\" x1=\"315\" y1=\"679.9\" x2=\"261.5\" y2=\"679.9\"/><path class=\"darc\" d=\"M261.5,679.9 A53.5,53.5 0 0,0 315,626.4\"/><line class=\"dclosed\" x1=\"315\" y1=\"679.9\" x2=\"315\" y2=\"626.4\"/></g><g data-door=\"door_wc_g\"><line class=\"dleaf\" x1=\"315\" y1=\"449\" x2=\"265\" y2=\"449\"/><path class=\"darc\" d=\"M265,449 A50,50 0 0,0 315,399\"/><line class=\"dclosed\" x1=\"315\" y1=\"449\" x2=\"315\" y2=\"399\"/></g><g data-door=\"door_snug_hall\"><line class=\"dleaf\" x1=\"366.4\" y1=\"389\" x2=\"366.4\" y2=\"346.1\"/><path class=\"darc\" d=\"M366.4,346.1 A42.9,42.9 0 0,1 323.5,389\"/><line class=\"dclosed\" x1=\"366.4\" y1=\"389\" x2=\"323.5\" y2=\"389\"/></g><g data-door=\"door_utility_in\"><line class=\"dleaf\" x1=\"395\" y1=\"199\" x2=\"395\" y2=\"149\"/><path class=\"darc\" d=\"M395,149 A50,50 0 0,1 345,199\"/><line class=\"dclosed\" x1=\"395\" y1=\"199\" x2=\"345\" y2=\"199\"/></g><g data-door=\"door_utility_out\"><line class=\"dleaf\" x1=\"395\" y1=\"14\" x2=\"395\" y2=\"64\"/><path class=\"darc\" d=\"M395,64 A50,50 0 0,0 345,14\"/><line class=\"dclosed\" x1=\"395\" y1=\"14\" x2=\"345\" y2=\"14\"/></g><g data-door=\"door_kitchen_out\"><line class=\"dleaf\" x1=\"14\" y1=\"405\" x2=\"64\" y2=\"405\"/><path class=\"darc\" d=\"M64,405 A50,50 0 0,1 14,355\"/><line class=\"dclosed\" x1=\"14\" y1=\"405\" x2=\"14\" y2=\"355\"/></g><line data-window=\"win_ground_1\" x1=\"14\" y1=\"62.9\" x2=\"14\" y2=\"124.5\"/><line data-window=\"win_ground_2\" x1=\"14\" y1=\"205.9\" x2=\"14\" y2=\"267.5\"/><line data-window=\"win_ground_3\" x1=\"83.4\" y1=\"14\" x2=\"142.2\" y2=\"14\"/><line data-window=\"win_ground_4\" x1=\"57\" y1=\"454\" x2=\"91\" y2=\"454\"/><line data-window=\"win_ground_5\" x1=\"257\" y1=\"14\" x2=\"320\" y2=\"14\"/><line data-window=\"win_ground_6\" x1=\"152\" y1=\"943\" x2=\"186\" y2=\"977\"/><line data-window=\"win_ground_7\" x1=\"192\" y1=\"979\" x2=\"276\" y2=\"979\"/><line data-window=\"win_ground_8\" x1=\"282\" y1=\"977\" x2=\"316\" y2=\"943\"/><line data-doorway=\"doorway\" x1=\"123.9\" y1=\"454\" x2=\"194.7\" y2=\"454\"/><line data-doorway=\"doorway_2\" x1=\"219\" y1=\"255.2\" x2=\"219\" y2=\"341.8\"/></svg>"
+  },
+  {
+   "slug": "first",
+   "title": "First floor",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"bedroom\" points=\"99,937 99,704 421,704 421,937 319,937 304,967 279,979 189,979 164,967 149,937\"/><polygon data-room=\"office\" points=\"99,704 99,454 312,454 312,704\"/><polygon data-room=\"first_floor_landing\" points=\"312,704 312,454 364,454 364.2,206 421,206 421,704\"/><polygon data-room=\"toilet\" points=\"219,454 219,392 364,392 364,454\"/><polygon data-room=\"bathroom\" points=\"219,392 219,206 364.2,206 364,392\"/><polygon data-room=\"guest_bedroom\" points=\"219,206 219,14 421,14 421,206\"/><g data-door=\"door_bed1\"><line class=\"dleaf\" x1=\"327.4\" y1=\"703.7\" x2=\"327.4\" y2=\"753.7\"/><path class=\"darc\" d=\"M327.4,753.7 A50,50 0 0,1 377.4,703.7\"/><line class=\"dclosed\" x1=\"327.4\" y1=\"703.7\" x2=\"377.4\" y2=\"703.7\"/></g><g data-door=\"door_bed2\"><line class=\"dleaf\" x1=\"312.2\" y1=\"639.7\" x2=\"262.2\" y2=\"639.7\"/><path class=\"darc\" d=\"M262.2,639.7 A50,50 0 0,1 312.2,689.7\"/><line class=\"dclosed\" x1=\"312.2\" y1=\"639.7\" x2=\"312.2\" y2=\"689.7\"/></g><g data-door=\"door_bed3\"><line class=\"dleaf\" x1=\"410.6\" y1=\"206\" x2=\"410.6\" y2=\"168.6\"/><path class=\"darc\" d=\"M410.6,168.6 A37.4,37.4 0 0,1 373.2,206\"/><line class=\"dclosed\" x1=\"410.6\" y1=\"206\" x2=\"373.2\" y2=\"206\"/></g><g data-door=\"door_bath1\"><line class=\"dleaf\" x1=\"364.3\" y1=\"218\" x2=\"314.3\" y2=\"218\"/><path class=\"darc\" d=\"M314.3,218 A50,50 0 0,1 364.3,268\"/><line class=\"dclosed\" x1=\"364.3\" y1=\"218\" x2=\"364.3\" y2=\"268\"/></g><g data-door=\"door_wc_1\"><line class=\"dleaf\" x1=\"364.3\" y1=\"454\" x2=\"364.3\" y2=\"404\"/><path class=\"darc\" d=\"M364.3,404 A50,50 0 0,1 314.3,454\"/><line class=\"dclosed\" x1=\"364.3\" y1=\"454\" x2=\"314.3\" y2=\"454\"/></g><line data-window=\"win_first_1\" x1=\"142.8\" y1=\"454\" x2=\"198\" y2=\"454\"/><line data-window=\"win_first_2\" x1=\"258\" y1=\"14\" x2=\"312\" y2=\"14\"/><line data-window=\"win_first_3\" x1=\"219\" y1=\"212\" x2=\"219\" y2=\"262\"/><line data-window=\"win_first_4\" x1=\"152\" y1=\"943\" x2=\"186\" y2=\"977\"/><line data-window=\"win_first_5\" x1=\"192\" y1=\"979\" x2=\"276\" y2=\"979\"/><line data-window=\"win_first_6\" x1=\"282\" y1=\"977\" x2=\"316\" y2=\"943\"/><line data-window=\"win_first_7\" x1=\"335\" y1=\"937\" x2=\"400\" y2=\"937\"/><line data-window=\"win_first_8\" x1=\"219\" y1=\"408\" x2=\"219\" y2=\"440\"/></svg>"
+  },
+  {
+   "slug": "top",
+   "title": "Second floor",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon data-room=\"study_b\" points=\"101,858 101,706 421,706 421,858 322,858 322,937 142,937 142,858\"/><polygon data-room=\"bathroom_top_floor\" points=\"101,706 101,565 306,565 306,706\"/><polygon data-room=\"top_floor_landing\" points=\"306,706 306,469 421,469 421,706\"/><rect xmlns=\"http://www.w3.org/2000/svg\" class=\"stairs\" x=\"368\" y=\"475\" width=\"48\" height=\"187\"/><g data-door=\"door_bed5\"><line class=\"dleaf\" x1=\"306.5\" y1=\"638.1\" x2=\"256.5\" y2=\"638.1\"/><path class=\"darc\" d=\"M256.5,638.1 A50,50 0 0,1 306.5,688.1\"/><line class=\"dclosed\" x1=\"306.5\" y1=\"638.1\" x2=\"306.5\" y2=\"688.1\"/></g><g data-door=\"door_bed4\"><line class=\"dleaf\" x1=\"321.8\" y1=\"705.7\" x2=\"321.8\" y2=\"755.7\"/><path class=\"darc\" d=\"M321.8,755.7 A50,50 0 0,1 371.8,705.7\"/><line class=\"dclosed\" x1=\"321.8\" y1=\"705.7\" x2=\"371.8\" y2=\"705.7\"/></g><line data-window=\"win_top_1\" x1=\"206.9\" y1=\"937\" x2=\"250\" y2=\"937\"/><line data-window=\"win_top_2\" x1=\"101\" y1=\"652\" x2=\"101\" y2=\"689\"/></svg>"
+  }
+ ],
+ "rooms": {
+  "living_room": {
+   "name": "Living Room",
+   "label": [
+    224,
+    834
+   ]
+  },
+  "dining_room": {
+   "name": "Dining Room",
+   "label": [
+    207,
+    571
+   ]
+  },
+  "kitchen": {
+   "name": "Kitchen",
+   "label": [
+    116,
+    234
+   ]
+  },
+  "cloakroom": {
+   "name": "WC",
+   "label": [
+    267,
+    421
+   ]
+  },
+  "foyer": {
+   "name": "Foyer",
+   "label": [
+    385,
+    867
+   ]
+  },
+  "hallway": {
+   "name": "Hallway",
+   "label": [
+    368,
+    593
+   ]
+  },
+  "snug": {
+   "name": "Snug",
+   "label": [
+    320,
+    294
+   ]
+  },
+  "utility_room": {
+   "name": "Utility Room",
+   "label": [
+    320,
+    106
+   ]
+  },
+  "bedroom": {
+   "name": "Bedroom",
+   "label": [
+    260,
+    841
+   ]
+  },
+  "office": {
+   "name": "Office",
+   "label": [
+    205.5,
+    579
+   ]
+  },
+  "first_floor_landing": {
+   "name": "Landing",
+   "label": [
+    366,
+    560
+   ]
+  },
+  "toilet": {
+   "name": "WC",
+   "label": [
+    291,
+    423
+   ]
+  },
+  "bathroom": {
+   "name": "Bathroom",
+   "label": [
+    291.6,
+    299
+   ]
+  },
+  "guest_bedroom": {
+   "name": "Guest Bedroom",
+   "label": [
+    320,
+    100
+   ]
+  },
+  "study_b": {
+   "name": "Study B",
+   "label": [
+    261,
+    821
+   ]
+  },
+  "bathroom_top_floor": {
+   "name": "Bathroom",
+   "label": [
+    203,
+    635
+   ]
+  },
+  "top_floor_landing": {
+   "name": "Landing",
+   "label": [
+    363,
+    587
+   ]
+  }
+ }
+}
