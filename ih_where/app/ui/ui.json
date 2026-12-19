@@ -4,7 +4,7 @@
   "description": "Shows household home/away, the room the room model picks (BLE signal strength, motion, Wi-Fi node) and a training page to label rooms.",
   "navigation": [
     "People and their evidence",
-    "Training page: floor plan, live signal bars, labels",
+    "Training tab: floor plan, live signal bars, labels",
     "Recent room activity and movement timeline",
     "Recent answer changes"
   ],

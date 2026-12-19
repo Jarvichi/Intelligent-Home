@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-patterns.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="train.css">
 </head>
 <body>
   <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
@@ -17,10 +18,11 @@
         <h1 id="page-title">Where</h1>
         <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
       </div>
-      <p class="wh-purpose">See who is home and the room the room model picks. <a href="train.html">Training page</a>: label where you are to teach the model.</p>
+      <p class="wh-purpose">See who is home and the room the room model picks.</p>
       <div class="wh-tabs" role="tablist" aria-label="Views">
         <button id="tab-overview" class="wh-tab" role="tab" aria-selected="true" aria-controls="view-overview" type="button">Overview</button>
         <button id="tab-plan" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-plan" type="button">Floor plan</button>
+        <button id="tab-train" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-train" type="button">Training</button>
       </div>
       <section id="view-plan" class="wh-view" role="tabpanel" aria-labelledby="tab-plan" hidden>
         <ih-card class="wh-card">
@@ -30,6 +32,47 @@
           <p id="plan-empty" class="ih-empty-inline" hidden>No floor plan is installed yet. Put floorplan.json in the add-on's shared folder (see DOCS).</p>
           <p id="plan-away" class="ih-metadata"></p>
         </ih-card>
+      </section>
+      <section id="view-train" class="wh-view" role="tabpanel" aria-labelledby="tab-train" hidden>
+<p id="setup" class="ih-empty-inline" hidden></p>
+      <ih-card class="wh-card">
+        <p class="ih-metadata">Stand in a room, tap it on the plan, wait about a minute, then walk to the next one.</p>
+        <div class="tr-bar">
+          <ih-status id="tr-pill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+          <label>Who <select id="person"></select></label>
+          <button id="btn-moving" type="button" class="tr-btn">Moving</button>
+          <button id="btn-out" type="button" class="tr-btn">Out</button>
+        </div>
+        <p id="status" class="ih-metadata" role="status"></p>
+        <div id="floor-tabs" class="wh-tabs" role="tablist" aria-label="Floors"></div>
+        <div id="plan" class="tr-plan"></div>
+        <p id="tr-plan-empty" class="ih-empty-inline" hidden></p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Prediction now</h2>
+        <div id="pred" class="tr-pred"></div>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Live signal (dBm)</h2>
+        <p class="ih-metadata">Latest reading per board in the last 30 s, from the Home Assistant RSSI sensors of the BLE proxy boards.</p>
+        <div id="bars"></div>
+        <p id="bars-empty" class="ih-empty-inline" hidden>No readings yet.</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Samples per room</h2>
+        <p class="ih-metadata">A stretch is one label; the model needs at least 3 per room. Windows are the 10 s slices with a reading that the model learned from.</p>
+        <div class="tr-scroll"><table class="tr-table" id="samples"><thead><tr><th>Room</th><th>Stretches</th><th>Windows</th><th></th></tr></thead><tbody></tbody></table></div>
+        <p id="samples-empty" class="ih-empty-inline" hidden>No data</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Recent labels</h2>
+        <ul id="labels" class="wh-list"></ul>
+        <p id="labels-empty" class="ih-empty-inline" hidden>No data: no labels yet.</p>
+      </ih-card>
+      <ih-card class="wh-card">
+        <h2>Data sources</h2>
+        <ul id="sources" class="wh-list"></ul>
+      </ih-card>
       </section>
       <div id="view-overview" class="wh-view" role="tabpanel" aria-labelledby="tab-overview">
       <ih-card class="wh-card">
@@ -62,5 +105,6 @@
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
   <script src="ui.js"></script>
+  <script src="train.js"></script>
 </body>
 </html>

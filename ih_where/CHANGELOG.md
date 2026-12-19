@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.1] - 2026-12-19
+- Training is now a **Training** tab on the Where page (beside Overview and Floor plan), not a separate page with a text link. `train.html` removed. It only polls while the tab is open.
+
 ## [0.20.0] - 2026-12-19
 - Room model replaces the old room logic (task #728, hard cutover, no flag). `/where` and the page now answer with one trained predictor: Gaussian BLE signal strength per room per proxy board, anonymous motion cues, and moves only between linked rooms (links read from the house map `floorplan.json`). Wi-Fi node, linked-device, iBeacon, light, TV, hint and identity-rule reports are kept as evidence inputs to the model. Confidence is `likely` at 80% model share or more, otherwise `weak`.
 - Removed with the old logic: the rule-based decision, elimination, stay-put, rough odds, route preview and movement story (story table dropped by migration 10); `story`, `preview` and `preview_configured` are gone from `/where` and `/api/where`.

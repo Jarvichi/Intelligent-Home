@@ -212,12 +212,16 @@
   function tab(which) {
     $('view-overview').hidden = which !== 'overview';
     $('view-plan').hidden = which !== 'plan';
+    $('view-train').hidden = which !== 'train';
+    $('tab-train').setAttribute('aria-selected', String(which === 'train'));
     $('tab-overview').setAttribute('aria-selected', String(which === 'overview'));
     $('tab-plan').setAttribute('aria-selected', String(which === 'plan'));
     if (which === 'plan') renderPlan();
+    document.dispatchEvent(new CustomEvent('wh-tab', { detail: which }));
   }
   $('tab-overview').addEventListener('click', () => tab('overview'));
   $('tab-plan').addEventListener('click', () => tab('plan'));
+  $('tab-train').addEventListener('click', () => tab('train'));
 
   async function load() {
     try {
