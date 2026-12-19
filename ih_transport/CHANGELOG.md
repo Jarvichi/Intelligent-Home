@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.17.0] - 2026-12-19
+- New **Bus windows** view in the Buses tab: a table of when the ih_data hub may ask the bus feed (stop or all stops, days, From, To) with add, edit and remove (admin only). The rows are kept in this add-on's database; every save builds the whole line list and sends it to the hub (`PUT <data_url>/data/bus/windows`, needs the ih_data release that has this route). If the hub refuses (bad line, 403, not answering) the page shows the reason and the lines it rejected, and nothing is saved here.
+- On start-up the stored list is sent to the hub again so the two cannot drift. The first time (no rows yet) the rows are copied from the hub's current lines (`GET /data/bus/windows`); the page says so, or says clearly when the hub is not set, answers 403 or is down. Usual-time lines (`days@HH:MM-B+A`) are kept as they are. New routes `GET/POST api/bus/windows`, `PUT/DELETE api/bus/windows/<id>`. Part of task #691.
+
 ## [0.16.0] - 2026-12-15
 - Removed the direct Realtime Trains fetcher (`rail.py` search, token handling, rate limits) and the options `rtt_api_token` and `rtt_token_type`. Train departures now come only from the ih_data hub `rail` topic (needs `data_url` and `data_token`). If the hub is not set or not answering, `GET api/rail/departures` returns a clear error (no fallback). The station directory download is unchanged; the bus fetcher is untouched. `rail_cache_seconds` is now unused. Part of task #583.
 
