@@ -37,6 +37,40 @@ class Check(unittest.TestCase):
         self.assertFalse(E.check_plan(dup)[0])
 
 
+class Doorway(unittest.TestCase):
+    def with_way(self, tag):
+        plan = copy.deepcopy(DEFAULT); plan['floors'][0]['svg'] = plan['floors'][0]['svg'].replace('</svg>', tag + '</svg>')
+        return plan
+
+    def test_doorway_is_accepted(self):
+        plan = self.with_way('<line data-doorway="doorway" x1="10" y1="20" x2="10" y2="60"/>')
+        self.assertEqual(E.check_plan(plan), (True, 'ok'))
+        self.assertIsNotNone(house.valid_plan(plan))
+
+    def test_doorway_refusals(self):
+        for tag in ('<line data-doorway="a" x1="1" y1="1" x2="1" y2="1"/>', '<line data-doorway="a" x1="x" y1="1" x2="5" y2="1"/>',
+                    '<line data-doorway="A b" x1="1" y1="1" x2="5" y2="1"/>', '<line data-doorway="a" x1="1" y1="1"/>',
+                    '<line data-doorway="a" x1="1" y1="1" x2="5" y2="1"/><line data-doorway="a" x1="1" y1="2" x2="5" y2="2"/>'):
+            self.assertFalse(E.check_plan(self.with_way(tag))[0], tag)
+
+    def test_doorway_saves_and_loads(self):
+        plan = self.with_way('<line data-doorway="hall_arch" x1="10" y1="20" x2="10" y2="60"/>')
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'floorplan.json')
+            self.assertTrue(E.save_plan(plan, path)[0])
+            back = house.load_plan(lambda: open(path).read(), lambda: '{}')
+            self.assertIn('data-doorway="hall_arch"', back['floors'][0]['svg'])
+
+    def test_doorway_passes_through_house_api_untouched(self):
+        plan = self.with_way('<line data-doorway="hall_arch" x1="10" y1="20" x2="10" y2="60"/>')
+        out = house.floor_payload({}, {}, {}, None, None, plan)
+        self.assertIn('data-doorway="hall_arch"', out['plan']['floors'][0]['svg'])
+
+    def test_old_plans_unchanged(self):
+        self.assertNotIn('data-doorway', json.dumps(DEFAULT))
+        self.assertEqual(E.check_plan(DEFAULT), (True, 'ok'))
+
+
 class Save(unittest.TestCase):
     def test_save_backup_prune_and_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:

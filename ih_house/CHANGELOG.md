@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0] - 2026-12-19
+Floor plan editor (tasks #722, #723, #724, #725):
+- **Fixed: the editor reloaded by itself and lost edits (#722).** Cause: the page re-fetched `/api/house` every 60 seconds and rebuilt the open tab each time, which re-created the editor from the saved file. The timer now leaves the Editor tab alone, and leaving the tab and coming back keeps unsaved edits.
+- **Local draft (#722).** Every edit is saved in the browser (`localStorage`); after a reload the draft comes back with a "Restored unsaved draft" banner and a **Discard** button. A successful Save clears it. Leaving the page with unsaved edits asks first.
+- **Snap to walls (#723).** New "Snap to walls" switch (on by default): while drawing or moving points they snap to existing wall corners, else to the nearest point along a wall (10 px reach), with an orange ring as the hint.
+- **Doorway (#724).** New **Add doorway** tool: a gap in the wall with no door, lock or sensor (`<line data-doorway="...">` in the floor drawing). The 2D plan draws it as a gap with a thin dashed line; 3D leaves the wall as it is. The server check accepts it (valid unique name, numeric ends, not zero length). Older plans load unchanged. The Kindle pages are unaffected (they only show the page, nothing parses the drawing).
+- **Drag a wall (#725).** In Move corners mode drag any wall to move both its corners; walls of any room sharing those corners follow. It also snaps (to walls, else the 10-unit grid). There is no undo in the editor yet; Discard or Check before Save.
+
 ## [0.13.0] - 2026-12-19
 - New admin-only **Editor** tab: draw rooms (click corners, drag them, snap to a 10-unit grid), name them, pick Home Assistant areas and extra sensors per room (motion, temperature, fire, heating, door and window sensors), place doors (with sensor and lock) and windows on walls, add or remove floors, preview, check, and save `floorplan.json`. Nothing is saved until Save.
 - Save is checked on the server first (valid floors, plain SVG shapes only, unique room keys, three or more corners, every drawn room named). A bad draft is refused and the file is left alone. The old file is copied to `floorplan.json.bak-<date-time>` and the last 5 backups are kept.

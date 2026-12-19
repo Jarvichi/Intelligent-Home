@@ -343,6 +343,7 @@
         s.append(g);
       });
       (f.marks || []).forEach((m) => {
+        if (m.way) { const wg = svg('g', { class: 'fp-mark way' }), a = m.node; ['gp', 'wd'].forEach((c) => wg.append(svg('line', { x1: a.getAttribute('x1'), y1: a.getAttribute('y1'), x2: a.getAttribute('x2'), y2: a.getAttribute('y2'), class: c }))); wg.append(svg('title', {}, 'doorway (no door)')); s.append(wg); return; }
         const st = (d.openings || {})[m.id] || {}, bad = st.open || st.unlocked, g = svg('g', { class: 'fp-mark ' + (m.win ? 'win' : 'door') + (st.known ? ' sensed' : '') + (bad ? ' bad' : '') });
         if (m.win) { g.append(svg('line', { x1: m.node.getAttribute('x1'), y1: m.node.getAttribute('y1'), x2: m.node.getAttribute('x2'), y2: m.node.getAttribute('y2'), class: 'wl' })); }
         else { const ln = (sel) => m.node.querySelector(sel);
@@ -444,7 +445,8 @@
     drawTabs();
     // do not rebuild the battery page under a finger (open filters / pressed stepper); everything else refreshes quietly
     const busy = current === 'batteries' && view.contains(document.activeElement) && document.activeElement !== document.body;
-    if (first || !busy) drawView();
+    // the editor holds unsaved work: never rebuild it from the timer (that was the "page refreshes by itself" bug)
+    if (first || (!busy && current !== 'editor')) drawView();
   }
   refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 })();
