@@ -74,6 +74,24 @@
     $('rooms-empty').hidden = rooms.length > 0;
     $('rooms').parentElement.hidden = rooms.length === 0;
 
+    // room temperature
+    const rts = Array.isArray(j.room_temps) ? j.room_temps : [];
+    const rb = $('roomtemps').tBodies[0];
+    rb.replaceChildren();
+    const deg = (v) => num(v) === null ? '–' : fmt(v, 1) + '°';
+    for (const r of rts) {
+      const tr = el('tr');
+      tr.appendChild(td(typeof r.name === 'string' ? r.name : name(r.room), 'ri-room'));
+      tr.appendChild(td(deg(r.temp), 'n'));
+      tr.appendChild(td(r.source === 'sensor' ? 'Sensor' : r.source === 'valves' ? 'Valves' : 'None'));
+      tr.appendChild(td(deg(r.target), 'n'));
+      tr.appendChild(td(num(r.error) === null ? '–' : (r.error > 0 ? '+' : '') + fmt(r.error, 1) + '°', 'n'));
+      tr.appendChild(td(deg(r.would_set), 'n'));
+      rb.appendChild(tr);
+    }
+    $('roomtemps').parentElement.hidden = rts.length === 0;
+    $('roomtemps-empty').hidden = rts.length > 0 || !j.ran;
+
     // suspect valves
     const frozen = Array.isArray(j.frozen) ? j.frozen : [];
     const fl = $('frozen');

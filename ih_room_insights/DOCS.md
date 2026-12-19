@@ -28,6 +28,9 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `data_url` | empty | Address of the IH Data add-on (for example `http://<host>:8870`). Room Insights asks it for `/data/fires` (when the log burner was lit) so those days are not blamed on the boiler. Empty = no fires known. |
 | `data_token` | empty | A client token from IH Data's `clients` option. |
 | `heating_rooms` | empty | THE room list. Each row: `name` (shown in the race table), `climates` (one or more climate entities, e.g. both radiators of a bedroom), `target` (optional input_number holding that room's target, used by the boost comparison). Its climates are the rooms analysed when `rooms` is empty. Nothing is written in the code. |
+| `room_temp_rooms` | empty | Optional overrides for the per-room temperature. The room-to-sensor map comes from HA areas; each row `room` (area name), optional `sensors`, `valves`, `target` (input_number; default `input_number.heating_target_<room>`) replaces the area-derived value. |
+| `room_temp_exclude` | empty (built-in `underfloor` when empty) | Entity-id words to skip when building the map. |
+| `room_temp_gain`, `room_temp_min`, `room_temp_max` | 0.5, 5, 25 | Dry-run nudger: would-set = target + gain x (target - room temperature), clamped. Logged and shown only; nothing is sent to a valve. |
 | `boiler_entity` | empty | Boiler on/off sensor for the race and heating days. Empty = that analysis is skipped. |
 | `nest_entity` | empty | The hall thermostat (schedule and warm-room status). Empty = skipped, and no climate is left out of the room list because of it. |
 | `weather_entity` | empty | Weather entity for degree-days. Empty = skipped. |

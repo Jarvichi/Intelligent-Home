@@ -146,7 +146,8 @@ class EngineTest(unittest.TestCase):
         eng.run_once()   # same history again: no duplicate runs
         self.assertEqual(r['runs'], 1)
         self.assertEqual(eng.run_once()['rooms']['climate.office_thermostat_thermostat']['runs'], 1)
-        self.assertEqual(ha.posts, [])
+        self.assertEqual(set(ha.posts), {'template'})   # the area map is a read-only template render
+        ha.posts.clear()
         eng.publish(out)
         self.assertEqual(ha.services, [])
         self.assertTrue(all(p.startswith('states/sensor.ih_') for p in ha.posts))
