@@ -712,6 +712,7 @@ TABS = [
     {'slug': 'security', 'title': 'Security', 'icon': 'mdi:shield-home', 'build': _b_security},
     {'slug': 'networks', 'title': 'Networks', 'icon': 'mdi:lan', 'build': _b_networks},
     {'slug': 'energy', 'title': 'Energy', 'icon': 'mdi:flash', 'build': _b_energy},
+    {'slug': 'editor', 'title': 'Editor', 'icon': 'mdi:pencil-ruler', 'build': lambda c: {'available': True}},   # admin only (ui_server.ADMIN_ONLY_TABS); the page loads its own data
 ]
 
 

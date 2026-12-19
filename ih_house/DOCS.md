@@ -39,6 +39,8 @@ Nothing to restore: the add-on keeps no data. Uninstall to remove.
 
 ## Floor plan config
 The Floor plan tab reads `floorplan.json`. Start from the shipped default (`app/floorplan.default.json` in the add-on repository), save a copy as `/share/ih_house/floorplan.json` and edit it. A copy that is not valid JSON or has no floors is ignored and the shipped plan is used.
+
+**Editor tab (admins only).** Instead of editing the file by hand: pick a floor, choose *Draw room* and click the corners (double-click or *Finish room* to close), drag the blue corner dots to adjust, then name the room and pick its areas and sensors on the right. *Add door* (hinge, then far end) and *Add window* (both ends) go on walls. *Preview* hides the handles; *Check* asks the add-on to validate the draft; *Save* writes `/share/ih_house/floorplan.json` after copying the old file to `floorplan.json.bak-<date-time>` (the last 5 are kept). To roll back, copy the newest `.bak-` file over `floorplan.json`. Other things in the file (furniture details, extra drawing parts) are kept as they are. The add-on needs `/share` mapped read-write for this.
 - `floors[].svg`: one `<polygon data-room="KEY" points="...">` per room; stairs are `<rect class="stairs">`.
 - `rooms.KEY.name`, `label` ([x, y] for the name), `areas` (HA area names or Where room names that belong to the room).
 - `rooms.KEY.entities`: optional `climate` [ids], `temperature` id, `fire` id, `motion` [ids], `openings` [{entity, kind: door|window}]. Sensors in an HA area are found without listing them.
