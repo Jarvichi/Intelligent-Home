@@ -1,8 +1,8 @@
 name: "Intelligent Home - Where"
-version: "0.19.0"
+version: "0.20.0"
 slug: ih_where
 image: "ghcr.io/jarvichi/{arch}-ih_where"
-description: "Read-only room finder: says whether each person is home and, when the evidence allows, which room. Uses the home/away switches and room motion sensors (and a Wi-Fi node, if one is set). Answers only: no notifications, no automations, no service calls."
+description: "Read-only room finder: says whether each person is home and which room, with one trained room model (BLE signal strength, motion, Wi-Fi node) and a training page. Answers only: no notifications, no automations, no service calls."
 arch:
   - aarch64
   - amd64
@@ -46,6 +46,13 @@ options:
   ibeacon_receivers: []
   ibeacon_max_distance_m: 3.0
   room_context_entities: []
+  training_boards: []
+  training_devices: []
+  training_floorplan: "/share/ih_house/floorplan.json"
+  training_extra_links:
+    - hallway=first_floor_landing
+    - first_floor_landing=top_floor_landing
+  training_keep_days: 30
 schema:
   api_token: password
   interval_s: int(10,600)
@@ -87,3 +94,11 @@ schema:
   ibeacon_max_distance_m: float(0.1,50)
   room_context_entities:
     - str
+  training_boards:
+    - str
+  training_devices:
+    - str
+  training_floorplan: str
+  training_extra_links:
+    - str
+  training_keep_days: int(1,365)

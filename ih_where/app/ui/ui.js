@@ -104,15 +104,6 @@
       timelineList.appendChild(line);
     }
     $('timeline-empty').hidden = timeline.length > 0;
-    const preview = Array.isArray(j.preview) ? j.preview : [], previewList = $('preview'); previewList.replaceChildren();
-    for (const route of preview) {
-      const line = el('li');
-      line.appendChild(el('strong', '', str(route.person).charAt(0).toUpperCase() + str(route.person).slice(1) + ': '));
-      line.appendChild(document.createTextNode((route.path || []).map(x => str(x).replace(/_/g, ' ')).join(' → ') + ' · ' + str(route.text)));
-      previewList.appendChild(line);
-    }
-    $('preview-empty').hidden = preview.length > 0;
-    $('preview-empty').textContent = j.preview_configured ? 'No unambiguous route suggestions right now.' : 'Configure room connections to try route suggestions.';
     const rec = Array.isArray(j.recent) ? j.recent : [];
     const ul = $('recent');
     ul.replaceChildren();

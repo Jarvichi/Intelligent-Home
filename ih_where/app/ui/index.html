@@ -17,7 +17,7 @@
         <h1 id="page-title">Where</h1>
         <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
       </div>
-      <p class="wh-purpose">See who is home, person-linked location evidence and anonymous room activity.</p>
+      <p class="wh-purpose">See who is home and the room the room model picks. <a href="train.html">Training page</a>: label where you are to teach the model.</p>
       <div class="wh-tabs" role="tablist" aria-label="Views">
         <button id="tab-overview" class="wh-tab" role="tab" aria-selected="true" aria-controls="view-overview" type="button">Overview</button>
         <button id="tab-plan" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-plan" type="button">Floor plan</button>
@@ -50,11 +50,6 @@
         <h2>Movement timeline</h2>
         <p class="ih-metadata">Anonymous sensor events from the last 24 hours. Recovered events use the end of the motion period.</p>
         <ul id="timeline" class="wh-list"></ul><p id="timeline-empty" class="ih-empty-inline" hidden>No motion events recorded yet.</p>
-      </ih-card>
-      <ih-card class="wh-card">
-        <h2>Possible routes <span class="wh-tag">Test mode</span></h2>
-        <p class="ih-metadata">Experimental suggestions based on a recent person-linked device report, configured room connections and later motion. They can be wrong and never change the answers.</p>
-        <ul id="preview" class="wh-list"></ul><p id="preview-empty" class="ih-empty-inline" hidden></p>
       </ih-card>
       <ih-card class="wh-card">
         <h2>Recent changes</h2>

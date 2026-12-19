@@ -1,11 +1,11 @@
 {
   "title": "Where",
   "purpose": "Home status, anonymous room activity and person-linked location evidence.",
-  "description": "Shows household home/away, anonymous room activity and cautiously interpreted person-linked device evidence. Route suggestions are experimental and never change answers.",
+  "description": "Shows household home/away, the room the room model picks (BLE signal strength, motion, Wi-Fi node) and a training page to label rooms.",
   "navigation": [
     "People and their evidence",
+    "Training page: floor plan, live signal bars, labels",
     "Recent room activity and movement timeline",
-    "Experimental route suggestions",
     "Recent answer changes"
   ],
   "access": "Home Assistant authenticated ingress only"

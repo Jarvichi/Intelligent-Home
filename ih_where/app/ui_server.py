@@ -5,12 +5,14 @@ import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).with_name('ui')
-PEER = '172.30.32.2'
+PEER = os.environ.get('IHWH_UI_PEER', '172.30.32.2')   # the Supervisor ingress gateway
 PLAN_DIR = Path(os.environ.get('IHWH_PLAN_DIR', '/share/ih_where'))   # private floor plan: floorplan.json + avatars/<name>.png|jpg|webp (read-only, never in the repository)
 AVATAR_RE = re.compile(r'^[a-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$')
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js',
+          '/train.html': 'train.html', '/train.css': 'train.css', '/train.js': 'train.js',
           '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys are ever sent. Options and the token are never included.
@@ -34,9 +36,6 @@ def public_data(eng, version):
         'activity': last.get('activity', []),
         'context': last.get('context', []),
         'timeline': last.get('timeline', []),
-        'story': last.get('story', []),
-        'preview': last.get('preview', []),
-        'preview_configured': bool(last.get('preview_configured')),
         'recent': eng.recent(30) if hasattr(eng, 'recent') else [],
     }
 
@@ -85,6 +84,9 @@ def make_handler(eng, version):
             if self.client_address[0] != PEER:
                 return self.send_error(403)
             path = self.path.split('?', 1)[0]
+            if path.startswith('/api/training/'):
+                code, obj = eng.training.get(path[len('/api/training/'):].strip('/'), parse_qs(urlsplit(self.path).query), eng.extra_for)
+                return self.reply(code, json.dumps(obj).encode(), 'application/json; charset=utf-8')
             if path == '/api/where':
                 body = json.dumps(public_data(eng, version)).encode()
                 return self.reply(200, body, 'application/json; charset=utf-8')
@@ -112,6 +114,25 @@ def make_handler(eng, version):
             except OSError:
                 return self.send_error(404)
             self.reply(200, body, TYPES[os.path.splitext(name)[1]])
+
+        def do_POST(self):
+            try:
+                if self.client_address[0] != PEER:
+                    return self.send_error(403)
+                path = self.path.split('?', 1)[0]
+                if not path.startswith('/api/training/') or not (self.headers.get('Content-Type') or '').startswith('application/json'):
+                    return self.send_error(404)
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    body = json.loads(self.rfile.read(n) if 0 < n <= 4096 else b'{}')
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except ValueError:
+                    return self.reply(400, b'{"error": "bad json"}', 'application/json; charset=utf-8')
+                code, obj = eng.training.post(path[len('/api/training/'):].strip('/'), body)
+                self.reply(code, json.dumps(obj).encode(), 'application/json; charset=utf-8')
+            except (ConnectionResetError, BrokenPipeError):
+                pass
 
         def reply(self, code, body, typ):
             self.send_response(code)

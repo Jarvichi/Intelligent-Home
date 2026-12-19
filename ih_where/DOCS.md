@@ -2,6 +2,10 @@
 
 IH Where is a read-only view of household location evidence. It reads Home Assistant states, stores a short anonymous movement timeline and returns answers; it does not run automations or send notifications.
 
+## Room model and training (0.20.0)
+
+The room answer comes from one predictor. Inputs: the signal strength (RSSI) each BLE proxy board hears from each tracked device, motion/door/lock changes, the house map (`training_floorplan`, default `/share/ih_house/floorplan.json`, read through the add-on's `share:ro` mapping) and, as extra evidence, Wi-Fi node, linked-device, iBeacon, light and TV reports. It learns from labels you tap on the **Training page** (link at the top of the main page): stand in a room, tap it on the plan, stay about a minute; aim for at least 3 stretches per room. Options: `training_boards` (`name` or `name=text in the entity id`), `training_devices` (`person=device`, matching sensors whose id ends `_<device>_rssi`), `training_extra_links` (`room=room` pairs, e.g. the stairs), `training_keep_days`. Confidence is the model's share for the best room, not a calibrated probability. Where the older text below mentions rule-based odds, elimination, stay-put, route previews or the movement story, those were replaced by this model in 0.20.0.
+
 ## Answers and room activity
 
 Home/away comes from household on/off entities configured in `people`. If a switch is unavailable, the answer is unknown. An away answer describes what the switch says; it is not a guarantee.

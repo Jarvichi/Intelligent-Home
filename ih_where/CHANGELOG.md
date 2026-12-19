@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0] - 2026-12-19
+- Room model replaces the old room logic (task #728, hard cutover, no flag). `/where` and the page now answer with one trained predictor: Gaussian BLE signal strength per room per proxy board, anonymous motion cues, and moves only between linked rooms (links read from the house map `floorplan.json`). Wi-Fi node, linked-device, iBeacon, light, TV, hint and identity-rule reports are kept as evidence inputs to the model. Confidence is `likely` at 80% model share or more, otherwise `weak`.
+- Removed with the old logic: the rule-based decision, elimination, stay-put, rough odds, route preview and movement story (story table dropped by migration 10); `story`, `preview` and `preview_configured` are gone from `/where` and `/api/where`.
+- New training page (`train.html`): floor plan with per-floor tabs, tap a room to label where a person is, Moving and Out buttons, live signal bars per board, live prediction vs label, samples per room (rooms with fewer than 3 stretches flagged), delete a bad label.
+- Own data in `/data/ih.db` (tables rssi, cue, label) with a 5 s logger thread inside the add-on. Token endpoints: `/training/{config,map,samples,labels,readings,predict,state}`.
+- New options: `training_boards`, `training_devices`, `training_floorplan`, `training_extra_links`, `training_keep_days`.
+
 ## [0.19.0] - 2026-12-17
 - New option `bssid_firm_people` (`room=person`): a Wi-Fi node reading places only the listed people in that room. Anyone else on that node gets a weak "probably upstairs, room unclear"; newer motion or a room-light change in any room beats it. Empty option = old behaviour (task #639).
 
