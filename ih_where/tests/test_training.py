@@ -244,7 +244,7 @@ class Http(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/training/label', {'person': 'person_a', 'room': 'kitchen'})[0], 403)
 
     def test_page_assets_and_map(self):
-        for p in ('/train.html', '/train.js', '/train.css'):
+        for p in ('/train.js', '/train.css'):
             self.assertEqual(self.call('GET', p)[0], 200, p)
         m = json.loads(self.call('GET', '/api/training/map')[1])
         self.assertEqual(len(m['floors']), 3)

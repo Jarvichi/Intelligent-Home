@@ -24,8 +24,8 @@
   function renderPlan() {
     const box = $('plan'); box.replaceChildren();
     const floors = map && Array.isArray(map.floors) ? map.floors : [];
-    $('plan-empty').hidden = floors.length > 0;
-    $('plan-empty').textContent = map && map.error ? 'No data: ' + str(map.error) : 'No data: no floors in the house map.';
+    $('tr-plan-empty').hidden = floors.length > 0;
+    $('tr-plan-empty').textContent = map && map.error ? 'No data: ' + str(map.error) : 'No data: no floors in the house map.';
     const tabs = $('floor-tabs'); tabs.replaceChildren();
     floors.forEach((f, i) => {
       const b = el('button', 'wh-tab', str(f.title)); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === floor));
@@ -143,9 +143,10 @@
   }
 
   async function refresh(full) {
+    if ($('view-train').hidden) return;
     try {
       if (!cfg || full) { cfg = await api('config'); }
-      const pill = $('pill');
+      const pill = $('tr-pill');
       if (!cfg.configured) {
         $('setup').hidden = false;
         $('setup').textContent = 'Not set up: add training_boards and training_devices in the add-on options (see DOCS).';
@@ -165,13 +166,12 @@
       renderPlan(); renderPred(); renderSamples(); renderSources();
       if (person) await renderLabels();
     } catch (e) {
-      $('pill').setAttribute('status', 'error'); $('pill').textContent = 'Unavailable'; say('Could not load: ' + e.message);
+      $('tr-pill').setAttribute('status', 'error'); $('tr-pill').textContent = 'Unavailable'; say('Could not load: ' + e.message);
     }
   }
   $('person').addEventListener('change', () => { person = $('person').value; refresh(true); });
   $('btn-moving').addEventListener('click', () => label_('moving'));
   $('btn-out').addEventListener('click', () => label_('out'));
-  if (window.IHNav) IHNav.setTitle('Where: training');
-  refresh(true);
+  document.addEventListener('wh-tab', (e) => { if (e.detail === 'train') refresh(true); });
   setInterval(() => refresh(false), 4000);
 })();
