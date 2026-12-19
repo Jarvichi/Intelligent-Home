@@ -46,7 +46,7 @@ def make_handler(layer):
         def do_POST(self):
             p = self.path.split('?')[0]
             n = int(self.headers.get('Content-Length') or 0)
-            if p not in ('/request', '/feedback', '/register', '/jobs/ingest', '/trust'):
+            if p not in ('/request', '/feedback', '/register', '/jobs/ingest', '/trust', '/ask_many'):
                 self.send_error(404); return
             if n > (MAX_BODY_IMAGE if p == '/request' else MAX_BODY_INGEST if p == '/jobs/ingest' else MAX_BODY):
                 self.send_error(413); return
@@ -98,7 +98,7 @@ def make_handler(layer):
                     self._send(403, {'ok': False, 'error': 'forbidden'}); return
                 obj['caller'] = 'ih_games'
                 obj['context'] = dict(art.clean_context(obj.get('context')), caller='ih_games')      # only plain title/platform/domains pass through
-            code, r = layer.request(obj) if p == '/request' else layer.feedback(obj)
+            code, r = layer.request(obj) if p == '/request' else layer.ask_many(obj) if p == '/ask_many' else layer.feedback(obj)
             self._send(code, r)
 
         def log_message(self, *a):
