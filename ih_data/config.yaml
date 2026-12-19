@@ -1,8 +1,8 @@
 name: "Intelligent Home - Data"
-version: "0.27.0"
+version: "0.28.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
-description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, Apple Music artists, a property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, Apple Music artists and playlists, a property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
 arch:
   - aarch64
   - amd64
@@ -49,6 +49,8 @@ options:
   parcels_clients: []
   fires_url: ""
   fires_token: ""
+  apple_playlists_url: ""
+  apple_playlists_token: ""
   games_clients: []
   games_players: []
   steam_api_key: ""
@@ -122,6 +124,8 @@ schema:
     - str
   fires_url: str?
   fires_token: password?
+  apple_playlists_url: str?
+  apple_playlists_token: password?
   games_clients:
     - str
   games_players:

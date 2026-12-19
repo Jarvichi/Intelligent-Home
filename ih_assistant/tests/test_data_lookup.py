@@ -74,7 +74,7 @@ class ScopeTests(unittest.TestCase):
     def test_default_list_has_no_private_topics(self):
         for t in ('car', 'fires', 'costs', 'games', 'health', 'phone', 'money'):
             self.assertNotIn(t, DEFAULT_DATA_TOPICS)
-        self.assertTrue({'weather', 'news', 'rail', 'flights', 'flight_schedule', 'streaming', 'apple_music_search'} <= set(DEFAULT_DATA_TOPICS))
+        self.assertTrue({'weather', 'news', 'rail', 'flights', 'flight_schedule', 'streaming', 'apple_music_search', 'apple_music_playlists'} <= set(DEFAULT_DATA_TOPICS))
 
     def test_default_deny_before_hub(self):
         def op(*a, **k): raise AssertionError('hub must not be called')
@@ -96,6 +96,10 @@ class ScopeTests(unittest.TestCase):
         for bad in ({'flight': 'BA2037'}, {'flight': 'BA2037', 'date': 'tomorrow'}, {'flight': 'BA2037', 'date': '2026-12-20', 'pnr': 'ABC123'},
                     {'flight': 'BA 2037/../x', 'date': '2026-12-20'}):
             self.assertIsNotNone(check_data_query('flight_schedule', bad)[1], bad)
+        self.assertIsNone(check_data_query('apple_music_playlists', {})[1])
+        self.assertIsNone(check_data_query('apple_music_playlists', {'name': 'Heavy Rotation'})[1])
+        self.assertIsNotNone(check_data_query('apple_music_playlists', {'name': 'a/../b#x\n'})[1])
+        self.assertIsNotNone(check_data_query('apple_music_playlists', {'q': 'x'})[1])
         self.assertIsNone(check_data_query('apple_music_search', {'q': "Guns N' Roses"})[1])
         self.assertIsNotNone(check_data_query('apple_music_search', {'q': 'a&b=c#x\n'})[1])
         self.assertIsNotNone(check_data_query('apple_music_search', {})[1])
