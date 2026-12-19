@@ -76,6 +76,7 @@ All except `/healthz` and `/register` need the header `Authorization: Bearer <ap
 | Call | Meaning |
 |---|---|
 | `POST /request` | Body `{text, capability (optional), context (optional object), model (optional string), request_id, trace_id (optional 32-hex opaque ID), parent_span_id (optional 16-hex ID)}`. With `model`: no classifier or scoring, the request goes only to the live agent that lists that model (agents register a `models` list), with no fallback to other agents; none = HTTP 404 `model_not_available`. Shadow mode, STOP, rate limit and auth apply as usual. If the agent refuses because of its `spend_cap`, the reply has `error: spend_cap`. Trace-enabled requests also return `trace_id` and `trace_spans` containing component, operation, outcome, duration and reason code only; they never include request/response text. |
+| `POST /ask_many` | Body `{text, providers (1-6 names such as `groq`), capability (default `general_qa`), context, caller, request_id, timeout_s (1-60)}`. Asks every named provider at the same time and returns `{ok, answers: {name: {answer, ms}}, errors: {name: reason}}`. Reasons: `not_available`, `no_capability`, `timeout`, `guard_<why>`, or the provider's own code. `ok` is true if at least one answered. Shadow mode, STOP, rate limit and the privacy guard apply as for `/request`. |
 | `POST /feedback` | Body `{request_id, score}`; a score above 0 is a thumbs up, otherwise a thumbs down. Counts for the agent that answered that request (the last 500 requests are remembered). |
 | `GET /agents` | Registered agents and their capabilities. |
 | `GET /status` | Mode, counts, agents, score table. Never contains request text. |
@@ -86,6 +87,12 @@ All except `/healthz` and `/register` need the header `Authorization: Bearer <ap
 **Pictures (0.6.0):** add `image` (base64 JPEG/PNG text, up to 1.5 million characters) and the request is routed with capability `vision` (the only one allowed with an image; no `model`). The picture goes only to an agent that registered `vision`. The built-in Gemini provider declares `vision`; without a live agent for it the answer is "No agent is available for capability 'vision'". Gemini sends the picture to Google as it is (only JPEG/PNG are accepted; picture metadata is not stripped). The picture is never classified, scrubbed, logged or sent to web search. A picture sent to Gemini leaves the house. Turn Gemini off (or leave `vision` unrequested) if a picture must stay inside. `/request` bodies may be up to 1.6 MB; every other call stays at 16 KB.
 
 If no `capability` is given, a simple keyword rule picks one and `classified` is `true`. If nothing matches, the request is treated as `general_qa`. If no live agent has the capability, the answer says so ("No agent ..."). The best agent is tried first (score = thumbs, success rate and speed); on failure the next one is tried, up to `max_tries`.
+
+### Privacy guard
+Every call to a provider that is not a local model first goes through a guard. It refuses (`guard_network`, `guard_email`, `guard_address`, `guard_health`, `guard_money`, `guard_name`) a prompt that contains an IP or MAC address, an email address, a UK postcode or street address, health words (for example symptoms, prescription), money words (for example sort code, mortgage), or any word in the option `guard_words`. Nothing is sent, the matched text is not logged, and the provider's health is not affected. Names are not built in (this repo is public): list the household's names and other private words in `guard_words`. `guard: false` switches it off. Local models are skipped. It is a safety net, not a guarantee: do not rely on it for secrets.
+
+### Accepted gap
+The nvidia, huggingface and image-only providers that the old helper scripts offered are not rebuilt here (the scripts were archived on 7 Dec 2026). Pollinations covers images. Add them later if needed.
 
 ### Safety
 - **Shadow mode** (option `shadow`, on by default): agents are NOT called; the answer is a canned "[dry]" line naming the agent that would be asked.

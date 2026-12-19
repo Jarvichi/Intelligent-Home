@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.14.0] - 2026-12-19
+- Privacy guard (task #706, stage A of #512). Before a prompt goes to an outside provider (any provider or agent that is not a local model), it is checked for network details (IP, MAC), email addresses, postal addresses, health words, money words and the household words listed in the new option `guard_words`. A hit refuses the call (`error: guard_<reason>`) and nothing leaves the house; the matched text is never logged or returned. It does not count against the provider's health. Local models (`ollama`) are skipped. New options `guard` (default `true`, turn it off with `false`) and `guard_words` (names and other words that must never leave; none are built in).
+- New `POST /ask_many`: one prompt to several named providers in parallel (up to 6), with a timeout. Body `{text, providers: ["groq", "gemini"], capability (default general_qa), context, caller, request_id, timeout_s}`. The reply has every answer under `answers`, and a reason code per provider that did not answer under `errors` (`not_available`, `no_capability`, `timeout`, `guard_*`, or the provider's own code). Shadow mode, STOP, rate limit and the guard apply as for `/request`.
+- Decision: the nvidia, huggingface and image-only providers are an accepted gap (their old scripts are archived); Pollinations covers images.
+
 ## [0.13.4] - 2026-12-16
 - New `POST /trust` (admin token only): the Jobs trust plugin pushes its monthly AI trust test summary here (task #649). Fixed fields only (month, date, dry flag, per AI: test mark, scored count, "made things up" flag); anything else is dropped, no questions or answers are accepted. Stored in the data folder (`trust_pushed.json`), one record per month, newest 12 months. A dry or forced run never replaces a real run of the same month. Bad key = 401, other token = 403, bad fields = 400.
 - The "AI scores" card now prefers the pushed data and falls back to the old pull from `ih_jobs_trust` (port 8810) when nothing has been pushed, so nothing breaks until that add-on is retired.
