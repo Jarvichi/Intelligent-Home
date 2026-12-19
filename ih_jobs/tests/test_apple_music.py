@@ -72,3 +72,71 @@ class PlaylistsPageTest(unittest.TestCase):
             pg = ui_server.playlist_payload('B', 2, 2, d)
             self.assertEqual((pg['songs'], pg['offset'], [t[0] for t in pg['tracks']]), (5, 2, ['T2', 'T3']))
             self.assertFalse(ui_server.playlist_payload('nope', 0, 5, d)['available'])
+
+
+class HttpPlaylistsTest(unittest.TestCase):
+    def _seed(self, d):
+        am.event(ctx(d), {'playlist': 'Forge', 'songs': 'S1 || A1\nS2 || A2'})
+        am.event(ctx(d), {'playlist': 'Big', 'songs': '\n'.join('T%d || X' % i for i in range(5))})
+
+    def test_list_and_tracks(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._seed(d)
+            code, o = am.http_playlists(d, ['playlists'], {})
+            self.assertEqual(code, 200)
+            self.assertEqual(sorted((p['name'], p['songs']) for p in o['playlists']), [('Big', 5), ('Forge', 2)])
+            code, o = am.http_playlists(d, ['playlists', 'Forge'], {})
+            self.assertEqual((code, o['total'], o['tracks']), (200, 2, [['S1', 'A1'], ['S2', 'A2']]))
+
+    def test_offset_limit_and_cap(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._seed(d)
+            code, o = am.http_playlists(d, ['playlists', 'Big'], {'offset': '1', 'limit': '2'})
+            self.assertEqual((o['total'], [t[0] for t in o['tracks']]), (5, ['T1', 'T2']))
+            code, o = am.http_playlists(d, ['playlists', 'Big'], {'limit': '99999'})
+            self.assertEqual(len(o['tracks']), 5)
+            self.assertEqual(am.http_playlists(d, ['playlists', 'Big'], {'limit': 'x'})[0], 400)
+
+    def test_unknown_encoded_and_no_db(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(am.http_playlists(d, ['playlists', 'nope'], {})[0], 404)
+            self.assertEqual(am.http_playlists(d, ['playlists'], {}), (200, {'playlists': []}))
+            self.assertFalse(os.path.exists(os.path.join(d, am.DB_NAME)))
+            self._seed(d)
+            am.event(ctx(d), {'playlist': 'Heavy Rotation', 'songs': 'Z || Y'})
+            self.assertEqual(am.http_playlists(d, ['playlists', 'Heavy%20Rotation'], {})[0], 200)
+            self.assertEqual(am.http_playlists(d, ['playlists', 'x' * 201], {})[0], 400)
+
+
+class PlaylistsRouteTest(unittest.TestCase):
+    def test_route_auth_and_reply(self):
+        import json, threading, urllib.error, urllib.request
+        from http.server import ThreadingHTTPServer
+        import main as M
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'options.json')
+            json.dump({'files_token': 't' * 24}, open(p, 'w'))
+            mod = M.Module(M.load_options(p), data=d)
+            f = os.path.join(d, 'apple_music'); os.makedirs(f); old = M.DATA; M.DATA = d; self.addCleanup(setattr, M, 'DATA', old)
+            am.event(ctx(f), {'playlist': 'Forge', 'songs': 'S1 || A1\nS2 || A2'})
+            srv = ThreadingHTTPServer(('127.0.0.1', 0), M.make_handler(mod))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            def get(path, tok):
+                h = {'Authorization': 'Bearer ' + tok} if tok else {}
+                try:
+                    with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%d%s' % (srv.server_address[1], path), headers=h), timeout=5) as r:
+                        return r.status, json.loads(r.read())
+                except urllib.error.HTTPError as e:
+                    return e.code, None
+            try:
+                self.assertEqual(get('/plugin/apple_music/playlists', None)[0], 401)
+                self.assertEqual(get('/plugin/apple_music/playlists', 'bad')[0], 401)
+                code, o = get('/plugin/apple_music/playlists', 't' * 24)
+                self.assertEqual((code, o['playlists'][0]['songs']), (200, 2))
+                code, o = get('/plugin/apple_music/playlists/Forge?offset=1&limit=1', 't' * 24)
+                self.assertEqual((code, o['total'], o['tracks']), (200, 2, [['S2', 'A2']]))
+                self.assertEqual(get('/plugin/apple_music/playlists/nope', 't' * 24)[0], 404)
+                mod.opts['files_token'] = ''
+                self.assertEqual(get('/plugin/apple_music/playlists', 't' * 24)[0], 403)
+            finally:
+                srv.shutdown(); srv.server_close()
