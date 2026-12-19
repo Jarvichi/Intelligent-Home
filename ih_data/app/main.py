@@ -54,6 +54,9 @@ def make_handler(hub):
                 return self._send(200, hub.health_for(client))     # every topic: last good time, age, stale flag, last error type (no secrets)
             if u.path in ('/data', '/data/'):
                 return self._send(200, {'ok': True, 'topics': hub.topics(client)})
+            if u.path.rstrip('/') == '/data/bus/windows':
+                code, body = hub.bus_windows(client)
+                return self._send(code, body)
             if u.path.startswith('/data/'):
                 topic = u.path[6:].strip('/')
                 code, body = hub.get(topic, q, client)
@@ -61,6 +64,32 @@ def make_handler(hub):
                     return self._send(200, hub.text(topic, body).encode(), 'text/plain; charset=utf-8')
                 return self._send(code, body)
             self._send(404, {'ok': False, 'error': 'not found'})
+
+        def _write(self, method):
+            u = urlsplit(self.path)
+            if not hub.clients:
+                return self._send(404, b'not found\n', 'text/plain')
+            client = hub.who(self.headers.get('Authorization'))
+            if client is None:
+                return self._send(401, {'ok': False, 'error': 'unauthorised'})
+            if u.path.rstrip('/') != '/data/bus/windows':
+                return self._send(404, {'ok': False, 'error': 'not found'})
+            if method == 'DELETE':
+                return self._send(*hub.delete_bus_windows(client))
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                if not 0 < n <= 16384:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(n))
+            except ValueError:
+                return self._send(400, {'ok': False, 'error': 'send a JSON body {"windows": [...]}', 'bad': []})
+            return self._send(*hub.put_bus_windows(client, payload))
+
+        def do_PUT(self):
+            self._write('PUT')
+
+        def do_DELETE(self):
+            self._write('DELETE')
 
         def log_message(self, *a):
             pass

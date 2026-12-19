@@ -195,6 +195,19 @@ def parse_windows(lines):
     return out
 
 
+MAX_STORED_LINES = 100
+MAX_LINE_LEN = 120
+
+
+def bad_window_lines(lines):
+    """-> list of lines that parse_windows would drop (or that are not short text). Empty list = every line is good."""
+    bad = []
+    for line in lines:
+        if not isinstance(line, str) or not line.strip() or len(line) > MAX_LINE_LEN or len(parse_windows([line])) != 1:
+            bad.append(line if isinstance(line, str) else str(line)[:MAX_LINE_LEN])
+    return bad
+
+
 def parse_closed(lines):
     out = []
     for line in lines or []:
@@ -276,6 +289,7 @@ class Bus:
             except (TypeError, ValueError):
                 pass
         self.routes = parse_routes(opts.get('bus_routes'), self.stops)
+        self.opts = dict(opts)
         self.policy = make_policy(opts)
         lookup = opts.get('bus_deck') is True      # off when the option is absent (tests): no outside requests
         from providers.bus_deck import Decks
@@ -285,6 +299,10 @@ class Bus:
         self.lock = threading.Lock()
         self.feeds = {}       # (operator, line) -> (fetched_at, [buses])
         self.calls = []
+
+    def set_windows(self, lines):
+        """Rebuild the poll policy from a window list (stored list) or, with None, from the bus_windows option. No restart needed."""
+        self.policy = make_policy(dict(self.opts, bus_windows=self.opts.get('bus_windows') if lines is None else list(lines)))
 
     def _fetch(self, line):
         if not self.key:

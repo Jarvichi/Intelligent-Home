@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.28.0] - 2026-12-19
+- Bus poll windows can be stored and edited through the hub (IH task #717, part 1 of #691). New `GET/PUT/DELETE /data/bus/windows`: PUT `{"windows": [lines]}` replaces the whole list, GET returns `{"windows", "source": "stored"|"option"}`, DELETE drops the stored list. New option `bus_admin_clients` (default empty = nobody) names the clients that may write (403 for others). Every line is checked with the same parser as the `bus_windows` option; a line it would silently drop gives 400 with the bad lines and nothing is stored. The list is kept in `ih.db` (new table, migration 5), the poll policy is rebuilt at once and cached bus answers are dropped. A stored list wins; with none stored the `bus_windows` option applies as before, so nothing changes until the first save. The option itself is never changed.
+
 ## [0.27.0] - 2026-12-18
 - The `octopus` topic gains today's free-electricity sessions (IH task #671; folds the free-session facts of PR 703 / task #671 into the octopus topic, so there is one topic and no `octopus_free`). New fields, read from the Octoplus free_electricity_session_events entity (found by name, attribute `events`): `today` (sessions starting today, Europe/London), `upcoming` (the next 14 days), `live_now`; each session has `start`, `end`, `minutes`, `live_now`. Fields that were already there are unchanged (the ih_jobs `octopus_booking` plugin is not affected); the free-session entity alone is now enough for an answer. The Sources tab shows a table of sessions and slots on offer. Read only, no outside call, no new secret.
 

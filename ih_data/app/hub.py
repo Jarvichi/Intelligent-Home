@@ -22,6 +22,7 @@ MIGRATIONS = [
     (2, 'CREATE TABLE usage(client TEXT NOT NULL, topic TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, last REAL, PRIMARY KEY(client, topic, day))'),
     (3, costs.MIGRATION),
     (4, health.MIGRATION),
+    (5, 'CREATE TABLE bus_windows_store(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL, at REAL NOT NULL)'),
 ]
 
 
@@ -74,6 +75,10 @@ class Hub:
         self.geo = places.Geo(opts, clock=clock, opener=places_opener, cache_path=places_cache, sleep=places_sleep)
         self.lookup = lookup.Lookup(opts, clock=clock, opener=lookup_opener, cache_path=lookup_cache)
         self.bus = bus.Bus(opts, clock=clock, opener=bus_opener)
+        self.bus_admins = {str(c).strip().lower() for c in opts.get('bus_admin_clients') or [] if str(c).strip()}     # empty = nobody may write bus windows
+        stored = self._stored_windows()
+        if stored is not None:
+            self.bus.set_windows(stored)
         self.rail = rail.Rail(rail_db, opts.get('rtt_api_token'), opts.get('rtt_token_type') or 'access', clock=clock, opener=rail_opener) if rail_db else None
 
     def who(self, header):
@@ -85,6 +90,67 @@ class Hub:
             if hmac.compare_digest(sent, tok.encode()):
                 found = name
         return found
+
+    def _stored_windows(self):
+        try:
+            rows = self.db.query('SELECT body FROM bus_windows_store WHERE id=1')
+            lst = json.loads(rows[0][0]) if rows else None
+            return lst if isinstance(lst, list) else None
+        except Exception as e:
+            ihlog.report(self.log, 'bus windows load', e)
+            return None
+
+    def bus_windows(self, client):
+        """GET /data/bus/windows -> (status, body). A stored list wins; without one the bus_windows option is shown."""
+        if not self.allows(client, 'bus'):
+            return 403, {'topic': 'bus', 'ok': False, 'error': 'not allowed for this client'}
+        stored = self._stored_windows()
+        if stored is not None:
+            return 200, {'ok': True, 'windows': stored, 'source': 'stored'}
+        return 200, {'ok': True, 'windows': [str(x) for x in self.opts.get('bus_windows') or []], 'source': 'option'}
+
+    def _bus_write_ok(self, client):
+        if not self.allows(client, 'bus') or str(client).lower() not in self.bus_admins:
+            return 403, {'ok': False, 'error': 'not allowed for this client'}
+        return None
+
+    def put_bus_windows(self, client, payload):
+        """PUT /data/bus/windows {"windows": [lines]}: replaces the whole stored list. Every line must be one parse_windows keeps; any bad line = 400 and nothing stored."""
+        denied = self._bus_write_ok(client)
+        if denied:
+            return denied
+        lines = payload.get('windows') if isinstance(payload, dict) else None
+        if not isinstance(lines, list) or len(lines) > bus.MAX_STORED_LINES:
+            return 400, {'ok': False, 'error': 'send {"windows": [up to %d lines]}' % bus.MAX_STORED_LINES, 'bad': []}
+        bad = bus.bad_window_lines(lines)
+        if bad:
+            return 400, {'ok': False, 'error': 'bad window line', 'bad': bad}
+        lines = [x.strip() for x in lines]
+        try:
+            self.db.execute('INSERT INTO bus_windows_store(id,body,at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,at=excluded.at', (json.dumps(lines), self.clock()))
+        except Exception as e:
+            ihlog.report(self.log, 'bus windows save', e)
+            return 500, {'ok': False, 'error': 'could not save'}
+        self._bus_changed(lines)
+        return 200, {'ok': True, 'windows': lines, 'source': 'stored'}
+
+    def delete_bus_windows(self, client):
+        """DELETE /data/bus/windows: drops the stored list, the bus_windows option applies again."""
+        denied = self._bus_write_ok(client)
+        if denied:
+            return denied
+        try:
+            self.db.execute('DELETE FROM bus_windows_store WHERE id=1')
+        except Exception as e:
+            ihlog.report(self.log, 'bus windows delete', e)
+            return 500, {'ok': False, 'error': 'could not delete'}
+        self._bus_changed(None)
+        return 200, {'ok': True, 'windows': [str(x) for x in self.opts.get('bus_windows') or []], 'source': 'option'}
+
+    def _bus_changed(self, lines):
+        self.bus.set_windows(lines)
+        for k in [k for k in self._cache if k.startswith('bus?')]:     # cached answers carry window_open: drop them
+            del self._cache[k]
 
     def allows(self, client, topic):
         """Per-client topic list (client_topics). No line for the client = unrestricted (as before 0.17.0); a line = only those topics ('*' = all)."""
