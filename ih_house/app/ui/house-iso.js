@@ -154,7 +154,7 @@
       const doc = new DOMParser().parseFromString(f.svg, 'image/svg+xml'), names = d.plan.rooms || {};
       const rooms = Array.from(doc.querySelectorAll('polygon[data-room]')).map((p) => { const key = p.getAttribute('data-room'), pts = p.getAttribute('points') || '', b = boundsOf(parsePoints(pts)), cfg = names[key] || {};
         return { key: key, name: cfg.name || key, points: pts, cx: cfg.label ? cfg.label[0] : Math.round((b.minX + b.maxX) / 2), cy: cfg.label ? cfg.label[1] : Math.round((b.minY + b.maxY) / 2), w: b.maxX - b.minX }; });
-      const marks = Array.from(doc.querySelectorAll('g[data-door], line[data-window]')).map((n) => ({ id: n.getAttribute('data-door') || n.getAttribute('data-window'), win: n.localName === 'line', node: n }));
+      const marks = Array.from(doc.querySelectorAll('g[data-door], line[data-window], line[data-doorway]')).map((n) => ({ id: n.getAttribute('data-door') || n.getAttribute('data-window') || n.getAttribute('data-doorway'), win: n.localName === 'line' && !n.hasAttribute('data-doorway'), way: n.hasAttribute('data-doorway'), node: n }));
       const stairs = Array.from(doc.querySelectorAll('rect.stairs')).map((r) => ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)));
       return { slug: f.slug, title: f.title, rooms: rooms, stairs: stairs, marks: marks, details: detailShapes(f.details) };
     }).filter((f) => f.rooms.length);
@@ -214,6 +214,7 @@
       (f.stairs || []).forEach((st) => { const sg = mk('g', { class: 'iso-stairs' }); for (let k = 0; k <= 6; k++) { const y = st[1] + st[3] * k / 6; sg.append(mk('polyline', { points: [pt(st[0], y, zt), pt(st[0] + st[2], y, zt)].map((p) => p.join(',')).join(' ') })); } poly('iso-stairs-box', [[st[0], st[1], zt], [st[0] + st[2], st[1], zt], [st[0] + st[2], st[1] + st[3], zt], [st[0], st[1] + st[3], zt]], sg); fg.append(sg); });
       // doors and windows go on the nearest room's wall, drawn with the room so nearer rooms cover them
       (f.marks || []).forEach((m) => {
+        if (m.way) return;   // a doorway is only an opening in the wall; the 3D walls stay as they are
         const nd = m.node, seg = m.win ? [[num(nd, 'x1'), num(nd, 'y1')], [num(nd, 'x2'), num(nd, 'y2')]] : (() => { const c = nd.querySelector('.dclosed'); return c ? [[num(c, 'x1'), num(c, 'y1')], [num(c, 'x2'), num(c, 'y2')]] : null; })();
         if (!seg || seg.flat().some((v) => !isFinite(v))) return;
         let host = null, hedge = null; for (let i = rs.length - 1; i >= 0 && !host; i--) { const he = edgeFor(seg, rs[i].edges, 4); if (he) { host = wallG.get(he); hedge = he; } }

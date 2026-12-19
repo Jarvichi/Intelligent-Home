@@ -13,6 +13,7 @@ MAX_BYTES = 512 * 1024
 KEEP_BACKUPS = 5
 KEY_RE = re.compile(r'^[a-z0-9][a-z0-9_]{0,40}$')
 SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,40}$')
+DOORWAY_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,40}$')
 SVG_NS = '{http://www.w3.org/2000/svg}'
 # markup the drawing may contain; anything else (script, style, foreignObject, image, links) makes the draft invalid
 SVG_TAGS = {'svg', 'g', 'polygon', 'rect', 'line', 'path', 'polyline', 'circle', 'text'}
@@ -47,6 +48,20 @@ def check_plan(plan):
             for a in node.attrib:
                 if _local(a).lower().startswith('on') or _local(a) == 'href':
                     return False, 'Floor "%s": the drawing contains an attribute that is not allowed.' % f['title']
+        ways = set()
+        for ln in root.iter(SVG_NS + 'line'):
+            w = ln.get('data-doorway')   # a doorway: a gap in the wall, no door, no sensor
+            if w is None:
+                continue
+            if not DOORWAY_RE.match(w) or w in ways:
+                return False, 'Floor "%s": the doorway name "%s" is not valid or is used twice.' % (f['title'], w)
+            ways.add(w)
+            try:
+                x1, y1, x2, y2 = [float(ln.get(k)) for k in ('x1', 'y1', 'x2', 'y2')]
+            except (TypeError, ValueError):
+                return False, 'Floor "%s": doorway "%s" needs numbers for both ends.' % (f['title'], w)
+            if any(abs(v) > 100000 or v != v for v in (x1, y1, x2, y2)) or (x1 == x2 and y1 == y2):
+                return False, 'Floor "%s": doorway "%s" has a bad length or position.' % (f['title'], w)
         for p in root.iter(SVG_NS + 'polygon'):
             k = p.get('data-room')
             if k is None:
