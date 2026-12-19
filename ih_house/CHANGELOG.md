@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0] - 2026-12-19
+- New admin-only **Editor** tab: draw rooms (click corners, drag them, snap to a 10-unit grid), name them, pick Home Assistant areas and extra sensors per room (motion, temperature, fire, heating, door and window sensors), place doors (with sensor and lock) and windows on walls, add or remove floors, preview, check, and save `floorplan.json`. Nothing is saved until Save.
+- Save is checked on the server first (valid floors, plain SVG shapes only, unique room keys, three or more corners, every drawn room named). A bad draft is refused and the file is left alone. The old file is copied to `floorplan.json.bak-<date-time>` and the last 5 backups are kept.
+- New endpoints, admin only: `GET /api/editor`, `POST /api/floorplan` (`dry: true` only checks).
+- **Access change:** the `/share` mapping is now read-write (was read-only) so the editor can write `/share/ih_house/floorplan.json`. The add-on writes nowhere else on the share.
+
 ## [0.12.0] - 2026-12-18
 - 3D floor plan: new **Details** switch in the View panel (off by default, remembered per device). It draws furniture outlines, light dots (yellow when the room has a light on) and interior door swings on the floor slabs. Data is an optional `details` list per floor in the floor plan file (see `floorplan.default.json`); missing or bad entries are ignored and the 3D view looks exactly as before.
 

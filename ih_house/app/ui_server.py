@@ -10,13 +10,14 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import editor
 import house
 
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
 DATA = os.environ.get('IHH_DATA', '/data')
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/house.js': 'house.js', '/house-iso.js': 'house-iso.js', '/house-sprites.js': 'house-sprites.js',  '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
-          '/ih-patterns.css': 'ih-patterns.css', '/ih-section-tabs.css': 'ih-section-tabs.css'}
+          '/house-editor.js': 'house-editor.js', '/ih-patterns.css': 'ih-patterns.css', '/ih-section-tabs.css': 'ih-section-tabs.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 JSON = 'application/json; charset=utf-8'
 
@@ -83,7 +84,7 @@ _avatars = {}
 _admins = {'t': 0.0, 'ids': frozenset()}
 ADMIN_TTL = 60
 USER_HEADER = 'X-Remote-User-Id'   # added by the Supervisor to every ingress request
-ADMIN_ONLY_TABS = ('networks',)    # tabs a family (non-admin) user does not get
+ADMIN_ONLY_TABS = ('networks', 'editor')    # tabs a family (non-admin) user does not get
 
 
 def admin_ids_from(users):
@@ -129,6 +130,22 @@ def plan():
     return house.load_plan(lambda: Path(PLAN_OVERRIDE).read_text(), lambda: PLAN_DEFAULT.read_text())
 
 
+def editor_payload(ha=None):
+    """What the editor page needs: the plan now in use, whether it is the shipped default, the HA areas and the pickable entities."""
+    try:
+        saved = house.valid_plan(json.loads(Path(PLAN_OVERRIDE).read_text()))
+    except Exception:
+        saved = None
+    out = {'plan': saved or plan(), 'from_file': bool(saved), 'areas': [], 'entities': {}}
+    try:
+        h = ha or get_ha()
+        out['entities'] = editor.entity_lists(house.index_states(h.get('states')))
+        out['areas'] = sorted(str(a.get('name')) for a in h.ws({'type': 'config/area_registry/list'}) or [] if a.get('name'))
+    except Exception:
+        pass
+    return out
+
+
 def load_all(ha=None, opts=None, now=None, where=None):
     """All four payloads from one states read. A failed read gives 'not available' payloads."""
     opts = opts if opts is not None else options()
@@ -167,6 +184,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.avatar(path[len('/api/avatar/'):])
         if path == '/api/house':
             return self.reply(200, json.dumps(payload_for(cached_all(), is_admin(self.headers))).encode(), JSON)
+        if path == '/api/editor':
+            if not is_admin(self.headers):
+                return self.reply(403, b'{"ok":false,"error":"Only an admin can use the editor."}', JSON)
+            return self.reply(200, json.dumps(editor_payload()).encode(), JSON)
         name = ASSETS.get(path)
         if not name:
             return self.send_error(404)
@@ -216,10 +237,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.client_address[0] != PEER:
             return self.send_error(403)
-        if self.path.split('?', 1)[0] != '/api/battery/stock':
+        route = self.path.split('?', 1)[0]
+        if route not in ('/api/battery/stock', '/api/floorplan'):
             return self.send_error(404)
         if not is_admin(self.headers):
             return self.reply(403, b'{"ok":false,"error":"Only an admin can change this."}', JSON)
+        if route == '/api/floorplan':
+            return self.floorplan_post()
         try:
             n = int(self.headers.get('Content-Length') or 0)
             if n <= 0 or n > 1024:
@@ -230,6 +254,23 @@ class Handler(BaseHTTPRequestHandler):
         code, out = house.stock_change(body, get_ha())
         _cache['v'] = None
         self.reply(code, json.dumps(out).encode(), JSON)
+
+    def floorplan_post(self):
+        """Body {plan, dry?}: dry=true only checks; otherwise the checked plan replaces floorplan.json (old file kept as .bak-<date>)."""
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            if n <= 0 or n > editor.MAX_BYTES:
+                raise ValueError
+            body = json.loads(self.rfile.read(n))
+            plan_in = body['plan']
+        except Exception:
+            return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
+        if body.get('dry'):
+            ok, msg = editor.check_plan(plan_in)
+        else:
+            ok, msg = editor.save_plan(plan_in, PLAN_OVERRIDE)
+            _cache['v'] = None
+        self.reply(200 if ok else 422, json.dumps({'ok': ok, 'message': msg}).encode(), JSON)
 
     def reply(self, code, body, typ):
         self.send_response(code)
