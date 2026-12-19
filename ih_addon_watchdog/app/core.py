@@ -2,6 +2,7 @@
 so the tests run with fakes. Why: the HA Codex terminal hung on 22 Nov 2026 and nothing restarted it (brain projects/ih-addon-watchdog)."""
 import hashlib, re, time
 from datetime import datetime
+from ihlib import log as ihlog
 
 REDACT = [
     (re.compile(r'(?i)(authorization|bearer)[:= ]+\S+'), r'\1 [secret]'),
@@ -76,12 +77,21 @@ def listed(slug, entries):
 
 
 class Watchdog:
-    def __init__(self, db, kv, sup, http_probe, tasks, notify, media, get_opts, clock=time.time, discord=None, host=None, incident=lambda: 'unknown'):
+    def __init__(self, db, kv, sup, http_probe, tasks, notify, media, get_opts, clock=time.time, discord=None, host=None, incident=lambda: 'unknown', log=print):
+        self.log = log
         self.db, self.kv, self.sup, self.http_probe = db, kv, sup, http_probe
         self.discord, self.host, self.incident = discord, host, incident
         self.tasks, self.notify, self.media = tasks, notify, media
         self.opts, self.clock = get_opts, clock
         self.health = {}          # slug -> row shown on the page
+
+    def fail_log(self, what, e):
+        """Standard failure line (type, reason, place); option secrets scrubbed."""
+        try:
+            secrets = ihlog.secret_values(self.opts())
+        except Exception:
+            secrets = ()
+        return ihlog.report(self.log, what, e, secrets=secrets)
 
     # ---- state kept in kv ----
     def st(self, slug):
@@ -126,6 +136,7 @@ class Watchdog:
             try:
                 out.append(self.check(slug, a.get('name') or slug, opts))
             except Exception as e:     # one broken add-on must not stop the loop
+                self.fail_log('check of %s' % slug, e)
                 self.health[slug] = {'slug': slug, 'name': a.get('name') or slug, 'state': 'error', 'probe': 'watchdog error: %s' % type(e).__name__,
                                      'last_probe': self.clock(), 'restarts_today': 0, 'enabled': True, 'fails': 0}
         return out
@@ -185,11 +196,13 @@ class Watchdog:
                 self.db.execute('INSERT INTO restarts(at,slug) VALUES(?,?)', (now, slug))
                 action = 'restarted'
             except Exception as e:
+                self.fail_log('restart of %s' % slug, e)
                 action = 'restart FAILED (%s)' % type(e).__name__
         s['last_action'] = now
         try:
             logs = excerpt(self.sup.logs(slug))
         except Exception as e:
+            self.fail_log('read log of %s' % slug, e)
             logs = '(could not read the log: %s)' % type(e).__name__
         task = self.file_task(slug, name, text, action, logs, s, live)
         self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
@@ -213,7 +226,8 @@ class Watchdog:
             n = self.tasks.add('%sAdd-on %s failed: %s' % (tag, name, text[:80]), body)
             s['task'], s['last_comment'] = n, self.clock()
             return n
-        except Exception:
+        except Exception as e:
+            self.fail_log('file task for %s' % slug, e)
             return None
 
     # ---- Discord Claude session: full port of claude_scripts/discord_watchdog (task #658) ----
@@ -242,6 +256,7 @@ class Watchdog:
                 st.pop('host_sent', None)
                 res = self._session(st, h, o, now, dry)
         except Exception as e:
+            self.fail_log('discord session check', e)
             res = 'watchdog error: %s' % type(e).__name__
         row['probe'] = res
         if res.split(' ')[0] not in ('ok', 'busy', 'grace', 'no') and not res.startswith('recovered'):
