@@ -219,7 +219,8 @@ class Api(unittest.TestCase):
         a = json.loads(body)
         self.assertEqual((code, a['room']), (200, 'hall'))
         self.assertIn(a['confidence'], ('weak', 'likely'))
-        self.assertTrue(any(e['kind'] == 'predictor' for e in a['evidence']))
+        self.assertTrue(any(e['kind'] == 'motion' for e in a['evidence']))
+        self.assertIn(a['basis'], ('motion_only', 'ble_uncalibrated'))
         j = json.loads(self.get('/where')[1])
         self.assertNotIn('story', j); self.assertNotIn('preview', j)
 

@@ -45,9 +45,11 @@ import mirror as MIRROR
 import reminders as RMD
 import brokerlookup as BL
 import model as M
+from ihlib import log as ihlog
 from store import TaskStore
 
-VERSION = '0.18.0'
+VERSION = '0.18.1'
+SECRETS = []     # secret option values, set in main(); scrubbed from every failure line
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
 UI_PORT = int(os.environ.get('IHT_UI_PORT', '8823'))
@@ -307,7 +309,7 @@ class Base(BaseHTTPRequestHandler):
         except M.RuleError as e:
             self._send(HTTP[e.code], {'error': str(e)})
         except Exception as e:
-            logging.getLogger('ihtasks').info('request failed (%s)', type(e).__name__)
+            ihlog.report(logging.getLogger('ihtasks').info, 'request', e, secrets=SECRETS)
             self._send(500, {'error': 'internal error'})
 
     def log_message(self, *a):
@@ -401,7 +403,7 @@ def serve(make_server, make_store, name, log):
         try:
             make_server(make_store()).serve_forever()
         except Exception as e:
-            log('%s server stopped (%s)' % (name, type(e).__name__))
+            ihlog.report(log, '%s server' % name, e, every=0, secrets=SECRETS)
             os._exit(1)     # let the Supervisor watchdog restart the add-on
     t = threading.Thread(target=loop, name=name, daemon=True)
     t.start()
@@ -413,22 +415,22 @@ def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, lo
         try:
             dayplan(opts['dayplan_entity'], opts['dayplan'])
         except Exception as e:
-            log('day plan failed (%s)', type(e).__name__)
+            ihlog.report(log, 'day plan', e, secrets=SECRETS)
     if dash is not None and opts.get('dash', 'off') != 'off':
         try:
             dash(opts['dash_entity'], opts['dash'])
         except Exception as e:
-            log('agents dash failed (%s)', type(e).__name__)
+            ihlog.report(log, 'agents dash', e, secrets=SECRETS)
     try:
         if opts['mirror'] != 'off' and opts['mirror_entity']:
             last_mirror['result'] = MIRROR.run(ha, first, opts['mirror_entity'], opts['mirror'], log)
             last_mirror['at'] = first.now()
     except Exception as e:
-        log('mirror failed (%s)', type(e).__name__)
+        ihlog.report(log, 'mirror pass', e, secrets=SECRETS)
     try:
         RMD.run(first, BL.effective(opts, log), hour, log=log)
     except Exception as e:
-        log('reminder pass failed (%s)', type(e).__name__)
+        ihlog.report(log, 'reminder pass', e, secrets=SECRETS)
     if today != day:
         try:
             snapshot(first.path, os.path.join(DATA, 'backup'))
@@ -438,12 +440,12 @@ def background_pass(first, opts, ha, last_mirror, day, today, hour, snapshot, lo
         except Exception as e:
             if backup_status is not None:
                 backup_status['error'] = type(e).__name__
-            log('snapshot failed (%s)', type(e).__name__)
+            ihlog.report(log, 'daily snapshot', e, secrets=SECRETS)
         if backup_status is not None:
             try:
                 first.save_backup_status(backup_status)
             except Exception as e:
-                log('cannot save backup status (%s)', type(e).__name__)
+                ihlog.report(log, 'saving backup status', e, secrets=SECRETS)
     return day
 
 
@@ -454,6 +456,7 @@ def main():
     sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S'))
     lg.addHandler(sh)
     opts = load_options()
+    SECRETS[:] = ihlog.secret_values(opts)
     first = TaskStore(DATA)          # opens the file and applies migrations once, on the main thread
     last_mirror = {'at': '', 'result': None}
     backup_status = first.backup_status()
@@ -464,8 +467,8 @@ def main():
                         'owner_token_set': bool(opts['owner_token']), 'backup': dict(backup_status),
                         'reminder_delivery': {'pending': store.reminder_delivery_status(), 'configured': bool(opts.get('inbox_url') and opts.get('inbox_token')) or bool(opts.get('broker_url') and opts.get('broker_key'))}}
 
-    lg.info('ih_tasks %s starting: API %s, owner token %s, mirror %s, tasks %s', VERSION, 'on' if opts['api_token'] else 'OFF (no api_token)',
-            'set' if opts['owner_token'] else 'not set (approve on the page only)', opts['mirror'], sum(first.counts().values()))
+    ihlog.startup(lg.info, 'ih_tasks', VERSION, secrets=SECRETS, data=DATA, api='on' if opts['api_token'] else 'OFF (no api_token)',
+                  approve_by='owner link' if opts['owner_token'] else 'page only', mirror=opts['mirror'], tasks=sum(first.counts().values()))
     serve(lambda s: HTTPServer(('0.0.0.0', PORT), make_api_handler(s, status_for(s), lambda: opts)), lambda: TaskStore(DATA), 'api', lg.info)
     serve(lambda s: HTTPServer(('0.0.0.0', UI_PORT), make_ui_handler(s, status_for(s))), lambda: TaskStore(DATA), 'ui', lg.info)
     from ihlib import db as ihdb

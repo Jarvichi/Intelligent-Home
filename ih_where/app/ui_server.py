@@ -12,11 +12,51 @@ PEER = os.environ.get('IHWH_UI_PEER', '172.30.32.2')   # the Supervisor ingress 
 PLAN_DIR = Path(os.environ.get('IHWH_PLAN_DIR', '/share/ih_where'))   # private floor plan: floorplan.json + avatars/<name>.png|jpg|webp (read-only, never in the repository)
 AVATAR_RE = re.compile(r'^[a-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$')
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js',
-          '/train.css': 'train.css', '/train.js': 'train.js',
+          '/train.css': 'train.css', '/train.js': 'train.js', '/trail_copy.js': 'trail_copy.js',
           '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys are ever sent. Options and the token are never included.
-PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence', 'rooms', 'moving')
+PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence', 'rooms', 'moving', 'basis', 'calibrated', 'has_device', 'trail', 'held', 'held_24h', 'why', 'pathway')
+
+
+def room_list(eng):
+    """[{id, name}] of the canonical rooms (the 'Not here' correction offers these)."""
+    try:
+        names = (eng.training.housemap() or {}).get('rooms', {})
+        return [{'id': r, 'name': names.get(r, r)} for r in eng.training.rooms()]
+    except Exception:
+        return []
+
+
+SNAP_TRAIL = 40
+
+
+def snapshot_data(eng):
+    """What the page's 'Copy trail' button encodes beyond the normal payload: canonical room ids, no names of devices or addresses.
+    Per person: the last 40 trail rows and the top 5 of the belief; overall: the time, unassigned count (10 min), missed sensors."""
+    now = eng.clock()
+    people = {}
+    for person in list(getattr(eng, 'people', []) or []):
+        try:
+            trail = [[r['at'], str(r['kind'] or ''), str(r['room'] or ''), str(r['from'] or ''), str(r['detail'] or '')] for r in eng.trail(person, SNAP_TRAIL)]
+        except Exception:
+            trail = []
+        belief = (getattr(eng, 'belief', {}) or {}).get(person) or {}
+        top = sorted(((r, p) for r, p in (belief.get('p') or {}).items()), key=lambda kv: (-kv[1], kv[0]))[:5]
+        people[person] = {'trail': trail, 'belief': [[r, round(p, 2)] for r, p in top]}
+    unassigned = sum(1 for u in (getattr(eng, 'unassigned', []) or []) if now - u.get('at', 0) <= 600)
+    canon = getattr(eng, 'canon', lambda r: r)
+    last = eng.last or {}
+    act = [[canon(a.get('room') or ''), int(a.get('age_s') or 0), 1 if a.get('active') else 0] for a in (last.get('activity') or [])][:12]
+    try:
+        ev = [[str(e['source'] or ''), canon(e['room'] or ''), max(0, int(now - e['at']))] for e in eng.timeline(15)]
+    except Exception:
+        ev = []
+    health = last.get('config_health') or eng.health or {}
+    miss = {canon(k): v for k, v in (last.get('missed_sensors') or health.get('missed_sensors') or {}).items()}
+    unknown = sorted({str(u.get('name') or '') for u in (health.get('unknown_rooms') or []) if isinstance(u, dict)})
+    return {'now': now, 'people': people, 'unassigned': unassigned, 'act': act, 'ev': ev, 'miss': miss,
+            'health': {'unknown': unknown, 'untrained': len(health.get('untrained_rooms') or [])}}
 
 
 def public_data(eng, version):
@@ -34,9 +74,13 @@ def public_data(eng, version):
         'people': [{k: p.get(k) for k in PERSON_KEYS} for p in people.values()],
         'unavailable_rooms': last.get('unavailable_rooms', []),
         'activity': last.get('activity', []),
+        'presence': last.get('presence', []),
+        'config_health': last.get('config_health') or {},
+        'rooms': room_list(eng),
         'context': last.get('context', []),
         'timeline': last.get('timeline', []),
         'recent': eng.recent(30) if hasattr(eng, 'recent') else [],
+        'snapshot': snapshot_data(eng),
     }
 
 
@@ -120,7 +164,7 @@ def make_handler(eng, version):
                 if self.client_address[0] != PEER:
                     return self.send_error(403)
                 path = self.path.split('?', 1)[0]
-                if not path.startswith('/api/training/') or not (self.headers.get('Content-Type') or '').startswith('application/json'):
+                if not (path.startswith('/api/training/') or path == '/api/correct') or not (self.headers.get('Content-Type') or '').startswith('application/json'):
                     return self.send_error(404)
                 try:
                     n = int(self.headers.get('Content-Length') or 0)
@@ -129,7 +173,13 @@ def make_handler(eng, version):
                         raise ValueError
                 except ValueError:
                     return self.reply(400, b'{"error": "bad json"}', 'application/json; charset=utf-8')
-                code, obj = eng.training.post(path[len('/api/training/'):].strip('/'), body)
+                if path == '/api/correct':
+                    try:
+                        code, obj = 200, eng.correct(str(body.get('person', '')), str(body.get('room', '')))
+                    except ValueError as e:
+                        code, obj = 400, {'error': str(e)}
+                else:
+                    code, obj = eng.training.post(path[len('/api/training/'):].strip('/'), body)
                 self.reply(code, json.dumps(obj).encode(), 'application/json; charset=utf-8')
             except (ConnectionResetError, BrokenPipeError):
                 pass

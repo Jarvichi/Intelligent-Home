@@ -7,6 +7,7 @@
   "node_rooms": [],
   "person_bssid_entities": [],
   "bssid_rooms": [],
+  "room_aliases": [],
   "room_links": [],
   "room_motion_entities": [],
   "room_tv_entities": [],
@@ -18,6 +19,11 @@
   "ibeacon_sensors": [],
   "ibeacon_receivers": [],
   "ibeacon_max_distance_m": 3.0,
+  "missed_sensor_window_s": 60,
+  "momentum_window_s": 300,
+  "edge_jitter_s": 3,
+  "pathway_rooms": ["hall", "foyer", "upstairs_hallway", "bathroom_approach", "top_floor_hallway"],
+  "pathway_timeout_s": 60,
   "room_context_entities": [],
   "people": []
 }

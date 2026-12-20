@@ -1,7 +1,13 @@
 # Changelog
 
-## [0.5.0] - 2026-12-20
+## [0.6.0] - 2026-12-20
 - New read-only check "valve warm, room cold" (task 692): a radiator valve hidden behind furniture can report its target while the room is still cold. For each entry in the new option `valve_checks` (name, climate, room_sensor, optional target helper) the add-on replays history every run and logs an event when the valve reads at/above target minus 0.3 (or is idle) while the room sensor is at least `valve_gap_c` (default 1.0) below target for `valve_gap_min` (default 30) minutes, with the boiler (`boiler_entity`) on 15 min or more in that time. Events are kept in the add-on's own database (table `valve_events`) and shown in a new table on the page and as `valve_vs_room` on `/insights`. No notification, no setpoint change, no service call.
+
+## [0.5.0] - 2026-12-19
+- New: room temperature per room. The room-to-sensor map is read from Home Assistant areas (temperature sensors and climate valves in each area; `room_temp_exclude` skips ids containing a word, default `underfloor`; `room_temp_rooms` overrides a room's sensors, valves or target entity). Room temperature = mean of the free-standing sensors, else the mean of the valves (they read warm by the radiator).
+- Live mode publishes `sensor.room_temp_<room>`. Dry mode computes only. A new table keeps readings, source and error (60 days).
+- Dry-run nudger: logs and shows the setpoint it would ask for (target + gain x error, clamped). It sets nothing; no service call exists in the add-on.
+- UI page: new Room temperature table (temperature, source, target, error, would-set).
 
 ## [0.4.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
