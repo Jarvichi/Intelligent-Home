@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.2'
+VERSION = '2.0.3'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -50,6 +50,7 @@ RESIDUAL = 0.05       # a deduced move keeps this much of the old belief (a fals
 SEED_SIGNAL = 0.7     # a person-linked report seeds an unknown belief with this share for the reported room
 HEALTH_EVERY_S = 300
 MISSED_WINDOW_S = 60   # one sensor on a walk may stay silent when the edges either side of it are this close together
+EDGE_JITTER_S = 3  # 2.0.3: edges this close are one simultaneous group (sensor/radio reporting jitter); path order, not report order
 MOMENTUM_WINDOW_S = 300  # 2.0.2: a person whose last movement edge was this recent, next to a new edge, is walking on
 MISSED_TAG = 'a sensor on the way (%s) did not fire; moved on timing'
 TRAIL_KEEP_S = 7 * 86400
@@ -784,6 +785,62 @@ class Engine:
             return None
         return here
 
+    def _jitter_s(self):
+        try:
+            return float(min(10, max(1, int(self.opts.get('edge_jitter_s', EDGE_JITTER_S)))))
+        except (TypeError, ValueError):
+            return float(EDGE_JITTER_S)
+
+    def _chain_order(self, group, at_home, adj, sensed):
+        """group: events (eid, room, at) whose times are within the jitter of each other, in report order. -> (events in path order, person)
+        when exactly ONE person at home (believed in a room, 50%+) could have walked them as one path of adjacent rooms (nearest first, each
+        room next to the one before, no two at the same distance); the original times are handed out in path order. Otherwise (group, None)."""
+        rooms = []
+        for _e, r, _a in group:
+            if r not in rooms:
+                rooms.append(r)
+        if len(rooms) < 2:
+            return group, None
+        fits = {}
+        for p in at_home:
+            a, share = tracker.top(self.belief[p]['p'])
+            if a is None or share < 0.5:
+                continue
+            dist = {}
+            for r in rooms:
+                path = a == r and [a] or self._path(a, r, adj)
+                if path is None:
+                    break
+                dist[r] = len(path) - 1
+            else:
+                order = sorted(rooms, key=lambda r: (dist[r], r))
+                if len({dist[r] for r in rooms}) == len(rooms) and all(order[i + 1] in adj.get(order[i], ()) for i in range(len(order) - 1)) \
+                        and a in tracker.reach_set(order[0], adj, sensed):
+                    fits[p] = order
+        if len(fits) != 1:                    # nobody, or several who could (two people): keep the report order and the 2 s rule
+            return group, None
+        who, order = next(iter(fits.items()))
+        times = sorted(a for _e, _r, a in group)
+        out, i = [], 0
+        for r in order:
+            for e, rr, _a in sorted(group, key=lambda x: x[2]):
+                if rr == r:
+                    out.append((e, r, times[i]))
+                    i += 1
+        return out, who
+
+    def _groups(self, events, room_set):
+        """Events in report order -> lists of events each within the jitter of the one before."""
+        out, jit = [], self._jitter_s()
+        for ev in events:
+            if ev[1] not in room_set:
+                continue
+            if out and ev[2] - out[-1][-1][2] < jit:
+                out[-1].append(ev)
+            else:
+                out.append([ev])
+        return out
+
     def _ble_near(self, person, room, adj):
         ble = self.ble.get(person)
         if not ble:
@@ -793,9 +850,12 @@ class Engine:
     def _process_events(self, events, homes, adj, sensed, room_set):
         rules = {croom(r): slug(who) for r, who in pairs(self.opts.get('room_person_rules')).items()}
         at_home = [p for p in self.people if homes[p] is True and p in self.belief]
-        for _eid, room, at in events:
-            if room not in room_set:
-                continue                      # a room the plan does not know: reported by the health check, not guessed
+        def walk():       # a room the plan does not know is skipped: reported by the health check, not guessed
+            for group in self._groups(events, room_set):     # ordered lazily: the belief moves as the earlier groups are processed
+                grp, chain = self._chain_order(group, at_home, adj, sensed)
+                for e, r, a in grp:
+                    yield e, r, a, chain
+        for _eid, room, at, chain in walk():
             reach = tracker.reach_set(room, adj, sensed)
             cands = {}
             for p in at_home:
@@ -804,9 +864,11 @@ class Engine:
                 # Someone sitting in a watched room cannot reach the event without that room's sensor firing on the way out:
                 # their mass counts only if the room's sensor is on now or fired after they were placed there.
                 m = sum(v for r, v in b['p'].items() if r in reach and (r == room or r not in sensed or r in self.active_rooms or self._edge_between(r, b['since'], at)))
-                if m < tracker.REACH_MIN or (not here and at < b['moved_at'] + tracker.MIN_HOP_S):
+                if m < tracker.REACH_MIN or (not here and p != chain and at < b['moved_at'] + tracker.MIN_HOP_S):
                     continue
                 cands[p] = {'reach': m, 'ble': self._ble_near(p, room, adj), 'rule': rules.get(room) == p}
+            if chain in cands:
+                cands = {chain: cands[chain]}     # the group is one walk along a path: it is that person's
             missed = None
             if not cands:
                 cands, missed = self._missed_sensor_cands(room, at, at_home, adj, sensed)
