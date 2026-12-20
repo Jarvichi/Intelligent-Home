@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-12-20
+- New read-only check "valve warm, room cold" (task 692): a radiator valve hidden behind furniture can report its target while the room is still cold. For each entry in the new option `valve_checks` (name, climate, room_sensor, optional target helper) the add-on replays history every run and logs an event when the valve reads at/above target minus 0.3 (or is idle) while the room sensor is at least `valve_gap_c` (default 1.0) below target for `valve_gap_min` (default 30) minutes, with the boiler (`boiler_entity`) on 15 min or more in that time. Events are kept in the add-on's own database (table `valve_events`) and shown in a new table on the page and as `valve_vs_room` on `/insights`. No notification, no setpoint change, no service call.
+
 ## [0.4.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

@@ -88,6 +88,24 @@
     }
     $('frozen-empty').hidden = frozen.length > 0 || !j.ran;
 
+    // valve warm, room cold
+    const vr = j.valve_vs_room && typeof j.valve_vs_room === 'object' ? j.valve_vs_room : {};
+    const evs = Array.isArray(vr.events) ? vr.events : [];
+    const vb = $('vr').tBodies[0];
+    vb.replaceChildren();
+    for (const e of evs) {
+      const tr = el('tr');
+      tr.appendChild(td(name(e.room), 'ri-room'));
+      tr.appendChild(td(when(e.start) + (e.ongoing ? ' (now)' : '')));
+      for (const k of ['valve', 'room_temp', 'target', 'gap']) tr.appendChild(td(num(e[k]) === null ? '–' : fmt(e[k], 1) + '°', 'n'));
+      tr.appendChild(td(mins(e.minutes), 'n'));
+      tr.appendChild(td(mins(e.boiler_min), 'n'));
+      vb.appendChild(tr);
+    }
+    $('vr').parentElement.hidden = evs.length === 0;
+    $('vr-empty').hidden = evs.length > 0 || !j.ran;
+    $('vr-note').textContent = 'Event: valve at or near target, room at least ' + fmt(vr.gap_c, 1) + '° below target for ' + fmt(vr.minutes, 0) + ' min, boiler on 15 min or more. Read-only.';
+
     // mould
     const mould = Array.isArray(j.mould) ? j.mould : [];
     const mb = $('mould').tBodies[0];
