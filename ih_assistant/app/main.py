@@ -16,6 +16,7 @@ from ihlib import ha as ihha
 from ihlib import trace as ihtrace
 import planner
 import levels
+import persona_prompt
 import caldav as caldavmod
 import dates as datesmod
 import reminders as remmod
@@ -3545,6 +3546,10 @@ def make_handler(app):
                 return self._send(*app.diary(key, q))
             if method == 'GET' and act == 'behaviour' and len(parts) == 3:
                 return self._send(200, app.behaviour(key))
+            if method == 'GET' and act == 'setup' and len(parts) == 3:   # task #732: the setup prompt lives here; the host passes only what it alone knows
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                return self._send(200, {'ok': True, 'text': persona_prompt.setup_text(key, q.get('owner') or key, q.get('bridge') or 'assistant_bridge.py',
+                                                                                     q.get('mailnote', '')[:3000], q.get('voicenote', '')[:3000])})
             if method == 'GET' and act == 'selflog' and len(parts) == 3:
                 return self._send(*app.self_log_view(key))
             if method == 'GET' and act in ('asked', 'tastes') and len(parts) == 3:

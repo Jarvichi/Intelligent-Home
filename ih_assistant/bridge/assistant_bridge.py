@@ -6,6 +6,7 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py send <key> "text" [--reply-to <message id>]
        assistant_bridge.py send <key> "text" --correction       resend after a STALE hold, text must say what it corrects (4 Dec 2026)
        assistant_bridge.py send <key> "text" --gif "search words"   also sends ONE GIF link, only if the behaviour levels allow it (max one per chat)
+       assistant_bridge.py setup <key> [owner=..] [bridge=..] [mailnote=..] [voicenote=..]   the persona's setup prompt (host runner only)
        assistant_bridge.py behaviour <key>                      the behaviour block to follow for this reply (also printed by wait)
        assistant_bridge.py levels <key> | setlevel <key> <setting> <0-10, or 11 = Spinal Tap one louder>   show / override levels (persona_levels.json); chat command 'set <persona> <setting> <n>' works in your own assistant's chat; the owner can set any persona
        assistant_bridge.py asked <key> <setting>               record that you asked the calibration question for <setting> (wait offers it, rarely)
@@ -412,6 +413,12 @@ def main():
             if n:
                 print('completion recorded for %d handed-over message(s)' % n)
         print('dry (not sent)' if code == 200 and r.get('dry') else 'sent' if code == 200 and r.get('sent') else 'failed %s' % code)
+    elif cmd == 'setup':   # task #732: the persona's setup prompt comes from the add-on; the host runner passes owner/bridge/mailnote/voicenote
+        opts = {a.split('=', 1)[0]: a.split('=', 1)[1] for a in sys.argv[3:] if '=' in a}
+        code, r = call('GET', '/persona/%s/setup?%s' % (key_arg(2), urllib.parse.urlencode(opts)))
+        if code != 200 or not isinstance(r, dict) or not r.get('text'):
+            sys.exit(3)
+        print(r['text'])
     elif cmd == 'behaviour':
         b = get_behaviour(key_arg(2))
         print(PL.prompt_text(b) if b else 'no behaviour data (carry on as before)')
