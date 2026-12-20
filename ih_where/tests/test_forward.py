@@ -635,7 +635,7 @@ class Api(Sim):
         code, body = MAIN.answer(self.e, '')
         self.assertEqual(code, 200)
         self.assertIn('config_health', body)
-        self.assertEqual(body['version'], '2.0.3')
+        self.assertEqual(body['version'], '2.0.4')
         code, body = MAIN.answer(self.e, 'person=claire')
         self.assertTrue(body['trail'] and body['why'] is not None and 'held_24h' in body)
 
@@ -654,10 +654,10 @@ class Files(unittest.TestCase):
         return open(os.path.join(APP, *p)).read()
 
     def test_versions_agree(self):
-        self.assertEqual(E.VERSION, '2.0.3')
-        self.assertIn('version: "2.0.3"', self.read('config.yaml'))
-        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.3')
-        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.3]'))
+        self.assertEqual(E.VERSION, '2.0.4')
+        self.assertIn('version: "2.0.4"', self.read('config.yaml'))
+        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.4')
+        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.4]'))
 
     def test_new_option_is_in_schema_and_example(self):
         self.assertIn('room_aliases', self.read('config.yaml').split('options:')[1].split('schema:')[0])
