@@ -24,8 +24,6 @@ MIN_STRETCHES = 3
 MIN_SPREAD = 1.0     # best room must beat the worst by this much log-score, else "no evidence"
 SPECIAL = ('moving', 'out')
 MOTION_ON = 4.0
-MOTION_QUIET = -3.0
-QUIET_AFTER_S = 60
 CUE_LOOKBACK_S = 6 * 3600
 CUE_WORDS = ('motion', 'occupancy', 'door', 'presence')
 DEFAULT_PLAN = '/share/ih_house/floorplan.json'
@@ -140,25 +138,113 @@ def stretches(labels, person, rooms):
     return out
 
 
-def train(fetch, labels, person_devices, rooms, boards):
-    """-> {(kind, room): mean board vector}. person_devices {person: [device, ...]}."""
+def all_stretches(labels, person_devices, rooms):
+    """[(start, person, end, room)] of every settled stretch of every person with a device, in time order."""
+    return sorted((a, person, b, r) for person in person_devices for a, b, r in stretches(labels, person, rooms))
+
+
+def train_stretches(fetch, items, person_devices, boards):
     S = {}
-    for person, devs in person_devices.items():
-        for a, b, r in stretches(labels, person, rooms):
-            for dev in devs:
-                for t in range(int(a), int(b) - STEP + 1, STEP):
-                    v = vec(fetch(t, t + STEP), dev, boards)
-                    if any(x != MISSING for x in v):
-                        S.setdefault((kind(dev), r), []).append(v)
+    for a, person, b, r in items:
+        for dev in person_devices.get(person, ()):
+            for t in range(int(a), int(b) - STEP + 1, STEP):
+                v = vec(fetch(t, t + STEP), dev, boards)
+                if any(x != MISSING for x in v):
+                    S.setdefault((kind(dev), r), []).append(v)
     return {k: [sum(v[j] for v in vs) / len(vs) for j in range(len(boards))] for k, vs in S.items()}
 
 
+def train(fetch, labels, person_devices, rooms, boards):
+    """-> {(kind, room): mean board vector}. person_devices {person: [device, ...]}."""
+    return train_stretches(fetch, all_stretches(labels, person_devices, rooms), person_devices, boards)
+
+
+CAL_MIN_WINDOWS = 20   # held-out windows needed before a confidence is called calibrated
+CAL_TEMPS = (0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 40)
+DEFAULT_TEMPERATURE = 3.0   # used until there are labels to fit one: deliberately soft
+
+
+def window_scores(fetch, model, devs, t, rooms, boards):
+    """Mean log score per room of one STEP window over a person's devices, or None when nothing was heard."""
+    rows = fetch(t, t + STEP)
+    parts = []
+    for dev in devs:
+        x = vec(rows, dev, boards)
+        if any(v != MISSING for v in x):
+            parts.append(emission(model, dev, x, rooms))
+    return {r: sum(p[r] for p in parts) / len(parts) for r in rooms} if parts else None
+
+
+def calibrate(fetch, labels, person_devices, rooms, boards):
+    """Two-fold cross-validation by stretch (train on every other stretch, test on the rest, then swap), so the numbers are not
+    the model grading its own homework. Fits ONE temperature T for softmax(score / T) by log loss.
+    -> {'calibrated', 'temperature', 'windows', 'accuracy', 'per_room': {room: {windows, accuracy}}, 'reliability': [...]}."""
+    items = all_stretches(labels, person_devices, rooms)
+    seen_n, fold = {}, []
+    for it in items:                      # alternate within each room so both folds see every room that has two stretches
+        key = (it[1], it[3])
+        fold.append(seen_n.get(key, 0) % 2)
+        seen_n[key] = seen_n.get(key, 0) + 1
+    obs = []   # (true room, scores)
+    for k in (0, 1):
+        model = train_stretches(fetch, [s for s, f in zip(items, fold) if f != k], person_devices, boards)
+        if not model:
+            continue
+        for a, person, b, r in [s for s, f in zip(items, fold) if f == k]:
+            for t in range(int(a), int(b) - STEP + 1, STEP):
+                sc = window_scores(fetch, model, person_devices.get(person, ()), t, rooms, boards)
+                if sc:
+                    obs.append((r, sc))
+    out = {'calibrated': False, 'temperature': DEFAULT_TEMPERATURE, 'windows': len(obs), 'accuracy': None, 'per_room': {}, 'reliability': []}
+    if not obs:
+        return out
+
+    def probs(sc, T):
+        m = max(sc.values())
+        e = {r: math.exp((v - m) / T) for r, v in sc.items()}
+        z = sum(e.values())
+        return {r: v / z for r, v in e.items()}
+
+    def loss(T):
+        return -sum(math.log(max(1e-9, probs(sc, T).get(r, 0.0))) for r, sc in obs)
+    T = min(CAL_TEMPS, key=loss)
+    hits = {}
+    bins = [[0, 0], [0, 0], [0, 0]]   # confidence < .5, .5-.8, >= .8: [windows, correct]
+    for r, sc in obs:
+        p = probs(sc, T)
+        best = min(p, key=lambda q: (-p[q], q))
+        h = hits.setdefault(r, [0, 0])
+        h[0] += 1
+        h[1] += best == r
+        i = 0 if p[best] < 0.5 else (1 if p[best] < 0.8 else 2)
+        bins[i][0] += 1
+        bins[i][1] += best == r
+    out.update(temperature=T, accuracy=round(sum(h[1] for h in hits.values()) / len(obs), 3),
+               per_room={r: {'windows': h[0], 'accuracy': round(h[1] / h[0], 3)} for r, h in sorted(hits.items())},
+               reliability=[{'band': b, 'windows': n, 'accuracy': round(c / n, 3) if n else None} for b, (n, c) in zip(('under 50%', '50-80%', '80% and over'), bins)],
+               calibrated=len(obs) >= CAL_MIN_WINDOWS and len(hits) >= 2)
+    return out
+
+
 def emission(model, dev, x, rooms):
+    """Log score per room. A room with no training data gets the MEDIAN score of the trained rooms in this window (neutral:
+    it neither wins nor loses by accident); with nothing trained at all every room scores 0."""
     out = {}
     for r in rooms:
         m = model.get((kind(dev), r))
-        out[r] = -sum((a - b) ** 2 for a, b in zip(x, m)) / (2 * SIGMA ** 2) if m else -50.0
-    return out
+        if m:
+            out[r] = -sum((a - b) ** 2 for a, b in zip(x, m)) / (2 * SIGMA ** 2)
+    if out:
+        vals = sorted(out.values())
+        mid = len(vals) // 2
+        neutral = vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
+    else:
+        neutral = 0.0
+    return {r: out.get(r, neutral) for r in rooms}
+
+
+def trained_rooms(model, rooms):
+    return [r for r in rooms if any((k, r) in model for k in ('phone', 'watch'))]
 
 
 def motion_state(cues, ent, t):
@@ -189,9 +275,7 @@ def predict(fetch, cues, model, devices, rooms, boards, adj, motion, t0, t1, ext
                     continue
                 on, since = motion_state(cues, ent, t + STEP)
                 if on:
-                    e[room] += MOTION_ON
-                elif since is not None and t - since > QUIET_AFTER_S:
-                    e[room] += MOTION_QUIET
+                    e[room] += MOTION_ON   # absence of motion is never evidence against a room (someone may be watching TV)
         steps.append(e)
         t += STEP
     if not steps:
@@ -293,6 +377,9 @@ class Training:
         self._lock = threading.Lock()
         self.last_sample = None   # (time, rows stored)
         self.last_error = ''
+        self.view = None          # engine hook: person -> the answer the engine gives (same shape as predict); None = BLE-only model
+        self._cal = None
+        self._cal_key = None
 
     # ---- house map
     def housemap(self):
@@ -462,7 +549,51 @@ class Training:
                 self._model_key = key
             return self._model
 
-    # ---- prediction
+    # ---- BLE-only scores and calibration (inputs of the engine's forward filter)
+    def ble_scores(self, person, now=None):
+        """({room: mean log score over the last WINDOW_S}, devices_seen). (None, False) when the person has no device or nothing was heard.
+        Rooms with no training data score the neutral median (see emission)."""
+        devs = self.person_devices.get(person)
+        if not devs or not self.boards:
+            return None, False
+        now = self.clock() if now is None else now
+        rooms = self.rooms()
+        if not rooms:
+            return None, False
+        model, fetch = self.model(), self._fetch()
+        t_end = math.ceil(now)
+        per = [window_scores(fetch, model, devs, t, rooms, self.boards) for t in range(t_end - WINDOW_S, t_end, STEP)]
+        per = [p for p in per if p]
+        if not per:
+            return None, False
+        return {r: sum(p[r] for p in per) / len(per) for r in rooms}, True
+
+    def calibration(self):
+        """Cross-validated temperature + accuracy from the labels (cached until the labels change)."""
+        labels = self._all_labels()
+        key = (len(labels), labels[-1][0] if labels else None, tuple(self.rooms()))
+        with self._lock:
+            if self._cal_key != key:
+                self._cal = calibrate(self._fetch(), labels, self.person_devices, self.rooms(), self.boards) if self.configured() else \
+                    {'calibrated': False, 'temperature': DEFAULT_TEMPERATURE, 'windows': 0, 'accuracy': None, 'per_room': {}, 'reliability': []}
+                self._cal_key = key
+            return self._cal
+
+    def untrained_rooms(self):
+        """Rooms with fewer than MIN_STRETCHES labelled stretches (the signal model has little or nothing to say there)."""
+        if not self.configured():
+            return []
+        return [r['room'] for r in self.samples()['rooms'] if r['walk_here_next']]
+
+    def silent_boards(self, quiet_s=600):
+        """Boards that logged nothing for any tracked device in the last quiet_s seconds (only meaningful while the logger runs)."""
+        if not self.configured():
+            return []
+        cut = self.clock() - quiet_s
+        heard = {r[0] for r in self.db.query('SELECT DISTINCT board FROM rssi WHERE ts > ?', (cut,))}
+        return [b for b in self.boards if b not in heard]
+
+    # ---- prediction (BLE model alone; the engine's answer replaces it on the pages via `view`)
     def predict(self, person, extra=None):
         """THE room answer. extra: {room: log bonus} from other evidence. -> {room|None, share, odds, reason, label, match}."""
         now = self.clock()
@@ -525,6 +656,8 @@ class Training:
             return 200, self.map_json()
         if name == 'samples':
             return 200, self.samples()
+        if name == 'calibration':
+            return 200, self.calibration()
         if name == 'labels':
             return 200, {'labels': self.labels(person or None, int((params.get('limit') or ['50'])[0] or 50))}
         if name in ('readings', 'predict', 'state'):
@@ -532,7 +665,7 @@ class Training:
                 return 404, {'error': 'unknown person', 'people': self.o['people']}
             if name == 'readings':
                 return 200, {'person': person, 'readings': self.readings(person)}
-            pred = self.predict(person, extra_for(person) if extra_for else None)
+            pred = (self.view(person) if self.view else None) or self.predict(person, extra_for(person) if extra_for else None)
             if name == 'predict':
                 return 200, pred
             return 200, {'person': person, 'readings': self.readings(person), 'prediction': pred, 'now': self.clock()}

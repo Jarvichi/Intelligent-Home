@@ -18,7 +18,7 @@
         <h1 id="page-title">Where</h1>
         <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
       </div>
-      <p class="wh-purpose">See who is home and the room the room model picks.</p>
+      <p class="wh-purpose">See who is home and where each person is, followed through the house by motion, signal strength and presence.</p>
       <div class="wh-tabs" role="tablist" aria-label="Views">
         <button id="tab-overview" class="wh-tab" role="tab" aria-selected="true" aria-controls="view-overview" type="button">Overview</button>
         <button id="tab-plan" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-plan" type="button">Floor plan</button>
@@ -82,6 +82,11 @@
         <p id="error" class="ih-empty-inline" hidden>Could not load the answers. Try again in a minute.</p>
       </ih-card>
       <p id="stale" class="wh-stale" role="status" hidden>Updates have stopped. The information below is old and must not be treated as current.</p>
+      <ih-card id="health" class="wh-card" hidden>
+        <h2>Config health</h2>
+        <p class="ih-metadata">Checks that the options match the house plan and that the signal model has what it needs.</p>
+        <ul id="health-list" class="wh-list"></ul>
+      </ih-card>
       <h2 class="wh-section-heading">People</h2>
       <div id="people" class="wh-people"></div>
       <ih-card class="wh-card">

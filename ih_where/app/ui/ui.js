@@ -34,12 +34,114 @@
     const room = str(e.room).replace(/_/g, ' ');
     if (kind === 'home_switch') return 'Home switch says ' + str(e.detail) + '.';
     if (kind === 'motion') return 'Motion in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + ' (someone, not who).';
-    if (kind === 'light') return typeof e.age_s === 'number' ? 'A room light in the ' + room + ' changed ' + Math.round(e.age_s / 60) + ' min ago (someone, not who).' : 'A light in the ' + room + ' has been on for a long time (a weak sign only).';
-    if (kind === 'best_guess') return 'Best guess: the ' + room + ' (the best room in the rough odds).';
+    if (kind === 'light') return 'A room light in the ' + room + ' changed ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : 'recently') + ' (a reason to stay, not movement).';
+    if (kind === 'presence') return 'In use: a TV, hint or light in the ' + room + ' is a reason to stay (no motion needed).';
+    if (kind === 'conflict') return str(e.detail) + '.';
+    if (kind === 'wifi_node') return 'Phone on the ' + room + ' Wi-Fi node ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + ' (sticky, may lag).';
     if (kind === 'ibeacon') return 'A linked iBeacon was last detected near the ' + room + ' receiver ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; proximity is approximate.';
     if (kind === 'linked_device') return 'Linked device last reported in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; the person may be elsewhere.';
     if (kind === 'wifi') return 'Phone last reported by the ' + room + ' Wi-Fi node ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + '; the person may be elsewhere.';
     return str(e.detail);
+  }
+
+  const BASIS = {
+    held: 'Held: the room model disagrees', ble_calibrated: 'Signal model calibrated', ble_uncalibrated: 'Weak: signal model not calibrated',
+    motion_only: 'Weak: motion only', none: ''
+  };
+  function badge(p, conf) {
+    const basis = str(p.basis);
+    if (p.held) return { cls: 'weak', text: 'Held: the room model says ' + NICE(p.held.room) };
+    if (conf === 'none' || conf === 'certain') return { cls: conf, text: 'Confidence: ' + conf };
+    const seeded = basis.endsWith('_seeded');
+    const core = seeded ? basis.slice(0, -7) : basis;
+    let text = 'Confidence: ' + conf;
+    if (core === 'ble_uncalibrated') text = 'Weak: signal model not calibrated';
+    else if (core === 'motion_only') text = p.has_device === false ? 'Weak: motion only, no tracked device' : 'Weak: motion only, no signal readings';
+    else if (core === 'ble_calibrated') text = conf === 'likely' ? 'Likely: calibrated signal model' : 'Weak: calibrated model, low share';
+    if (seeded) text += ' (model only since restart)';
+    return { cls: conf, text };
+  }
+  const WHY_TITLE = { moved: 'Moved because', deduced: 'Deduced because', ambiguous: 'Could not tell', held: 'Held because', evidence: 'Evidence' };
+  function whyPanel(p) {
+    const det = el('details', 'wh-why');
+    det.appendChild(el('summary', '', 'Why this answer'));
+    const why = Array.isArray(p.why) ? p.why : [];
+    for (const g of ['moved', 'deduced', 'ambiguous', 'held', 'evidence']) {
+      const items = why.filter(w => w.group === g);
+      if (!items.length) continue;
+      det.appendChild(el('h4', '', WHY_TITLE[g]));
+      const ul = el('ul', 'wh-list');
+      for (const w of items) ul.appendChild(el('li', '', (typeof w.at === 'number' ? when(w.at) + ' ' : '') + str(w.text)));
+      det.appendChild(ul);
+    }
+    const ev = Array.isArray(p.evidence) ? p.evidence : [];
+    if (ev.length) {
+      det.appendChild(el('h4', '', 'Raw evidence'));
+      const ul = el('ul', 'wh-list');
+      for (const e of ev) ul.appendChild(el('li', '', evidenceLine(e)));
+      det.appendChild(ul);
+    }
+    return det;
+  }
+  const KIND_LABEL = { moved: 'moved', deduced: 'deduced', held: 'held', corrected: 'corrected', seeded: 'seeded', ambiguous: 'unclear' };
+  function trailPanel(p) {
+    const box = el('div', 'wh-trail');
+    box.appendChild(el('h4', '', 'Trail'));
+    const trail = Array.isArray(p.trail) ? p.trail : [];
+    if (!trail.length) { box.appendChild(el('p', 'ih-empty-inline', 'No moves recorded yet.')); return box; }
+    const ul = el('ul', 'wh-list');
+    for (const t of trail) {
+      const li = el('li');
+      li.appendChild(el('span', 't', when(t.at)));
+      li.appendChild(el('span', 'wh-kind wh-kind-' + str(t.kind), KIND_LABEL[t.kind] || str(t.kind)));
+      li.appendChild(document.createTextNode(' ' + (t.from ? NICE(t.from) + ' \u2192 ' : '') + NICE(t.room) + '. ' + str(t.detail)));
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+    return box;
+  }
+  function correctionPanel(p, rooms) {
+    const det = el('details', 'wh-correct');
+    det.appendChild(el('summary', '', 'Not here'));
+    det.appendChild(el('p', 'ih-metadata', 'Wrong room? Say where ' + str(p.person) + ' really is. This resets the answer and saves a training label.'));
+    const sel = el('select'); sel.setAttribute('aria-label', 'Real room');
+    for (const r of (Array.isArray(rooms) ? rooms : [])) { const o = el('option', '', str(r.name)); o.value = str(r.id); sel.appendChild(o); }
+    const btn = el('button', 'wh-btn', 'Save the real room'); btn.type = 'button';
+    const msg = el('p', 'ih-metadata'); msg.setAttribute('role', 'status');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const r = await fetch(base + 'api/correct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: str(p.person), room: sel.value }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(str(j.error) || ('HTTP ' + r.status));
+        msg.textContent = j.labelled ? 'Saved. A training label was added.' : 'Saved. (No tracked device, so no training label.)';
+        await load();
+      } catch (e) { msg.textContent = 'Could not save: ' + e.message; }
+      btn.disabled = false;
+    });
+    det.appendChild(sel); det.appendChild(btn); det.appendChild(msg);
+    return det;
+  }
+  function healthCard(h) {
+    const ul = $('health-list');
+    ul.replaceChildren();
+    const card = $('health');
+    card.hidden = !h || !Object.keys(h).length;
+    if (card.hidden) return;
+    const add = (ok, text) => ul.appendChild(el('li', ok ? 'wh-ok' : 'wh-bad', (ok ? 'OK: ' : 'Check: ') + text));
+    add(!!h.map_ok, h.map_ok ? 'House plan readable.' : 'House plan not readable (' + str(h.plan_error) + ').');
+    const unk = Array.isArray(h.unknown_rooms) ? h.unknown_rooms : [];
+    add(!unk.length, unk.length ? 'Room names the plan does not know: ' + unk.map(u => NICE(u.name) + ' (' + str(u.option) + ')').join(', ') + '. Fix them in the add-on options or add a room_aliases entry.' : 'Every configured room name is on the house plan.');
+    const al = Array.isArray(h.aliased) ? h.aliased : [];
+    if (al.length) ul.appendChild(el('li', '', 'Mapped to plan rooms: ' + al.map(a => NICE(a.from) + ' \u2192 ' + NICE(a.to)).join(', ') + '.'));
+    const nd = Array.isArray(h.people_without_device) ? h.people_without_device : [];
+    add(!nd.length, nd.length ? 'No tracked device: ' + nd.map(NICE).join(', ') + '. Their answer comes from motion only.' : 'Everyone has a tracked device.');
+    const un = Array.isArray(h.untrained_rooms) ? h.untrained_rooms : [];
+    add(!un.length, un.length ? 'Fewer than 3 labelled stretches in: ' + un.map(NICE).join(', ') + '.' : 'Every room has training data.');
+    const sb = Array.isArray(h.silent_boards) ? h.silent_boards : [];
+    add(!sb.length, sb.length ? 'Boards with no readings for 10 min: ' + sb.map(NICE).join(', ') + '.' : 'All boards are reporting.');
+    const c = h.calibration || {};
+    add(!!c.calibrated, c.calibrated ? 'Signal model tested on held-out labels: ' + Math.round((c.accuracy || 0) * 100) + '% right over ' + c.windows + ' windows.' : 'Signal model not calibrated yet (' + (c.windows || 0) + ' tested windows; needs 20 and two rooms). Percentages stay hidden.');
   }
 
   function render(j) {
@@ -56,32 +158,35 @@
       stat('Version', str(j.version) || '–'));
     const unavailable = Array.isArray(j.unavailable_rooms) ? j.unavailable_rooms : [];
     $('notes').textContent = (j.notes || []).join(' ') + (unavailable.length ? ' Unavailable sensors: ' + unavailable.map(r => str(r).replace(/_/g, ' ')).join(', ') + '.' : '');
+    healthCard(j.config_health);
     const box = $('people');
     box.replaceChildren();
     for (const p of (Array.isArray(j.people) ? j.people : [])) {
       const card = el('ih-card', 'wh-person');
       card.appendChild(el('h2', '', str(p.person).charAt(0).toUpperCase() + str(p.person).slice(1)));
       const conf = CONF.includes(p.confidence) ? p.confidence : 'none';
-      card.appendChild(el('span', 'wh-tag ' + conf, 'Confidence: ' + conf));
+      const b = badge(p, conf);
+      card.appendChild(el('span', 'wh-tag ' + b.cls, b.text));
+      if (typeof p.held_24h === 'number' && p.held_24h > 0) card.appendChild(el('span', 'wh-tag wh-held-count', 'Held moves (24 h): ' + p.held_24h));
       card.appendChild(el('p', 'wh-text', str(p.text)));
-      const ul = el('ul', 'wh-list');
-      for (const e of (Array.isArray(p.evidence) ? p.evidence : [])) ul.appendChild(el('li', '', evidenceLine(e)));
-      card.appendChild(ul);
+      card.appendChild(whyPanel(p));
+      card.appendChild(trailPanel(p));
+      if (p.home === true) card.appendChild(correctionPanel(p, j.rooms));
       const odds = Array.isArray(p.rooms) ? p.rooms : [];
       if (p.moving && typeof p.moving === 'object') card.appendChild(el('p', 'wh-moving', '→ ' + str(p.moving.text)));
       if (odds.length) {
         const det = el('details', 'wh-odds');
-        det.appendChild(el('summary', '', 'Where might they be? (rough odds)'));
+        det.appendChild(el('summary', '', p.calibrated ? 'Where might they be? (calibrated on your labels)' : 'Where might they be? (ranking, not calibrated)'));
         for (const o of odds) {
           const pct = Math.round((typeof o.p === 'number' ? o.p : 0) * 100);
           const row = el('div', 'wh-odds-row');
           row.appendChild(el('span', 'wh-odds-name', NICE(o.room)));
           const bar = el('span', 'wh-odds-bar'); const fill = el('i'); fill.style.width = Math.max(0, Math.min(100, pct)) + '%'; bar.appendChild(fill);
           row.appendChild(bar);
-          row.appendChild(el('span', 'wh-odds-pct', pct + '%'));
+          row.appendChild(el('span', 'wh-odds-pct', p.calibrated ? pct + '%' : ''));
           det.appendChild(row);
         }
-        det.appendChild(el('p', 'ih-metadata', 'A rule-of-thumb estimate from recent evidence, not a measured probability. "unknown" stays in the list, but the answer names the best room whenever any room has evidence, even if unknown has the higher share.'));
+        det.appendChild(el('p', 'ih-metadata', p.calibrated ? 'Share of the belief after motion, signal and presence evidence. The signal part was tested on held-out labels (Training tab).' : 'Bars show the ranking only. Percentages stay hidden until the signal model has enough labels to be tested (Training tab).'));
         card.appendChild(det);
       }
       box.appendChild(card);
@@ -93,9 +198,11 @@
       line.textContent = str(a.room).replace(/_/g, ' ') + (a.active ? ': sensor active' : ': last detected ' + Math.floor(a.age_s / 60) + ' min ago');
       activityList.appendChild(line);
     }
+    const presence = Array.isArray(j.presence) ? j.presence : [];
+    for (const u of presence) activityList.appendChild(el('li', '', str(u.room).replace(/_/g, ' ') + ': in use (' + str(u.what) + '), a reason to stay, not motion'));
     const context = Array.isArray(j.context) ? j.context : [];
     for (const c of context) activityList.appendChild(el('li', '', str(c.room).replace(/_/g, ' ') + ': ' + str(c.detail)));
-    $('activity-empty').hidden = activity.length + context.length > 0;
+    $('activity-empty').hidden = activity.length + context.length + presence.length > 0;
     const timeline = Array.isArray(j.timeline) ? j.timeline : [];
     const timelineList = $('timeline'); timelineList.replaceChildren();
     for (const e of timeline) {
