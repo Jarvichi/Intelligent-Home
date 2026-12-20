@@ -5,6 +5,7 @@ into a task, and list items that belong to no task are never touched.
 mirror option: off (default) | dry (log what would change, change nothing) | live.
 plan() is pure (tested); run() talks to Home Assistant through ihlib.ha."""
 import model as M
+from ihlib import log as ihlog
 
 MARK = 'Task #'
 
@@ -103,7 +104,7 @@ def run(ha, store, entity, mode, log=print):
                 ha.call_service('todo', 'update_item', data)
         except Exception as e:
             out['errors'] += 1
-            log('mirror: %s failed for task %d (%s)' % (op['op'], op['task'], type(e).__name__))
+            ihlog.report(log, 'mirror %s of task %d' % (op['op'], op['task']), e)
     if added:
         # the add service returns no id: read the list again and remember our items by their marker
         try:
@@ -115,7 +116,7 @@ def run(ha, store, entity, mode, log=print):
                         store.mirror_set(int(num), i['uid'], '')
         except Exception as e:
             out['errors'] += 1
-            log('mirror: could not read the new items back (%s)' % type(e).__name__)
+            ihlog.report(log, 'mirror read-back of new items', e)
     if any(out[k] for k in ('add', 'update', 'adopt', 'errors')):
         log('mirror %s: %d to add, %d to update, %d adopted, %d errors' % ('LIVE' if mode == 'live' else '[DRY]', out['add'], out['update'], out['adopt'], out['errors']))
     return out

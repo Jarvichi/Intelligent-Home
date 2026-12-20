@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.1] - 2026-12-20
+- Standard failure logging (`ihlib.log`, task #674): failed requests, server stops, the day plan, agents dash, mirror, reminder pass, daily snapshot and backup-status save now log one line with the error type, the reason and the place (secret option values scrubbed), instead of the type alone. The boot line uses the standard startup format. No behaviour change.
+
 ## [0.18.0] - 2026-12-16
 - Broker pilot (task #621, 1 of 5). The reminder pass now asks the Orchestrator broker first for the Claude-inbox token (secret `ih_tasks_inbox_token`) and address (add-on `ih_orchestration_inbox`). If the broker is not set up, off, down, or gives no answer, the old options `inbox_url` and `inbox_token` are used exactly as before. New optional options `broker_url` and `broker_key` (empty = broker not used). One log line per source, never the value: `inbox token: broker` or `inbox token: option (broker: <reason>)`. The old options stay for now; they are removed in a later version after a clean day.
 - New `app/brokerlookup.py` and a copy of `ihlib/broker.py` in `app/ihlib/`. `api_token` and `owner_token` stay in options.
