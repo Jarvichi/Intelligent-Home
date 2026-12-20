@@ -8,12 +8,13 @@ iBeacon reports are weights too. Anonymous motion never identifies a person unle
 from datetime import datetime, timezone
 import json
 import math
+import re
 import threading
 
 import tracker
 import training
 
-VERSION = '2.0.0'
+VERSION = '2.0.1'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -48,6 +49,8 @@ HELD_MIN = 0.5        # the signal model must give a room at least this share be
 RESIDUAL = 0.05       # a deduced move keeps this much of the old belief (a false event must not teleport anyone for good)
 SEED_SIGNAL = 0.7     # a person-linked report seeds an unknown belief with this share for the reported room
 HEALTH_EVERY_S = 300
+MISSED_WINDOW_S = 60   # one sensor on a walk may stay silent when the edges either side of it are this close together
+MISSED_TAG = 'a sensor on the way (%s) did not fire; moved on timing'
 TRAIL_KEEP_S = 7 * 86400
 # Built-in aliases from older option names to the floor plan ids. Only used when the plan does not know the name itself.
 DEFAULT_ALIASES = {'hall': 'hallway', 'upstairs_hallway': 'first_floor_landing', 'top_floor_hallway': 'top_floor_landing',
@@ -477,6 +480,7 @@ class Engine:
             'people_without_device': [p for p in self.people if p not in self.training.person_devices],
             'calibration': {k: cal.get(k) for k in ('calibrated', 'temperature', 'windows', 'accuracy', 'per_room', 'reliability')},
         }
+        self.health['missed_sensors'] = self._missed_counts(now)
         self.health['ok'] = bool(known) and not unknown
         self.health_at = now
         return self.health
@@ -643,7 +647,7 @@ class Engine:
             notes.append('House plan not readable: %s' % self.health.get('plan_error'))
         self.last = {'at': now, 'version': VERSION, 'window_min': self.window_s() // 60, 'wifi_available': available, 'notes': notes,
                      'unavailable_rooms': unavailable, 'activity': activity, 'presence': in_use, 'context': room_context(states, self.opts),
-                     'timeline': self.timeline(), 'config_health': self.health, 'unassigned': list(self.unassigned[-5:]), 'people': people}
+                     'timeline': self.timeline(), 'config_health': self.health, 'missed_sensors': self._missed_counts(now), 'unassigned': list(self.unassigned[-5:]), 'people': people}
         return self.last
 
     def _bonuses(self, person, now, signals, ages, kinds, conflicts, firm, lights, hints):
@@ -764,6 +768,9 @@ class Engine:
                 if m < tracker.REACH_MIN or (not here and at < b['moved_at'] + tracker.MIN_HOP_S):
                     continue
                 cands[p] = {'reach': m, 'ble': self._ble_near(p, room, adj), 'rule': rules.get(room) == p}
+            missed = None
+            if not cands:
+                cands, missed = self._missed_sensor_cands(room, at, at_home, adj, sensed)
             alone = False
             if not cands and len(at_home) == 1 and all(h is not None for h in homes.values()) and sum(1 for h in homes.values() if h is True) == 1:
                 cands, alone = {at_home[0]: {'reach': 1.0, 'ble': None, 'rule': False}}, True
@@ -778,13 +785,76 @@ class Engine:
                 for p, v in post.items():
                     self._move(p, room, at, v, 'ambiguous', 'motion in the %s at %s UTC could be %s; no clear choice, so it only partly counts' % (nice(room), when, names), reach, soft=True)
                 continue
-            if alone:
+            if missed and who in missed:
+                detail = MISSED_TAG % nice(missed[who])
+            elif alone:
                 detail = 'motion in the %s at %s UTC; nobody else is home, so it is theirs' % (nice(room), when)
             elif kind == 'deduced':
                 detail = 'motion in the %s at %s UTC; no one else at home could have reached it' % (nice(room), when)
             else:
                 detail = 'motion in the %s at %s UTC; the signal model chose among %s' % (nice(room), when, ', '.join('%s %d%%' % (p, round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1])))
-            self._move(who, room, at, 1.0, kind, detail, reach, soft=False, everyone=alone)
+            self._move(who, room, at, 1.0, 'moved' if (missed and who in missed) else kind, detail, reach, soft=False, everyone=alone)
+
+    def _missed_window_s(self):
+        try:
+            return max(float(tracker.MIN_HOP_S), float(self.opts.get('missed_sensor_window_s', MISSED_WINDOW_S)))
+        except (TypeError, ValueError):
+            return float(MISSED_WINDOW_S)
+
+    def _path(self, a, b, adj):
+        """Shortest room path a..b (inclusive) over the plan links, or None."""
+        prev, level = {a: None}, [a]
+        while level and b not in prev:
+            nxt = []
+            for x in level:
+                for n in sorted(adj.get(x, ())):
+                    if n not in prev:
+                        prev[n] = x
+                        nxt.append(n)
+            level = nxt
+        if b not in prev:
+            return None
+        out, x = [], b
+        while x is not None:
+            out.append(x)
+            x = prev[x]
+        return out[::-1]
+
+    def _missed_sensor_cands(self, room, at, at_home, adj, sensed):
+        """Nobody has a normal path to this event. Tolerate ONE silent sensor: a person believed in room A, the shortest path A..room has
+        exactly one sensed room between them and it did not fire, and the last edge in A (or their placement there) is within
+        the window of this edge (and not under 2 s). -> ({person: cand}, {person: the silent room})."""
+        window, found, silent = self._missed_window_s(), {}, {}
+        for p in at_home:
+            b = self.belief[p]
+            a, share = tracker.top(b['p'])
+            if a is None or a == room or a not in sensed or share < 0.5:
+                continue
+            path = self._path(a, room, adj)
+            if not path or len(path) < 3:
+                continue
+            mids = [r for r in path[1:-1] if r in sensed]
+            if len(mids) != 1 or any(r in self.active_rooms for r in mids):
+                continue
+            rows = self.db.query('SELECT MAX(at) FROM motion_events WHERE room=? AND at<=?', (a, at))
+            t_a = max([t for t in (rows[0][0] if rows else None, b['since']) if t is not None] or [0.0])
+            if not (tracker.MIN_HOP_S <= at - t_a <= window) or at < b['moved_at'] + tracker.MIN_HOP_S:
+                continue
+            if self._edge_between(mids[0], t_a - 0.5, at):
+                continue                      # it did fire: the normal rules apply
+            found[p] = {'reach': share, 'ble': self._ble_near(p, room, adj), 'rule': False}
+            silent[p] = mids[0]
+        if len(found) > 1 and tracker.assign(found)[0] is None:
+            return {}, {}                     # several could have done it and nothing separates them: hold, do not guess
+        return found, silent
+
+    def _missed_counts(self, now):
+        out = {}
+        for (detail,) in self.db.query("SELECT detail FROM trail WHERE kind='moved' AND at>? AND detail LIKE 'a sensor on the way (%) did not fire%'", (now - 86400,)):
+            m = re.match(r'a sensor on the way \((.*?)\) did not fire', detail or '')
+            if m:
+                out[m.group(1)] = out.get(m.group(1), 0) + 1
+        return out
 
     def _move(self, person, room, at, weight, kind, detail, reach, soft, everyone=False):
         b = self.belief[person]

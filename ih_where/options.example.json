@@ -19,6 +19,7 @@
   "ibeacon_sensors": [],
   "ibeacon_receivers": [],
   "ibeacon_max_distance_m": 3.0,
+  "missed_sensor_window_s": 60,
   "room_context_entities": [],
   "people": []
 }

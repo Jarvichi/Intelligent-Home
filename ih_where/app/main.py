@@ -34,7 +34,7 @@ def answer(eng, query):
         return 503, {'error': 'location data is stale', 'last_update': last.get('at')}
     person = (parse_qs(query).get('person') or [''])[0].strip().lower()
     if not person:
-        return 200, {k: last[k] for k in ('at', 'version', 'window_min', 'wifi_available', 'notes', 'unavailable_rooms', 'activity', 'presence', 'context', 'timeline', 'config_health', 'unassigned', 'people')}
+        return 200, {k: last[k] for k in ('at', 'version', 'window_min', 'wifi_available', 'notes', 'unavailable_rooms', 'activity', 'presence', 'context', 'timeline', 'config_health', 'missed_sensors', 'unassigned', 'people')}
     if person not in last['people']:
         return 404, {'error': 'unknown person', 'people': list(last['people'])}
     return 200, last['people'][person]
