@@ -635,7 +635,7 @@ class Api(Sim):
         code, body = MAIN.answer(self.e, '')
         self.assertEqual(code, 200)
         self.assertIn('config_health', body)
-        self.assertEqual(body['version'], '2.0.2')
+        self.assertEqual(body['version'], '2.0.3')
         code, body = MAIN.answer(self.e, 'person=claire')
         self.assertTrue(body['trail'] and body['why'] is not None and 'held_24h' in body)
 
@@ -654,10 +654,10 @@ class Files(unittest.TestCase):
         return open(os.path.join(APP, *p)).read()
 
     def test_versions_agree(self):
-        self.assertEqual(E.VERSION, '2.0.2')
-        self.assertIn('version: "2.0.2"', self.read('config.yaml'))
-        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.2')
-        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.2]'))
+        self.assertEqual(E.VERSION, '2.0.3')
+        self.assertIn('version: "2.0.3"', self.read('config.yaml'))
+        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.3')
+        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.3]'))
 
     def test_new_option_is_in_schema_and_example(self):
         self.assertIn('room_aliases', self.read('config.yaml').split('options:')[1].split('schema:')[0])
@@ -689,6 +689,63 @@ class Files(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class EdgeJitter(Sim):
+    """2.0.3: the 20 Dec 09:13 walk, bathroom -> rear landing -> front landing -> hall -> living room; the hall sensor reported 0.66 s
+    after the living room sensor."""
+
+    def setUp(self):
+        super().setUp()
+        self.ha.s['binary_sensor.rear'] = st('off')
+        self.home(rob=False)
+        self.opts['room_motion_entities'] = SENSORS + ['bathroom_approach=binary_sensor.rear']
+        self.seed('claire', {'bedroom': 1.0}, mode='events', moved_at=NOW - 3000)
+        self.opts['room_person_rules'] = ['first_floor_landing=andrew']     # the signal model is not part of this test: the landing is his
+        self.seed('andrew', {'bathroom': 1.0}, mode='corrected', moved_at=NOW - 30)   # just corrected by hand into the bathroom
+        self.engine()
+
+    def walk(self, hall_after=0.66):
+        self.t = NOW
+        self.edge('rear', 20)
+        self.edge('landing', 14.8)
+        self.edge('living', 4.7)
+        self.edge('hall', 4.7 - hall_after)
+        return self.tick()
+
+    def test_20_dec_replay_ends_in_the_living_room_via_the_hallway(self):
+        out = self.walk()
+        self.assertEqual(out['andrew']['room'], 'living_room')
+        rooms = [x['room'] for x in sorted(out['andrew']['trail'], key=lambda x: x['at']) if x['kind'] in ('moved', 'deduced')]
+        for r in ('hallway', 'living_room'):
+            self.assertIn(r, rooms)
+        self.assertLess(rooms.index('hallway'), rooms.index('living_room'))
+        self.assertEqual(out['claire']['room'], 'bedroom')
+        self.assertEqual(self.e.last['unassigned'], [])
+
+    def test_a_correction_does_not_block_a_clean_chain(self):
+        self.edge('rear', 20)
+        self.edge('landing', 14)
+        out = self.tick()
+        self.assertEqual(out['andrew']['room'], 'first_floor_landing')
+        self.assertEqual(self.e.belief['andrew']['mode'], 'events')
+
+    def test_edges_further_apart_than_the_jitter_are_not_regrouped(self):
+        self.engine(edge_jitter_s=1)
+        out = self.walk(hall_after=1.5)       # 1.5 s is a different group: report order and the 2 s rule apply as in 2.0.2
+        self.assertNotEqual(out['andrew']['room'], 'living_room')
+
+    def test_the_jitter_option_widens_the_group(self):
+        self.engine(edge_jitter_s=3)
+        self.assertEqual(self.walk(hall_after=1.5)['andrew']['room'], 'living_room')
+
+    def test_rooms_not_on_one_path_are_not_one_walker(self):
+        self.seed('andrew', {'hallway': 1.0}, mode='events', moved_at=NOW - 200)
+        self.engine()
+        self.edge('kitchen', 1.5)             # not on a path with the living room from the hallway
+        self.edge('living', 1.0)
+        out = self.tick()
+        self.assertNotEqual((out['andrew']['room'], out['claire']['room']), ('living_room', 'living_room'))
 
 
 class Momentum(Sim):
