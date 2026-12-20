@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.54.0] - 2026-12-20
+- Standing rules now come from the add-on (task #731). The behaviour block that every persona gets with each message (`behaviour`, printed by `wait`) now ends with two fixed rules: **Brain first** (before asking the person a question or saying you do not know, search the house brain and your own private note; never make them repeat what the brain holds; never repeat another person's private details) and the **check-in safety net** text (follow `safety_net.must_send` and `ask_frequency` from 0.53.0). Why: Andrew wants all functionality in IH; the same text had been added to the host `persona_runner.py` as an interim. No new option; nothing is sent.
+
 ## [0.53.0] - 2026-12-20
 - Check-in safety net (task #730, Andrew 20 Dec 2026). A `checkin_due` event now carries `safety_net` while the person has not answered: `{silent_days, unanswered, must_send: true, ask_frequency}`. `unanswered` counts what the persona sent (replies, check-ins, asks) since the person's last message. `must_send` means the persona sends ONE short, light check-in and never skips it just because there was no reply. `ask_frequency` turns true once 3 or more messages are unanswered, at most once every 7 days: the check-in then becomes a gentle starter about how often they want check-ins and how much detail. No event field appears while they are answering, so nothing changes for a chatty person. Why: Claire's persona skipped her check-ins for weeks after she went quiet in a busy spell. Applies to every persona; the persona rules text (persona_runner.py on the Pi) tells the persona to follow the flags. Nothing is sent by the add-on itself.
 

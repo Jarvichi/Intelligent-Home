@@ -154,6 +154,13 @@ def prompt_block(levels, key=None, fixed_rule=None):
 
 
 # ---- documents to IH Money (0.40.0, task #498) ----
+BRAIN_FIRST_TEXT = ('Brain first (Andrew, 20 Dec 2026): before you ask the person a question, or say you do not know or remember something, search the house brain '
+                    'for it (brain_search, then brain_read) and your own private chat note. Only ask what they really do not hold, and use what you find: never make '
+                    'the person repeat something the brain already has. Do this during the conversation, not afterwards. Use what you learn about THIS person only for them: '
+                    'never repeat another person\'s private details, and never pass on passwords, tokens or card numbers.')
+SAFETY_NET_TEXT = ('Check-in safety net (Andrew, 20 Dec 2026): never go fully quiet because the person is busy. When a check-in event carries safety_net with must_send, '
+                   'send ONE short, light check-in (no question that needs effort). When it also has ask_frequency, make it a gentle starter about how often they want '
+                   'check-ins and how much detail, save the answer in your private note and tell Andrew. Skip a check-in only for a real reason (they asked for quiet, working hours, away), never just for no reply.')
 DOCUMENT_TEXT = ('Contract documents: if the person sends a lease, insurance policy or mortgage document, work out which of these it is '
                  '(car lease, insurance, mortgage, other) and read only what IH Money has fields for: name, kind, start, end, monthly_payment, payment_day, '
                  'balance_snapshot {amount, as_of}, interest_rate_percent, miles_per_year, excess_mile_pence, collection_date. Leave out anything you cannot read; never guess and never ask extra questions about gaps. '
