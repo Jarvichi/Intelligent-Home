@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.1'
+VERSION = '2.0.3'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -50,6 +50,8 @@ RESIDUAL = 0.05       # a deduced move keeps this much of the old belief (a fals
 SEED_SIGNAL = 0.7     # a person-linked report seeds an unknown belief with this share for the reported room
 HEALTH_EVERY_S = 300
 MISSED_WINDOW_S = 60   # one sensor on a walk may stay silent when the edges either side of it are this close together
+EDGE_JITTER_S = 3  # 2.0.3: edges this close are one simultaneous group (sensor/radio reporting jitter); path order, not report order
+MOMENTUM_WINDOW_S = 300  # 2.0.2: a person whose last movement edge was this recent, next to a new edge, is walking on
 MISSED_TAG = 'a sensor on the way (%s) did not fire; moved on timing'
 TRAIL_KEEP_S = 7 * 86400
 # Built-in aliases from older option names to the floor plan ids. Only used when the plan does not know the name itself.
@@ -432,6 +434,14 @@ class Engine:
             log('unknown room name %s in option %s (not on the house plan)' % (item['name'], item['option']))
 
     # ---------------------------------------------------------------- room vocabulary
+    def disp(self, room):
+        """Display name of a room: the house map's unique name ('Bathroom (First floor)') when the map has one, else the id spaced out."""
+        try:
+            name = ((self.training.housemap() or {}).get('rooms') or {}).get(room)
+        except Exception:
+            name = None
+        return name if name and name != room else nice(room or '')
+
     def known_rooms(self):
         hm = self.training.housemap()
         return set(hm['rooms']) if hm else set()
@@ -564,7 +574,7 @@ class Engine:
         for ent, room in self.sensors.items():
             if (states.get(ent) or {}).get('state') == 'on':
                 edge = on_edge(states[ent], now)  # the rising edge is the sighting; the later off edge never is
-                if room not in active_now and room not in self.active_rooms and not self.db.query('SELECT 1 FROM motion_events WHERE room=? AND ABS(at-?)<1 LIMIT 1', (room, edge)):
+                if room not in active_now and room not in self.active_rooms and not self.db.query('SELECT 1 FROM motion_events WHERE room=? AND ABS(at-?)<1 LIMIT 1', (room, edge)) and not self._same_period(ent, room, states[ent], edge, now):
                     self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, edge, 'observed'))
                 active_now.add(room)
                 self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=MAX(seen_at,excluded.seen_at)', (room, edge, ent))
@@ -730,6 +740,16 @@ class Engine:
                 b['p'] = tracker.leak(b['p'], adj, sensed, active_now, presence, tracker.LEAK * dt / 30.0)
                 b['at'] = now
 
+    def _same_period(self, ent, room, state, edge, now):
+        """True when this 'on' sensor only has a made-up sighting time (no usable rising edge: stale last_changed, a clock skew or a
+        sensor held on) and its on-period already produced an event. One on-period is one rising edge: without this guard such a sensor
+        was recorded again on every tick (2.0.1: a living room entry repeating every ~30 s in the unassigned list)."""
+        lc = _epoch((state or {}).get('last_changed'))
+        if lc is not None and 0 <= now - lc <= HOLD_S:
+            return False                      # a genuine, recent rising edge
+        since = lc if lc is not None and lc <= now else now - HOLD_S
+        return bool(self.db.query('SELECT 1 FROM motion_events WHERE room=? AND at>=? LIMIT 1', (room, since - 1.0)))
+
     def _new_events(self, now):
         if self.last_event is None:
             floor, cutoff = 0, now - self.window_s()
@@ -745,6 +765,82 @@ class Engine:
     def _edge_between(self, room, since, until):
         return bool(self.db.query('SELECT 1 FROM motion_events WHERE room=? AND at>? AND at<=? LIMIT 1', (room, since + 0.5, until)))
 
+    def _momentum_s(self):
+        try:
+            return min(1800.0, max(30.0, float(self.opts.get('momentum_window_s', MOMENTUM_WINDOW_S))))
+        except (TypeError, ValueError):
+            return float(MOMENTUM_WINDOW_S)
+
+    def _momentum(self, person, room, at, adj):
+        """True when the person's last accepted movement edge (moved / deduced; not a model-only seed or a hand correction) put them in
+        this room or one next to it within the momentum window: they are walking on. -> the room they walk on from, or None."""
+        b = self.belief.get(person)
+        if not b or b.get('mode') == 'corrected' or b.get('moved_at', 0) <= 0:
+            return None
+        gap = at - b['moved_at']
+        if not (0 <= gap <= self._momentum_s()):
+            return None
+        here, share = tracker.top(b['p'])
+        if here is None or share < 0.5 or not (here == room or here in adj.get(room, ())):
+            return None
+        return here
+
+    def _jitter_s(self):
+        try:
+            return float(min(10, max(1, int(self.opts.get('edge_jitter_s', EDGE_JITTER_S)))))
+        except (TypeError, ValueError):
+            return float(EDGE_JITTER_S)
+
+    def _chain_order(self, group, at_home, adj, sensed):
+        """group: events (eid, room, at) whose times are within the jitter of each other, in report order. -> (events in path order, person)
+        when exactly ONE person at home (believed in a room, 50%+) could have walked them as one path of adjacent rooms (nearest first, each
+        room next to the one before, no two at the same distance); the original times are handed out in path order. Otherwise (group, None)."""
+        rooms = []
+        for _e, r, _a in group:
+            if r not in rooms:
+                rooms.append(r)
+        if len(rooms) < 2:
+            return group, None
+        fits = {}
+        for p in at_home:
+            a, share = tracker.top(self.belief[p]['p'])
+            if a is None or share < 0.5:
+                continue
+            dist = {}
+            for r in rooms:
+                path = a == r and [a] or self._path(a, r, adj)
+                if path is None:
+                    break
+                dist[r] = len(path) - 1
+            else:
+                order = sorted(rooms, key=lambda r: (dist[r], r))
+                if len({dist[r] for r in rooms}) == len(rooms) and all(order[i + 1] in adj.get(order[i], ()) for i in range(len(order) - 1)) \
+                        and a in tracker.reach_set(order[0], adj, sensed):
+                    fits[p] = order
+        if len(fits) != 1:                    # nobody, or several who could (two people): keep the report order and the 2 s rule
+            return group, None
+        who, order = next(iter(fits.items()))
+        times = sorted(a for _e, _r, a in group)
+        out, i = [], 0
+        for r in order:
+            for e, rr, _a in sorted(group, key=lambda x: x[2]):
+                if rr == r:
+                    out.append((e, r, times[i]))
+                    i += 1
+        return out, who
+
+    def _groups(self, events, room_set):
+        """Events in report order -> lists of events each within the jitter of the one before."""
+        out, jit = [], self._jitter_s()
+        for ev in events:
+            if ev[1] not in room_set:
+                continue
+            if out and ev[2] - out[-1][-1][2] < jit:
+                out[-1].append(ev)
+            else:
+                out.append([ev])
+        return out
+
     def _ble_near(self, person, room, adj):
         ble = self.ble.get(person)
         if not ble:
@@ -754,9 +850,12 @@ class Engine:
     def _process_events(self, events, homes, adj, sensed, room_set):
         rules = {croom(r): slug(who) for r, who in pairs(self.opts.get('room_person_rules')).items()}
         at_home = [p for p in self.people if homes[p] is True and p in self.belief]
-        for _eid, room, at in events:
-            if room not in room_set:
-                continue                      # a room the plan does not know: reported by the health check, not guessed
+        def walk():       # a room the plan does not know is skipped: reported by the health check, not guessed
+            for group in self._groups(events, room_set):     # ordered lazily: the belief moves as the earlier groups are processed
+                grp, chain = self._chain_order(group, at_home, adj, sensed)
+                for e, r, a in grp:
+                    yield e, r, a, chain
+        for _eid, room, at, chain in walk():
             reach = tracker.reach_set(room, adj, sensed)
             cands = {}
             for p in at_home:
@@ -765,9 +864,11 @@ class Engine:
                 # Someone sitting in a watched room cannot reach the event without that room's sensor firing on the way out:
                 # their mass counts only if the room's sensor is on now or fired after they were placed there.
                 m = sum(v for r, v in b['p'].items() if r in reach and (r == room or r not in sensed or r in self.active_rooms or self._edge_between(r, b['since'], at)))
-                if m < tracker.REACH_MIN or (not here and at < b['moved_at'] + tracker.MIN_HOP_S):
+                if m < tracker.REACH_MIN or (not here and p != chain and at < b['moved_at'] + tracker.MIN_HOP_S):
                     continue
                 cands[p] = {'reach': m, 'ble': self._ble_near(p, room, adj), 'rule': rules.get(room) == p}
+            if chain in cands:
+                cands = {chain: cands[chain]}     # the group is one walk along a path: it is that person's
             missed = None
             if not cands:
                 cands, missed = self._missed_sensor_cands(room, at, at_home, adj, sensed)
@@ -775,24 +876,33 @@ class Engine:
             if not cands and len(at_home) == 1 and all(h is not None for h in homes.values()) and sum(1 for h in homes.values() if h is True) == 1:
                 cands, alone = {at_home[0]: {'reach': 1.0, 'ble': None, 'rule': False}}, True
             who, kind, post = tracker.assign(cands)
+            walked_on = None
+            if who is None and kind == 'ambiguous':      # the signal does not choose: exactly one walker beats the people sitting still
+                walkers = {p: self._momentum(p, room, at, adj) for p in cands}
+                walkers = {p: r for p, r in walkers.items() if r}
+                if len(walkers) == 1:
+                    who, kind = next(iter(walkers)), 'moved'
+                    walked_on = walkers[who]
             when = datetime.fromtimestamp(at, timezone.utc).strftime('%H:%M:%S')
             if who is None and kind == 'unassigned':
                 self.unassigned = (self.unassigned + [{'at': at, 'room': room}])[-20:]
-                self._trail(at, '', 'unassigned', room, None, 'motion in the %s at %s UTC: nobody at home could have reached it (guest or pet?)' % (nice(room), when))
+                self._trail(at, '', 'unassigned', room, None, 'motion in the %s at %s UTC: nobody at home could have reached it (guest or pet?)' % (self.disp(room), when))
                 continue
             if who is None:       # ambiguous: probabilities sum to one event; nobody is moved outright
                 names = ' or '.join('%s (%d%%)' % (p.capitalize(), round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1]))
                 for p, v in post.items():
-                    self._move(p, room, at, v, 'ambiguous', 'motion in the %s at %s UTC could be %s; no clear choice, so it only partly counts' % (nice(room), when, names), reach, soft=True)
+                    self._move(p, room, at, v, 'ambiguous', 'motion in the %s at %s UTC could be %s; no clear choice, so it only partly counts' % (self.disp(room), when, names), reach, soft=True)
                 continue
-            if missed and who in missed:
+            if walked_on:
+                detail = 'motion in the %s at %s UTC; followed on from %s (walking chain)' % (self.disp(room), when, self.disp(walked_on))
+            elif missed and who in missed:
                 detail = MISSED_TAG % nice(missed[who])
             elif alone:
-                detail = 'motion in the %s at %s UTC; nobody else is home, so it is theirs' % (nice(room), when)
+                detail = 'motion in the %s at %s UTC; nobody else is home, so it is theirs' % (self.disp(room), when)
             elif kind == 'deduced':
-                detail = 'motion in the %s at %s UTC; no one else at home could have reached it' % (nice(room), when)
+                detail = 'motion in the %s at %s UTC; no one else at home could have reached it' % (self.disp(room), when)
             else:
-                detail = 'motion in the %s at %s UTC; the signal model chose among %s' % (nice(room), when, ', '.join('%s %d%%' % (p, round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1])))
+                detail = 'motion in the %s at %s UTC; the signal model chose among %s' % (self.disp(room), when, ', '.join('%s %d%%' % (p, round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1])))
             self._move(who, room, at, 1.0, 'moved' if (missed and who in missed) else kind, detail, reach, soft=False, everyone=alone)
 
     def _missed_window_s(self):
@@ -899,7 +1009,7 @@ class Engine:
                 held = {'room': want, 'share': round(wp, 3)}
         cur = self.held_cur.get(person)
         if held and (cur is None or cur['room'] != held['room']):
-            self._trail(now, person, 'held', held['room'], room, 'the room model says %s (%d%%) but no movement led there; staying in the %s' % (nice(held['room']), round(held['share'] * 100), nice(room)))
+            self._trail(now, person, 'held', held['room'], room, 'the room model says %s (%d%%) but no movement led there; staying in the %s' % (self.disp(held['room']), round(held['share'] * 100), self.disp(room)))
             self.held_cur[person] = dict(held, at=now)
         elif not held:
             self.held_cur.pop(person, None)
@@ -931,7 +1041,7 @@ class Engine:
             basis = 'motion_only'
         if b['mode'] in ('ble_seed', 'signal_seed') and not held:
             basis = basis + '_seeded'
-        tail = (' Held: the room model says the %s, but no movement led there.' % nice(held['room'])) if held else ''
+        tail = (' Held: the room model says the %s, but no movement led there.' % self.disp(held['room'])) if held else ''
         if not self.training.person_devices.get(person):
             how = 'from motion and other reports only; no tracked device for %s' % name
         elif not ble:
@@ -946,7 +1056,7 @@ class Engine:
         ages_ = [ages[person]] if person in ages else [0]
         return dict(base, room=room, confidence=label, basis=basis, calibrated=cal, share=share,
                     rooms=[{'room': r, 'p': round(p, 3)} for r, p in sorted(post.items(), key=lambda kv: -kv[1]) if p >= 0.02][:6],
-                    age_s=int(min(ages_)), text='%s: home, %s in the %s (%s).%s' % (name, verb, nice(room), how, tail))
+                    age_s=int(min(ages_)), text='%s: home, %s in the %s (%s).%s' % (name, verb, self.disp(room), how, tail))
 
     def _alone_at_home(self, person):
         return all(p == person or self._homes.get(p) is False for p in self.people)
@@ -958,16 +1068,16 @@ class Engine:
                 out.append({'group': 'moved' if t['kind'] in ('moved', 'corrected', 'seeded') else t['kind'], 'at': t['at'], 'text': t['detail']})
         if held:
             out.append({'group': 'held', 'at': None, 'text': 'The room model says the %s (%d%%), but no motion led there from the %s, so %s stays in the %s.' % (
-                nice(held['room']), round(held['share'] * 100), nice(room or ''), person.capitalize(), nice(room or ''))})
+                self.disp(held['room']), round(held['share'] * 100), self.disp(room or ''), person.capitalize(), self.disp(room or ''))})
         if ble:
             rank = sorted(ble['post'].items(), key=lambda kv: -kv[1])[:3]
-            out.append({'group': 'evidence', 'at': None, 'text': 'Signal ranking: ' + ', '.join('%s %d%%' % (nice(r), round(p * 100)) for r, p in rank) + ('' if ble['calibrated'] else ' (not calibrated)') + '.'})
+            out.append({'group': 'evidence', 'at': None, 'text': 'Signal ranking: ' + ', '.join('%s %d%%' % (self.disp(r), round(p * 100)) for r, p in rank) + ('' if ble['calibrated'] else ' (not calibrated)') + '.'})
         elif person in self.training.person_devices:
             out.append({'group': 'evidence', 'at': None, 'text': 'No signal readings in the last minute.'})
         else:
             out.append({'group': 'evidence', 'at': None, 'text': 'No tracked device for this person: the answer comes from motion (deduced by who else could have reached it) and other reports only.'})
         if room in presence:
-            out.append({'group': 'evidence', 'at': None, 'text': 'A TV, hint or light in the %s says it is in use: a reason to stay put.' % nice(room)})
+            out.append({'group': 'evidence', 'at': None, 'text': 'A TV, hint or light in the %s says it is in use: a reason to stay put.' % self.disp(room)})
         return out
 
     # ---------------------------------------------------------------- corrections and views
@@ -989,7 +1099,7 @@ class Engine:
             old = tracker.top(self.belief.get(person, {}).get('p', {}))[0]
             self.belief[person] = {'p': {room: 1.0}, 'since': now, 'mode': 'corrected', 'moved_at': now, 'at': now}
             self.held_cur.pop(person, None)
-            self._trail(now, person, 'corrected', room, old, 'corrected by hand: really in the %s%s' % (nice(room), '; saved as a training label' if labelled else ''))
+            self._trail(now, person, 'corrected', room, old, 'corrected by hand: really in the %s%s' % (self.disp(room), '; saved as a training label' if labelled else ''))
             self._save(now, [person])
             try:
                 self._run_once()      # refresh the answer so the page shows the correction at once

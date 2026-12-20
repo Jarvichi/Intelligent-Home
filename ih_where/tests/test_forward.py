@@ -62,9 +62,9 @@ class Sim(unittest.TestCase):
         self.e = E.Engine(self.db, self.ha, self.opts, clock=lambda: self.t)
         return self.e
 
-    def seed(self, person, belief, age=60, since=None, mode='events'):
+    def seed(self, person, belief, age=60, since=None, mode='events', moved_at=0.0):
         self.db.execute('INSERT OR REPLACE INTO belief(person, at, since, mode, moved_at, last_event, belief) VALUES(?,?,?,?,?,?,?)',
-                        (person, self.t - age, since if since is not None else self.t - 3600, mode, 0.0, 0, json.dumps(belief)))
+                        (person, self.t - age, since if since is not None else self.t - 3600, mode, moved_at, 0, json.dumps(belief)))
         self.db.execute('INSERT OR REPLACE INTO belief(person, at, last_event, belief) VALUES(?,?,?,?)', ('*', self.t - age, 0, '{}'))
 
     def edge(self, ent, age):
@@ -635,7 +635,7 @@ class Api(Sim):
         code, body = MAIN.answer(self.e, '')
         self.assertEqual(code, 200)
         self.assertIn('config_health', body)
-        self.assertEqual(body['version'], '2.0.1')
+        self.assertEqual(body['version'], '2.0.3')
         code, body = MAIN.answer(self.e, 'person=claire')
         self.assertTrue(body['trail'] and body['why'] is not None and 'held_24h' in body)
 
@@ -654,10 +654,10 @@ class Files(unittest.TestCase):
         return open(os.path.join(APP, *p)).read()
 
     def test_versions_agree(self):
-        self.assertEqual(E.VERSION, '2.0.1')
-        self.assertIn('version: "2.0.1"', self.read('config.yaml'))
-        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.1')
-        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.1]'))
+        self.assertEqual(E.VERSION, '2.0.3')
+        self.assertIn('version: "2.0.3"', self.read('config.yaml'))
+        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.3')
+        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.3]'))
 
     def test_new_option_is_in_schema_and_example(self):
         self.assertIn('room_aliases', self.read('config.yaml').split('options:')[1].split('schema:')[0])
@@ -689,3 +689,186 @@ class Files(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class EdgeJitter(Sim):
+    """2.0.3: the 20 Dec 09:13 walk, bathroom -> rear landing -> front landing -> hall -> living room; the hall sensor reported 0.66 s
+    after the living room sensor."""
+
+    def setUp(self):
+        super().setUp()
+        self.ha.s['binary_sensor.rear'] = st('off')
+        self.home(rob=False)
+        self.opts['room_motion_entities'] = SENSORS + ['bathroom_approach=binary_sensor.rear']
+        self.seed('claire', {'bedroom': 1.0}, mode='events', moved_at=NOW - 3000)
+        self.opts['room_person_rules'] = ['first_floor_landing=andrew']     # the signal model is not part of this test: the landing is his
+        self.seed('andrew', {'bathroom': 1.0}, mode='corrected', moved_at=NOW - 30)   # just corrected by hand into the bathroom
+        self.engine()
+
+    def walk(self, hall_after=0.66):
+        self.t = NOW
+        self.edge('rear', 20)
+        self.edge('landing', 14.8)
+        self.edge('living', 4.7)
+        self.edge('hall', 4.7 - hall_after)
+        return self.tick()
+
+    def test_20_dec_replay_ends_in_the_living_room_via_the_hallway(self):
+        out = self.walk()
+        self.assertEqual(out['andrew']['room'], 'living_room')
+        rooms = [x['room'] for x in sorted(out['andrew']['trail'], key=lambda x: x['at']) if x['kind'] in ('moved', 'deduced')]
+        for r in ('hallway', 'living_room'):
+            self.assertIn(r, rooms)
+        self.assertLess(rooms.index('hallway'), rooms.index('living_room'))
+        self.assertEqual(out['claire']['room'], 'bedroom')
+        self.assertEqual(self.e.last['unassigned'], [])
+
+    def test_a_correction_does_not_block_a_clean_chain(self):
+        self.edge('rear', 20)
+        self.edge('landing', 14)
+        out = self.tick()
+        self.assertEqual(out['andrew']['room'], 'first_floor_landing')
+        self.assertEqual(self.e.belief['andrew']['mode'], 'events')
+
+    def test_edges_further_apart_than_the_jitter_are_not_regrouped(self):
+        self.engine(edge_jitter_s=1)
+        out = self.walk(hall_after=1.5)       # 1.5 s is a different group: report order and the 2 s rule apply as in 2.0.2
+        self.assertNotEqual(out['andrew']['room'], 'living_room')
+
+    def test_the_jitter_option_widens_the_group(self):
+        self.engine(edge_jitter_s=3)
+        self.assertEqual(self.walk(hall_after=1.5)['andrew']['room'], 'living_room')
+
+    def test_rooms_not_on_one_path_are_not_one_walker(self):
+        self.seed('andrew', {'hallway': 1.0}, mode='events', moved_at=NOW - 200)
+        self.engine()
+        self.edge('kitchen', 1.5)             # not on a path with the living room from the hallway
+        self.edge('living', 1.0)
+        out = self.tick()
+        self.assertNotEqual((out['andrew']['room'], out['claire']['room']), ('living_room', 'living_room'))
+
+
+class Momentum(Sim):
+    """2.0.2: the 20 Dec 09:02 walk. Andrew was placed in the hallway by an edge; the landing edges that followed could be him or Claire
+    (bedroom, placed by the signal model only, no edge ever), and Deduce held everyone."""
+
+    def setUp(self):
+        super().setUp()
+        self.ha.s['binary_sensor.rear'] = st('off')
+        self.home(rob=False)
+        self.opts['room_motion_entities'] = SENSORS + ['bathroom_approach=binary_sensor.rear']
+
+    def walk(self, andrew_age=240, claire_moved=0.0, **opts):
+        self.seed('andrew', {'hallway': 1.0}, moved_at=self.t - andrew_age)
+        self.seed('claire', {'bedroom': 1.0}, mode='ble_seed', moved_at=claire_moved)
+        self.engine(**opts)
+        self.edge('hall', andrew_age)             # the hall sensor is still held on (about 4 min) while he walks off
+
+    def test_20_dec_replay_andrew_follows_the_hall_edge_to_the_landing_and_on(self):
+        self.walk()
+        self.edge('landing', 20)
+        out = self.tick()
+        self.assertEqual(out['andrew']['room'], 'first_floor_landing')
+        self.assertEqual(out['claire']['room'], 'bedroom')
+        t = [x for x in out['andrew']['trail'] if x['room'] == 'first_floor_landing'][0]
+        self.assertEqual(t['kind'], 'moved')
+        self.assertIn('followed on from Hallway (walking chain)', t['detail'])
+        self.calm('landing')
+        self.tick(15)
+        self.edge('rear', 5)                      # the rear landing sensor is the same room (bathroom_approach is aliased to it)
+        out = self.tick(15)
+        self.assertEqual(out['andrew']['room'], 'first_floor_landing')
+        self.assertEqual(out['claire']['room'], 'bedroom')
+        self.assertEqual(self.e.belief['andrew']['moved_at'], NOW + 10)    # the new edge refreshed the chain
+        self.assertEqual(self.e.last['unassigned'], [])
+
+    def test_two_people_with_momentum_stay_ambiguous(self):
+        self.walk(claire_moved=NOW - 100)
+        self.db.execute('UPDATE belief SET mode=? WHERE person=?', ('events', 'claire'))
+        self.edge('landing', 20)
+        out = self.tick()
+        self.assertTrue(any(t['kind'] == 'ambiguous' for t in out['andrew']['trail']))
+        self.assertNotEqual(out['andrew']['room'], 'first_floor_landing') if out['andrew'].get('confidence') == 'likely' else None
+        self.assertAlmostEqual(sum(self.e.belief[p]['p'].get('first_floor_landing', 0) for p in ('andrew', 'claire')), 1.0)
+
+    def test_momentum_older_than_the_window_does_not_count(self):
+        self.walk(andrew_age=340)                 # the hall sensor is still held on, but his last edge is past the 300 s window
+        self.edge('landing', 20)
+        out = self.tick()
+        self.assertTrue(any(t['kind'] == 'ambiguous' for t in out['andrew']['trail']))
+        self.assertEqual(self.e.belief['andrew']['room' if False else 'moved_at'], NOW - 340)
+
+    def test_window_is_an_option(self):
+        self.walk(andrew_age=340, momentum_window_s=600)
+        self.edge('landing', 20)
+        self.assertEqual(self.tick()['andrew']['room'], 'first_floor_landing')
+
+    def test_a_hand_correction_is_not_momentum(self):
+        self.walk()
+        self.tick()
+        b = self.e.belief['andrew']
+        adj = self.e.training.adj()
+        self.assertEqual(self.e._momentum('andrew', 'first_floor_landing', b['moved_at'] + 20, adj), 'hallway')
+        b['mode'] = 'corrected'
+        self.assertIsNone(self.e._momentum('andrew', 'first_floor_landing', b['moved_at'] + 20, adj))
+
+    def test_claire_dining_room_case_still_held(self):
+        c = Claire('test_dining_room_97_percent_without_downstairs_motion_is_held_in_the_bedroom')
+        c.setUp()
+        first, second, third = c.run_case()
+        self.assertEqual((second['room'], third['room']), ('bedroom', 'bedroom'))
+        self.assertEqual(third['basis'], 'held')
+
+
+class SameOnPeriod(Sim):
+    def test_a_sensor_without_a_usable_rising_edge_is_one_event_even_if_the_room_is_forgotten(self):
+        self.seed('claire', {'bedroom': 1.0})
+        self.home(andrew=False, rob=False)
+        self.engine()
+        self.ha.s['binary_sensor.living'] = {'state': 'on', 'attributes': {}, 'last_changed': 'not a time'}
+        self.tick()
+        for _ in range(4):
+            self.e.active_rooms = set()           # whatever made the room look idle again
+            self.tick(30)
+        self.assertEqual(self.db.query("SELECT COUNT(*) FROM motion_events WHERE room='living_room'")[0][0], 1)
+
+    def test_a_new_on_period_is_a_new_event(self):
+        self.home(andrew=False, rob=False)
+        self.seed('claire', {'living_room': 1.0})
+        self.engine()
+        self.edge('living', 20)
+        self.tick()
+        self.calm('living')
+        self.tick(30)
+        self.edge('living', 5)
+        self.tick(0)
+        self.assertEqual(self.db.query("SELECT COUNT(*) FROM motion_events WHERE room='living_room'")[0][0], 2)
+
+
+class UniqueNames(Sim):
+    """2.0.2: the plan has the same display name on two floors (Bathroom x2, WC x2, Landing x2)."""
+
+    def test_duplicate_names_get_the_floor_in_parentheses(self):
+        poly = '<polygon data-room="%s" points="0,0 10,0 10,10 0,10"/>'
+        data = {'rooms': {'bath_a': {'name': 'Bathroom'}, 'bath_b': {'name': 'Bathroom'}, 'kitchen': {'name': 'Kitchen'}},
+                'floors': [{'slug': 'f0', 'title': 'Ground floor', 'svg': poly % 'bath_a' + poly % 'kitchen'},
+                           {'slug': 'f1', 'title': 'First floor', 'svg': poly % 'bath_b'}]}
+        names = T.parse_housemap(data)['rooms']
+        self.assertEqual(names, {'bath_a': 'Bathroom (Ground floor)', 'bath_b': 'Bathroom (First floor)', 'kitchen': 'Kitchen'})
+        self.assertEqual(len(set(names.values())), 3)
+
+    def test_engine_text_uses_the_map_name_else_the_spaced_id(self):
+        self.engine()
+        self.assertEqual(self.e.disp('first_floor_landing'), 'Landing (First floor)')
+        self.assertEqual(self.e.disp('no_such_room'), 'no such room')
+        self.home(andrew=False, rob=False)
+        self.seed('claire', {'bedroom': 1.0})
+        self.edge('landing', 20)
+        out = self.tick()
+        self.assertIn('Landing (First floor)', out['claire']['trail'][0]['detail'])
+
+    def test_page_data_lists_the_unique_names(self):
+        self.engine()
+        self.tick()
+        names = {r['id']: r['name'] for r in ui_server.public_data(self.e, 'x')['rooms']}
+        self.assertEqual(names['first_floor_landing'], 'Landing (First floor)')
