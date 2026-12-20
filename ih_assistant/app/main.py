@@ -1261,6 +1261,7 @@ class Assistant:
             out['special_day'] = True
             out['prompt'] = out['prompt'] + '\n- ' + sp
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
+        out['prompt'] = out['prompt'] + '\n- ' + levels.BRAIN_FIRST_TEXT + '\n- ' + levels.SAFETY_NET_TEXT   # task #731: standing rules live in IH, not in the host runner
         return self._with_offer(key, dict(out, **self._offer_part(key, lv)))
 
     def _offer_part(self, key, lv):
