@@ -17,7 +17,8 @@ LINKS = ['hallway=first_floor_landing', 'first_floor_landing=top_floor_landing']
 # Option names as the household used them before 2.0.0: the plan calls these hallway / first_floor_landing / top_floor_landing.
 SENSORS = ['hall=binary_sensor.hall', 'upstairs_hallway=binary_sensor.landing', 'kitchen=binary_sensor.kitchen',
            'living_room=binary_sensor.living', 'utility_room=binary_sensor.utility']
-BASE = {'window_min': 10, 'training_floorplan': PLAN, 'training_extra_links': LINKS, 'room_motion_entities': SENSORS,
+# 2.0.5: the older tests predate pathway rooms (people parked in the hall or on the landing for minutes), so they run with none; PathwayRooms below turns them on.
+BASE = {'pathway_rooms': [], 'window_min': 10, 'training_floorplan': PLAN, 'training_extra_links': LINKS, 'room_motion_entities': SENSORS,
         'people': ['claire=switch.claire_home', 'andrew=switch.andrew_home', 'rob=switch.rob_home']}
 MEANS = {'bedroom': (-50, -85, -90), 'dining_room': (-85, -50, -85), 'living_room': (-90, -85, -50), 'office': (-60, -60, -60)}
 
@@ -635,7 +636,7 @@ class Api(Sim):
         code, body = MAIN.answer(self.e, '')
         self.assertEqual(code, 200)
         self.assertIn('config_health', body)
-        self.assertEqual(body['version'], '2.0.4')
+        self.assertEqual(body['version'], '2.0.5')
         code, body = MAIN.answer(self.e, 'person=claire')
         self.assertTrue(body['trail'] and body['why'] is not None and 'held_24h' in body)
 
@@ -654,10 +655,10 @@ class Files(unittest.TestCase):
         return open(os.path.join(APP, *p)).read()
 
     def test_versions_agree(self):
-        self.assertEqual(E.VERSION, '2.0.4')
-        self.assertIn('version: "2.0.4"', self.read('config.yaml'))
-        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.4')
-        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.4]'))
+        self.assertEqual(E.VERSION, '2.0.5')
+        self.assertIn('version: "2.0.5"', self.read('config.yaml'))
+        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.5')
+        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.5]'))
 
     def test_new_option_is_in_schema_and_example(self):
         self.assertIn('room_aliases', self.read('config.yaml').split('options:')[1].split('schema:')[0])
@@ -872,3 +873,86 @@ class UniqueNames(Sim):
         self.tick()
         names = {r['id']: r['name'] for r in ui_server.public_data(self.e, 'x')['rooms']}
         self.assertEqual(names['first_floor_landing'], 'Landing (First floor)')
+
+
+class PathwayRooms(Sim):
+    """2.0.5: hall, landing halves, top floor hallway and foyer are rooms people pass through, not stay in (Andrew, 20 Dec 2026)."""
+
+    def setUp(self):
+        super().setUp()
+        self.opts.pop('pathway_rooms')           # the built-in default list
+        self.ha.s['binary_sensor.rear'] = st('off')
+        self.opts['room_motion_entities'] = SENSORS + ['bathroom_approach=binary_sensor.rear']
+        self.home(rob=False)
+        self.seed('claire', {'bedroom': 1.0}, mode='events', moved_at=NOW - 3000)
+        self.opts['room_person_rules'] = ['first_floor_landing=andrew']
+
+    def test_default_list_is_the_five_confirmed_rooms(self):
+        self.engine()
+        self.assertEqual(self.e.pathway_set(), {'hallway', 'first_floor_landing', 'top_floor_landing'} | ({'foyer'} if 'foyer' in self.e.known_rooms() else set()))
+        self.engine(pathway_rooms=['kitchen'])
+        self.assertEqual(self.e.pathway_set(), {'kitchen'})
+
+    def test_20_dec_walk_ends_in_the_living_room_and_stays_there(self):
+        self.seed('andrew', {'bathroom': 1.0}, mode='corrected', moved_at=NOW - 30)
+        self.engine()
+        self.t = NOW
+        self.edge('rear', 20)
+        self.edge('landing', 14.8)
+        self.edge('living', 4.7)
+        self.edge('hall', 4.0)
+        out = self.tick()
+        self.assertEqual(out['andrew']['room'], 'living_room')
+        self.assertFalse(out['andrew']['pathway'])
+        for _ in range(6):                         # minutes later: still in the living room, nothing pulled him anywhere
+            self.calm('rear', 'landing', 'hall')
+            out = self.tick(60)
+        self.assertEqual(out['andrew']['room'], 'living_room')
+
+    def test_a_person_seen_only_in_the_hall_is_not_held_there(self):
+        self.seed('andrew', {'dining_room': 0.4, 'snug': 0.3, 'cloakroom': 0.3}, mode='events', moved_at=NOW - 3000)
+        self.engine()
+        self.edge('hall', 5)
+        out = self.tick()
+        self.assertEqual(out['andrew']['room'], 'hallway')          # just seen: moving through it
+        self.assertTrue(out['andrew']['pathway'])
+        self.calm('hall')
+        out = self.tick(90)                                         # past the 60 s timeout, no further sensor
+        self.assertNotEqual(out['andrew']['room'], 'hallway')
+        self.assertFalse(out['andrew']['pathway'])
+        self.assertLess(self.e.belief['andrew']['p'].get('hallway', 0.0), 0.05)
+        self.assertIn('settled', [t['kind'] for t in out['andrew']['trail']])
+
+    def test_back_to_the_last_normal_room(self):
+        self.seed('andrew', {'dining_room': 1.0}, mode='events', moved_at=NOW - 3000)
+        self.engine()
+        self.tick()
+        self.edge('hall', 5)
+        self.assertEqual(self.tick()['andrew']['room'], 'hallway')
+        self.calm('hall')
+        out = self.tick(90)
+        self.assertEqual(out['andrew']['room'], 'dining_room')
+
+    def test_timeout_option(self):
+        self.seed('andrew', {'dining_room': 1.0}, mode='events', moved_at=NOW - 3000)
+        self.engine(pathway_timeout_s=200)
+        self.tick()
+        self.edge('hall', 5)
+        self.tick()
+        self.calm('hall')
+        self.assertEqual(self.tick(90)['andrew']['room'], 'hallway')
+        self.assertEqual(self.tick(150)['andrew']['room'], 'dining_room')
+
+    def test_empty_option_switches_the_feature_off(self):
+        self.seed('andrew', {'dining_room': 1.0}, mode='events', moved_at=NOW - 3000)
+        self.engine(pathway_rooms=[])
+        self.tick()
+        self.edge('hall', 5)
+        self.tick()
+        self.calm('hall')
+        self.assertEqual(self.tick(600)['andrew']['room'], 'hallway')
+
+    def test_pathway_room_loses_an_exact_tie(self):
+        self.assertEqual(K.top({'hallway': 0.5, 'living_room': 0.5}, {'hallway'})[0], 'living_room')
+        self.assertEqual(K.top({'hallway': 0.5, 'a_room': 0.5}, {'hallway'})[0], 'a_room')
+        self.assertEqual(K.top({'hallway': 0.6, 'living_room': 0.4}, {'hallway'})[0], 'hallway')

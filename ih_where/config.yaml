@@ -1,5 +1,5 @@
 name: "Intelligent Home - Where"
-version: "2.0.4"
+version: "2.0.5"
 slug: ih_where
 image: "ghcr.io/jarvichi/{arch}-ih_where"
 description: "Read-only room finder: says whether each person is home and which room, with a forward filter that follows each person through the house (motion edges move people, BLE signal strength only chooses who, TV and lights say who stays) and a training page. Answers only: no notifications, no automations, no service calls."
@@ -49,6 +49,13 @@ options:
   missed_sensor_window_s: 60
   momentum_window_s: 300
   edge_jitter_s: 3
+  pathway_rooms:
+    - hall
+    - foyer
+    - upstairs_hallway
+    - bathroom_approach
+    - top_floor_hallway
+  pathway_timeout_s: 60
   room_context_entities: []
   training_boards: []
   training_devices: []
@@ -101,6 +108,9 @@ schema:
   missed_sensor_window_s: int(5,300)
   momentum_window_s: int(30,1800)
   edge_jitter_s: int(1,10)
+  pathway_rooms:
+    - str
+  pathway_timeout_s: int(10,600)
   room_context_entities:
     - str
   training_boards:

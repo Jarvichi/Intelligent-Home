@@ -57,7 +57,7 @@
 .wh-why h4,.wh-trail h4{margin:10px 0 4px;font-size:13px;color:var(--ih-muted);font-weight:650}
 .wh-trail{margin-top:10px;border-top:1px solid var(--ih-line);padding-top:4px}
 .wh-kind{display:inline-block;margin-right:6px;padding:0 7px;border-radius:999px;background:var(--ih-surface-raised);color:var(--ih-muted);font-size:11px}
-.wh-kind-moved,.wh-kind-deduced{color:var(--ih-ok)}.wh-kind-held,.wh-kind-unclear,.wh-kind-ambiguous{color:var(--ih-warn)}
+.wh-kind-moved,.wh-kind-deduced,.wh-kind-settled{color:var(--ih-ok)}.wh-kind-held,.wh-kind-unclear,.wh-kind-ambiguous{color:var(--ih-warn)}
 .wh-held-count{margin-left:6px;color:var(--ih-warn)}
 .wh-tag{white-space:normal}
 .wh-correct select{max-width:100%;margin:4px 8px 4px 0;font:inherit}
