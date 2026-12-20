@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.55.0] - 2026-12-20
+- The persona setup prompt now lives in the add-on (task #732, part 1). New `GET /persona/<key>/setup?owner=&bridge=&mailnote=&voicenote=` returns `{ok, text}`: the first-message instructions (how to reply, bridge commands, check-in rules) that were in the host `persona_runner.py`. The bridge client has `assistant_bridge.py setup <key> [owner=..] [bridge=..] [mailnote=..] [voicenote=..]`. The host passes only what it alone knows (bridge path, owner, mailbox and voice notes). Edit the text in `app/persona_prompt.py`. Next parts of #732: the persona header and brain/shared notes, then the private-note head and tail.
+
 ## [0.54.0] - 2026-12-20
 - Standing rules now come from the add-on (task #731). The behaviour block that every persona gets with each message (`behaviour`, printed by `wait`) now ends with two fixed rules: **Brain first** (before asking the person a question or saying you do not know, search the house brain and your own private note; never make them repeat what the brain holds; never repeat another person's private details) and the **check-in safety net** text (follow `safety_net.must_send` and `ask_frequency` from 0.53.0). Why: Andrew wants all functionality in IH; the same text had been added to the host `persona_runner.py` as an interim. No new option; nothing is sent.
 
