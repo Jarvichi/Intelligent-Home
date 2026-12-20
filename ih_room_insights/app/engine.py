@@ -6,10 +6,12 @@ from datetime import datetime, timedelta, timezone
 
 import heating as H
 import insights as I
+import roomtemp as RT
 
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
+    (2, 'CREATE TABLE room_temp(room TEXT NOT NULL, at TEXT NOT NULL, temp REAL, source TEXT, target REAL, error REAL, would_set REAL, PRIMARY KEY(room,at))'),
 ]
 
 
@@ -25,6 +27,7 @@ class Engine:
         self.last = {}
         self.heating = {}
         self._heat_at = None
+        self.room_temps = {}
 
     def fire_starts(self):
         """Fire start times from IH Data (GET <data_url>/data/fires, bearer data_token). Failure or unset: the last good list (empty at first)."""
@@ -109,7 +112,44 @@ class Engine:
             mould[ent] = dict(I.mould_check(hs, now, pct, hrs), room=I.slug(ent))
         self.last = {'at': now.isoformat(), 'version': VERSION, 'rooms': rooms, 'frozen': frozen, 'mould': mould,
                      'mould_pct': pct, 'mould_hours': hrs, 'heating': self.heating_insights(now)}
+        try:
+            self.last['room_temps'] = self.room_temperatures(now)
+        except Exception as e:
+            self.log('room temperatures failed (%s)' % type(e).__name__)
         return self.last
+
+    # ---- room temperature per room (read-only; the would-set value is only logged, never sent) ----
+    def room_temperatures(self, now):
+        states = {s.get('entity_id'): s for s in (self.ha.get('states') or [])}
+        try:
+            areas = self.ha.post('template', {'template': RT.AREAS_TEMPLATE})
+        except Exception as e:
+            self.log('area map failed (%s)' % type(e).__name__)
+            areas = []
+        rooms = RT.apply_overrides(RT.room_map(areas if isinstance(areas, list) else [], states,
+                                               self.opts.get('room_temp_exclude') or ['underfloor']),
+                                   self.opts.get('room_temp_rooms'))
+        gain = float(self.opts.get('room_temp_gain', RT.GAIN))
+        lo, hi = float(self.opts.get('room_temp_min', RT.MIN_SET)), float(self.opts.get('room_temp_max', RT.MAX_SET))
+        out = {}
+        for key, r in sorted(rooms.items()):
+            val = lambda e: (states.get(e) or {}).get('state')
+            cur = lambda e: ((states.get(e) or {}).get('attributes') or {}).get('current_temperature')
+            temp, source, n = RT.room_temperature([val(e) for e in r['sensors']], [cur(e) for e in r['valves']])
+            tgt = RT._f(val(RT.target_entity(key, rooms)))
+            ws = RT.would_set(tgt, temp, gain, lo, hi)
+            err = None if tgt is None or temp is None else round(tgt - temp, 2)
+            out[key] = {'room': key, 'name': r.get('name') or key, 'temp': temp, 'source': source, 'count': n,
+                        'target': tgt, 'error': err, 'would_set': ws, 'valves': len(r['valves'])}
+            if temp is not None:
+                at = now.replace(second=0, microsecond=0).isoformat()
+                self.db.execute('INSERT OR REPLACE INTO room_temp(room,at,temp,source,target,error,would_set) VALUES(?,?,?,?,?,?,?)',
+                                (key, at, temp, source, tgt, err, ws))
+                if ws is not None:
+                    self.log('room %s: %.1f (%s), target %s, would set valves to %s (dry run, nothing sent)' % (key, temp, source, tgt, ws))
+        self.db.execute('DELETE FROM room_temp WHERE at < ?', ((now - timedelta(days=60)).isoformat(),))
+        self.room_temps = out
+        return out
 
     # ---- heating analysis (ported from the old scripts; history reads only) ----
     def heating_insights(self, now):
@@ -155,6 +195,13 @@ class Engine:
             w('sensor.ih_warmup_' + r['room'], 'unknown' if m is None else m,
               {'unit_of_measurement': 'min', 'friendly_name': 'Warm-up %s' % r['room'].replace('_', ' '), 'minutes_per_degree': r['min_per_deg'],
                'runs_learned': r['runs'], 'current': r['current'], 'target': r['target'], 'source': 'ih_room_insights'})
+        for k, r in (out.get('room_temps') or {}).items():
+            if r['temp'] is None:
+                continue
+            w('sensor.room_temp_' + k, r['temp'],
+              {'unit_of_measurement': '°C', 'device_class': 'temperature', 'state_class': 'measurement',
+               'friendly_name': 'Room temperature %s' % r['name'], 'source': r['source'], 'sources_used': r['count'],
+               'target': r['target'], 'error': r['error'], 'would_set': r['would_set'], 'published_by': 'ih_room_insights'})
         names = [f['room'] for f in out['frozen']]
         w('sensor.ih_frozen_valves', len(names), {'friendly_name': 'Suspect valves', 'rooms': names, 'detail': out['frozen'], 'source': 'ih_room_insights'})
         worst = 'ok'

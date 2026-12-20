@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0] - 2026-12-19
+- New: room temperature per room. The room-to-sensor map is read from Home Assistant areas (temperature sensors and climate valves in each area; `room_temp_exclude` skips ids containing a word, default `underfloor`; `room_temp_rooms` overrides a room's sensors, valves or target entity). Room temperature = mean of the free-standing sensors, else the mean of the valves (they read warm by the radiator).
+- Live mode publishes `sensor.room_temp_<room>`. Dry mode computes only. A new table keeps readings, source and error (60 days).
+- Dry-run nudger: logs and shows the setpoint it would ask for (target + gain x error, clamped). It sets nothing; no service call exists in the add-on.
+- UI page: new Room temperature table (temperature, source, target, error, would-set).
+
 ## [0.4.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

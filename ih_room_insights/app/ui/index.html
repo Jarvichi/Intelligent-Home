@@ -32,6 +32,15 @@
         <p id="rooms-empty" class="ih-empty-inline" hidden>No rooms analysed yet.</p>
       </ih-card>
       <ih-card class="ri-card">
+        <h2>Room temperature</h2>
+        <div class="ri-scroll"><table class="ri-table" id="roomtemps">
+          <thead><tr><th>Room</th><th class="n">Temperature</th><th>Source</th><th class="n">Target</th><th class="n">Error</th><th class="n">Would set valves</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="ih-metadata">Source: free-standing sensor where the room has one, otherwise the mean of its radiator valves. "Would set" is a dry-run value only; nothing is sent to any valve.</p>
+        <p id="roomtemps-empty" class="ih-empty-inline" hidden>No room temperatures yet.</p>
+      </ih-card>
+      <ih-card class="ri-card">
         <h2>Suspect valves</h2>
         <ul id="frozen" class="ri-list"></ul>
         <p id="frozen-empty" class="ih-empty-inline" hidden>No suspect valves.</p>
