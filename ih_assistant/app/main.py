@@ -1354,7 +1354,33 @@ class Assistant:
                                 self.watch_sent(key)
                             st.log_outbox({'kind': 'checkin', 'chars': len(text), 'mode': 'live', 'ok': ok})
                     ev['sent'] = bool(ok)
+        sn = self.safety_net(key)
+        if sn:
+            ev['safety_net'] = sn
         st.append_event(self._stamp_home(key, ev))
+
+    # ---- check-in safety net (task #730, Andrew 20 Dec 2026) ----
+    SAFETY_ASK_EVERY_DAYS = 7      # at most one frequency / detail conversation starter a week
+    SAFETY_ASK_AFTER = 3           # unanswered messages before the persona asks how often and how much detail
+
+    def safety_net(self, key):
+        """Facts for a checkin_due event so a persona never goes quiet just because the person is busy.
+        None while they are answering. Otherwise {silent_days, unanswered, must_send, ask_frequency}:
+        must_send = send ONE short light check-in (a check-in is never skipped for 'no reply');
+        ask_frequency = make it a gentle starter about how often and how much detail (at most once a week)."""
+        st = self.stores[key]
+        last_in = self.last_message_ts(key)
+        if last_in is None:
+            return None
+        unanswered = sum(1 for s in st.outbox_stamps(('reply', 'checkin', 'ask')) if s > last_in)
+        if unanswered < 1:
+            return None
+        now = self.clock()
+        asked = st.state().get('freq_asked_ts') or 0
+        ask = unanswered >= self.SAFETY_ASK_AFTER and now - asked >= self.SAFETY_ASK_EVERY_DAYS * 86400
+        if ask:
+            st.update_state(lambda s: s.__setitem__('freq_asked_ts', now))
+        return {'silent_days': round((now - last_in) / 86400.0, 1), 'unanswered': unanswered, 'must_send': True, 'ask_frequency': bool(ask)}
 
     # ---- usage auto-reply (rows 11 and 21) ----
     def usage_out(self):
