@@ -384,6 +384,80 @@ class Claire(Sim):
         self.assertIsNone(a['held'] and a['held']['room'] == 'hallway' or None)
 
 
+class MissedSensor(Sim):
+    """2.0.1: one silent sensor on a walk is tolerated (20 Dec 2026 08:52: living room to kitchen, the hall sensor missed Andrew)."""
+
+    def living_kitchen(self, kitchen_age=21, living_age=40, **opts):
+        self.seed('andrew', {'living_room': 1.0}, since=self.t - 3600)
+        self.seed('claire', {'bedroom': 1.0})
+        self.seed('rob', {'bedroom': 1.0})
+        self.engine(**opts)
+        self.tick()
+        self.edge('living', living_age)
+        self.edge('kitchen', kitchen_age)
+        return self.tick()['andrew']
+
+    def test_living_room_to_kitchen_with_the_hall_sensor_silent_moves_on_timing(self):
+        a = self.living_kitchen()
+        self.assertEqual(a['room'], 'kitchen')
+        moved = [t for t in a['trail'] if t['kind'] == 'moved' and t['room'] == 'kitchen']
+        self.assertEqual(len(moved), 1)
+        self.assertIn('a sensor on the way (hallway) did not fire; moved on timing', moved[0]['detail'])
+        self.assertEqual(self.e.last['missed_sensors'], {'hallway': 1})
+        self.assertEqual(self.e.check_health(self.t)['missed_sensors'], {'hallway': 1})
+
+    def test_edges_too_far_apart_stay_held(self):
+        self.assertEqual(self.living_kitchen(kitchen_age=5, living_age=100)['room'], 'living_room')
+
+    def test_window_is_an_option(self):
+        self.assertEqual(self.living_kitchen(kitchen_age=5, living_age=100, missed_sensor_window_s=120)['room'], 'kitchen')
+
+    def test_edges_under_two_seconds_apart_are_not_one_walker(self):
+        self.assertEqual(self.living_kitchen(kitchen_age=20, living_age=21)['room'], 'living_room')
+
+    def test_the_hall_sensor_firing_uses_the_normal_path(self):
+        self.seed('andrew', {'living_room': 1.0})
+        self.seed('claire', {'bedroom': 1.0})
+        self.seed('rob', {'bedroom': 1.0})
+        self.engine()
+        self.tick()
+        self.edge('living', 40); self.edge('hall', 30); self.edge('kitchen', 21)
+        a = self.tick()['andrew']
+        self.assertEqual(a['room'], 'kitchen')
+        self.assertEqual(self.e.last['missed_sensors'], {})
+
+    def test_two_missed_sensors_stay_held(self):
+        # utility room to the landing passes the snug and the hall; both have sensors here and neither fired
+        self.ha.s['binary_sensor.snug'] = st('off')
+        self.seed('andrew', {'utility_room': 1.0}, since=self.t - 3600)
+        self.seed('claire', {'bedroom': 1.0})
+        self.seed('rob', {'top_floor_landing': 1.0})
+        self.engine(room_motion_entities=SENSORS + ['snug=binary_sensor.snug'])
+        self.tick()
+        self.edge('utility', 40); self.edge('landing', 21)
+        a = self.tick()['andrew']
+        self.assertEqual(a['room'], 'utility_room')
+        self.assertEqual(self.e.last['missed_sensors'], {})
+
+    def test_two_people_who_could_have_done_it_are_not_guessed(self):
+        self.seed('andrew', {'living_room': 1.0})
+        self.seed('claire', {'living_room': 1.0})
+        self.seed('rob', {'bedroom': 1.0})
+        self.engine()
+        self.tick()
+        self.edge('living', 40); self.edge('kitchen', 21)
+        out = self.tick()
+        self.assertEqual((out['andrew']['room'], out['claire']['room']), ('living_room', 'living_room'))
+
+
+    def test_claire_dining_room_replay_still_held(self):
+        # bedroom to dining room needs the landing AND the hall: two silent sensors
+        c = Claire(); c.setUp()
+        first, second, third = c.run_case()
+        self.assertEqual((second['room'], third['room']), ('bedroom', 'bedroom'))
+        self.assertEqual(third['held']['room'], 'dining_room')
+
+
 class Rob(Sim):
     def test_no_device_answer_comes_from_motion_and_says_so(self):
         self.train_ble('claire', 'cl_phone')
@@ -561,7 +635,7 @@ class Api(Sim):
         code, body = MAIN.answer(self.e, '')
         self.assertEqual(code, 200)
         self.assertIn('config_health', body)
-        self.assertEqual(body['version'], '2.0.0')
+        self.assertEqual(body['version'], '2.0.1')
         code, body = MAIN.answer(self.e, 'person=claire')
         self.assertTrue(body['trail'] and body['why'] is not None and 'held_24h' in body)
 
@@ -580,10 +654,10 @@ class Files(unittest.TestCase):
         return open(os.path.join(APP, *p)).read()
 
     def test_versions_agree(self):
-        self.assertEqual(E.VERSION, '2.0.0')
-        self.assertIn('version: "2.0.0"', self.read('config.yaml'))
-        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.0')
-        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.0]'))
+        self.assertEqual(E.VERSION, '2.0.1')
+        self.assertIn('version: "2.0.1"', self.read('config.yaml'))
+        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.1')
+        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.1]'))
 
     def test_new_option_is_in_schema_and_example(self):
         self.assertIn('room_aliases', self.read('config.yaml').split('options:')[1].split('schema:')[0])

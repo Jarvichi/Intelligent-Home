@@ -140,6 +140,8 @@
     add(!un.length, un.length ? 'Fewer than 3 labelled stretches in: ' + un.map(NICE).join(', ') + '.' : 'Every room has training data.');
     const sb = Array.isArray(h.silent_boards) ? h.silent_boards : [];
     add(!sb.length, sb.length ? 'Boards with no readings for 10 min: ' + sb.map(NICE).join(', ') + '.' : 'All boards are reporting.');
+    const ms = h.missed_sensors || {};
+    Object.keys(ms).sort().forEach(k => add(false, 'sensor ' + NICE(k) + ' missed ' + ms[k] + (ms[k] === 1 ? ' walk' : ' walks') + ' in 24 h (moved on timing).'));
     const c = h.calibration || {};
     add(!!c.calibrated, c.calibrated ? 'Signal model tested on held-out labels: ' + Math.round((c.accuracy || 0) * 100) + '% right over ' + c.windows + ' windows.' : 'Signal model not calibrated yet (' + (c.windows || 0) + ' tested windows; needs 20 and two rooms). Percentages stay hidden.');
   }
