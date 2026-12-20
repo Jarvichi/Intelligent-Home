@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.21.0] - 2026-12-20
+- A person can no longer change room on signal strength alone (task #729, Andrew 20 Dec). The room model may only say WHO moved; the move itself needs movement since they were placed: fresh motion in every sensed room on the walk from the old room to the new one (or in the old room when nothing on the way has a sensor), or a report tied to that person naming the new room. Otherwise the answer stays in the old room and the evidence list shows a `held` entry. Cause: the 60 s model has no memory and a noisy phone reading outweighed the small travel penalty (Claire put in the dining room at 97% with no downstairs motion and no board there).
+- Placement is forgotten when the person is away or unknown. After an add-on restart the first answer is the model's (no earlier room to hold).
+
 ## [0.20.1] - 2026-12-19
 - Training is now a **Training** tab on the Where page (beside Overview and Floor plan), not a separate page with a text link. `train.html` removed. It only polls while the tab is open.
 
