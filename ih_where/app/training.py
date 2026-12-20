@@ -89,6 +89,13 @@ def parse_housemap(data):
                        'polygons': [{'room': r, 'points': [list(p) for p in pl]} for r, pl in polys.items()],
                        'stairs': stairs, 'doors': doors})
     rooms = {r: names.get(r, r) for fl in floors for r in (p['room'] for p in fl['polygons'])}
+    count = {}
+    for n in rooms.values():
+        count[n] = count.get(n, 0) + 1
+    for fl in floors:   # two rooms with one name (a bathroom on each floor): add the floor so the UI never shows twins
+        for p in fl['polygons']:
+            if count.get(rooms[p['room']], 0) > 1 and fl['title']:
+                rooms[p['room']] = '%s (%s)' % (rooms[p['room']], fl['title'])
     return {'rooms': rooms, 'labels': labels, 'floors': floors, 'links': links}
 
 

@@ -31,7 +31,7 @@
 
   function evidenceLine(e) {
     const kind = str(e.kind);
-    const room = str(e.room).replace(/_/g, ' ');
+    const room = NICE(e.room);
     if (kind === 'home_switch') return 'Home switch says ' + str(e.detail) + '.';
     if (kind === 'motion') return 'Motion in the ' + room + ' ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : '') + ' (someone, not who).';
     if (kind === 'light') return 'A room light in the ' + room + ' changed ' + (typeof e.age_s === 'number' ? Math.round(e.age_s / 60) + ' min ago' : 'recently') + ' (a reason to stay, not movement).';
@@ -159,7 +159,7 @@
       stat('Wi-Fi node', j.wifi_available ? 'Available' : 'Not available'),
       stat('Version', str(j.version) || '–'));
     const unavailable = Array.isArray(j.unavailable_rooms) ? j.unavailable_rooms : [];
-    $('notes').textContent = (j.notes || []).join(' ') + (unavailable.length ? ' Unavailable sensors: ' + unavailable.map(r => str(r).replace(/_/g, ' ')).join(', ') + '.' : '');
+    $('notes').textContent = (j.notes || []).join(' ') + (unavailable.length ? ' Unavailable sensors: ' + unavailable.map(r => NICE(r)).join(', ') + '.' : '');
     healthCard(j.config_health);
     const box = $('people');
     box.replaceChildren();
@@ -197,19 +197,19 @@
     const activityList = $('activity'); activityList.replaceChildren();
     for (const a of activity) {
       const line = el('li');
-      line.textContent = str(a.room).replace(/_/g, ' ') + (a.active ? ': sensor active' : ': last detected ' + Math.floor(a.age_s / 60) + ' min ago');
+      line.textContent = NICE(a.room) + (a.active ? ': sensor active' : ': last detected ' + Math.floor(a.age_s / 60) + ' min ago');
       activityList.appendChild(line);
     }
     const presence = Array.isArray(j.presence) ? j.presence : [];
-    for (const u of presence) activityList.appendChild(el('li', '', str(u.room).replace(/_/g, ' ') + ': in use (' + str(u.what) + '), a reason to stay, not motion'));
+    for (const u of presence) activityList.appendChild(el('li', '', NICE(u.room) + ': in use (' + str(u.what) + '), a reason to stay, not motion'));
     const context = Array.isArray(j.context) ? j.context : [];
-    for (const c of context) activityList.appendChild(el('li', '', str(c.room).replace(/_/g, ' ') + ': ' + str(c.detail)));
+    for (const c of context) activityList.appendChild(el('li', '', NICE(c.room) + ': ' + str(c.detail)));
     $('activity-empty').hidden = activity.length + context.length + presence.length > 0;
     const timeline = Array.isArray(j.timeline) ? j.timeline : [];
     const timelineList = $('timeline'); timelineList.replaceChildren();
     for (const e of timeline) {
       const line = el('li'); line.appendChild(el('span', 't', when(e.at)));
-      line.appendChild(document.createTextNode(str(e.room).replace(/_/g, ' ') + (e.source === 'recovered' ? ' · recovered motion period' : ' · sensor observed active')));
+      line.appendChild(document.createTextNode(NICE(e.room) + (e.source === 'recovered' ? ' · recovered motion period' : ' · sensor observed active')));
       timelineList.appendChild(line);
     }
     $('timeline-empty').hidden = timeline.length > 0;
@@ -232,7 +232,7 @@
     return e;
   }
   let plan = null, lastData = null;
-  const NICE = (s) => str(s).replace(/_/g, ' ');
+  const NICE = (s) => { const id = str(s); const r = ((lastData && lastData.rooms) || []).find(x => x && x.id === id); return r && typeof r.name === 'string' && r.name ? r.name : id.replace(/_/g, ' '); };
   function centroid(pts) {
     let a = 0, cx = 0, cy = 0;
     for (let i = 0; i < pts.length; i++) {

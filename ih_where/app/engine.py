@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.1'
+VERSION = '2.0.2'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -50,6 +50,7 @@ RESIDUAL = 0.05       # a deduced move keeps this much of the old belief (a fals
 SEED_SIGNAL = 0.7     # a person-linked report seeds an unknown belief with this share for the reported room
 HEALTH_EVERY_S = 300
 MISSED_WINDOW_S = 60   # one sensor on a walk may stay silent when the edges either side of it are this close together
+MOMENTUM_WINDOW_S = 300  # 2.0.2: a person whose last movement edge was this recent, next to a new edge, is walking on
 MISSED_TAG = 'a sensor on the way (%s) did not fire; moved on timing'
 TRAIL_KEEP_S = 7 * 86400
 # Built-in aliases from older option names to the floor plan ids. Only used when the plan does not know the name itself.
@@ -432,6 +433,14 @@ class Engine:
             log('unknown room name %s in option %s (not on the house plan)' % (item['name'], item['option']))
 
     # ---------------------------------------------------------------- room vocabulary
+    def disp(self, room):
+        """Display name of a room: the house map's unique name ('Bathroom (First floor)') when the map has one, else the id spaced out."""
+        try:
+            name = ((self.training.housemap() or {}).get('rooms') or {}).get(room)
+        except Exception:
+            name = None
+        return name if name and name != room else nice(room or '')
+
     def known_rooms(self):
         hm = self.training.housemap()
         return set(hm['rooms']) if hm else set()
@@ -564,7 +573,7 @@ class Engine:
         for ent, room in self.sensors.items():
             if (states.get(ent) or {}).get('state') == 'on':
                 edge = on_edge(states[ent], now)  # the rising edge is the sighting; the later off edge never is
-                if room not in active_now and room not in self.active_rooms and not self.db.query('SELECT 1 FROM motion_events WHERE room=? AND ABS(at-?)<1 LIMIT 1', (room, edge)):
+                if room not in active_now and room not in self.active_rooms and not self.db.query('SELECT 1 FROM motion_events WHERE room=? AND ABS(at-?)<1 LIMIT 1', (room, edge)) and not self._same_period(ent, room, states[ent], edge, now):
                     self.db.execute('INSERT INTO motion_events(room,at,source) VALUES(?,?,?)', (room, edge, 'observed'))
                 active_now.add(room)
                 self.db.execute('INSERT INTO motion(room,seen_at,entity) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET seen_at=MAX(seen_at,excluded.seen_at)', (room, edge, ent))
@@ -730,6 +739,16 @@ class Engine:
                 b['p'] = tracker.leak(b['p'], adj, sensed, active_now, presence, tracker.LEAK * dt / 30.0)
                 b['at'] = now
 
+    def _same_period(self, ent, room, state, edge, now):
+        """True when this 'on' sensor only has a made-up sighting time (no usable rising edge: stale last_changed, a clock skew or a
+        sensor held on) and its on-period already produced an event. One on-period is one rising edge: without this guard such a sensor
+        was recorded again on every tick (2.0.1: a living room entry repeating every ~30 s in the unassigned list)."""
+        lc = _epoch((state or {}).get('last_changed'))
+        if lc is not None and 0 <= now - lc <= HOLD_S:
+            return False                      # a genuine, recent rising edge
+        since = lc if lc is not None and lc <= now else now - HOLD_S
+        return bool(self.db.query('SELECT 1 FROM motion_events WHERE room=? AND at>=? LIMIT 1', (room, since - 1.0)))
+
     def _new_events(self, now):
         if self.last_event is None:
             floor, cutoff = 0, now - self.window_s()
@@ -744,6 +763,26 @@ class Engine:
 
     def _edge_between(self, room, since, until):
         return bool(self.db.query('SELECT 1 FROM motion_events WHERE room=? AND at>? AND at<=? LIMIT 1', (room, since + 0.5, until)))
+
+    def _momentum_s(self):
+        try:
+            return min(1800.0, max(30.0, float(self.opts.get('momentum_window_s', MOMENTUM_WINDOW_S))))
+        except (TypeError, ValueError):
+            return float(MOMENTUM_WINDOW_S)
+
+    def _momentum(self, person, room, at, adj):
+        """True when the person's last accepted movement edge (moved / deduced; not a model-only seed or a hand correction) put them in
+        this room or one next to it within the momentum window: they are walking on. -> the room they walk on from, or None."""
+        b = self.belief.get(person)
+        if not b or b.get('mode') == 'corrected' or b.get('moved_at', 0) <= 0:
+            return None
+        gap = at - b['moved_at']
+        if not (0 <= gap <= self._momentum_s()):
+            return None
+        here, share = tracker.top(b['p'])
+        if here is None or share < 0.5 or not (here == room or here in adj.get(room, ())):
+            return None
+        return here
 
     def _ble_near(self, person, room, adj):
         ble = self.ble.get(person)
@@ -775,24 +814,33 @@ class Engine:
             if not cands and len(at_home) == 1 and all(h is not None for h in homes.values()) and sum(1 for h in homes.values() if h is True) == 1:
                 cands, alone = {at_home[0]: {'reach': 1.0, 'ble': None, 'rule': False}}, True
             who, kind, post = tracker.assign(cands)
+            walked_on = None
+            if who is None and kind == 'ambiguous':      # the signal does not choose: exactly one walker beats the people sitting still
+                walkers = {p: self._momentum(p, room, at, adj) for p in cands}
+                walkers = {p: r for p, r in walkers.items() if r}
+                if len(walkers) == 1:
+                    who, kind = next(iter(walkers)), 'moved'
+                    walked_on = walkers[who]
             when = datetime.fromtimestamp(at, timezone.utc).strftime('%H:%M:%S')
             if who is None and kind == 'unassigned':
                 self.unassigned = (self.unassigned + [{'at': at, 'room': room}])[-20:]
-                self._trail(at, '', 'unassigned', room, None, 'motion in the %s at %s UTC: nobody at home could have reached it (guest or pet?)' % (nice(room), when))
+                self._trail(at, '', 'unassigned', room, None, 'motion in the %s at %s UTC: nobody at home could have reached it (guest or pet?)' % (self.disp(room), when))
                 continue
             if who is None:       # ambiguous: probabilities sum to one event; nobody is moved outright
                 names = ' or '.join('%s (%d%%)' % (p.capitalize(), round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1]))
                 for p, v in post.items():
-                    self._move(p, room, at, v, 'ambiguous', 'motion in the %s at %s UTC could be %s; no clear choice, so it only partly counts' % (nice(room), when, names), reach, soft=True)
+                    self._move(p, room, at, v, 'ambiguous', 'motion in the %s at %s UTC could be %s; no clear choice, so it only partly counts' % (self.disp(room), when, names), reach, soft=True)
                 continue
-            if missed and who in missed:
+            if walked_on:
+                detail = 'motion in the %s at %s UTC; followed on from %s (walking chain)' % (self.disp(room), when, self.disp(walked_on))
+            elif missed and who in missed:
                 detail = MISSED_TAG % nice(missed[who])
             elif alone:
-                detail = 'motion in the %s at %s UTC; nobody else is home, so it is theirs' % (nice(room), when)
+                detail = 'motion in the %s at %s UTC; nobody else is home, so it is theirs' % (self.disp(room), when)
             elif kind == 'deduced':
-                detail = 'motion in the %s at %s UTC; no one else at home could have reached it' % (nice(room), when)
+                detail = 'motion in the %s at %s UTC; no one else at home could have reached it' % (self.disp(room), when)
             else:
-                detail = 'motion in the %s at %s UTC; the signal model chose among %s' % (nice(room), when, ', '.join('%s %d%%' % (p, round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1])))
+                detail = 'motion in the %s at %s UTC; the signal model chose among %s' % (self.disp(room), when, ', '.join('%s %d%%' % (p, round(v * 100)) for p, v in sorted(post.items(), key=lambda kv: -kv[1])))
             self._move(who, room, at, 1.0, 'moved' if (missed and who in missed) else kind, detail, reach, soft=False, everyone=alone)
 
     def _missed_window_s(self):
@@ -899,7 +947,7 @@ class Engine:
                 held = {'room': want, 'share': round(wp, 3)}
         cur = self.held_cur.get(person)
         if held and (cur is None or cur['room'] != held['room']):
-            self._trail(now, person, 'held', held['room'], room, 'the room model says %s (%d%%) but no movement led there; staying in the %s' % (nice(held['room']), round(held['share'] * 100), nice(room)))
+            self._trail(now, person, 'held', held['room'], room, 'the room model says %s (%d%%) but no movement led there; staying in the %s' % (self.disp(held['room']), round(held['share'] * 100), self.disp(room)))
             self.held_cur[person] = dict(held, at=now)
         elif not held:
             self.held_cur.pop(person, None)
@@ -931,7 +979,7 @@ class Engine:
             basis = 'motion_only'
         if b['mode'] in ('ble_seed', 'signal_seed') and not held:
             basis = basis + '_seeded'
-        tail = (' Held: the room model says the %s, but no movement led there.' % nice(held['room'])) if held else ''
+        tail = (' Held: the room model says the %s, but no movement led there.' % self.disp(held['room'])) if held else ''
         if not self.training.person_devices.get(person):
             how = 'from motion and other reports only; no tracked device for %s' % name
         elif not ble:
@@ -946,7 +994,7 @@ class Engine:
         ages_ = [ages[person]] if person in ages else [0]
         return dict(base, room=room, confidence=label, basis=basis, calibrated=cal, share=share,
                     rooms=[{'room': r, 'p': round(p, 3)} for r, p in sorted(post.items(), key=lambda kv: -kv[1]) if p >= 0.02][:6],
-                    age_s=int(min(ages_)), text='%s: home, %s in the %s (%s).%s' % (name, verb, nice(room), how, tail))
+                    age_s=int(min(ages_)), text='%s: home, %s in the %s (%s).%s' % (name, verb, self.disp(room), how, tail))
 
     def _alone_at_home(self, person):
         return all(p == person or self._homes.get(p) is False for p in self.people)
@@ -958,16 +1006,16 @@ class Engine:
                 out.append({'group': 'moved' if t['kind'] in ('moved', 'corrected', 'seeded') else t['kind'], 'at': t['at'], 'text': t['detail']})
         if held:
             out.append({'group': 'held', 'at': None, 'text': 'The room model says the %s (%d%%), but no motion led there from the %s, so %s stays in the %s.' % (
-                nice(held['room']), round(held['share'] * 100), nice(room or ''), person.capitalize(), nice(room or ''))})
+                self.disp(held['room']), round(held['share'] * 100), self.disp(room or ''), person.capitalize(), self.disp(room or ''))})
         if ble:
             rank = sorted(ble['post'].items(), key=lambda kv: -kv[1])[:3]
-            out.append({'group': 'evidence', 'at': None, 'text': 'Signal ranking: ' + ', '.join('%s %d%%' % (nice(r), round(p * 100)) for r, p in rank) + ('' if ble['calibrated'] else ' (not calibrated)') + '.'})
+            out.append({'group': 'evidence', 'at': None, 'text': 'Signal ranking: ' + ', '.join('%s %d%%' % (self.disp(r), round(p * 100)) for r, p in rank) + ('' if ble['calibrated'] else ' (not calibrated)') + '.'})
         elif person in self.training.person_devices:
             out.append({'group': 'evidence', 'at': None, 'text': 'No signal readings in the last minute.'})
         else:
             out.append({'group': 'evidence', 'at': None, 'text': 'No tracked device for this person: the answer comes from motion (deduced by who else could have reached it) and other reports only.'})
         if room in presence:
-            out.append({'group': 'evidence', 'at': None, 'text': 'A TV, hint or light in the %s says it is in use: a reason to stay put.' % nice(room)})
+            out.append({'group': 'evidence', 'at': None, 'text': 'A TV, hint or light in the %s says it is in use: a reason to stay put.' % self.disp(room)})
         return out
 
     # ---------------------------------------------------------------- corrections and views
@@ -989,7 +1037,7 @@ class Engine:
             old = tracker.top(self.belief.get(person, {}).get('p', {}))[0]
             self.belief[person] = {'p': {room: 1.0}, 'since': now, 'mode': 'corrected', 'moved_at': now, 'at': now}
             self.held_cur.pop(person, None)
-            self._trail(now, person, 'corrected', room, old, 'corrected by hand: really in the %s%s' % (nice(room), '; saved as a training label' if labelled else ''))
+            self._trail(now, person, 'corrected', room, old, 'corrected by hand: really in the %s%s' % (self.disp(room), '; saved as a training label' if labelled else ''))
             self._save(now, [person])
             try:
                 self._run_once()      # refresh the answer so the page shows the correction at once
