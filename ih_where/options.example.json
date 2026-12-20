@@ -22,6 +22,8 @@
   "missed_sensor_window_s": 60,
   "momentum_window_s": 300,
   "edge_jitter_s": 3,
+  "pathway_rooms": ["hall", "foyer", "upstairs_hallway", "bathroom_approach", "top_floor_hallway"],
+  "pathway_timeout_s": 60,
   "room_context_entities": [],
   "people": []
 }

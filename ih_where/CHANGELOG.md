@@ -1,5 +1,8 @@
 # Changelog
 
+## [2.0.5] - 2026-12-20
+- **Pathway rooms** (Andrew, 20 Dec). New option `pathway_rooms` (default hall, foyer, upstairs_hallway, bathroom_approach, top_floor_hallway) and `pathway_timeout_s` (default 60). Motion in a pathway room moves a person through it, but it is a weak hold: after the timeout with no later sensor the belief falls back to the last normal room (or the nearest normal rooms, weighted by the signal model), trail kind `settled`. A pathway room never wins a tie against a normal room, and the signal model is never reported as 'held' for a pathway room. `/where` people and trail rows carry `pathway`; the page tags pathway rooms. `[]` disables it. Tests: the 20 Dec walk ends and stays in the living room; a person seen only in the hall is not left there.
+
 ## [2.0.4] - 2026-12-20
 - **Copy trail button.** Each person's Trail section has a **Copy trail** button that copies a compact encoded snapshot (answer, last 40 trail entries, sensor activity, last motion events, top 5 of the belief, missed sensors, unassigned count, health) to paste into Discord for Claude to decode. Format `WHERE1:` + base64url (no padding) of zlib-deflate of compact JSON (`WHERE1u:` + plain JSON when the browser has no CompressionStream). Times are seconds before the snapshot, rooms are canonical plan ids, no device addresses. Typically under 1900 characters (one Discord message); if longer, the oldest trail entries are dropped to fit. Falls back to a temporary textarea copy inside the HA iframe, and shows a read-only box when copying is blocked. `/api/where` gains a `snapshot` object (canonical rooms, 40 trail rows and belief top 5 per person). Decoder: `claude_scripts/where/decode_trail.py`.
 

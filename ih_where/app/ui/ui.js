@@ -83,7 +83,7 @@
     }
     return det;
   }
-  const KIND_LABEL = { moved: 'moved', deduced: 'deduced', held: 'held', corrected: 'corrected', seeded: 'seeded', ambiguous: 'unclear' };
+  const KIND_LABEL = { moved: 'moved', deduced: 'deduced', held: 'held', settled: 'settled', corrected: 'corrected', seeded: 'seeded', ambiguous: 'unclear' };
   // Copy trail: encoded snapshot for Claude (see trail_copy.js). Clipboard API first, a temporary textarea inside the HA ingress iframe,
   // and a read-only textarea shown below the button when neither works so the string can be selected by hand.
   function copyText(text) {
@@ -137,7 +137,7 @@
       const li = el('li');
       li.appendChild(el('span', 't', when(t.at)));
       li.appendChild(el('span', 'wh-kind wh-kind-' + str(t.kind), KIND_LABEL[t.kind] || str(t.kind)));
-      li.appendChild(document.createTextNode(' ' + (t.from ? NICE(t.from) + ' \u2192 ' : '') + NICE(t.room) + '. ' + str(t.detail)));
+      li.appendChild(document.createTextNode(' ' + (t.from ? NICE(t.from) + ' \u2192 ' : '') + NICE(t.room) + (t.pathway ? ' (pathway)' : '') + '. ' + str(t.detail)));
       ul.appendChild(li);
     }
     box.appendChild(ul);
@@ -214,6 +214,7 @@
       card.appendChild(el('span', 'wh-tag ' + b.cls, b.text));
       if (typeof p.held_24h === 'number' && p.held_24h > 0) card.appendChild(el('span', 'wh-tag wh-held-count', 'Held moves (24 h): ' + p.held_24h));
       card.appendChild(el('p', 'wh-text', str(p.text)));
+      if (p.pathway) card.appendChild(el('p', 'ih-metadata', 'Pathway room: people pass through here, so this answer settles back into a normal room if no sensor follows.'));
       card.appendChild(whyPanel(p));
       card.appendChild(trailPanel(p));
       if (p.home === true) card.appendChild(correctionPanel(p, j.rooms));
@@ -225,7 +226,7 @@
         for (const o of odds) {
           const pct = Math.round((typeof o.p === 'number' ? o.p : 0) * 100);
           const row = el('div', 'wh-odds-row');
-          row.appendChild(el('span', 'wh-odds-name', NICE(o.room)));
+          row.appendChild(el('span', 'wh-odds-name', NICE(o.room) + (o.pathway ? ' (pathway)' : '')));
           const bar = el('span', 'wh-odds-bar'); const fill = el('i'); fill.style.width = Math.max(0, Math.min(100, pct)) + '%'; bar.appendChild(fill);
           row.appendChild(bar);
           row.appendChild(el('span', 'wh-odds-pct', p.calibrated ? pct + '%' : ''));

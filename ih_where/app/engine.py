@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.4'
+VERSION = '2.0.5'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -52,6 +52,8 @@ HEALTH_EVERY_S = 300
 MISSED_WINDOW_S = 60   # one sensor on a walk may stay silent when the edges either side of it are this close together
 EDGE_JITTER_S = 3  # 2.0.3: edges this close are one simultaneous group (sensor/radio reporting jitter); path order, not report order
 MOMENTUM_WINDOW_S = 300  # 2.0.2: a person whose last movement edge was this recent, next to a new edge, is walking on
+PATHWAY_ROOMS = ('hall', 'foyer', 'upstairs_hallway', 'bathroom_approach', 'top_floor_hallway')  # 2.0.5: rooms people pass through, not stay in
+PATHWAY_S = 60   # 2.0.5: a person last placed in a pathway room with no later sensor settles back into a normal room after this long
 MISSED_TAG = 'a sensor on the way (%s) did not fire; moved on timing'
 TRAIL_KEEP_S = 7 * 86400
 # Built-in aliases from older option names to the floor plan ids. Only used when the plan does not know the name itself.
@@ -402,6 +404,7 @@ class Engine:
         self.extra = {}      # person -> {room: log bonus} evidence that weighs the belief (last run)
         self.belief = {}     # person -> {'p': {room: prob}, 'since', 'mode', 'moved_at', 'at'}: the forward filter's memory (persisted)
         self.ble = {}        # person -> {'post': {room: prob}, 'calibrated': bool} signal-model posterior (last run)
+        self.last_stay = {}  # person -> (room, since): last normal (not pathway) room the belief put them in
         self.held_cur = {}   # person -> {'room', 'share', 'at'} while the signal model wants a room the belief rules out
         self.unassigned = [] # recent motion nobody could have made: [{'at', 'room'}]
         self.last_event = None
@@ -730,9 +733,11 @@ class Engine:
                     b.update(p=tracker.normalize(dict({r: SEED_SIGNAL}, **{x: (1 - SEED_SIGNAL) / len(rest) for x in rest})), mode='signal_seed', since=now)
                     self._trail(now, p, 'seeded', r, None, 'from a %s report (no earlier belief)' % kinds.get(p, 'person-linked'))
         # events: real rising edges, in time order, one event -> one person
+        self._remember_stay(self.pathway_set())
         events = self._new_events(now)
         if events:
             self._process_events(events, homes, adj, sensed, room_set)
+        self._settle(now, adj, self.pathway_set())
         for p in self.people:
             b = self.belief.get(p)
             if b is not None:
@@ -784,6 +789,79 @@ class Engine:
         if here is None or share < 0.5 or not (here == room or here in adj.get(room, ())):
             return None
         return here
+
+    def pathway_set(self):
+        """Plan ids of the pathway rooms (option `pathway_rooms`; default hall, foyer, both landing halves, top floor hallway)."""
+        raw = self.opts.get('pathway_rooms')
+        names = PATHWAY_ROOMS if raw is None else raw
+        return {r for r in (croom(n) for n in names if isinstance(n, str)) if r}
+
+    def _pathway_s(self):
+        try:
+            return float(min(600, max(10, int(self.opts.get('pathway_timeout_s', PATHWAY_S)))))
+        except (TypeError, ValueError):
+            return float(PATHWAY_S)
+
+    def _remember_stay(self, pathway):
+        for p in self.people:
+            b = self.belief.get(p)
+            if b is not None:
+                room, share = tracker.top(b['p'])
+                if room is not None and room not in pathway and share >= 0.5:
+                    self.last_stay[p] = (room, b['since'])
+
+    def _settle(self, now, adj, pathway):
+        """2.0.5: a pathway room is a short hold. A person whose belief still sits in pathway rooms `pathway_timeout_s` after their last
+        movement edge (and with no newer sensor) has gone on somewhere no sensor saw: that mass goes back to the room they were last in
+        (when it is within reach), else to the nearest normal rooms, weighted by the signal model when there is one."""
+        for p in self.people:
+            b = self.belief.get(p)
+            if b is None:
+                continue
+            top_room = tracker.top(b['p'])[0]
+            m = tracker.mass(b['p'], pathway)
+            ref = b['moved_at'] or b['since']
+            if m < tracker.REACH_MIN or now - ref < self._pathway_s():
+                continue
+            old = top_room
+            stay = self.last_stay.get(p)
+            ble = self.ble.get(p)
+            new = {r: v for r, v in b['p'].items() if r not in pathway}
+            since = None
+            for r, v in b['p'].items():
+                if r not in pathway or v <= 0:
+                    continue
+                dist, level, found = {r: 0}, [r], {}
+                while level and not found:
+                    nxt = []
+                    for x in level:
+                        for n in adj.get(x, ()):
+                            if n not in dist:
+                                dist[n] = dist[x] + 1
+                                nxt.append(n)
+                                if n not in pathway:
+                                    found[n] = dist[n]
+                    level = nxt
+                if stay and stay[0] in dist and stay[0] not in pathway and dist[stay[0]] <= tracker.MAX_HOPS:
+                    dest = {stay[0]: 1.0}
+                    since = stay[1] - 1.0
+                elif found:
+                    w = {n: (max(0.05, ble['post'].get(n, 0.0)) if ble else 1.0) for n in found}
+                    z = sum(w.values())
+                    dest = {n: x / z for n, x in w.items()}
+                else:
+                    dest = {}
+                if not dest:
+                    new[r] = new.get(r, 0.0) + v     # nowhere to go: stay as believed
+                    continue
+                for n, x in dest.items():
+                    new[n] = new.get(n, 0.0) + v * x
+            b['p'] = tracker.normalize(new)
+            b['since'] = since if since is not None else now
+            room = tracker.top(b['p'])[0]
+            if room != old:
+                self._trail(now, p, 'settled', room, old, 'no sensor after the %s for %d s: a pathway room is not a place to stay, so back to the %s' % (
+                    self.disp(old or ''), round(now - ref), self.disp(room or '')))
 
     def _jitter_s(self):
         try:
@@ -988,7 +1066,7 @@ class Engine:
         name = person.capitalize()
         ev = [{'kind': 'home_switch', 'entity': self.switches[person], 'detail': 'home' if home else ('away' if home is False else 'unknown')}]
         base = {'person': person, 'home': home, 'room': None, 'confidence': 'none', 'evidence': ev, 'age_s': None, 'rooms': [], 'moving': None,
-                'basis': 'none', 'calibrated': False, 'has_device': person in self.training.person_devices, 'trail': [], 'held': None,
+                'basis': 'none', 'calibrated': False, 'has_device': person in self.training.person_devices, 'trail': [], 'held': None, 'pathway': False,
                 'held_24h': 0, 'why': []}
         if home is False:
             return dict(base, confidence='certain', text=name + ': away.')
@@ -1000,12 +1078,13 @@ class Engine:
         ble = self.ble.get(person)
         factors = {r: math.exp(min(v, 8.0)) for r, v in self.extra.get(person, {}).items()}
         post = tracker.posterior(b['p'], ble['post'] if ble else None, factors, ble['untrained'] if ble else ())
-        room, share = tracker.top(post)
+        pathway = self.pathway_set()
+        room, share = tracker.top(post, pathway)
         # Held: the signal model prefers a room the belief rules out (no movement led there). Say so once per episode.
         held = None
         if ble and room is not None:
             want, wp = tracker.top(ble['post'])
-            if want != room and wp >= HELD_MIN and b['p'].get(want, 0.0) < tracker.REACH_MIN:
+            if want != room and want not in pathway and wp >= HELD_MIN and b['p'].get(want, 0.0) < tracker.REACH_MIN:   # nobody is 'held' in a pathway room
                 held = {'room': want, 'share': round(wp, 3)}
         cur = self.held_cur.get(person)
         if held and (cur is None or cur['room'] != held['room']):
@@ -1028,7 +1107,8 @@ class Engine:
         trail = self.trail(person)
         held_24h = self.held_count(person, now)
         why = self._why(person, room, held, trail, ble, signals, conflicts, presence)
-        base = dict(base, evidence=ev, trail=trail, held=held, held_24h=held_24h, why=why)
+        trail = [dict(t, pathway=t['room'] in pathway) for t in trail]
+        base = dict(base, pathway=room in pathway, evidence=ev, trail=trail, held=held, held_24h=held_24h, why=why)
         if room is None or share < MIN_SHARE:
             reason = 'No movement or device has placed this person yet.' if b['mode'] == 'unknown' else 'The evidence is spread over several rooms.'
             return dict(base, text='%s: home, room unknown. %s' % (name, reason), rooms=[{'room': r, 'p': round(p, 3)} for r, p in sorted(post.items(), key=lambda kv: -kv[1])[:5] if p >= 0.02])
@@ -1055,7 +1135,7 @@ class Engine:
         verb = 'most likely' if label == 'likely' else 'probably'
         ages_ = [ages[person]] if person in ages else [0]
         return dict(base, room=room, confidence=label, basis=basis, calibrated=cal, share=share,
-                    rooms=[{'room': r, 'p': round(p, 3)} for r, p in sorted(post.items(), key=lambda kv: -kv[1]) if p >= 0.02][:6],
+                    rooms=[{'room': r, 'p': round(p, 3), 'pathway': r in pathway} for r, p in sorted(post.items(), key=lambda kv: -kv[1]) if p >= 0.02][:6],
                     age_s=int(min(ages_)), text='%s: home, %s in the %s (%s).%s' % (name, verb, self.disp(room), how, tail))
 
     def _alone_at_home(self, person):

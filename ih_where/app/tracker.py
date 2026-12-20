@@ -35,11 +35,12 @@ def uniform(rooms):
     return {r: 1.0 / len(rooms) for r in rooms} if rooms else {}
 
 
-def top(b):
-    """(room, probability) of the most likely room, or (None, 0). Ties go to the alphabetically first room (deterministic)."""
+def top(b, weak=()):
+    """(room, probability) of the most likely room, or (None, 0). Ties go to a room not in `weak` (pathway rooms never win a tie
+    against a normal room), then to the alphabetically first room (deterministic)."""
     if not b:
         return None, 0.0
-    r = min(b, key=lambda k: (-b[k], k))
+    r = min(b, key=lambda k: (-round(b[k], 9), k in weak, k))
     return r, b[r]
 
 
