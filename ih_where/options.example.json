@@ -7,6 +7,7 @@
   "node_rooms": [],
   "person_bssid_entities": [],
   "bssid_rooms": [],
+  "room_aliases": [],
   "room_links": [],
   "room_motion_entities": [],
   "room_tv_entities": [],

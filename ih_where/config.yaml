@@ -1,8 +1,8 @@
 name: "Intelligent Home - Where"
-version: "0.21.0"
+version: "2.0.0"
 slug: ih_where
 image: "ghcr.io/jarvichi/{arch}-ih_where"
-description: "Read-only room finder: says whether each person is home and which room, with one trained room model (BLE signal strength, motion, Wi-Fi node) and a training page. Answers only: no notifications, no automations, no service calls."
+description: "Read-only room finder: says whether each person is home and which room, with a forward filter that follows each person through the house (motion edges move people, BLE signal strength only chooses who, TV and lights say who stays) and a training page. Answers only: no notifications, no automations, no service calls."
 arch:
   - aarch64
   - amd64
@@ -34,6 +34,7 @@ options:
   person_bssid_entities: []
   bssid_rooms: []
   bssid_firm_people: []
+  room_aliases: []
   room_links: []
   room_motion_entities: []
   room_tv_entities: []
@@ -70,6 +71,8 @@ schema:
   bssid_rooms:
     - str
   bssid_firm_people:
+    - str
+  room_aliases:
     - str
   room_links:
     - str

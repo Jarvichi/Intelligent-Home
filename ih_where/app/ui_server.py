@@ -16,7 +16,16 @@ ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '
           '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys are ever sent. Options and the token are never included.
-PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence', 'rooms', 'moving')
+PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence', 'rooms', 'moving', 'basis', 'calibrated', 'has_device', 'trail', 'held', 'held_24h', 'why')
+
+
+def room_list(eng):
+    """[{id, name}] of the canonical rooms (the 'Not here' correction offers these)."""
+    try:
+        names = (eng.training.housemap() or {}).get('rooms', {})
+        return [{'id': r, 'name': names.get(r, r)} for r in eng.training.rooms()]
+    except Exception:
+        return []
 
 
 def public_data(eng, version):
@@ -34,6 +43,9 @@ def public_data(eng, version):
         'people': [{k: p.get(k) for k in PERSON_KEYS} for p in people.values()],
         'unavailable_rooms': last.get('unavailable_rooms', []),
         'activity': last.get('activity', []),
+        'presence': last.get('presence', []),
+        'config_health': last.get('config_health') or {},
+        'rooms': room_list(eng),
         'context': last.get('context', []),
         'timeline': last.get('timeline', []),
         'recent': eng.recent(30) if hasattr(eng, 'recent') else [],
@@ -120,7 +132,7 @@ def make_handler(eng, version):
                 if self.client_address[0] != PEER:
                     return self.send_error(403)
                 path = self.path.split('?', 1)[0]
-                if not path.startswith('/api/training/') or not (self.headers.get('Content-Type') or '').startswith('application/json'):
+                if not (path.startswith('/api/training/') or path == '/api/correct') or not (self.headers.get('Content-Type') or '').startswith('application/json'):
                     return self.send_error(404)
                 try:
                     n = int(self.headers.get('Content-Length') or 0)
@@ -129,7 +141,13 @@ def make_handler(eng, version):
                         raise ValueError
                 except ValueError:
                     return self.reply(400, b'{"error": "bad json"}', 'application/json; charset=utf-8')
-                code, obj = eng.training.post(path[len('/api/training/'):].strip('/'), body)
+                if path == '/api/correct':
+                    try:
+                        code, obj = 200, eng.correct(str(body.get('person', '')), str(body.get('room', '')))
+                    except ValueError as e:
+                        code, obj = 400, {'error': str(e)}
+                else:
+                    code, obj = eng.training.post(path[len('/api/training/'):].strip('/'), body)
                 self.reply(code, json.dumps(obj).encode(), 'application/json; charset=utf-8')
             except (ConnectionResetError, BrokenPipeError):
                 pass

@@ -104,14 +104,14 @@ class Predictor(unittest.TestCase):
         self.assertNotEqual(path[2:4], ['a', 'c'])
         self.assertEqual(path[0], 'a')
 
-    def test_motion_cue_raises_its_room_and_quiet_lowers_it(self):
+    def test_motion_cue_raises_its_room_and_quiet_never_lowers_it(self):
         _rows, m = self.model()
         rows = synth_rows((-70, -70, -70), 5000, 6)
         base = T.predict(T.list_fetch(rows), [], m, ['pa_phone'], self.ROOMS, self.BOARDS, self.ADJ, {}, 5000, 5060)[1]
         on = T.predict(T.list_fetch(rows), [(4990, 'm_b', 'on')], m, ['pa_phone'], self.ROOMS, self.BOARDS, self.ADJ, {'m_b': 'b'}, 5000, 5060)[1]
         self.assertGreater(on['b'] - on['a'], base['b'] - base['a'])
         quiet = T.predict(T.list_fetch(rows), [(4000, 'm_b', 'off')], m, ['pa_phone'], self.ROOMS, self.BOARDS, self.ADJ, {'m_b': 'b'}, 5000, 5060)[1]
-        self.assertLess(quiet['b'] - quiet['a'], base['b'] - base['a'])
+        self.assertEqual(quiet['b'] - quiet['a'], base['b'] - base['a'])   # no motion is never evidence against a room (TV, sitting still)
 
     def test_extra_evidence_adds_to_a_room(self):
         _rows, m = self.model()

@@ -70,7 +70,7 @@
     if (!pred.room) { box.appendChild(el('p', 'ih-empty-inline', 'No prediction: ' + str(pred.reason))); }
     else {
       const p = el('p'); p.appendChild(el('b', '', nm(pred.room)));
-      p.appendChild(document.createTextNode(' · ' + Math.round(pred.confidence * 100) + '% (model share, not a calibrated probability)'));
+      p.appendChild(document.createTextNode(' · ' + (pred.calibrated ? Math.round((pred.confidence || 0) * 100) + '% (signal model tested on your labels)' : 'not calibrated yet, so no percentage') + (pred.held ? ' · held: the room model says ' + nice(pred.held.room) : '')));
       box.appendChild(p);
       if (Array.isArray(pred.scores) && pred.scores.length > 1) box.appendChild(el('p', 'ih-metadata', 'Next best: ' + pred.scores.slice(1).map(s => str(s.name) + ' ' + Math.round(s.share * 100) + '%').join(', ')));
     }
