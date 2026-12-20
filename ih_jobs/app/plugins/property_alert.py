@@ -10,7 +10,10 @@ Rules:
   * One short DM per new listing (price, bedrooms, type, address, Rightmove link). More than max_per_run new at once: the newest max_per_run are sent and one
     line says how many more there were (they are marked seen).
 Settings (JSON in plugins[].settings):
-  user_id, token_option   Discord user id to DM; add-on option holding the bot token (default discord_token)
+  channel_id              optional Discord channel id: when set, each alert is ONE post in that channel, starting with an @-mention of every id in user_id (empty = DM each id)
+  user_id, token_option   Discord user id(s) to DM: one id, or several separated by commas and/or spaces ("111, 222"; a JSON list also works); add-on option holding the bot token (default discord_token)
+                          Every alert goes to every recipient. The listing is marked sent first; it goes back to pending only if the DM failed for ALL recipients. If some got it and some
+                          did not, it stays sent (nobody is sent it twice) and a count-only line is logged.
   minutes                 poll interval, default 720 (twice a day). A restart polls once at once; the hub keeps its own cache, so that costs no quota.
   max_per_run             default 5
   sample                  dry run only: how many of the newest listings to show as sample messages while the baseline is not recorded yet (default 1)
@@ -27,7 +30,7 @@ from ihlib import db as ihdb
 
 NAME = 'property_alert'
 SCHEDULE = {'kind': 'every', 'minutes': 720}
-DEFAULTS = {'user_id': '', 'token_option': 'discord_token', 'minutes': 720, 'max_per_run': 5, 'sample': 1}
+DEFAULTS = {'user_id': '', 'channel_id': '', 'token_option': 'discord_token', 'minutes': 720, 'max_per_run': 5, 'sample': 1}
 DB_NAME = 'property_alert.db'
 HUB_TIMEOUT = 30
 LINK_PREFIX = 'https://www.rightmove.co.uk/properties/'
@@ -48,6 +51,40 @@ def _db(folder):
         os.makedirs(folder, exist_ok=True)
         _DBS[folder] = ihdb.DB(os.path.join(folder, DB_NAME), MIGRATIONS, accept_fresh=True)
     return _DBS[folder]
+
+
+def recipients(value):
+    """user_id setting -> list of distinct id strings (digits only), order kept. Accepts '1', '1, 2', '1 2', a list or an int; junk entries are dropped."""
+    if isinstance(value, (list, tuple)):
+        parts = [str(v) for v in value]
+    else:
+        parts = re.split(r'[,\s;]+', str(value or ''))
+    out = []
+    for p in parts:
+        p = p.strip()
+        if p.isdigit() and p not in out:
+            out.append(p)
+    return out
+
+
+def send_all(ctx, ids, text):
+    """Deliver text. With setting channel_id: ONE channel post prefixed with a <@id> mention for every id (no ids at all: no prefix). Otherwise a DM to every id.
+    -> number of deliveries that worked (1 or 0 for a channel post; exceptions are counted, never logged with ids)."""
+    chan = str(ctx.settings.get('channel_id') or '').strip()
+    if chan:
+        try:
+            ctx.discord.post(chan, ' '.join('<@%s>' % i for i in ids) + ('\n' if ids else '') + text, token_option=ctx.settings['token_option'])
+            return 1
+        except Exception:
+            return 0
+    ok = 0
+    for uid in ids:
+        try:
+            ctx.discord.dm(uid, text, token_option=ctx.settings['token_option'])
+            ok += 1
+        except Exception:
+            pass
+    return ok
 
 
 def clean_override(d, strict=False):
@@ -250,7 +287,12 @@ def refresh(ctx):
 
 def run(ctx):
     s = ctx.settings
-    if not s['user_id']:
+    ids = recipients(s['user_id'])
+    chan = str(s.get('channel_id') or '').strip()
+    if chan and not chan.isdigit():
+        ctx.log('channel_id must be a number; ignored')
+        s['channel_id'] = chan = ''
+    if not ids and not chan:
         ctx.log('not configured (needs user_id in settings)')
         return False
     db = _db(ctx.state.folder) if os.path.exists(os.path.join(ctx.state.folder, DB_NAME)) else None   # a failed hub call never creates the file
@@ -273,7 +315,7 @@ def run(ctx):
         if ctx.dry:
             ctx.log('[DRY] first run for this search: would record %d listings as already seen and send nothing' % len(rows))
             for r in rows[::-1][:max(0, int(s['sample']))]:
-                ctx.discord.dm(s['user_id'], message(r), token_option=s['token_option'])   # logged only (dry): shows what a new listing would look like
+                send_all(ctx, ids, message(r))   # logged only (dry): shows what a new listing would look like
             return True
         db = db or _db(ctx.state.folder)
         write_baseline(db, rows, sid, now)
@@ -300,9 +342,9 @@ def run(ctx):
     send, extra = todo[-cap:], todo[:-cap]      # rows are oldest first: keep the newest `cap`
     if ctx.dry:
         for r in send:
-            ctx.discord.dm(s['user_id'], message(r), token_option=s['token_option'])
+            send_all(ctx, ids, message(r))
         if extra:
-            ctx.discord.dm(s['user_id'], '\U0001f3e0 and %d more new homes in the saved search' % len(extra), token_option=s['token_option'])
+            send_all(ctx, ids, '\U0001f3e0 and %d more new homes in the saved search' % len(extra))
         return True
     with db.tx() as c:                          # the extras are marked seen without a DM
         c.executemany('INSERT OR REPLACE INTO seen(id, first_seen, state, price) VALUES (?,?,?,?)', [(r['id'], now, 'sent', r.get('price')) for r in extra])
@@ -310,18 +352,17 @@ def run(ctx):
     for r in send:
         with db.tx() as c:                      # marked sent BEFORE the DM: a crash can lose an alert but never repeat one
             c.execute('INSERT OR REPLACE INTO seen(id, first_seen, state, price) VALUES (?,?,?,?)', (r['id'], now, 'sent', r.get('price')))
-        try:
-            ctx.discord.dm(s['user_id'], message(r), token_option=s['token_option'])
-        except Exception as e:
+        got = send_all(ctx, ids, message(r))
+        if got == 0:
             failed += 1
             with db.tx() as c:
                 c.execute("UPDATE seen SET state = 'pending' WHERE id = ?", (r['id'],))
-            ctx.log('DM failed (%s), will retry next run' % type(e).__name__)
+            ctx.log('send failed for all recipients, will retry next run')
+        elif not chan and got < len(ids):
+            ctx.log('DM reached %d of %d recipients; kept as sent (not resent)' % (got, len(ids)))
     if extra and failed < len(send):
-        try:
-            ctx.discord.dm(s['user_id'], '\U0001f3e0 and %d more new homes in the saved search' % len(extra), token_option=s['token_option'])
-        except Exception as e:
-            ctx.log('summary DM failed (%s)' % type(e).__name__)
+        if send_all(ctx, ids, '\U0001f3e0 and %d more new homes in the saved search' % len(extra)) == 0:
+            ctx.log('summary DM failed for all recipients')
     record_snapshot(db, rows, data, now)
     ctx.log('sent %d DMs%s' % (len(send) - failed, ', %d more summarised' % len(extra) if extra else ''))
     return failed == 0

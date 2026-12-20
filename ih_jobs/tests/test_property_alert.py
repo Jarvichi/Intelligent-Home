@@ -133,6 +133,47 @@ class T(unittest.TestCase):
         self.assertEqual(len(self.dc.sent), 1); self.assertEqual(self.states()['2'], 'sent')
         pa.run(self.ctx(Http([L(1), L(2)]))); self.assertEqual(self.dc.sent, [])
 
+    def test_several_recipients_each_get_each_alert_and_summary(self):
+        pa.run(self.ctx(Http([L(1)]), user_id='42, 43 44,x'))
+        rows = [L(1)] + [L(i, added='2026-12-1%d' % (i % 5)) for i in range(2, 9)]
+        pa.run(self.ctx(Http(rows), user_id='42, 43', max_per_run=2))
+        self.assertEqual(sorted(u for u, _ in self.dc.sent), ['42'] * 3 + ['43'] * 3)
+        self.assertEqual(sum('and 5 more' in t for _, t in self.dc.sent), 2)
+        self.assertEqual(pa.recipients('42 43,44;42 x'), ['42', '43', '44'])
+        self.assertEqual(pa.recipients(42), ['42']); self.assertEqual(pa.recipients(['1', 2]), ['1', '2'])
+
+    def test_partial_send_stays_sent_all_fail_goes_pending(self):
+        pa.run(self.ctx(Http([L(1)])))
+        class Half(Discord):
+            def dm(self, user_id, text, **k):
+                if user_id == '43': raise OSError('boom')
+                return super().dm(user_id, text, **k)
+        self.assertTrue(pa.run(self.ctx(Http([L(1), L(2)]), discord=Half(), user_id='42,43')))
+        self.assertEqual(self.states()['2'], 'sent')
+        self.assertEqual(len(self.dc.sent), 1)
+        pa.run(self.ctx(Http([L(1), L(2)]), user_id='42,43')); self.assertEqual(self.dc.sent, [])
+        bad = Discord(); bad.fail = True
+        self.assertFalse(pa.run(self.ctx(Http([L(1), L(2), L(3)]), discord=bad, user_id='42,43')))
+        self.assertEqual(self.states()['3'], 'pending')
+        self.assertFalse(any('42' in l or '43' in l for l in self.logs))
+
+    def test_channel_post_mentions_everyone_once_and_pending_on_failure(self):
+        class Ch(Discord):
+            def __init__(s): super().__init__(); s.posts = []
+            def post(s, chan, text, token_option='x'):
+                if s.fail: raise OSError('boom')
+                s.posts.append((chan, text))
+        pa.run(self.ctx(Http([L(1)])))
+        c = Ch()
+        self.assertTrue(pa.run(self.ctx(Http([L(1), L(2)]), discord=c, user_id='42, 43', channel_id='900')))
+        self.assertEqual(len(c.posts), 1); self.assertEqual(c.sent, [])
+        self.assertTrue(c.posts[0][0] == '900' and c.posts[0][1].startswith('<@42> <@43>\n'))
+        pa.run(self.ctx(Http([L(1), L(2)]), discord=c, user_id='42, 43', channel_id='900')); self.assertEqual(len(c.posts), 1)
+        c.fail = True
+        self.assertFalse(pa.run(self.ctx(Http([L(1), L(2), L(3)]), discord=c, user_id='42', channel_id='900')))
+        self.assertEqual(self.states()['3'], 'pending')
+        self.assertFalse(any('42' in l or '900' in l for l in self.logs))
+
     def test_dry_writes_nothing_and_shows_sample(self):
         self.assertTrue(pa.run(self.ctx(Http([L(1), L(2, added='2026-12-12')]), dry=True)))
         self.assertEqual((self.states(), pa.read_snapshot(self.d)['rows']), ({}, []))      # dry recorded nothing
