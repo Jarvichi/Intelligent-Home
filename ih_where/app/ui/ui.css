@@ -64,3 +64,8 @@
 .wh-btn{border:1px solid var(--ih-line);border-radius:999px;padding:6px 14px;background:var(--ih-surface);color:var(--ih-text);font:inherit;font-size:13px;cursor:pointer}
 .wh-btn[disabled]{opacity:.5;cursor:default}
 .wh-list li.wh-ok{color:var(--ih-text)}.wh-list li.wh-bad{color:var(--ih-warn)}
+.wh-trail-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.wh-trail-head h4{margin:0}
+.wh-copy{display:inline-flex;align-items:center;gap:8px}
+.wh-copy .wh-btn{min-height:32px}
+.wh-copy-area{display:block;width:100%;box-sizing:border-box;margin-top:8px;font:12px/1.3 monospace;background:var(--ih-surface);color:var(--ih-text);border:1px solid var(--ih-line);border-radius:8px}
