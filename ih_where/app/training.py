@@ -318,6 +318,23 @@ class Training:
             links.setdefault(a, set()).update(b)
         return adjacency(rooms, links, self.o['extra_links'])
 
+    def path(self, a, b):
+        """Shortest walk a -> b over the room links, as [a, ..., b]; None when unknown or unconnected."""
+        adj = self.adj()
+        if a not in adj or b not in adj:
+            return None
+        prev, todo = {a: None}, [a]
+        for r in todo:
+            if r == b:
+                out = []
+                while r is not None:
+                    out.append(r); r = prev[r]
+                return out[::-1]
+            for n in sorted(adj[r]):
+                if n not in prev:
+                    prev[n] = r; todo.append(n)
+        return None
+
     # ---- logger
     def sample_states(self, states, now=None, rssi=True):
         """One pass over a Home Assistant states list: store RSSI readings (unless rssi=False) and motion/door/lock changes

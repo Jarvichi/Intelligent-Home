@@ -325,6 +325,7 @@ class Engine:
         self.light_mem = {}
         self.active_rooms = set()
         self.extra = {}      # person -> {room: bonus} evidence passed to the predictor in the last run
+        self.placed = {}     # person -> (room, since): where we last put them; a move needs movement evidence (can_move)
         configured = pairs(opts.get('people'))
         self.switches = {slug(name): entity for name, entity in configured.items()
                          if valid_room(name) and entity.startswith(('switch.', 'binary_sensor.', 'input_boolean.'))}
@@ -485,11 +486,14 @@ class Engine:
         name = person.capitalize()
         ev = [{'kind': 'home_switch', 'entity': self.switches[person], 'detail': 'home' if home else ('away' if home is False else 'unknown')}]
         base = {'person': person, 'home': home, 'room': None, 'confidence': 'none', 'evidence': ev, 'age_s': None, 'rooms': [], 'moving': None}
+        if home is not True:
+            self.placed.pop(person, None)
         if home is False:
             return dict(base, confidence='certain', text=name + ': away.')
         if home is None:
             return dict(base, text=name + ': home status unknown (the home switch is unavailable).')
         res = self.training.predict(person, self.extra.get(person))
+        held = self._gate(person, res, now, signals, ages, motion)
         if person in conflicts:
             ev.append({'kind': 'conflict', 'detail': 'person-linked room reports disagree; none was used'})
         elif person in signals:
@@ -501,12 +505,46 @@ class Engine:
                            'detail': 'a room light was switched; someone, not who' if room in light_rooms else 'anonymous motion'})
         if res['room'] is None:
             return dict(base, evidence=ev, text='%s: home, room unknown. %s' % (name, res['reason']))
+        if held:
+            ev.append({'kind': 'held', 'room': held, 'detail': 'the signal model preferred %s, but no movement along the way to it was seen; staying put' % nice(held)})
         share = res['confidence']
         label = 'likely' if share >= CONF_LIKELY else 'weak'
         ev.append({'kind': 'predictor', 'room': res['room'], 'detail': 'signal model share %d%%%s' % (round(share * 100), '' if res.get('trained') else '; not trained yet, from motion and other evidence only')})
         return dict(base, room=res['room'], confidence=label, evidence=ev, rooms=res['odds'], share=share,
                     age_s=int(min([ages[person]] if person in ages else [0])),
                     text='%s: home, %s in the %s (%d%% by the room model).' % (name, 'probably' if label == 'weak' else 'most likely', nice(res['room']), round(share * 100)))
+
+    def _gate(self, person, res, now, signals, ages, motion):
+        """A person cannot change room without movement on the way: the signal model may only say WHO moved, never move
+        someone alone. Mutates res when the move is refused. -> the refused room, or None."""
+        room = res.get('room')
+        if room is None:
+            self.placed.pop(person, None)
+            return None
+        cur = self.placed.get(person)
+        if cur is None or cur[0] == room:
+            if cur is None:
+                self.placed[person] = (room, now)
+            return None
+        old, since = cur
+        if self.can_move(person, old, room, now, since, signals, ages, motion):
+            self.placed[person] = (room, now)
+            return None
+        odds = {o['room']: o['p'] for o in res.get('odds', [])}
+        res['room'] = old
+        res['confidence'] = odds.get(old, 0.3)
+        return room
+
+    def can_move(self, person, old, new, now, since, signals, ages, motion):
+        win = min(self.window_s(), max(10, now - since))
+        if signals.get(person) == new and ages.get(person, 0) <= win:
+            return True                                 # a report tied to this person names the new room
+        path = self.training.path(old, new)
+        if not path:
+            return True                                 # not on the room graph: nothing to check against
+        fresh = lambda r: r in motion and motion[r] <= win
+        sensed = [r for r in path[1:] if r in self.rooms or r in motion]
+        return all(fresh(r) for r in sensed) if sensed else fresh(old)
 
     def _last_on_start(self, ent, now):
         """Epoch when the latest 'on' period that ended inside the window began (its rising edge), or None."""

@@ -190,6 +190,47 @@ class RoomOverUnknown(unittest.TestCase):
 
 
 
+class MoveGate(unittest.TestCase):
+    """A person cannot change room without movement on the way (Andrew 20 Dec 2026: Claire jumped to the dining room)."""
+    PATH = {('bedroom', 'dining_room'): ['bedroom', 'landing', 'hall', 'dining_room'], ('bedroom', 'landing'): ['bedroom', 'landing']}
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.e = E.Engine(ihdb.open(os.path.join(tmp, 'ih.db'), E.MIGRATIONS), FakeHA(states()), {'window_min': 10}, clock=lambda: NOW)
+        self.e.rooms = {'landing': 'x', 'hall': 'y', 'kitchen': 'z'}
+        self.e.training.path = lambda a, b: self.PATH.get((a, b))
+
+    def move(self, motion, new='dining_room', signals=None, ages=None):
+        return self.e.can_move('p', 'bedroom', new, NOW, NOW - 300, signals or {}, ages or {}, motion)
+
+    def test_far_room_without_motion_is_refused(self):
+        self.assertFalse(self.move({}))
+
+    def test_landing_motion_alone_does_not_reach_the_dining_room(self):
+        self.assertFalse(self.move({'landing': 20.0}))
+
+    def test_motion_along_the_whole_path_allows_it(self):
+        self.assertTrue(self.move({'landing': 90.0, 'hall': 20.0}))
+
+    def test_old_motion_before_placement_does_not_count(self):
+        self.assertFalse(self.move({'landing': 900.0, 'hall': 900.0}))
+
+    def test_unsensed_neighbour_needs_motion_in_the_old_room(self):
+        self.e.rooms = {}
+        self.assertFalse(self.move({}, 'landing'))
+        self.assertTrue(self.move({'bedroom': 30.0}, 'landing'))
+
+    def test_person_report_naming_the_room_allows_it(self):
+        self.assertTrue(self.move({}, signals={'p': 'dining_room'}, ages={'p': 40}))
+
+    def test_gate_holds_the_old_room_and_says_so(self):
+        self.e.placed['p'] = ('bedroom', NOW - 300)
+        res = {'room': 'dining_room', 'odds': [{'room': 'dining_room', 'p': 0.97}, {'room': 'bedroom', 'p': 0.02}]}
+        self.assertEqual(self.e._gate('p', res, NOW, {}, {}, {}), 'dining_room')
+        self.assertEqual(res['room'], 'bedroom')
+        self.assertEqual(self.e.placed['p'][0], 'bedroom')
+
+
 class Api(unittest.TestCase):
     def setUp(self):
         db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
