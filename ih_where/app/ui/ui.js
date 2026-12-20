@@ -84,9 +84,52 @@
     return det;
   }
   const KIND_LABEL = { moved: 'moved', deduced: 'deduced', held: 'held', corrected: 'corrected', seeded: 'seeded', ambiguous: 'unclear' };
+  // Copy trail: encoded snapshot for Claude (see trail_copy.js). Clipboard API first, a temporary textarea inside the HA ingress iframe,
+  // and a read-only textarea shown below the button when neither works so the string can be selected by hand.
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function copyButton(p, box) {
+    const wrap = el('span', 'wh-copy');
+    const btn = el('button', 'wh-btn', 'Copy trail'); btn.type = 'button';
+    const msg = el('span', 'ih-metadata wh-copy-msg'); msg.setAttribute('role', 'status');
+    let area = null, timer = null;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const text = await WhereTrail.encode(WhereTrail.build(lastData || {}, str(p.person)));
+        const ok = await copyText(text);
+        msg.textContent = ok ? 'Copied (' + text.length + ' chars)' : 'Copy not available: select the text below (' + text.length + ' chars)';
+        if (!ok) {
+          if (!area) { area = el('textarea', 'wh-copy-area'); area.readOnly = true; area.rows = 4; area.setAttribute('aria-label', 'Encoded trail'); box.appendChild(area); }
+          area.value = text; area.focus(); area.select();
+        } else if (area) { area.remove(); area = null; }
+        clearTimeout(timer);
+        if (ok) timer = setTimeout(() => { msg.textContent = ''; }, 2000);
+      } catch (e) { msg.textContent = 'Could not copy: ' + e.message; }
+      btn.disabled = false;
+    });
+    wrap.appendChild(btn); wrap.appendChild(msg);
+    return wrap;
+  }
   function trailPanel(p) {
     const box = el('div', 'wh-trail');
-    box.appendChild(el('h4', '', 'Trail'));
+    const head = el('div', 'wh-trail-head');
+    head.appendChild(el('h4', '', 'Trail'));
+    head.appendChild(copyButton(p, box));
+    box.appendChild(head);
     const trail = Array.isArray(p.trail) ? p.trail : [];
     if (!trail.length) { box.appendChild(el('p', 'ih-empty-inline', 'No moves recorded yet.')); return box; }
     const ul = el('ul', 'wh-list');
