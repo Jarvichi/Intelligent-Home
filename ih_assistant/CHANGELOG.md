@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.53.0] - 2026-12-20
+- Check-in safety net (task #730, Andrew 20 Dec 2026). A `checkin_due` event now carries `safety_net` while the person has not answered: `{silent_days, unanswered, must_send: true, ask_frequency}`. `unanswered` counts what the persona sent (replies, check-ins, asks) since the person's last message. `must_send` means the persona sends ONE short, light check-in and never skips it just because there was no reply. `ask_frequency` turns true once 3 or more messages are unanswered, at most once every 7 days: the check-in then becomes a gentle starter about how often they want check-ins and how much detail. No event field appears while they are answering, so nothing changes for a chatty person. Why: Claire's persona skipped her check-ins for weeks after she went quiet in a busy spell. Applies to every persona; the persona rules text (persona_runner.py on the Pi) tells the persona to follow the flags. Nothing is sent by the add-on itself.
+
 ## [0.52.0] - 2026-12-19
 - The assistants may ask the new Data hub topic `apple_music_playlists` (task #720, part of #664; needs ih_data 0.28.0 and ih_jobs 0.50.0): the playlists the iPhone Shortcut sends, as a short summary (playlist names with song counts and updated time, top 10 artists with Heavy Rotation counted first), or with `name=<playlist>` up to 50 songs of that one playlist. It is in the default topic list and has a checked shape (`name` only, 1 to 200 characters). For a persona with its own `data_topics` line, add `apple_music_playlists` to that line, and add it to the client's `client_topics` line in ih_data if there is one. Read only; nothing leaves the house.
 
