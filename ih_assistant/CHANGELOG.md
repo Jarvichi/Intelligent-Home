@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.62.0] - 2026-12-21
+- Behaviour tuning moves from the Pi into the add-on (task #737 P3a). New `app/tuning.py`: chat overrides ("set rob gif 3", "levels rob"; Andrew for any persona, a person for their own; 11 = "one louder"), and the rare calibration question (one per persona per 7 days, never first message of a chat, never 22:00-08:00, never in a check-in; a short answer moves the level up to 2 steps). Stored in the add-on database. `behaviour()` now applies the overrides, the 11 line and the GIF/emoji bonus itself, so the host `persona_levels.py` rebuild is no longer needed. New routes: `POST /persona/<key>/calibration_asked`, `POST /tuning/import` (one-time copy of persona_levels.json and persona_calibration.json); new toolbox tool `calibration_asked`. Tests: `tests/test_tuning.py`.
+
 ## [0.60.0] - 2026-12-21
 - Brain tools in the toolbox (task #737 P2b). Three new tools for every assistant: `brain_search` and `brain_read` (read only, through ih_brain's new `/persona-mcp` door, which needs ih_brain 0.11.0 and its `persona_brain_token`; set the same value in the new option `brain_persona_token` here) and `brain_inbox_add` (the existing `inbox_add` route: a private note for the inbox sorter, 10 a day). The tool text tells the persona to search the brain BEFORE asking the person something. Empty option: the two read tools answer that the brain is not set up. Next: handoff, shop-add, email, phone lookup, files.
 
