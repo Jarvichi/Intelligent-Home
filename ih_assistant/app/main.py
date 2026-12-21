@@ -16,6 +16,7 @@ from ihlib import ha as ihha
 from ihlib import trace as ihtrace
 import planner
 import levels
+import mcp_toolbox
 import persona_prompt
 import caldav as caldavmod
 import dates as datesmod
@@ -3538,6 +3539,20 @@ def make_handler(app):
             parts = [p for p in u.path.split('/') if p]
             if method == 'GET' and parts == ['healthz']:
                 return self._send(200, 'ok', 'text/plain')
+            if len(parts) == 2 and parts[0] == 'mcp' and parts[1] in app.stores:   # task #737 P2: the persona's MCP toolbox, its OWN token (not the api token)
+                if not mcp_toolbox.token_ok(app.opts['api_token'], parts[1], self.headers.get('Authorization')):
+                    return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
+                    return self._send(503, {'ok': False, 'why': 'STOP file present'})
+                if method != 'POST':
+                    return self._send(405, {'ok': False, 'why': 'POST only'})
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    msg = json.loads(self.rfile.read(n) or b'{}') if n <= 65536 else None
+                except ValueError:
+                    msg = None
+                code, ans = app.toolbox.handle(parts[1], msg)
+                return self._send(code, ans if ans is not None else '', 'application/json')
             if not app.authed(self.headers.get('Authorization')):
                 return self._send(401, {'ok': False, 'why': 'bearer token required'})
             if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
@@ -3601,6 +3616,8 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'mcp_config' and len(parts) == 3:   # for the host executor: where this persona's toolbox is and its token
+                return self._send(200, {'ok': True, 'path': '/mcp/%s' % key, 'token': mcp_toolbox.persona_token(app.opts['api_token'], key)})
             if method == 'GET' and act == 'note' and len(parts) == 3:
                 return self._send(*app.note_read(key, (parse_qs(u.query).get('part') or ['all'])[0]))
             if method == 'GET' and act == 'behaviour' and len(parts) == 3:
@@ -3740,6 +3757,7 @@ def main():
     for p in problems:
         log('option problem: ' + p)
     app = Assistant(opts, os.environ.get('IHP_DATA', '/data'), log, tz=tz, ha=ihha.HA())
+    app.toolbox = mcp_toolbox.Toolbox(app, os.environ.get('IHP_PORT', '8830'))
     log('ih_assistant %s starting: mode %s, %d personas (%s), token %s' % (
         VERSION, opts['mode'], len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg),
         'set' if opts['api_token'] else 'NOT set (all requests refused)'))
