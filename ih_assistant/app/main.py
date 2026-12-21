@@ -1276,6 +1276,28 @@ class Assistant:
             b['prompt'] = b['prompt'] + '\n- ' + b['offer_prompt']
         return b
 
+    # ---- runner lease (task #735, Andrew 21 Dec 2026): one consumer per persona ----
+    LEASE_DEFAULT_S, LEASE_MAX_S = 90, 600
+
+    def lease(self, key, body):
+        """The persona's runner takes (or renews) the lease on its inbox. A second, different holder is refused (409) while the first
+        is alive, so a stray duplicate runner stops itself instead of answering every message twice. In memory only: a restart frees it."""
+        holder = str((body or {}).get('holder') or '').strip()[:80] if isinstance(body, dict) else ''
+        if not holder:
+            return 400, {'ok': False, 'why': 'holder is required'}
+        try:
+            ttl = max(10, min(int((body or {}).get('ttl_s') or self.LEASE_DEFAULT_S), self.LEASE_MAX_S))
+        except (TypeError, ValueError):
+            ttl = self.LEASE_DEFAULT_S
+        now = self.clock()
+        leases = self.__dict__.setdefault('_leases', {})
+        cur = leases.get(key)
+        if cur and cur['until'] > now and cur['holder'] != holder:
+            self.log('persona %s: lease refused to %s (held by another runner)' % (key, holder))
+            return 409, {'ok': False, 'why': 'held by another runner', 'expires_in_s': int(cur['until'] - now)}
+        leases[key] = {'holder': holder, 'until': now + ttl}
+        return 200, {'ok': True, 'holder': holder, 'ttl_s': ttl}
+
     def checkin_offer(self, key, body):
         """The persona reports: asked (starts the week), no (never again), yes (waits for the owner, who changes the options)."""
         ans = body.get('answer') if isinstance(body, dict) else None
@@ -3618,6 +3640,8 @@ def make_handler(app):
                 return self._send(*app.remind_add(key, body))
             if act == 'remind' and len(parts) == 4 and parts[3] == 'cancel':
                 return self._send(*app.remind_cancel(key, body))
+            if act == 'lease' and len(parts) == 3:
+                return self._send(*app.lease(key, body))
             if act == 'checkin_offer' and len(parts) == 3:
                 return self._send(*app.checkin_offer(key, body))
             if act == 'plan' and len(parts) == 4 and parts[3] == 'rebuild':

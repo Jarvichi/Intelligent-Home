@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.56.0] - 2026-12-21
+- Runner lease (task #735). New `POST /persona/<key>/lease {holder, ttl_s}` (default 90 s, max 600 s) and bridge command `assistant_bridge.py lease <key> <holder> [ttl_s]`. A persona runner takes and renews the lease on its inbox; a second, different holder gets 409 (bridge exit 9) while the first is alive, so a stray duplicate runner stops itself instead of answering every message twice. In memory only: an add-on restart frees every lease. Why: on 20 to 21 Dec every persona ran two runners (one set on the default tmux server, one on the real socket) and each message got two replies. The host runner calls it before each wake (`persona_runner.py`, interim).
+
 ## [0.55.0] - 2026-12-20
 - The persona setup prompt now lives in the add-on (task #732, part 1). New `GET /persona/<key>/setup?owner=&bridge=&mailnote=&voicenote=` returns `{ok, text}`: the first-message instructions (how to reply, bridge commands, check-in rules) that were in the host `persona_runner.py`. The bridge client has `assistant_bridge.py setup <key> [owner=..] [bridge=..] [mailnote=..] [voicenote=..]`. The host passes only what it alone knows (bridge path, owner, mailbox and voice notes). Edit the text in `app/persona_prompt.py`. Next parts of #732: the persona header and brain/shared notes, then the private-note head and tail.
 
