@@ -93,7 +93,7 @@ class Discord:
 
 
 class Host:
-    """Talks to the host helper (claude_scripts/discord_watchdog/hands.py) through files in a shared folder: status.json (read), cmd.json -> result.json."""
+    """Talks to the host helper (its hands.py script) through files in a shared folder: status.json (read), cmd.json -> result.json."""
     def __init__(self, folder='/share/ih_discord_watchdog', sleep=time.sleep, clock=time.time):
         self.dir, self.sleep, self.clock = folder, sleep, clock
 
