@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.57.0] - 2026-12-21
+- Private chat notes in the add-on (task #737 part 1; nothing uses them until the persona cutover). Each person's private chat note (andrew, claire, rob; Clara uses Andrew's) is now stored in the add-on's own database (KV namespace `private_notes`, names `<owner>_chat`), so the add-on no longer depends on the Pi's encrypted files. New token-protected routes: `GET /persona/<key>/note?part=head|tail|all` (head 5000 characters, tail 4500), `POST /persona/<key>/note {text}` (append one block, at most 4000 characters, note at most 400000), `POST /persona/<key>/note/import {text, replace}` (first-time copy; 409 if a note exists unless replace). A persona reaches only its own person's note. Bridge: `assistant_bridge.py note <key> read|append|import`. Honest limit: the add-on is stdlib only, so the note is not encrypted inside the database (the Pi's old files were encrypted with a key kept beside them); it is protected by the add-on's private data folder and appears in the nightly snapshots and Home Assistant backups.
+
 ## [0.56.0] - 2026-12-21
 - Runner lease (task #735). New `POST /persona/<key>/lease {holder, ttl_s}` (default 90 s, max 600 s) and bridge command `assistant_bridge.py lease <key> <holder> [ttl_s]`. A persona runner takes and renews the lease on its inbox; a second, different holder gets 409 (bridge exit 9) while the first is alive, so a stray duplicate runner stops itself instead of answering every message twice. In memory only: an add-on restart frees every lease. Why: on 20 to 21 Dec every persona ran two runners (one set on the default tmux server, one on the real socket) and each message got two replies. The host runner calls it before each wake (`persona_runner.py`, interim).
 
