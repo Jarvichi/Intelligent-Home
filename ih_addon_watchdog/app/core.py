@@ -25,8 +25,18 @@ FAIL_RE = re.compile(r"had no usable answer|⎿\s+API Error|overloaded_error|⎿
 LOGIN_RE = re.compile(r"Please run /login|Login reached its time limit", re.I)
 FROZEN_S, WINDOW_S, MAX_RETRIES, FRESH_GAP_S, GRACE_S, PERSONA_ALERT_S, HOST_STALE_S = 1200, 1800, 3, 7200, 300, 1200, 120
 HOLDING = 'Still on it, nearly there'
-LABELS = {'clara': 'Clara', 'house': 'Hearth', 'assistant_rob': "Rob's assistant", 'assistant_claire': "Claire's assistant"}
-PERSONA_KEY = {'clara': 'clara', 'assistant_rob': 'rob', 'assistant_claire': 'claire'}
+HOUSE_LABEL = 'Main bot'
+
+
+def dm_bots(o):
+    """Extra DM bots from option dm_bots (list of {name, token, label, key}) -> {name: {token, label, key}}.
+    Old per-bot options (token_<name>) still work as a token fallback."""
+    out = {}
+    for b in o.get('dm_bots') or []:
+        if isinstance(b, dict) and b.get('name'):
+            n = str(b['name'])
+            out[n] = {'token': b.get('token') or o.get('token_' + n, ''), 'label': b.get('label') or n, 'key': b.get('key') or n}
+    return out
 
 
 def busy(text):
@@ -230,11 +240,11 @@ class Watchdog:
             self.fail_log('file task for %s' % slug, e)
             return None
 
-    # ---- Discord Claude session: full port of claude_scripts/discord_watchdog (task #658) ----
+    # ---- Discord Claude session: full port of the host discord_watchdog folder (task #658) ----
     def discord_check(self):
         """Watches the Discord Claude session like the old Pi script did: frozen, login expired, API failure, unanswered messages in #claude and
         the DM chats; retries, then a fresh start (max one per 2 h); alert-only for persona DMs a persona runner owns. The add-on decides;
-        a tiny host helper (claude_scripts/discord_watchdog/hands.py) publishes the tmux pane to /share and types/restarts on command."""
+        a tiny host helper (discord_watchdog/hands.py on the host) publishes the tmux pane to /share and types/restarts on command."""
         o = self.opts(); slug = 'discord.claude'
         if not o.get('claude_channel_id') or self.discord is None or self.host is None:
             self.health.pop(slug, None); return None
@@ -289,7 +299,7 @@ class Watchdog:
         turn = last_turn(text)
         if LOGIN_RE.search(turn):
             if dry:
-                return 'LOGIN EXPIRED (would post one step for Andrew, no retry)'
+                return 'LOGIN EXPIRED (would post one step for the owner, no retry)'
             if not st.get('login_posted'):
                 st['login_posted'] = True
                 self.notify('⚠️ **Claude watchdog**: the Claude login has expired. Open the Claude Code add-on terminal, type /login in the Discord Claude session (tmux "discord") and follow the link. I do not retry or restart for this.')
@@ -334,7 +344,7 @@ class Watchdog:
     def _give_up(self, st):
         if not st.get('gave_up'):
             st['gave_up'] = True
-            self.notify('⚠️ **Claude watchdog**: 3 retries in 30 min did not work, so I have stopped retrying.\n• Claude status: %s\n• Andrew: run `bash /homeassistant/claude_scripts/fresh_start.sh`, or wait for the incident to clear.' % self.incident())
+            self.notify('⚠️ **Claude watchdog**: 3 retries in 30 min did not work, so I have stopped retrying.\n• Claude status: %s\n• Owner: run the host fresh_start.sh script, or wait for the incident to clear.' % self.incident())
             try:
                 self.tasks.add('Discord Claude session is stuck and retries gave up', 'The watchdog retried 3 times in 30 min and could not get an answer. Claude status: %s' % self.incident())
             except Exception:
@@ -357,9 +367,9 @@ class Watchdog:
         for d in details:
             if not d.get('managed') or not d.get('msg_id') or d['age'] <= PERSONA_ALERT_S:
                 continue
-            key = PERSONA_KEY[d['bot']]; keep[key] = d['msg_id']
+            key = d['key']; keep[key] = d['msg_id']
             if seen.get(key) != d['msg_id'] and not dry:
-                self.notify('⚠️ **Claude watchdog**: %s has not answered a DM for %d min.\n• Its own runner (persona_runner.py %s) owns that chat, so I did not retry or restart anything.' % (LABELS.get(d['bot'], d['bot']), d['age'] // 60, key))
+                self.notify('⚠️ **Claude watchdog**: %s has not answered a DM for %d min.\n• Its own runner (persona_runner.py %s) owns that chat, so I did not retry or restart anything.' % (d['label'], d['age'] // 60, key))
         if keep or seen:
             st['persona_alerted'] = keep
 
@@ -373,17 +383,20 @@ class Watchdog:
             out.append({'age': age, 'where': '#claude', 'bot': None, 'msg_id': mid})
         except Exception:
             pass
+        bots = dm_bots(o)
         for chat in o.get('claude_dm_chats', []):
             try:
                 uid, bot = chat.split(':', 1)
-                tok = o['discord_bot_token'] if bot == 'house' else o.get('token_' + bot, '')
+                info = bots.get(bot) or {'token': o.get('token_' + bot, ''), 'label': bot, 'key': bot}
+                tok = o['discord_bot_token'] if bot == 'house' else info['token']
+                label = HOUSE_LABEL if bot == 'house' else info['label']
                 if not tok:
                     continue
                 key = 'dm_%s_%s' % (uid, bot)
                 ids[key] = ids.get(key) or self.discord.dm_channel(tok, uid)
                 age, mid = waiting_info(self.discord.messages(ids[key], tok), lambda m, uid=uid: m['author']['id'] != uid and HOLDING not in m.get('content', ''), now)
-                out.append({'age': age, 'where': 'DM %s/%s' % (LABELS.get(bot, bot), uid[-4:]), 'bot': bot, 'msg_id': mid,
-                            'managed': PERSONA_KEY.get(bot) in h.get('managed', [])})
+                out.append({'age': age, 'where': 'DM %s/%s' % (label, uid[-4:]), 'bot': bot, 'msg_id': mid,
+                            'label': label, 'key': info['key'], 'managed': bot != 'house' and info['key'] in h.get('managed', [])})
             except Exception:
                 continue
         own = [d for d in out if not d.get('managed')]
