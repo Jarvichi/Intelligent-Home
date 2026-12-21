@@ -48,13 +48,17 @@ class T(unittest.TestCase):
         self.assertEqual(self.rpc(tb, 'clara', 'nope')[1]['error']['code'], -32601)
         self.assertEqual(tb.handle('clara', 'junk')[0], 400)
 
-    def test_voice_note_only_for_clara(self):
+    def test_voice_note_for_each_persona_to_their_own_person(self):
         tb = self.box([])
         names = lambda k: {t['name'] for t in self.rpc(tb, k, 'tools/list')[1]['result']['tools']}
-        self.assertIn('send_voice_note', names('clara'))
-        self.assertNotIn('send_voice_note', names('rob')); self.assertNotIn('send_voice_note', names('claire'))
-        r = self.rpc(tb, 'rob', 'tools/call', {'name': 'send_voice_note', 'arguments': {'text': 'hi'}})[1]['result']
-        self.assertTrue(r['isError']); self.assertEqual(self.sent, [])
+        for k in ('clara', 'rob', 'claire'):
+            self.assertIn('send_voice_note', names(k))
+        r = self.rpc(tb, 'hearth', 'tools/call', {'name': 'send_voice_note', 'arguments': {'text': 'hi'}})[1]['result']
+        self.assertTrue(r['isError']); self.assertEqual(self.sent, [])     # a persona without a voice mapping gets nothing
+        for k, who in (('clara', 'andrew'), ('rob', 'rob'), ('claire', 'claire')):
+            tb = self.box([{'status': 'sent'}])
+            self.rpc(tb, k, 'tools/call', {'name': 'send_voice_note', 'arguments': {'text': 'hi'}})
+            self.assertEqual(self.sent[0][3]['discord_user'], who)
 
     def test_send_message_maps_to_reply_route(self):
         tb = self.box([{'ok': True, 'sent': True}])

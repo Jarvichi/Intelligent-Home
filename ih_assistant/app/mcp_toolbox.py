@@ -13,7 +13,7 @@ import hashlib, hmac, json, urllib.error, urllib.parse, urllib.request
 PROTOCOL = '2025-03-26'
 SERVER = {'name': 'ih_assistant', 'version': '1'}
 RESULT_MAX = 8000
-VOICE_PERSONAS = {'clara': 'andrew'}          # who may send a Discord voice note, and to whom (persona -> person label for ih_speaker)
+VOICE_PERSONAS = {'clara': 'andrew', 'rob': 'rob', 'claire': 'claire'}   # who may send a Discord voice note, and to whom (persona -> person label for ih_speaker; each only to their own person, as ih_speaker's discord_permissions say)
 OTHER_PERSONAS = ('clara', 'rob', 'claire')
 
 
