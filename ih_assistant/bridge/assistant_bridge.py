@@ -7,6 +7,7 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py send <key> "text" --correction       resend after a STALE hold, text must say what it corrects (4 Dec 2026)
        assistant_bridge.py send <key> "text" --gif "search words"   also sends ONE GIF link, only if the behaviour levels allow it (max one per chat)
        assistant_bridge.py setup <key> [owner=..] [bridge=..] [mailnote=..] [voicenote=..]   the persona's setup prompt (host runner only)
+       assistant_bridge.py lease <key> <holder> [ttl_s]   runner only: take the inbox lease (exit 9 = another runner holds it)
        assistant_bridge.py behaviour <key>                      the behaviour block to follow for this reply (also printed by wait)
        assistant_bridge.py levels <key> | setlevel <key> <setting> <0-10, or 11 = Spinal Tap one louder>   show / override levels (persona_levels.json); chat command 'set <persona> <setting> <n>' works in your own assistant's chat; the owner can set any persona
        assistant_bridge.py asked <key> <setting>               record that you asked the calibration question for <setting> (wait offers it, rarely)
@@ -419,6 +420,10 @@ def main():
         if code != 200 or not isinstance(r, dict) or not r.get('text'):
             sys.exit(3)
         print(r['text'])
+    elif cmd == 'lease':   # task #735: the persona runner takes the inbox lease; exit 9 = another runner holds it (stop)
+        code, r = call('POST', '/persona/%s/lease' % key_arg(2), {'holder': sys.argv[3] if len(sys.argv) > 3 else '', 'ttl_s': int(sys.argv[4]) if len(sys.argv) > 4 else 90}, timeout=10)
+        print('ok' if code == 200 else (r or {}).get('why', 'failed %s' % code))
+        sys.exit(0 if code == 200 else 9 if code == 409 else 3)
     elif cmd == 'behaviour':
         b = get_behaviour(key_arg(2))
         print(PL.prompt_text(b) if b else 'no behaviour data (carry on as before)')
