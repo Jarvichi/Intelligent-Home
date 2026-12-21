@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ESP Flash · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
+  <ih-app class="ef-app">
+    <main class="ef-main">
+      <div class="ih-page-heading"><h1>ESP Flash</h1></div>
+      <p id="banner" class="ef-banner" role="status">Loading…</p>
+
+      <ih-card heading="Flash a board">
+        <label>Board <select id="f-board"></select></label>
+        <label>Firmware <select id="f-fw"></select></label>
+        <label>Port <select id="f-port"></select></label>
+        <label>Offset <input id="f-offset" value="0x0" size="10"></label>
+        <label class="ef-row"><input type="checkbox" id="f-erase"> Erase the whole flash first</label>
+        <label class="ef-row"><input type="checkbox" id="f-skipbk"> Skip the backup of the current flash (not advised)</label>
+        <p id="ble-warn" class="ef-warn" hidden>This firmware is not marked as keeping the iPhone and watch BLE sensors.
+          <label class="ef-row"><input type="checkbox" id="f-ack"> I know, flash it anyway</label></p>
+        <label>Type the board name to confirm <input id="f-confirm" autocomplete="off"></label>
+        <p>
+          <button id="b-check" type="button">Check the chip (read only)</button>
+          <button id="b-flash" type="button">Flash</button>
+        </p>
+        <p id="f-msg" class="ef-msg" role="status"></p>
+        <pre id="log" class="ef-log" aria-label="esptool output"></pre>
+      </ih-card>
+
+      <ih-card heading="Boards">
+        <table id="boards"><thead><tr><th>Name</th><th>Chip</th><th>Notes</th><th></th></tr></thead><tbody></tbody></table>
+        <p>
+          <input id="nb-name" placeholder="Board name" size="16">
+          <select id="nb-chip"></select>
+          <input id="nb-notes" placeholder="Notes" size="24">
+          <button id="b-board" type="button">Save board</button>
+        </p>
+      </ih-card>
+
+      <ih-card heading="Firmware files">
+        <table id="fws"><thead><tr><th>File</th><th>Size</th><th>SHA-256</th><th>Keeps BLE sensors</th><th></th></tr></thead><tbody></tbody></table>
+        <p>
+          <input id="up-file" type="file" accept=".bin">
+          <label class="ef-row"><input type="checkbox" id="up-ble"> Keeps the iPhone and watch BLE sensors</label>
+          <button id="b-upload" type="button">Upload</button>
+        </p>
+      </ih-card>
+
+      <ih-card heading="Recent flashes">
+        <table id="hist"><thead><tr><th>When</th><th>Board</th><th>File</th><th>Result</th><th></th></tr></thead><tbody></tbody></table>
+      </ih-card>
+    </main>
+  </ih-app>
+  <script src="ih-ui.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
