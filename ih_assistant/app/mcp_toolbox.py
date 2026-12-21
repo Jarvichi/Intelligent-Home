@@ -10,6 +10,8 @@ checks (dry mode, stale holds, calendar writes, caps) stay exactly as they were.
 """
 import hashlib, hmac, json, urllib.error, urllib.parse, urllib.request
 
+import mcp_extra
+
 PROTOCOL = '2025-03-26'
 SERVER = {'name': 'ih_assistant', 'version': '1'}
 RESULT_MAX = 8000
@@ -67,14 +69,15 @@ TOOLS = [
     ('send_voice_note', 'Send a Discord voice-message bubble in your own voice (max 2 sentences, about 15 seconds, no private details). Also send the normal text reply unless the note says it all.',
      _obj({'text': S}, ['text'])),
 ]
-ALLOWED = {'send_voice_note': set(VOICE_PERSONAS)}   # everything else: every persona
+ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS))   # a tool not listed here: every persona
+TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 
 
 def tools_for(key):
     return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS if key in ALLOWED.get(n, {key})]
 
 
-class Toolbox:
+class Toolbox(mcp_extra.ExtraTools):
     def __init__(self, app, port, opener=urllib.request.urlopen):
         self.app, self.port, self.opener = app, int(port), opener
 

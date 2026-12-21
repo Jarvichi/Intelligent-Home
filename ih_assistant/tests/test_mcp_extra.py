@@ -1,0 +1,117 @@
+"""Toolbox host-side tools (task #737 P2c). Synthetic data only."""
+import io, json, os, sys, tempfile, unittest, urllib.error
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import assistantdb
+import mcp_toolbox as M
+
+
+class Resp(io.BytesIO):
+    status = 200
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+class HA:
+    def __init__(self, have=()):
+        self.have, self.calls = list(have), []
+    def post(self, path, data=None, timeout=30):
+        self.calls.append((path, data))
+        return {'service_response': {'todo.shopping_list': {'items': [{'summary': h} for h in self.have]}}}
+    def call_service(self, d, s, data=None):
+        self.calls.append((d + '.' + s, data))
+
+
+class App:
+    def __init__(self, adb, live=True, **opts):
+        self.opts = {'api_token': 'tok', 'inbox_url': 'http://inbox.test', 'inbox_token': 'it', 'email_url': 'http://mail.test', 'email_token': 'et', 'email_enabled': ['claire'],
+                     'serper_key': 'sk', 'health_url': 'http://h.test', 'health_token': 'ht', 'speaker_url': 'http://spk.test', 'speaker_token': 'st'}
+        self.opts.update(opts); self.adb, self.live, self.ha, self.t, self.logs = adb, live, HA(), 1_800_000_000.0, []
+    def clock(self): return self.t
+    def log(self, m): self.logs.append(m)
+    def is_live(self, k): return self.live
+    def sleep(self, s): pass
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.adb = assistantdb.get(self.tmp.name, clock=lambda: 1_800_000_000.0); self.adb.open()
+        self.sent, self.answers = [], []
+    def tearDown(self):
+        assistantdb.forget(self.tmp.name); self.tmp.cleanup()
+
+    def box(self, **kw):
+        self.app = App(self.adb, **kw)
+        def opener(req, timeout=None):
+            self.sent.append((req.full_url, req.get_header('Authorization') or req.get_header('X-api-key'), json.loads(req.data) if req.data else None))
+            a = self.answers.pop(0) if self.answers else {}
+            if a == 'boom':
+                raise urllib.error.URLError('down')
+            return Resp(json.dumps(a).encode())
+        return M.Toolbox(self.app, 8830, opener)
+
+    def call(self, tb, key, name, args):
+        r = tb.handle(key, {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})[1]['result']
+        return r['content'][0]['text'], r['isError']
+
+    def test_handoff_posts_to_inbox_and_rate_limits(self):
+        tb = self.box()
+        txt, err = self.call(tb, 'rob', 'handoff', {'text': 'please check the boiler'})
+        self.assertEqual((txt, err), ('handed over', False))
+        url, auth, body = self.sent[0]
+        self.assertEqual((url, auth, body['kind'], body['source']), ('http://inbox.test/events', 'Bearer it', 'handoff', 'persona_handoff'))
+        self.assertIn('rob: please check the boiler', body['text'])
+        for _ in range(5):
+            self.call(tb, 'rob', 'handoff', {'text': 'x'})
+        self.assertIn('slow down', self.call(tb, 'rob', 'handoff', {'text': 'x'})[0])
+        self.assertTrue(self.call(tb, 'claire', 'handoff', {'text': 'y' * 301})[1])
+
+    def test_shop_add_skips_duplicates_and_caps(self):
+        tb = self.box(); self.app.ha = HA(have=['Milk'])
+        txt, err = self.call(tb, 'claire', 'shop_add', {'items': ['milk', 'Eggs']})
+        self.assertFalse(err); self.assertIn('added: Eggs', txt); self.assertIn('already on the list: milk', txt)
+        self.assertEqual([c for c in self.app.ha.calls if c[0] == 'todo.add_item'], [('todo.add_item', {'entity_id': 'todo.shopping_list', 'item': 'Eggs'})])
+        self.assertTrue(self.call(tb, 'claire', 'shop_add', {'items': ['a'] * 16})[1])
+        self.assertTrue(self.call(tb, 'claire', 'shop_add', {'items': ['z' * 81]})[1])
+        tb = self.box(live=False)
+        self.assertTrue(self.call(tb, 'claire', 'shop_add', {'items': ['tea']})[0].startswith('dry'))
+        self.assertEqual(self.app.ha.calls, [])
+
+    def test_phone_lookup_clara_only_and_validated(self):
+        tb = self.box()
+        self.assertTrue(self.call(tb, 'rob', 'phone_lookup', {'number': '01234567890'})[1])
+        self.assertTrue(self.call(tb, 'clara', 'phone_lookup', {'number': 'DROP TABLE'})[1])
+        self.answers.append({'organic': [{'title': 'Acme Ltd', 'snippet': 'a firm', 'link': 'http://x.test'}]})
+        txt, err = self.call(tb, 'clara', 'phone_lookup', {'number': '01234 567890'})
+        self.assertFalse(err); self.assertIn('Acme Ltd', txt); self.assertIn('unverified', txt)
+        self.assertEqual(self.sent[0][2]['q'], '"01234567890" OR "+441234567890" OR "01234 567890"')
+
+    def test_email_switch_limits_and_dry(self):
+        tb = self.box()
+        good = {'to': ['a@b.co'], 'subject': 'Hi', 'body': 'Hello there', 'return_to': 'me@x.co'}
+        self.assertIn('OFF', self.call(tb, 'rob', 'send_email', good)[0])
+        self.assertTrue(self.call(tb, 'claire', 'send_email', dict(good, to=['bad']))[1])
+        self.assertTrue(self.call(tb, 'claire', 'send_email', dict(good, return_to='nope'))[1])
+        txt, err = self.call(tb, 'claire', 'send_email', good)
+        self.assertEqual((txt, err), ('sent', False))
+        url, auth, body = self.sent[0]
+        self.assertEqual((url, auth, body['confirmed']), ('http://mail.test/send', 'Bearer et', True))
+        self.assertIn('Please reply to: me@x.co', body['body']); self.assertIn("Claire's personal assistant", body['body'])
+        for _ in range(4):
+            self.call(tb, 'claire', 'send_email', good)
+        self.assertIn('daily limit', self.call(tb, 'claire', 'send_email', good)[0])
+        tb = self.box(live=False, email_enabled=['rob'])
+        self.assertIn('[dry]', self.call(tb, 'rob', 'send_email', good)[0])
+
+    def test_system_status_and_speaker(self):
+        tb = self.box(health_token='')
+        self.assertTrue(self.call(tb, 'rob', 'system_status', {})[0].startswith('UNKNOWN'))
+        tb = self.box(); self.answers.append({'status': 'dry'})
+        txt, err = self.call(tb, 'rob', 'speak_aloud', {'speaker': 'kitchen', 'text': 'tea is ready'})
+        self.assertFalse(err); self.assertEqual(self.sent[0][2]['speaker'], 'kitchen')
+        self.assertTrue(self.call(tb, 'rob', 'speak_aloud', {'speaker': 'attic', 'text': 'x'})[1])
+
+
+if __name__ == '__main__':
+    unittest.main()
