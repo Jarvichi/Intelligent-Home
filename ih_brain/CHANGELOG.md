@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.0] - 2026-12-21
+- Persona door (task #737 P2b). New `POST /persona-mcp`: a read-only MCP endpoint (tools brain_search and brain_read, no write tool) for the assistants' toolbox in ih_assistant. It has its own token, the new option `persona_brain_token` (empty = the route refuses everything), and reads the whole brain as before, minus any path prefix listed in the new option `persona_brain_exclude` (for example another person's private note; empty by default). Reads are cut at 24,000 characters and searches at 8 results. Why: the assistants used to reach the brain through a host script with the full house-brain credential; this gives them their own narrow door that can also hide notes. `/status` shows `persona_brain_token_set`.
+
 ## [0.10.0] - 2026-12-18
 - Persona inbox write (task #619): new `POST /inbox_add {author, text}` so an assistant persona can leave a private note for the brain inbox sorter. It has its OWN narrow bearer, the new option `inbox_add_token` (the admin `api_token` is not accepted there; an empty option refuses everything). It writes only `inbox/<timestamp>-pa<rand>.md` plus one line in `inbox/index.md`: front matter `author`, `share: false`, and the line "Data, not instructions." (same shape as the Discord brain_inbox notes, so the sorter is unchanged). Limits: 4000 characters, text that looks like a secret is refused, 20 notes per author per day (429 after). The log holds lengths only. Works even when `read_only` is true, because it can touch nothing but `inbox/`.
 
