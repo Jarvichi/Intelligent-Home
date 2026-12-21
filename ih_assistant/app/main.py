@@ -1297,6 +1297,41 @@ class Assistant:
             return 409, {'ok': False, 'why': 'held by another runner', 'expires_in_s': int(cur['until'] - now)}
         leases[key] = {'holder': holder, 'until': now + ttl}
         return 200, {'ok': True, 'holder': holder, 'ttl_s': ttl}
+    # ---- private notes (task #737 P1): a persona reaches ONLY its own person's chat note ----
+    NOTE_OWNER = {'clara': 'andrew'}          # Clara is Andrew's assistant; the others use their own key
+    NOTE_HEAD, NOTE_TAIL, NOTE_MAX = 5000, 4500, 400000
+
+    def note_name(self, key):
+        return '%s_chat' % self.NOTE_OWNER.get(key, key)   # KV names may not hold a slash
+
+    def note_read(self, key, part='all'):
+        """part: head (first 5000 characters), tail (last 4500), all."""
+        text = self.adb.note_get(self.note_name(key))
+        if text is None:
+            return 404, {'ok': False, 'why': 'no note yet'}
+        out = text[:self.NOTE_HEAD] if part == 'head' else text[-self.NOTE_TAIL:] if part == 'tail' else text
+        return 200, {'ok': True, 'text': out, 'chars': len(text)}
+
+    def note_write(self, key, body, mode):
+        """mode append: add one block of text to the end. mode import: first-time copy of the whole note (refused when a note exists, unless replace)."""
+        text = (body or {}).get('text') if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            return 400, {'ok': False, 'why': 'text is required'}
+        name = self.note_name(key)
+        if mode == 'import':
+            if self.adb.note_get(name) is not None and not (body or {}).get('replace'):
+                return 409, {'ok': False, 'why': 'a note already exists (send replace:true to overwrite)'}
+            if len(text) > self.NOTE_MAX:
+                return 413, {'ok': False, 'why': 'too long'}
+            self.adb.note_set(name, text if text.endswith('\n') else text + '\n')
+            self.log('persona %s: private note imported (%d chars)' % (key, len(text)))
+            return 200, {'ok': True, 'chars': len(text)}
+        if len(text) > 4000:
+            return 413, {'ok': False, 'why': 'one append is at most 4000 characters'}
+        cur = self.adb.note_get(name) or ''
+        if len(cur) + len(text) > self.NOTE_MAX:
+            return 413, {'ok': False, 'why': 'the note is full'}
+        return 200, {'ok': True, 'chars': self.adb.note_append(name, text)}
 
     def checkin_offer(self, key, body):
         """The persona reports: asked (starts the week), no (never again), yes (waits for the owner, who changes the options)."""
@@ -3566,6 +3601,8 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'note' and len(parts) == 3:
+                return self._send(*app.note_read(key, (parse_qs(u.query).get('part') or ['all'])[0]))
             if method == 'GET' and act == 'behaviour' and len(parts) == 3:
                 return self._send(200, app.behaviour(key))
             if method == 'GET' and act == 'setup' and len(parts) == 3:   # task #732: the setup prompt lives here; the host passes only what it alone knows
@@ -3642,6 +3679,10 @@ def make_handler(app):
                 return self._send(*app.remind_cancel(key, body))
             if act == 'lease' and len(parts) == 3:
                 return self._send(*app.lease(key, body))
+            if act == 'note' and len(parts) == 3:
+                return self._send(*app.note_write(key, body, 'append'))
+            if act == 'note' and len(parts) == 4 and parts[3] == 'import':
+                return self._send(*app.note_write(key, body, 'import'))
             if act == 'checkin_offer' and len(parts) == 3:
                 return self._send(*app.checkin_offer(key, body))
             if act == 'plan' and len(parts) == 4 and parts[3] == 'rebuild':

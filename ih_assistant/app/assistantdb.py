@@ -492,6 +492,27 @@ class AssistantDB:
     def _clean(v, limit=TEXT_MAX):
         return v.strip()[:limit] if isinstance(v, str) and v.strip() else None
 
+    # ---- private notes (task #737 P1): each person's private chat note and the family gift ideas, in the add-on's own database
+    NOTES_NS = 'private_notes'
+
+    def note_get(self, name):
+        """-> the note text, or None when there is none."""
+        self._need_db()
+        v = self._call(lambda: self._kv(self.NOTES_NS).get(name))
+        return v.get('text') if isinstance(v, dict) and isinstance(v.get('text'), str) else None
+
+    def note_set(self, name, text):
+        self._need_db()
+        doc = {'text': text, 'updated': self.clock()}
+        self._call(lambda: self._kv(self.NOTES_NS).set(name, doc))
+
+    def note_append(self, name, text):
+        """Add `text` on a new line at the end (the note is made if it is missing). -> new length."""
+        cur = self.note_get(name) or ''
+        new = (cur.rstrip('\n') + '\n' if cur else '') + text.rstrip('\n') + '\n'
+        self.note_set(name, new)
+        return len(new)
+
     # ---- private diary (task #566): per person, never sent to the shared brain
     def diary_rows(self, persona):
         self._need_db()
