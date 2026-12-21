@@ -368,7 +368,7 @@ def load_options(path):
             'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')), 'data_topics': parse_data_topics(o.get('data_topics')),
             'phone_url': str(o.get('phone_url') or PHONE_DEFAULT_URL).strip().rstrip('/'), 'phone_tokens': parse_phone_tokens(o.get('phone_tokens')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
-            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(),
+            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(), 'brain_persona_token': str(o.get('brain_persona_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
             'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diarymod.AHEAD))),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
@@ -3744,7 +3744,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])

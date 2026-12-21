@@ -59,6 +59,11 @@ TOOLS = [
      _obj({'to': {'type': 'string', 'enum': list(OTHER_PERSONAS)}, 'text': S}, ['to', 'text'])),
     ('note_read', 'Read your person\'s private chat note (part: head, tail or all).', _obj({'part': {'type': 'string', 'enum': ['head', 'tail', 'all']}})),
     ('note_append', 'Add one dated line to your person\'s private chat note (at most 4000 characters).', _obj({'text': S}, ['text'])),
+    ('brain_search', 'Search the House Brain (read only). Do this BEFORE you ask the person something or say you do not know: the answer may already be there. Then brain_read a result.',
+     _obj({'query': S, 'area': S, 'limit': {'type': 'integer'}}, ['query'])),
+    ('brain_read', 'Read one House Brain note (read only) by a path from brain_search.', _obj({'path': S}, ['path'])),
+    ('brain_inbox_add', 'Leave ONE private note for the brain inbox sorter (never put the person\'s private chat in the shared brain; no passwords or tokens). At most 10 a day.',
+     _obj({'text': S}, ['text'])),
     ('send_voice_note', 'Send a Discord voice-message bubble in your own voice (max 2 sentences, about 15 seconds, no private details). Also send the normal text reply unless the note says it all.',
      _obj({'text': S}, ['text'])),
 ]
@@ -227,6 +232,40 @@ class Toolbox:
 
     def t_note_append(self, key, a):
         return self._out(*self.api('POST', '/persona/%s/note' % key, {'text': str(a.get('text') or '')}), 'saved')
+
+    def _brain(self, tool, args):
+        """Call ih_brain's persona door (read only). -> (text, is_error)."""
+        url, tok = self.app.opts.get('brain_url'), self.app.opts.get('brain_persona_token')
+        if not url or not tok:
+            return 'the brain is not set up for assistants (brain_persona_token missing)', True
+        body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': tool, 'arguments': args}}
+        req = urllib.request.Request(url + '/persona-mcp', data=json.dumps(body).encode(), headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
+                                                                                                  'Accept': 'application/json'})
+        try:
+            with self.opener(req, timeout=30) as r:
+                res = json.loads(r.read() or b'{}')
+        except urllib.error.HTTPError as e:
+            return 'brain failed (%s)' % e.code, True
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return 'brain failed (%s)' % type(e).__name__, True
+        if 'error' in res:
+            return 'brain refused: %s' % (res['error'].get('message') if isinstance(res['error'], dict) else res['error']), True
+        out = res.get('result') or {}
+        return ''.join(c.get('text', '') for c in out.get('content', [])), bool(out.get('isError'))
+
+    def t_brain_search(self, key, a):
+        args = {'query': str(a.get('query') or '')[:300]}
+        if a.get('area'):
+            args['area'] = str(a['area'])[:100]
+        if a.get('limit'):
+            args['limit'] = int(a['limit'])
+        return self._brain('brain_search', args)
+
+    def t_brain_read(self, key, a):
+        return self._brain('brain_read', {'path': str(a.get('path') or '')[:300]})
+
+    def t_brain_inbox_add(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/inbox_add' % key, {'text': str(a.get('text') or '')}), 'saved to the brain inbox')
 
     def t_send_voice_note(self, key, a):
         url, tok = self.app.opts.get('speaker_url'), self.app.opts.get('speaker_token')

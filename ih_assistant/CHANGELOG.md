@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.60.0] - 2026-12-21
+- Brain tools in the toolbox (task #737 P2b). Three new tools for every assistant: `brain_search` and `brain_read` (read only, through ih_brain's new `/persona-mcp` door, which needs ih_brain 0.11.0 and its `persona_brain_token`; set the same value in the new option `brain_persona_token` here) and `brain_inbox_add` (the existing `inbox_add` route: a private note for the inbox sorter, 10 a day). The tool text tells the persona to search the brain BEFORE asking the person something. Empty option: the two read tools answer that the brain is not set up. Next: handoff, shop-add, email, phone lookup, files.
+
 ## [0.59.0] - 2026-12-21
 - Voice notes for every assistant (task #737, Andrew 21 Dec). `send_voice_note` in the MCP toolbox is now available to Rob and Claire as well as Clara, each only to their own person (clara to andrew, rob to rob, claire to claire), matching ih_speaker's `discord_permissions`. A persona without a mapping (Hearth) does not get the tool. How often they actually send is set by each persona's voice level (default 0 = never for Rob and Claire until the owner raises it). A dry persona stays dry.
 

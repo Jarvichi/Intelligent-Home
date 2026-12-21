@@ -94,3 +94,36 @@ class T(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Brain(unittest.TestCase):
+    def box(self, answers, token='brain-tok'):
+        self.sent = []
+        app = App(); app.opts.update({'brain_url': 'http://brain.test:8820', 'brain_persona_token': token})
+        def opener(req, timeout=None):
+            self.sent.append((req.full_url, req.get_header('Authorization'), json.loads(req.data)))
+            return Resp(json.dumps(answers.pop(0)).encode())
+        return M.Toolbox(app, 8830, opener)
+
+    def call(self, tb, key, name, args):
+        return tb.handle(key, {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})[1]['result']
+
+    def test_search_goes_to_the_persona_door_with_its_own_token(self):
+        tb = self.box([{'jsonrpc': '2.0', 'id': 1, 'result': {'content': [{'type': 'text', 'text': '- house/boiler.md'}]}}])
+        r = self.call(tb, 'rob', 'brain_search', {'query': 'boiler', 'limit': 3})
+        self.assertEqual(r['content'][0]['text'], '- house/boiler.md'); self.assertFalse(r['isError'])
+        url, auth, body = self.sent[0]
+        self.assertEqual((url, auth), ('http://brain.test:8820/persona-mcp', 'Bearer brain-tok'))
+        self.assertEqual(body['params'], {'name': 'brain_search', 'arguments': {'query': 'boiler', 'limit': 3}})
+
+    def test_missing_token_and_brain_errors_are_plain_errors(self):
+        r = self.call(self.box([], token=''), 'rob', 'brain_read', {'path': 'a.md'})
+        self.assertTrue(r['isError']); self.assertIn('brain_persona_token', r['content'][0]['text'])
+        tb = self.box([{'jsonrpc': '2.0', 'id': 1, 'error': {'code': -32601, 'message': 'nope'}}])
+        self.assertTrue(self.call(tb, 'rob', 'brain_read', {'path': 'a.md'})['isError'])
+
+    def test_inbox_add_uses_the_existing_route(self):
+        tb = self.box([{'ok': True}])
+        r = self.call(tb, 'claire', 'brain_inbox_add', {'text': 'a note'})
+        self.assertFalse(r['isError'])
+        self.assertEqual(self.sent[0][0], 'http://127.0.0.1:8830/persona/claire/inbox_add')
