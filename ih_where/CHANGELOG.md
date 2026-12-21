@@ -1,5 +1,8 @@
 # Changelog
 
+## [2.0.6] - 2026-12-21
+- **Weaker model-only seed** (task 729, Andrew 20 Dec: Claire shown in a room with no board while in the bedroom). After a restart, reset or arrival the first signal report seeds the belief. The seed now keeps only rooms with training data, caps the top room at 0.6 (`SEED_CAP`) and gives the rest to trained rooms next to it so the first movement event can correct it, and the answer shows as weak ("unsure") until movement confirms it. Tests: cap, a strong signal for a room with no board cannot win, seeded answer is never 'likely'.
+
 ## [2.0.5] - 2026-12-20
 - **Pathway rooms** (Andrew, 20 Dec). New option `pathway_rooms` (default hall, foyer, upstairs_hallway, bathroom_approach, top_floor_hallway) and `pathway_timeout_s` (default 60). Motion in a pathway room moves a person through it, but it is a weak hold: after the timeout with no later sensor the belief falls back to the last normal room (or the nearest normal rooms, weighted by the signal model), trail kind `settled`. A pathway room never wins a tie against a normal room, and the signal model is never reported as 'held' for a pathway room. `/where` people and trail rows carry `pathway`; the page tags pathway rooms. `[]` disables it. Tests: the 20 Dec walk ends and stays in the living room; a person seen only in the hall is not left there.
 
