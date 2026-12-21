@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.59.0] - 2026-12-21
+- Voice notes for every assistant (task #737, Andrew 21 Dec). `send_voice_note` in the MCP toolbox is now available to Rob and Claire as well as Clara, each only to their own person (clara to andrew, rob to rob, claire to claire), matching ih_speaker's `discord_permissions`. A persona without a mapping (Hearth) does not get the tool. How often they actually send is set by each persona's voice level (default 0 = never for Rob and Claire until the owner raises it). A dry persona stays dry.
+
 ## [0.58.0] - 2026-12-21
 - MCP toolbox for the personas (task #737 part 2; nothing uses it until the persona cutover). New `POST /mcp/<key>`: an MCP server (streamable HTTP, plain JSON answers, no sessions) that gives each persona its tools as native tool definitions on every call, outside the chat context, so session compaction cannot make a persona forget how to use them (Clara said she could not send voice notes after three compactions). Each persona has its OWN token, HMAC-SHA256(api_token, 'mcp:<key>'), which opens only that persona's toolbox; the host executor reads the path and token from `GET /persona/<key>/mcp_config` (api token needed). First wave of 19 tools: send_message, ask_question, weather, data_topics, data_lookup, where_am_i, where_is, calendar_list, calendar_add, calendar_edit, calendar_delete, remind_set, remind_list, remind_cancel, agree_time, tell_assistant, note_read, note_append, send_voice_note (Clara only, to Andrew only; dry when the persona is dry). Most tools call the add-on's own routes over loopback, so dry mode, stale holds, calendar rules and caps work exactly as before. Not yet: brain search (needs a persona token on ih_brain), handoff, shop-add, email, phone lookup, files (next parts).
 
