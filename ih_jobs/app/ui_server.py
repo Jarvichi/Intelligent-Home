@@ -139,13 +139,19 @@ def clean_children(value):
    'mode':'live' if c.get('mode')=='live' else 'dry','up':c.get('up') is True,'healthy':c.get('healthy') is True,
    'seen_s_ago':seen if isinstance(seen,(int,float)) and not isinstance(seen,bool) else None})
  return out
-def jobs_payload(data,now):
+def plugin_live_settings(options=None):
+ """{plugin name: True/False} from the add-on's own options (the Mode setting, not what is running). Names and flags only; settings text is never read out."""
+ try: opts=json.load(open(options or os.environ.get('IHJ_OPTIONS','/data/options.json')))
+ except Exception: return {}
+ return {str(r.get('name')).strip():r.get('live') is True for r in (opts.get('plugins') or []) if isinstance(r,dict) and str(r.get('name') or '').strip()}
+def jobs_payload(data,now,live_set=None):
  """Read-only job list for the page. Same rows as before, plus each job's schedule and the child add-ons."""
  rows=[]
  for kind in ('jobs','plugins'):
   for name,item in (data.get(kind) or {}).items():
    if not isinstance(item,dict): continue
-   row={key:item.get(key) for key in ('mode','runs','errors','last_ok','last_run','last_run_s','next_run','last_mode','last_error','why')}
+   row={key:item.get(key) for key in ('mode','runs','errors','last_ok','last_run','last_run_s','next_run','last_mode','last_error','why','last_success','last_success_mode')}
+   if kind=='plugins': row['live_set']=(live_set or {}).get(name)
    row.update(name=name,kind='Plugin' if kind=='plugins' else 'Built-in job',schedule=clean_schedule(item.get('schedule')))
    rows.append(row)
  return {'available':True,'checked_at':now,'jobs':rows,'children':clean_children(data.get('children'))}
@@ -239,6 +245,46 @@ def run_job(body,opener=None,options=None):
   except Exception: return 502,{'ok':False,'error':'The job runner did not answer.'}
  except Exception: return 502,{'ok':False,'error':'The job runner did not answer.'}
  return code,{'ok':out.get('ok') is True,'job':j,'mode':str(out.get('mode') or '')[:20],'why':str(out.get('why') or '')[:120]}
+SUP='http://supervisor'
+MODE_BACKUP='mode_backup.json'
+def _sup(method,path,body=None,timeout=20):
+ """One Supervisor call. Only /addons/self/... is ever used: the add-on's own options and restart, no other add-on."""
+ req=urllib.request.Request(SUP+path,data=json.dumps(body).encode() if body is not None else None,method=method,
+  headers={'Authorization':'Bearer '+os.environ.get('SUPERVISOR_TOKEN',''),'Content-Type':'application/json'})
+ with urllib.request.urlopen(req,timeout=timeout) as r: return json.loads(r.read(2*1024*1024) or b'{}')
+def _restart_soon(sup=None):
+ """Restart this add-on one second later so the answer reaches the browser first."""
+ import threading
+ threading.Timer(1.0,lambda:(sup or _sup)('POST','/addons/self/restart')).start()
+def set_mode(body,sup=None,restart=None,data_dir=None):
+ """POST /api/job-mode {name, live} or {undo:true}: change one plugin's live flag in THIS add-on's options (read the full options, change one flag, write them back), keep the old options in a private file first, then restart only this add-on. Never returns options. -> (http_code, dict)"""
+ sup=sup or _sup; restart=restart or _restart_soon
+ folder=data_dir or DATA; keep=os.path.join(folder,MODE_BACKUP)
+ if not isinstance(body,dict): return 400,{'ok':False,'error':'Bad request.'}
+ undo=body.get('undo') is True
+ if not undo:
+  import re
+  name=str(body.get('name') or ''); live=body.get('live')
+  if not re.fullmatch(r'[A-Za-z0-9_\-]{1,60}',name) or not isinstance(live,bool): return 400,{'ok':False,'error':'Bad request.'}
+ try:
+  if undo:
+   try: old=json.load(open(keep))
+   except Exception: return 404,{'ok':False,'error':'There is no earlier setting to go back to.'}
+   if not isinstance(old,dict): return 404,{'ok':False,'error':'There is no earlier setting to go back to.'}
+   sup('POST','/addons/self/options',{'options':old}); os.remove(keep); restart()
+   return 200,{'ok':True,'undone':True}
+  info=sup('GET','/addons/self/info'); opts=(info.get('data') if isinstance(info.get('data'),dict) else info).get('options')
+  if not isinstance(opts,dict): return 502,{'ok':False,'error':'Could not read the add-on settings.'}
+  plist=[dict(r) if isinstance(r,dict) else r for r in opts.get('plugins') or []]
+  hit=[r for r in plist if isinstance(r,dict) and str(r.get('name') or '').strip()==name]
+  if not hit: return 404,{'ok':False,'error':'That job has no mode setting here (only plugins can be switched).'}
+  if hit[0].get('live') is live: return 200,{'ok':True,'name':name,'live':live,'changed':False}
+  fd=os.open(keep,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+  with os.fdopen(fd,'w') as f: json.dump(opts,f)
+  hit[0]['live']=live; new=dict(opts); new['plugins']=plist
+  sup('POST','/addons/self/options',{'options':new}); restart()
+ except Exception: return 502,{'ok':False,'error':'The Supervisor did not accept the change. Nothing was restarted.'}
+ return 200,{'ok':True,'name':name,'live':live,'changed':True}
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
@@ -256,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
     with urllib.request.urlopen(req,timeout=3) as response:
      raw=response.read(1024*1024+1)
     if len(raw)>1024*1024: raise ValueError('status too large')
-    body=jobs_payload(json.loads(raw),time.time())
+    body=jobs_payload(json.loads(raw),time.time(),plugin_live_settings())
     return self.reply(200,json.dumps(body).encode(),'application/json; charset=utf-8')
    except Exception:
     return self.reply(503,b'{"available":false,"error":"Job results are temporarily unavailable."}','application/json; charset=utf-8')
@@ -290,14 +336,14 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
   route=self.path.split('?',1)[0]
-  big={'/api/playlist/remove','/api/property/search','/api/property/pause','/api/property/refresh','/api/run'}
+  big={'/api/playlist/remove','/api/property/search','/api/property/pause','/api/property/refresh','/api/run','/api/job-mode'}
   if route!='/api/battery/stock' and route not in big: return self.send_error(404)
   try:
    n=int(self.headers.get('Content-Length') or 0)
    if n<=0 or n>(4096 if route in big else 1024): raise ValueError
    body=json.loads(self.rfile.read(n))
   except Exception: return self.reply(400,b'{"ok":false,"error":"Bad request."}','application/json; charset=utf-8')
-  fn={'/api/playlist/remove':playlist_remove,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh,'/api/run':run_job}.get(route,stock_change)
+  fn={'/api/playlist/remove':playlist_remove,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh,'/api/run':run_job,'/api/job-mode':set_mode}.get(route,stock_change)
   code,out=fn(body)
   self.reply(code,json.dumps(out).encode(),'application/json; charset=utf-8')
  def reply(self,code,body,typ):
