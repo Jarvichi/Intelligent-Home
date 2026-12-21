@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.1] - 2026-12-21
+- Standard logging (task #674): the pocket sync failures now go to the log with the error type and reason (secrets removed, repeats counted) via `ihlib.log.report`, and the start line uses `ihlib.log.startup`. The add-on's `ihlib/log.py` copy was refreshed. The `VERSION` constant (it said 0.7.0) now matches the add-on version.
+
 ## [0.11.0] - 2026-12-21
 - Persona door (task #737 P2b). New `POST /persona-mcp`: a read-only MCP endpoint (tools brain_search and brain_read, no write tool) for the assistants' toolbox in ih_assistant. It has its own token, the new option `persona_brain_token` (empty = the route refuses everything), and reads the whole brain as before, minus any path prefix listed in the new option `persona_brain_exclude` (for example another person's private note; empty by default). Reads are cut at 24,000 characters and searches at 8 results. Why: the assistants used to reach the brain through a host script with the full house-brain credential; this gives them their own narrow door that can also hide notes. `/status` shows `persona_brain_token_set`.
 
