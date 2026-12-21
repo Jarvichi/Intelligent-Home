@@ -19,6 +19,7 @@ LEAK = 0.002          # per 30 s tick: mass of a sensorless room that drifts to 
 PRESENCE_STAY = 0.1   # leak multiplier in a room where a TV / light / hint says it is in use
 RULE_X = 4.0          # identity rule (room motion is this person): weight multiplier
 SEED_MIN = 0.05       # a model-only seed keeps rooms with at least this share
+SEED_CAP = 0.6        # a model-only seed never gives one room more than this; the rest is spread over every room so motion can correct it
 BLE_FLOOR = 0.001     # BLE never zeroes a room the belief allows
 UNTRAINED_FACTOR = 0.5  # a room with no training data: the signal can neither confirm nor exclude it
 BLE_MIX = 0.1         # an event candidate's BLE factor is BLE_MIX + (1 - BLE_MIX) * share near the event
@@ -120,10 +121,24 @@ def softmax(scores, temperature):
     return {r: v / z for r, v in e.items()}
 
 
-def seed_from_ble(post):
-    """Model-only seed after a restart or an arrival: keep the rooms the signal gives a real share."""
-    keep = {r: p for r, p in post.items() if p >= SEED_MIN}
-    return normalize(keep) or normalize(post)
+def seed_from_ble(post, near=(), cap=SEED_CAP):
+    """Model-only seed after a restart or an arrival: keep the rooms the signal gives a real share (`post` holds trained rooms
+    only), cap the top room at `cap` and give the rest to `near` (rooms the person can reach from the top room: it may be a
+    sensorless neighbour, so a first movement event there can correct the seed). The spread never goes to a far room, so the
+    signal cannot later amplify it into a room it was never near."""
+    keep = normalize({r: p for r, p in post.items() if p >= SEED_MIN}) or normalize(post)
+    if not keep:
+        return keep
+    r, p = top(keep)
+    near = [x for x in near if x != r]
+    if p <= cap or not near:
+        return keep
+    flat = uniform(near)
+    out = dict(keep)
+    out[r] = cap
+    for x in near:
+        out[x] = out.get(x, 0.0) + (p - cap) / len(near)
+    return normalize(out)
 
 
 def posterior(belief, ble, factors, untrained=()):
