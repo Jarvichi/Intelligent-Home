@@ -80,6 +80,7 @@ class Alerts:
         for r in ordered:
             if r['kind']=='mower' and mower_stored:continue
             device=values.get(r['entity']);error=values.get(r.get('error','')) if r.get('error') else None
+            if isinstance(device,dict) and device.get('state')=='unavailable':continue   # unplugged/offline robot: its own task row says offline; not a broken source
             if not isinstance(device,dict) or (r.get('error') and not isinstance(error,dict)):complete=False
             if isinstance(device,dict) and device.get('state') in ('unknown','unavailable'):complete=False
             if isinstance(error,dict) and error.get('state') in ('unknown','unavailable'):complete=False

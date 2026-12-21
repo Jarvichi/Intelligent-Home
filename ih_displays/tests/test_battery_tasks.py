@@ -49,6 +49,11 @@ class Tests(unittest.TestCase):
         cfg=config();cfg['maintenance_groups']=[{'name':'Example cleaner','kind':'vacuum','parts':[{'entity':'sensor.brush','label':'brush','threshold':10}]},{'name':'Example mower','kind':'mower','stored_entity':'input_boolean.storage','parts':[{'entity':'sensor.blade','label':'blade','threshold':10}]}]
         out=battery_tasks.BatteryMaintenance(cfg,lambda:snap).read();self.assertEqual(len(out['items']),2);self.assertIn('replace brush',out['items'][0]['title']);self.assertIn('10%',out['items'][1]['title'])
         snap['states'][-1]['state']='unknown';out=battery_tasks.BatteryMaintenance(cfg,lambda:snap).read();self.assertFalse(out['complete'])
+    def test_offline_robot_parts_do_not_make_maintenance_incomplete(self):
+        snap=base();add(snap,'sensor.first_battery','50');snap['states'].append(state('sensor.brush','unavailable'))
+        cfg=config();cfg['maintenance_groups']=[{'name':'Example cleaner','kind':'vacuum','parts':[{'entity':'sensor.brush','label':'brush','threshold':10}]}]
+        out=battery_tasks.BatteryMaintenance(cfg,lambda:snap).read();self.assertTrue(out['complete']);self.assertEqual(out['items'],[])
+        snap['states'][-1]['state']='unknown';self.assertFalse(battery_tasks.BatteryMaintenance(cfg,lambda:snap).read()['complete'])
     def test_incomplete_sources_do_not_expose_ignored_devices(self):
         snap=base();add(snap,'sensor.first_battery','2');snap['states'][1]['state']='unavailable'
         out=battery_tasks.BatteryMaintenance(config(),lambda:snap).read();self.assertFalse(out['complete']);self.assertEqual(out['items'],[])

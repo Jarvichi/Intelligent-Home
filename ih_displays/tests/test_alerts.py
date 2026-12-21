@@ -64,6 +64,11 @@ class Tests(unittest.TestCase):
         values=base();values.update({SMOKE:state('unavailable',{'friendly_name':'Smoke alarm'})})
         result=make(values).read();self.assertFalse(result['complete']);self.assertEqual(result['offline'],['Smoke alarm'])
         values[SMOKE]=state('off');self.assertEqual(make(values).read()['offline'],[])
+    def test_offline_robot_is_not_a_broken_source(self):
+        values=base();values.update({'vacuum.example':state('unavailable'),'sensor.completed':state('unavailable'),'sensor.error':state('unavailable'),'sensor.last_error':state('unavailable'),'sensor.battery':state('unavailable')})
+        result=make(values,[ROBOT]).read();self.assertTrue(result['complete']);self.assertEqual(result['alerts'],[]);self.assertEqual(result['offline'],[])
+        values['vacuum.example']=state('unknown');self.assertFalse(make(values,[ROBOT]).read()['complete'])
+        values['vacuum.example']=state('idle');self.assertFalse(make(values,[ROBOT]).read()['complete'])
     def test_unavailable_sources_never_report_complete(self):
         values=base();values.update({SMOKE:state('on'),POWER:state('unavailable',{'events':[]})})
         result=make(values,power=POWER).read();self.assertFalse(result['complete']);self.assertEqual(result['alerts'][0]['kind'],'smoke')
