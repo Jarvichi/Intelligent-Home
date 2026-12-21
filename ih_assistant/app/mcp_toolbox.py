@@ -66,6 +66,8 @@ TOOLS = [
     ('brain_read', 'Read one House Brain note (read only) by a path from brain_search.', _obj({'path': S}, ['path'])),
     ('brain_inbox_add', 'Leave ONE private note for the brain inbox sorter (never put the person\'s private chat in the shared brain; no passwords or tokens). At most 10 a day.',
      _obj({'text': S}, ['text'])),
+    ('calibration_asked', 'Record that you asked the optional calibration question for this setting (starts the 7-day gap).',
+     _obj({'setting': S}, ['setting'])),
     ('send_voice_note', 'Send a Discord voice-message bubble in your own voice (max 2 sentences, about 15 seconds, no private details). Also send the normal text reply unless the note says it all.',
      _obj({'text': S}, ['text'])),
 ]
@@ -115,7 +117,15 @@ class Toolbox(mcp_extra.ExtraTools):
         except Exception as e:                                # a tool never takes the server down
             self.app.log('persona %s: tool %s failed (%s)' % (key, name, type(e).__name__))
             return self._res('the tool failed (%s)' % type(e).__name__, True)
+        if isinstance(text, dict):                            # a tool that returns its own content (a picture)
+            return text
         return self._res(text, err)
+
+    def mcp_path(self, key):
+        return '/mcp/%s' % key
+
+    def allowed_tool_names(self, key):
+        return ['mcp__ih__%s' % t['name'] for t in tools_for(key)]
 
     @staticmethod
     def _res(text, is_error=False):
@@ -269,6 +279,9 @@ class Toolbox(mcp_extra.ExtraTools):
 
     def t_brain_inbox_add(self, key, a):
         return self._out(*self.api('POST', '/persona/%s/inbox_add' % key, {'text': str(a.get('text') or '')}), 'saved to the brain inbox')
+
+    def t_calibration_asked(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/calibration_asked' % key, {'setting': str(a.get('setting') or '')}), 'noted')
 
     def t_send_voice_note(self, key, a):
         url, tok = self.app.opts.get('speaker_url'), self.app.opts.get('speaker_token')

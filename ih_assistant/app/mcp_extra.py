@@ -32,6 +32,16 @@ EXTRA_TOOLS = [
      _obj({'to': {'type': 'array', 'items': S}, 'subject': S, 'body': S, 'return_to': S}, ['to', 'subject', 'body', 'return_to'])),
     ('speak_aloud', 'Say ONE short line out loud on a house speaker (kitchen, bedroom, snug, dining_room). The speaker applies its own quiet hours and permissions.',
      _obj({'speaker': {'type': 'string', 'enum': list(SPEAKERS)}, 'text': S}, ['speaker', 'text'])),
+    ('handoff_done', 'The chat ended in a resolution: close the matching open handoff. original = the request you handed over, how = how it was resolved.',
+     _obj({'original': S, 'how': S}, ['original', 'how'])),
+    ('diary_add', "Add one line to your person's diary (something dated or worth remembering). kind event|todo|note|fact; date YYYY-MM-DD; time HH:MM; topic short-name; related = up to 5 brain note paths, comma separated; replaces = the id (^a1b2) of the line this one supersedes; private for personal things.",
+     _obj({'text': S, 'kind': S, 'date': S, 'time': S, 'topic': S, 'related': S, 'replaces': S, 'private': {'type': 'boolean'}}, ['text'])),
+    ('diary_read', 'Read the diary (7 days back to 14 ahead). Use BEFORE you say what is planned. date, topic, history (older lines), private are optional.',
+     _obj({'date': S, 'topic': S, 'history': {'type': 'boolean'}, 'private': {'type': 'boolean'}})),
+    ('diary_mark', 'Mark a diary line done or cancelled: id, status (done or cancelled), reason; private for private lines.',
+     _obj({'id': S, 'status': S, 'reason': S, 'private': {'type': 'boolean'}}, ['id', 'status'])),
+    ('read_attachment', 'Read a file or screenshot the person sent (msg_id from the message, n = file number from 0). Images come back as pictures.',
+     _obj({'msg_id': S, 'n': {'type': 'integer'}}, ['msg_id'])),
 ]
 ALLOWED = {'phone_lookup': {'clara'}, 'send_email': set(PERSON)}
 
@@ -221,3 +231,58 @@ class ExtraTools:
             return 'failed: %s' % type(e).__name__, True
         ok = (res or {}).get('status') in ('spoken', 'dry', 'sent')
         return json.dumps({k: (res or {}).get(k) for k in ('status', 'reason', 'speaker', 'voice') if k in (res or {})}), not ok
+
+    # ---- handoff_done: tell the house Claude the request is resolved (it closes the task) ----
+    def t_handoff_done(self, key, a):
+        orig = re.sub(r'\s+', ' ', str(a.get('original') or '')).strip()[:200]; how = re.sub(r'\s+', ' ', str(a.get('how') or '')).strip()[:200]
+        if not orig or not how:
+            return 'original and how are required', True
+        url, tok = self.app.opts.get('inbox_url'), self.app.opts.get('inbox_token')
+        if not url or not tok:
+            return 'handoff is not set up (inbox option missing)', True
+        if not self.app.is_live(key):
+            return 'dry (not handed over)', False
+        try:
+            self._post_json(url, tok, '/events', {'kind': 'handoff_done', 'source': 'persona_handoff', 'text': '%s %s: RESOLVED "%s" -> %s' % (self._day(), key, orig, how),
+                                                  'ref': 'handoff-done-%s-%d' % (key, int(self.app.clock()))}, 15)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return 'could not pass it on (%s)' % type(e).__name__, True
+        return 'noted: the house Claude will close it', False
+
+    # ---- diary (loopback to the add-on's diary route) ----
+    def _diary(self, key, op, a, fields):
+        body = {'op': op}
+        if a.get('private'):
+            body['private'] = True
+        if a.get('history'):
+            body['history'] = True
+        for f in fields:
+            if a.get(f) not in (None, ''):
+                body[f] = str(a[f])
+        code, r = self.api('POST', '/persona/%s/diary' % key, body)
+        return json.dumps(r, ensure_ascii=False)[:6000] if code == 200 else 'failed %s: %s' % (code, (r or {}).get('why') if isinstance(r, dict) else r), code != 200
+
+    def t_diary_add(self, key, a):
+        if not str(a.get('text') or '').strip():
+            return 'text is required', True
+        return self._diary(key, 'add', a, ('text', 'kind', 'date', 'time', 'topic', 'related', 'replaces'))
+
+    def t_diary_read(self, key, a):
+        return self._diary(key, 'read', a, ('date', 'topic'))
+
+    def t_diary_mark(self, key, a):
+        return self._diary(key, 'mark', a, ('id', 'status', 'reason'))
+
+    # ---- attachments: images come back as pictures ----
+    def t_read_attachment(self, key, a):
+        import base64
+        msg_id, n = str(a.get('msg_id') or ''), str(int(a.get('n') or 0))
+        if not msg_id.isdigit():
+            return 'msg_id is a number', True
+        code, data, ct = self.app.attachment(key, msg_id, n)
+        if code != 200 or not isinstance(data, (bytes, bytearray)):
+            return 'could not read the file (%s)' % code, True
+        ct = (ct or '').split(';')[0].strip()
+        if ct in ('image/png', 'image/jpeg', 'image/gif', 'image/webp') and len(data) <= 3_000_000:
+            return {'content': [{'type': 'image', 'data': base64.b64encode(data).decode(), 'mimeType': ct}], 'isError': False}, False
+        return 'file type %s (%d bytes): only pictures can be read here' % (ct or 'unknown', len(data)), True

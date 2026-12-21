@@ -16,6 +16,8 @@ from ihlib import ha as ihha
 from ihlib import trace as ihtrace
 import planner
 import levels
+import tuning
+import persona_work
 import mcp_toolbox
 import persona_prompt
 import caldav as caldavmod
@@ -410,6 +412,11 @@ class Assistant:
         self.rng = rng or random.random
         self.progress_publish_at = {}
         self.adb = assistantdb.get(data_dir)
+        class _TuningStore:
+            doc_get = staticmethod(lambda name, a=self.adb: a.read_doc('tuning', name))
+            doc_set = staticmethod(lambda name, doc, a=self.adb: a.write_doc('tuning', name, doc))
+        self.tuning = tuning.Tuning(_TuningStore, self.clock, self.rng)
+        self.work = persona_work.Work(self)
         self.cfg, self.stores, self.discord = {}, {}, {}
         for p in opts['personas']:
             k = p['key']
@@ -1256,18 +1263,29 @@ class Assistant:
         view['changes'] = changes
         return code, view
 
+    ELEVEN_TEXT = ("THIS GOES TO ELEVEN (Spinal Tap): %s is set to 11, one louder than the 10 on the dial. Go clearly BEYOND the normal maximum for it, with a wink "
+                   "(e.g. GIF and emoji in every reply). Do not explain the joke unless asked. Dials only go to 10: 11 is the one exception; 12 or more is not a setting.")
+
+    def rng_choice(self, seq):
+        return seq[int(self.rng() * len(seq)) % len(seq)]
+
     def behaviour(self, key):
-        """The levels, the prompt block for the persona prompt, and a fresh gif decision (random draw each call)."""
-        lv = self.lv(key)
+        """The levels (with the chat overrides applied), the prompt block for the persona prompt, and a fresh gif decision (random draw each call)."""
+        base = self.lv(key)
+        lv, eleven = self.tuning.effective(key, base)
         roll = self.rng()
-        out = {'ok': True, 'levels': dict(lv), 'prompt': levels.prompt_block(lv, key, self.cfg[key].get('fixed_rule')), 'gif_ok': levels.gif_allowed(lv['gif_level'], roll),
-                'emoji_max': levels.emoji_cap(lv['emoji_level']), 'checkins_per_day_cap': self.checkin_cap(key), 'checkin_rules': self.checkin_rules_view(key)[1]}
+        out = {'ok': True, 'levels': dict(lv), 'prompt': levels.prompt_block(lv, key, self.cfg[key].get('fixed_rule')),
+               'gif_ok': True if 'gif_level' in eleven else levels.gif_allowed(lv['gif_level'], roll),
+               'emoji_max': levels.emoji_cap(lv['emoji_level']) + (3 if 'emoji_level' in eleven else 0), 'checkins_per_day_cap': self.checkin_cap(key),
+               'checkin_rules': self.checkin_rules_view(key)[1], 'overridden': sorted(self.tuning.overrides(key)), 'eleven': eleven}
         sp = self.special_line(key)
         if sp:
             out['special_day'] = True
             out['prompt'] = out['prompt'] + '\n- ' + sp
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
         out['prompt'] = out['prompt'] + '\n- ' + levels.BRAIN_FIRST_TEXT + '\n- ' + levels.SAFETY_NET_TEXT   # task #731: standing rules live in IH, not in the host runner
+        if eleven:
+            out['prompt'] = out['prompt'] + '\n' + self.ELEVEN_TEXT % ', '.join(x[:-6] for x in eleven)
         return self._with_offer(key, dict(out, **self._offer_part(key, lv)))
 
     def _offer_part(self, key, lv):
@@ -3574,6 +3592,14 @@ def make_handler(app):
                 except ValueError:
                     gb = {}
                 return self._send(*app.gif_verdict_set(parts[1], str((gb or {}).get('verdict', ''))))
+            if method == 'POST' and parts == ['tuning', 'import']:   # one-time copy of persona_levels.json and persona_calibration.json from the Pi
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    ib = json.loads(self.rfile.read(n) or b'{}') if n <= 200000 else {}
+                except ValueError:
+                    ib = {}
+                app.tuning.import_files((ib or {}).get('overrides'), (ib or {}).get('calibration'))
+                return self._send(200, {'ok': True})
             if len(parts) < 3 or parts[0] != 'persona' or parts[1] not in app.stores:
                 return self._send(404, {'ok': False})
             key, act = parts[1], parts[2]
@@ -3620,6 +3646,9 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'work' and len(parts) == 4 and parts[3] == 'state':   # for a rollback to the old runner: where the add-on got to
+                st = app.work.state(key)
+                return self._send(200, {'ok': True, 'cursor': st.get('cursor'), 'sid': st.get('sid'), 'context_tokens': st.get('context_tokens')})
             if method == 'GET' and act == 'mcp_config' and len(parts) == 3:   # for the host executor: where this persona's toolbox is and its token
                 return self._send(200, {'ok': True, 'path': '/mcp/%s' % key, 'token': mcp_toolbox.persona_token(app.opts['api_token'], key)})
             if method == 'GET' and act == 'note' and len(parts) == 3:
@@ -3700,6 +3729,18 @@ def make_handler(app):
                 return self._send(*app.remind_cancel(key, body))
             if act == 'lease' and len(parts) == 3:
                 return self._send(*app.lease(key, body))
+            if act == 'work' and len(parts) == 4 and parts[3] in ('claim', 'result', 'compact'):
+                return self._send(*{'claim': app.work.claim, 'result': app.work.result, 'compact': app.work.compact_result}[parts[3]](key, body))
+            if act == 'handoff_result' and len(parts) == 3:
+                return self._send(*app.work.results_add(key, body))
+            if act == 'work' and len(parts) == 4 and parts[3] == 'cursor':
+                try:
+                    app.work.set_cursor(key, int((body or {}).get('cursor')), (body or {}).get('sid')); return self._send(200, {'ok': True})
+                except (TypeError, ValueError):
+                    return self._send(400, {'ok': False, 'why': 'cursor is a number'})
+            if act == 'calibration_asked' and len(parts) == 3:
+                ok = app.tuning.mark_asked(key, str((body or {}).get('setting') or '')) if isinstance(body, dict) else False
+                return self._send(200 if ok else 400, {'ok': ok})
             if act == 'note' and len(parts) == 3:
                 return self._send(*app.note_write(key, body, 'append'))
             if act == 'note' and len(parts) == 4 and parts[3] == 'import':
