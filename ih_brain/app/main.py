@@ -4,13 +4,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
+from ihlib import log as ihlog
 import brainlib, mcp, extras, codex_todo, local_sort, persona_brain
 import ui_server
 import instructions_api
 import diary
 import inbox_add
 
-VERSION = '0.7.0'
+VERSION = '0.11.1'
 MAX_BODY = 512 * 1024
 
 
@@ -279,8 +280,8 @@ def main():
                                                  os.path.join(st.data_dir, 'instructions'))
     ui_server.serve(st.brain, editor, st.data_dir, st.pocket, st.shadow)
     lg.info('instructions editor: %s (%d file(s) listed)', editor.mode, len(editor.table) if editor.mode != 'off' else 0)
-    lg.info('ih_brain %s starting: %d notes in %s; %s; token %s', VERSION, len(st.brain._notes()), opts['brain_dir'],
-            'READ-ONLY' if opts['read_only'] else 'writes allowed', 'set' if opts['api_token'] else 'NOT set (all requests refused)')
+    ihlog.startup(lg.info, 'ih_brain', VERSION, secrets=[v for v in (opts['api_token'],) if v], notes=len(st.brain._notes()), brain_dir=opts['brain_dir'],
+                  mode='READ-ONLY' if opts['read_only'] else 'writes allowed', auth='token set' if opts['api_token'] else 'NOT set (all requests refused)')
     if st.pocket and opts['pocket_interval_min']:
         lg.info('pocket sync every %d min (%s)', opts['pocket_interval_min'], 'LIVE' if opts['pocket_live'] else 'DRY')
         threading.Thread(target=st.pocket_loop, daemon=True).start()
