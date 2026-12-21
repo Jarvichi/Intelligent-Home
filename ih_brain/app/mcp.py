@@ -11,6 +11,12 @@ CODEX_TOOLS = [
     {"name": "brain_read", "description": "Read one markdown note explicitly marked share:true. Use a path returned by brain_search.",
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
 ]
+PERSONA_TOOLS = [
+    {"name": "brain_search", "description": "Search the House Brain (read only). Use a path from the results with brain_read.",
+     "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "area": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query"]}},
+    {"name": "brain_read", "description": "Read one House Brain note (read only), by a path returned by brain_search.",
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+]
 CODEX_INSTRUCTIONS = "Read-only House Brain search. Only notes marked share:true are available; inbox, private notes, files and attachments are excluded."
 
 
