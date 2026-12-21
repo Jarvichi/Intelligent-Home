@@ -40,10 +40,13 @@ EXTRA_TOOLS = [
      _obj({'date': S, 'topic': S, 'history': {'type': 'boolean'}, 'private': {'type': 'boolean'}})),
     ('diary_mark', 'Mark a diary line done or cancelled: id, status (done or cancelled), reason; private for private lines.',
      _obj({'id': S, 'status': S, 'reason': S, 'private': {'type': 'boolean'}}, ['id', 'status'])),
+    ('check_mail', "Ask the house mail checker to look at the house mailbox now (Andrew's forwarded mail). It files what it finds; say what happened in one line.", _obj({})),
+    ('gift_read', "Read the family gift-ideas note (private).", _obj({})),
+    ('gift_append', "Add ONE dated line to the family gift-ideas note (private; at most 1000 characters).", _obj({'text': S}, ['text'])),
     ('read_attachment', 'Read a file or screenshot the person sent (msg_id from the message, n = file number from 0). Images come back as pictures.',
      _obj({'msg_id': S, 'n': {'type': 'integer'}}, ['msg_id'])),
 ]
-ALLOWED = {'phone_lookup': {'clara'}, 'send_email': set(PERSON)}
+ALLOWED = {'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON)}
 
 
 class ExtraTools:
@@ -286,3 +289,32 @@ class ExtraTools:
         if ct in ('image/png', 'image/jpeg', 'image/gif', 'image/webp') and len(data) <= 3_000_000:
             return {'content': [{'type': 'image', 'data': base64.b64encode(data).decode(), 'mimeType': ct}], 'isError': False}, False
         return 'file type %s (%d bytes): only pictures can be read here' % (ct or 'unknown', len(data)), True
+
+    # ---- Clara only: mail check (the ih_jobs mail_inbox plugin) and the family gift ideas note ----
+    def t_check_mail(self, key, a):
+        url, tok = self.app.opts.get('jobs_url'), self.app.opts.get('jobs_token')
+        if not url or not tok:
+            return 'mail check is not set up (jobs option missing)', True
+        try:
+            code, r = self._post_json(url, tok, '/plugin/mail_inbox/run', {}, 120)
+        except urllib.error.HTTPError as e:
+            return 'refused (HTTP %s)' % e.code, True
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return 'could not reach the mail checker (%s)' % type(e).__name__, True
+        return '%s: %s (mode %s)' % ((r or {}).get('plugin'), 'ok' if (r or {}).get('ok') else 'failed', (r or {}).get('mode')), not (r or {}).get('ok')
+
+    GIFT_NOTE = 'family_gift_ideas'
+
+    def t_gift_read(self, key, a):
+        text = self.app.adb.note_get(self.GIFT_NOTE)
+        return (text if text else 'no gift ideas yet')[:12000], False
+
+    def t_gift_append(self, key, a):
+        line = re.sub(r'\s+', ' ', str(a.get('text') or '')).strip()[:1000]
+        if not line:
+            return 'text is required', True
+        cur = self.app.adb.note_get(self.GIFT_NOTE) or ''
+        if len(cur) > 100000:
+            return 'the note is full', True
+        self.app.adb.note_set(self.GIFT_NOTE, cur + ('' if not cur or cur.endswith('\n') else '\n') + '%s %s\n' % (self._day(), line))
+        return 'saved', False
