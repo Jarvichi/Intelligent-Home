@@ -1,5 +1,5 @@
 name: "Intelligent Home - Assistant - Personas"
-version: "0.60.0"
+version: "0.61.0"
 slug: ih_assistant
 image: "ghcr.io/jarvichi/{arch}-ih_assistant"
 description: "Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins, and sends replies written elsewhere. Every persona has its own separate datastore. DRY-RUN by default."
@@ -55,6 +55,10 @@ options:
   brain_token: ""
   inbox_add_token: ""
   brain_persona_token: ""
+  email_token: ""
+  email_enabled: []
+  serper_key: ""
+  health_token: ""
   diary_past_days: 7
   diary_ahead_days: 14
   hearth:
@@ -108,6 +112,13 @@ schema:
   brain_token: password?
   inbox_add_token: password?
   brain_persona_token: password?
+  email_url: str?
+  email_token: password?
+  email_enabled:
+    - str?
+  serper_key: password?
+  health_url: str?
+  health_token: password?
   diary_past_days: int(0,365)?
   diary_ahead_days: int(0,365)?
   hearth:
