@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-12-21
+- **Cooking page redesign** (task #632): three tabs, Plan / Recipes / Shopping. Plan: seven day cards with the full meal name; tap a day for a picker (Leftovers, Takeaway, Eating out, Freestyle, Clear day, recipe search and tiles) instead of dropdowns; Save week, Reload, Fill usual week, Save as usual week and a "Next: shopping" link. Shopping: weekly staples switches, Preview list and Add to shopping list. Recipes tab unchanged. Phone shows a list, wide screens a week grid. Page only; no API, option or safety change (editing still needs plan editing on, shopping adds stay dry-run until live, 2-hour hold unchanged).
+
 ## [0.12.1] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
