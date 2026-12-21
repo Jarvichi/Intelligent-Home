@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.64.1] - 2026-12-21
+- Toolbox calls are logged: one line per tool call with the persona, tool name and ok/FAILED (never the arguments), and a voice note logs its status, length, voice and delivery. So a voice note or a failing tool can be seen in the add-on log.
+
 ## [0.64.0] - 2026-12-21
 - Clara-only toolbox tools (task #737): `check_mail` (runs the ih_jobs `mail_inbox` plugin; new options `jobs_url`, `jobs_token`), `gift_read` and `gift_append` (the family gift-ideas note, kept in the add-on database; import it once with `POST /persona/clara/note` style import or the cutover helper). Replaces the Pi-side mail, gift-ideas and `private_brain.py` access for Clara.
 
