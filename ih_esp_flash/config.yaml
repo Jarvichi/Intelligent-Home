@@ -1,0 +1,31 @@
+name: "Intelligent Home - ESP Flash"
+version: "0.1.0"
+slug: ih_esp_flash
+image: "ghcr.io/jarvichi/{arch}-ih_esp_flash"
+description: "Flashes ESP32 boards (C6, S3) over USB with esptool: pick a board and a firmware file, the add-on checks the chip, saves the old flash, then writes. Flashing is off until USB access is switched on for this add-on."
+arch:
+  - aarch64
+  - amd64
+startup: application
+# auto_update is a Supervisor setting: turn it on after install (see DOCS.md).
+boot: auto
+watchdog: http://[HOST]:[PORT:8890]/healthz
+init: false
+ingress: true
+ingress_port: 8891
+panel_title: "IH · ESP Flash"
+panel_icon: mdi:chip
+panel_admin: true
+# No `devices:` and no `usb: true` in 0.1.0: the add-on cannot see any serial port.
+ports:
+  8890/tcp: 8890
+ports_description:
+  8890/tcp: "Health and API (/healthz open; /api/* needs the bearer api_token)"
+options:
+  api_token: ""
+  flashing_enabled: false
+  backup_size_mb: 4
+schema:
+  api_token: password
+  flashing_enabled: bool
+  backup_size_mb: int(1,32)
