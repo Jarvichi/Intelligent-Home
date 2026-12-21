@@ -122,6 +122,19 @@ class T(unittest.TestCase):
         self.assertEqual(self.call(tb, 'clara', 'gift_append', {'text': 'Socks for Dad'}), ('saved', False))
         self.assertIn('Socks for Dad', self.call(tb, 'clara', 'gift_read', {})[0])
 
+    def test_hearth_house_chat_gets_a_smaller_toolbox(self):
+        names = {x['name'] for x in M.tools_for('hearth_rob')}
+        self.assertTrue({'where_is', 'system_status', 'handoff', 'shop_add', 'brain_search', 'send_message'} <= names)
+        for banned in ('send_email', 'send_voice_note', 'calendar_add', 'calendar_delete', 'tell_assistant', 'gift_read', 'check_mail', 'phone_lookup'):
+            self.assertNotIn(banned, names)
+        self.assertIn('send_email', {x['name'] for x in M.tools_for('rob')})
+
+    def test_hearth_prompt_names_the_person_and_house_role(self):
+        import mcp_prompt
+        s = mcp_prompt.setup('hearth_claire')
+        self.assertIn('This chat is with Claire only', s); self.assertIn('YOU ARE HEARTH', mcp_prompt.header('hearth_claire', 'x'))
+        self.assertNotIn('HEARTH (the house', mcp_prompt.setup('rob'))
+
 
 if __name__ == '__main__':
     unittest.main()

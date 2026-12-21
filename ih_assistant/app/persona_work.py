@@ -12,6 +12,7 @@ import mcp_prompt
 
 MODEL = 'sonnet'
 SPEC = {'clara': 'clara/assistant-spec.md', 'rob': 'process/house-bot-private-chats.md', 'claire': 'process/house-bot-private-chats.md'}
+HOUSE_SPEC = 'process/hearth-assistant-spec.md'
 SHARED_NOTE, SHARED_MAX, SPEC_MAX = 'process/assistants-notice-and-database.md', 3000, 9000
 PERSONA_MAX_AGE_S = 6 * 3600
 COMPACT_AT, COMPACT_IDLE_S = 100000, 20 * 60
@@ -89,16 +90,17 @@ class Work:
         now = self.app.clock()
         if c and now - c['at'] < PERSONA_MAX_AGE_S:
             return c['text']
-        if key not in SPEC:
+        spec_path = SPEC.get(key) or (HOUSE_SPEC if key.startswith('hearth_') else None)
+        if not spec_path:
             return ''
         tb = self.app.toolbox
-        spec, e1 = tb._brain('brain_read', {'path': SPEC[key]})
+        spec, e1 = tb._brain('brain_read', {'path': spec_path})
         shared, e2 = tb._brain('brain_read', {'path': SHARED_NOTE})
         head = self.app.note_read(key, 'head')[1].get('text') or ''
         tail = self.app.note_read(key, 'tail')[1].get('text') or ''
         if e1 or len(spec) < 200 or len(head) < 200:    # a failed read must not wipe a good persona
             return c['text'] if c else ''
-        text = mcp_prompt.header(key, SPEC[key]) + mcp_prompt.rules_block(spec[:SPEC_MAX], head, tail, shared[:SHARED_MAX] if not e2 and len(shared) > 200 else '', SHARED_NOTE)
+        text = mcp_prompt.header(key, spec_path) + mcp_prompt.rules_block(spec[:SPEC_MAX], head, tail, shared[:SHARED_MAX] if not e2 and len(shared) > 200 else '', SHARED_NOTE)
         self.persona_cache[key] = {'at': now, 'text': text}
         return text
 

@@ -75,8 +75,21 @@ ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS))   # a too
 TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 
 
+# Hearth oversees the house for every household member (task #738): one chat per person, keys hearth_<person>. A smaller toolbox: house status,
+# lookups, reminders, shopping, handoff. No email, no voice notes, no calendar writes, no gift/mail tools, no other assistants.
+HOUSE_PREFIX = 'hearth_'
+HOUSE_TOOLS = {'send_message', 'ask_question', 'weather', 'data_topics', 'data_lookup', 'where_am_i', 'where_is', 'calendar_list', 'remind_set', 'remind_list', 'remind_cancel',
+               'note_read', 'note_append', 'brain_search', 'brain_read', 'brain_inbox_add', 'handoff', 'handoff_done', 'shop_add', 'system_status', 'speak_aloud',
+               'diary_read', 'read_attachment', 'calibration_asked'}
+
+
+def is_house(key):
+    return str(key).startswith(HOUSE_PREFIX)
+
+
 def tools_for(key):
-    return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS if key in ALLOWED.get(n, {key})]
+    return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS
+            if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))]
 
 
 class Toolbox(mcp_extra.ExtraTools):

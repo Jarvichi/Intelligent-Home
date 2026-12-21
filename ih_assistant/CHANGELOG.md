@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.65.0] - 2026-12-21
+- Hearth as a house chat per person (task #738). Personas whose key starts with `hearth_` (hearth_andrew, hearth_rob, hearth_claire; each configured with the House Bot token and that person's user id) get the house-overseer prompt (brain note `process/hearth-assistant-spec`) and a smaller toolbox: house status, where is, weather, data, reminders, shopping, brain, handoff, notes. No email, voice notes, calendar writes, mail, gift or assistant-to-assistant tools. No new gateway: each chat reuses the single-person machinery, so a household member only ever sees their own chat. Tests in `tests/test_mcp_extra.py`.
+
 ## [0.64.1] - 2026-12-21
 - Toolbox calls are logged: one line per tool call with the persona, tool name and ok/FAILED (never the arguments), and a voice note logs its status, length, voice and delivery. So a voice note or a failing tool can be seen in the add-on log.
 
