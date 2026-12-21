@@ -1,5 +1,8 @@
 # Changelog
 
+## [2.0.7] - 2026-12-22
+- **Import of the old logger's data (task #727, part 1).** The add-on already logs signal (every 5 s), motion, door and lock cues and labels in its own database. New: on start, if a copy of the old stand-alone logger database exists at `/share/ih_where/rssi.db` (env `IHWH_IMPORT_DB` overrides the path), its signal, cue and label rows are copied in once. The old file is opened read-only and never changed. Rows already present are skipped, and signal and cue rows at or after this add-on's own first signal row are skipped so the same time is never counted twice. A file already imported (same name, size and time) is not read again. New table `legacy_import` records each import. The old logger can keep running until you retire it. Tests: copy, repeat, overlap cut, read-only, missing file.
+
 ## [2.0.6] - 2026-12-21
 - **Weaker model-only seed** (task 729, Andrew 20 Dec: Claire shown in a room with no board while in the bedroom). After a restart, reset or arrival the first signal report seeds the belief. The seed now keeps only rooms with training data, caps the top room at 0.6 (`SEED_CAP`) and gives the rest to trained rooms next to it so the first movement event can correct it, and the answer shows as weak ("unsure") until movement confirms it. Tests: cap, a strong signal for a room with no board cannot win, seeded answer is never 'likely'.
 
