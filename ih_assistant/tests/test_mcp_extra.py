@@ -112,6 +112,16 @@ class T(unittest.TestCase):
         self.assertFalse(err); self.assertEqual(self.sent[0][2]['speaker'], 'kitchen')
         self.assertTrue(self.call(tb, 'rob', 'speak_aloud', {'speaker': 'attic', 'text': 'x'})[1])
 
+    def test_clara_only_mail_and_gifts(self):
+        tb = self.box(jobs_url='http://jobs.test', jobs_token='jt')
+        self.assertTrue(self.call(tb, 'rob', 'check_mail', {})[1])
+        self.answers.append({'plugin': 'mail_inbox', 'ok': True, 'mode': 'live'})
+        self.assertEqual(self.call(tb, 'clara', 'check_mail', {}), ('mail_inbox: ok (mode live)', False))
+        self.assertEqual(self.sent[0][0], 'http://jobs.test/plugin/mail_inbox/run')
+        self.assertTrue(self.call(tb, 'claire', 'gift_append', {'text': 'x'})[1])
+        self.assertEqual(self.call(tb, 'clara', 'gift_append', {'text': 'Socks for Dad'}), ('saved', False))
+        self.assertIn('Socks for Dad', self.call(tb, 'clara', 'gift_read', {})[0])
+
 
 if __name__ == '__main__':
     unittest.main()
