@@ -117,6 +117,7 @@ class Toolbox(mcp_extra.ExtraTools):
         except Exception as e:                                # a tool never takes the server down
             self.app.log('persona %s: tool %s failed (%s)' % (key, name, type(e).__name__))
             return self._res('the tool failed (%s)' % type(e).__name__, True)
+        self.app.log('persona %s: tool %s %s' % (key, name, 'FAILED' if err else 'ok'))   # name and outcome only, never the arguments
         if isinstance(text, dict):                            # a tool that returns its own content (a picture)
             return text
         return self._res(text, err)
@@ -306,4 +307,5 @@ class Toolbox(mcp_extra.ExtraTools):
                 break
             self.app.sleep(3) if hasattr(self.app, 'sleep') else None
         ok = res.get('status') in ('spoken', 'dry', 'sent')
+        self.app.log('persona %s: voice note %s (%d chars, voice %s, delivery %s)' % (key, res.get('status'), len(text), res.get('voice'), res.get('delivery')))
         return json.dumps({k: res.get(k) for k in ('status', 'reason', 'voice', 'delivery', 'detail') if k in res}), not ok
