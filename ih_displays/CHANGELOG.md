@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.1] - 2026-12-21
+- An unplugged or offline robot (vacuum or mower unavailable in Home Assistant) no longer makes the alert and task feeds report `complete: false`, so the display no longer says "Alert sources unavailable" / "Some task sources unavailable". The robot's own task row still says "is offline". Unknown states and a missing robot still count as incomplete. Tests added.
+
 ## [0.16.0] - 2026-12-18
 - Dashboard generator `sections_view`: a view of headed sections whose cards come from the config (tile, gauge, history graph, markdown, table, or any other card as raw config). This covers the admin tech pages (health, robots, network, backups, rates, bulbs). Entity ids, titles and layout all come from the config; checked against the old robots view, which it reproduces exactly. Build and preview only, no deploy. Tests added.
 
