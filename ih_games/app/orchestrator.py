@@ -244,6 +244,8 @@ def run(ctx, now=None):
         else:
             tmpl = rnd.choice(PLAYFUL if p.get("voice") == "playful" else TEMPLATES[kind])
         msg_text = tmpl.format(game=game, events_summary=summary_str)
+        if all(e.get("kind") == "achievements_left" for e in valid_events):   # complete line already ("3 achievements left: ...")
+            msg_text = valid_events[-1].get("text") or msg_text
         last_ev_dt = _dt(valid_events[-1]["time"])
         age_min, when = None, ""
         try:
