@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.52.1] - 2026-12-21
+- Standard failure logging (task #674): the log helper `ihlib/log.py` is updated to the shared version, and the failure lines in main.py (forward to a child, push to the Intelligent Home add-on, scheduler start) and jobs/common.py (saving a published value) now use `ihlog.report`: error type AND reason, secret option values scrubbed. The start-up line uses `ihlog.startup`. Other `type(e).__name__` lines in plugins are still to do (later slices). Tested with a unit test; the live add-on was not tested (needs update and restart after merge).
+
 ## [0.52.0] - 2026-12-20
 - property_alert: `user_id` may now hold several Discord ids, separated by commas and/or spaces (`"111, 222"`; a JSON list also works; a single id works as before; non-numeric entries are ignored). Every new-listing alert and the "and N more" summary goes to every recipient. Guarantees kept: a listing is marked sent BEFORE any DM; it goes back to pending only if the DM failed for ALL recipients; if some got it, it stays sent (never resent to those who already have it, the others miss that one alert) and a count-only line is logged. Dry mode logs only. Logs hold counts only, never ids or addresses. New optional setting `channel_id`: when set, each alert (and the summary) is ONE post in that Discord channel starting with an @-mention of every id in `user_id`; empty = DM each id as before. A failed post puts the listing back to pending; a good one keeps it sent. No Jobs page change was needed (the page does not edit `user_id`; it is a plugin setting in `plugins[].settings`). Tested with fakes (two recipients, one failing, all failing, summary, dry, spaces/commas).
 
