@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.67.0] - 2026-12-22
+- The assistants get into the season by themselves. From 1 December to 1 January (both days included) and from 25 to 31 October, the persona prompt carries one extra line asking for a light festive touch in the persona's own voice, within its emoji and GIF limits, and never in anything serious or urgent. Dates follow the `timezone` option. Prompt only: no extra messages, no change to caps, levels or quiet hours; fixed texts sent without a model are unchanged. New option `seasonal` (default true). New `app/seasons.py`; tests in `tests/test_seasons.py`.
+
 ## [0.66.3] - 2026-12-22
 - No awkward silence on the house speakers (Andrew 22 Dec): when `speak_aloud` has to render a new clip it asks ih_speaker to play the ready-made "One moment" first. ih_speaker would play it even for a clip it already has, so the assistant first asks with a dry `/prepare` (renders and plays nothing); a cached, blocked or unanswered question means no filler. Test in `tests/test_mcp_extra.py`.
 

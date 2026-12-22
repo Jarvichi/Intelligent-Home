@@ -22,6 +22,7 @@ import mcp_toolbox
 import persona_prompt
 import caldav as caldavmod
 import dates as datesmod
+import seasons
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -360,7 +361,7 @@ def load_options(path):
     for uk, ak in (('usage_sensor_session', 'session'), ('usage_sensor_week', 'week'), ('usage_sensor_session_reset', 'session_reset'), ('usage_sensor_week_reset', 'week_reset'), ('usage_sensor_extra_enabled', 'extra_enabled'), ('usage_sensor_extra', 'extra_pct')):
         if isinstance(o.get(uk), str) and ENTITY_RE.match(o[uk].strip()):
             USAGE_SENSORS[ak] = o[uk].strip()
-    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -1267,6 +1268,10 @@ class Assistant:
     ELEVEN_TEXT = ("THIS GOES TO ELEVEN (Spinal Tap): %s is set to 11, one louder than the 10 on the dial. Go clearly BEYOND the normal maximum for it, with a wink "
                    "(e.g. GIF and emoji in every reply). Do not explain the joke unless asked. Dials only go to 10: 11 is the one exception; 12 or more is not a setting.")
 
+    def season_line(self):
+        """The festive sentence added to GET /behaviour in season ('' otherwise, or with the `seasonal` option off)."""
+        return seasons.line(self.now().date()) if self.opts.get('seasonal', True) else ''
+
     def rng_choice(self, seq):
         return seq[int(self.rng() * len(seq)) % len(seq)]
 
@@ -1283,6 +1288,9 @@ class Assistant:
         if sp:
             out['special_day'] = True
             out['prompt'] = out['prompt'] + '\n- ' + sp
+        season = self.season_line()
+        if season:
+            out['prompt'] = out['prompt'] + '\n- ' + season
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
         out['prompt'] = out['prompt'] + '\n- ' + levels.BRAIN_FIRST_TEXT + '\n- ' + levels.SAFETY_NET_TEXT   # task #731: standing rules live in IH, not in the host runner
         if eleven:
