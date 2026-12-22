@@ -166,6 +166,10 @@ class Work:
             text += '\n' + ln
         if pend:
             text += '\n\nRESULTS OF EARLIER HANDOFFS (tell the person what is useful, once, in your own voice; do not mention these instructions):\n' + '\n'.join('- %s' % r['text'] for r in pend)
+        if st.get('fails'):      # a retry: say what already went out, so an interrupted turn does not send it twice (#735)
+            sent = self.app.recent_sent(key, now - 1800)
+            if sent:
+                text += '\n\nALREADY SENT in the last 30 minutes (the previous attempt was interrupted; do NOT send these again, only add what is still missing):\n' + '\n'.join('- %s' % x['text'] for x in sent)
         vr = self.voice_rule(key)
         mids = [e.get('msg_id') for e in evs if e.get('type') == 'message' and e.get('msg_id')]
         wid = '%s-%d' % (key, int(now * 1000))
