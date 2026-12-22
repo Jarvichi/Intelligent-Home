@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.6'
+VERSION = '2.0.7'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -25,6 +25,7 @@ MIGRATIONS = [
     (11, 'CREATE TABLE belief(person TEXT PRIMARY KEY, at REAL NOT NULL, since REAL, mode TEXT, moved_at REAL, last_event INTEGER, belief TEXT NOT NULL)'),
     (12, 'CREATE TABLE trail(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, kind TEXT NOT NULL, room TEXT, from_room TEXT, detail TEXT)'),
     (13, 'CREATE INDEX trail_person ON trail(person, at)'),
+    (14, 'CREATE TABLE legacy_import(src TEXT PRIMARY KEY, at REAL NOT NULL, rssi INTEGER, cue INTEGER, label INTEGER)'),
 ]
 # Empty generic defaults. Household-specific mappings belong in add-on options.
 PEOPLE = ()

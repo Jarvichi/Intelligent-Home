@@ -319,3 +319,54 @@ class EngineUsesPredictor(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LegacyImport(unittest.TestCase):
+    """2.0.6: one-off, repeatable copy of the old stand-alone logger database."""
+    def old_db(self, rssi=(), cue=(), label=()):
+        import sqlite3
+        p = os.path.join(tempfile.mkdtemp(), 'rssi.db')
+        c = sqlite3.connect(p)
+        c.executescript('create table rssi(ts real, board text, who text, dbm real); create table cue(ts real, entity text, state text); create table label(ts real, person text, room text, note text);')
+        c.executemany('insert into rssi values(?,?,?,?)', rssi)
+        c.executemany('insert into cue values(?,?,?)', cue)
+        c.executemany('insert into label values(?,?,?,?)', label)
+        c.commit(); c.close()
+        return p
+
+    def count(self, db, t):
+        return db.query('SELECT COUNT(*) FROM %s' % t)[0][0]
+
+    def test_copies_all_three_tables(self):
+        p = self.old_db([(100.0, 'b1', 'pa_phone', -60.0), (105.0, 'b2', 'pa_phone', -70.0)], [(101.0, 'binary_sensor.x_motion', 'on')], [(102.0, 'person_a', 'kitchen', 'n')])
+        db, t = make()
+        self.assertEqual(t.import_legacy(p), {'rssi': 2, 'cue': 1, 'label': 1})
+        self.assertEqual((self.count(db, 'rssi'), self.count(db, 'cue'), self.count(db, 'label')), (2, 1, 1))
+        self.assertEqual(t.labels()[0]['room'], 'kitchen')
+
+    def test_second_run_adds_nothing_even_when_forced(self):
+        p = self.old_db([(100.0, 'b1', 'pa_phone', -60.0)], [], [(102.0, 'person_a', 'kitchen', '')])
+        db, t = make()
+        t.import_legacy(p)
+        self.assertIsNone(t.import_legacy(p))
+        self.assertEqual(t.import_legacy(p, force=True), {'rssi': 0, 'cue': 0, 'label': 0})
+        self.assertEqual((self.count(db, 'rssi'), self.count(db, 'label')), (1, 1))
+
+    def test_rows_from_the_addons_own_logging_period_are_skipped(self):
+        p = self.old_db([(100.0, 'b1', 'pa_phone', -60.0), (200.0, 'b1', 'pa_phone', -61.0), (300.0, 'b1', 'pa_phone', -62.0)], [(150.0, 'binary_sensor.x_motion', 'on'), (250.0, 'binary_sensor.x_motion', 'off')])
+        db, t = make()
+        with db.tx() as con:
+            con.execute('INSERT INTO rssi VALUES(?,?,?,?)', (200.0, 'b1', 'pa_phone', -50.0))
+        self.assertEqual(t.import_legacy(p), {'rssi': 1, 'cue': 1, 'label': 0})
+        self.assertEqual(sorted(r[0] for r in db.query('SELECT ts FROM rssi')), [100.0, 200.0])
+
+    def test_missing_file_is_not_an_error(self):
+        _db, t = make()
+        self.assertIsNone(t.import_legacy('/nonexistent/rssi.db'))
+
+    def test_old_file_is_not_changed(self):
+        p = self.old_db([(100.0, 'b1', 'pa_phone', -60.0)])
+        before = open(p, 'rb').read()
+        _db, t = make()
+        t.import_legacy(p)
+        self.assertEqual(open(p, 'rb').read(), before)
