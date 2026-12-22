@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.53.0] - 2026-12-21
+- One Jobs page (task #678): the job detail now shows **Last success** (time and mode), **Running as** (what is really running, with a note when the setting and the running mode differ) and, for plugins, a **Make live / Make test** button (two taps to confirm) plus **Undo last mode change**. NEW ACCESS: `hassio_api: true`. It is used only for `/addons/self/info`, `/addons/self/options` and `/addons/self/restart`, so only this add-on's own options are read or written and only this add-on restarts. Before each change the old options go to a private file (`mode_backup.json`, mode 600, in the add-on data folder) and Undo puts them back. Options are never returned to the browser. New route `POST /api/job-mode` `{name, live}` or `{undo:true}`. Built-in jobs and the child add-ons are not switchable here. Tested with a fake Supervisor (change, no-op, unknown name, bad input, failure, undo); not tested against the real Supervisor or a real restart.
+
 ## [0.52.1] - 2026-12-21
 - Standard failure logging (task #674): the log helper `ihlib/log.py` is updated to the shared version, and the failure lines in main.py (forward to a child, push to the Intelligent Home add-on, scheduler start) and jobs/common.py (saving a published value) now use `ihlog.report`: error type AND reason, secret option values scrubbed. The start-up line uses `ihlog.startup`. Other `type(e).__name__` lines in plugins are still to do (later slices). Tested with a unit test; the live add-on was not tested (needs update and restart after merge).
 
