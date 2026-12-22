@@ -255,6 +255,23 @@ class Delivery(unittest.TestCase):
         self.assertEqual(make(dc, ha=ha)[0].speak(vreq())['status'], 'fallback')
         self.assertEqual(dc.sent, [])
 
+    def test_each_persona_sends_from_its_own_bot(self):
+        dc = FakeDiscord()
+        s = make(dc, discord_tokens=['hearth=tok-hearth', 'cara=tok-cara'])[0]
+        self.assertEqual(s.speak(vreq(persona='hearth'))['status'], 'sent')
+        self.assertEqual(s.speak(vreq(persona='cara'))['status'], 'sent')
+        self.assertEqual([x[1] for x in dc.sent if x[0] == 'voice'], ['tok-hearth', 'tok-cara'])   # not the shared tok-secret
+
+    def test_persona_without_its_own_bot_uses_the_shared_token(self):
+        dc = FakeDiscord()
+        make(dc, discord_tokens=['cara=tok-cara'])[0].speak(vreq(persona='hearth'))
+        self.assertEqual([x[1] for x in dc.sent if x[0] == 'voice'], ['tok-secret'])
+
+    def test_persona_token_alone_is_enough(self):
+        dc = FakeDiscord()
+        r = make(dc, discord_token='', discord_tokens=['hearth=tok-hearth'])[0].speak(vreq())
+        self.assertEqual(r['status'], 'sent')
+
     def test_missing_token_is_an_error(self):
         dc = FakeDiscord()
         r = make(dc, discord_token='')[0].speak(vreq())
