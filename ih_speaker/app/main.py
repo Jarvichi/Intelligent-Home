@@ -15,9 +15,10 @@ from ihlib.ha import HA           # noqa: E402
 import cache as cachelib          # noqa: E402
 import speaker as sp              # noqa: E402
 import ui_server                  # noqa: E402
+import voice                      # noqa: E402
 from ihlib import db as ihdb     # noqa: E402
 
-VERSION = '0.5.0'
+VERSION = '0.6.1'
 MAX_BODY = 8192
 DATA = os.environ.get('IHS_DATA', '/data')
 
@@ -96,14 +97,20 @@ def make_handler(spk):
             if not tok or not spk.cache or exp < time.time() or not hmac.compare_digest(sig, sp.sign_clip(tok, cid, exp)):
                 return self._send(404, {'ok': False})
             row = spk.cache.by_id(cid)
-            if not row or name != '%d.%s' % (cid, row['ext']):
+            ext = spk.clip_ext(row) if row else ''
+            if not row or name != '%d.%s' % (cid, ext):
                 return self._send(404, {'ok': False})
             try:
                 data = spk.cache.read(row)
+                if ext != row['ext']:
+                    data = voice.to_speaker_flac(data)
             except OSError:
                 return self._send(404, {'ok': False})
+            except voice.VoiceError as e:
+                spk.log('clip conversion failed', clip=cid, error=str(e))
+                return self._send(500, {'ok': False, 'why': 'could not convert the clip'})
             self.send_response(200)
-            self.send_header('Content-Type', cachelib.MIME.get(row['ext'], 'audio/mpeg'))
+            self.send_header('Content-Type', cachelib.MIME.get(ext, 'audio/mpeg'))
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
