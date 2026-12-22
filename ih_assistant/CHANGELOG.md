@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.66.2] - 2026-12-22
+- A chosen voice now applies on the house speakers too (Andrew 22 Dec): `speak_aloud` sends the person's `set_voice` pick, the same as voice notes; without a pick the assistant's default voice is used as before. Test in `tests/test_mcp_extra.py`.
+
 ## [0.66.1] - 2026-12-22
 - A library of 19 voices to choose from (Andrew 22 Dec). High quality, listed first and recommended: cori, lessac, ljspeech, ryan, jarvis, colin, mei. Medium quality, marked as such, offered only if asked: picard, kusal, fortune and nine game-character voices (brimstone, clove, iso, neon, phoenix, raze, skye, tejo, yoru). The prompt tells the assistant to steer people to the high ones. alba, amy and northern are not offered; they stay as the assistants' defaults. All the new voices are installed in /share/piper and listed in ih_speaker's `voices`. Kokoro stays off (too slow).
 

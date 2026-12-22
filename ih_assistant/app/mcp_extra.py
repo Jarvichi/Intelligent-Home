@@ -254,7 +254,7 @@ class ExtraTools:
         text = str(a.get('text') or '').strip()[:500]
         if not text:
             return 'text is required', True
-        body = {'text': text, 'persona': key, 'speaker': sp, 'voice': key, 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': not self.app.is_live(key)}
+        body = {'text': text, 'persona': key, 'speaker': sp, 'voice': self.chosen_voice(key) or key, 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': not self.app.is_live(key)}
         try:
             code, res = self._post_json(url, tok, '/speak', body, 150)
         except urllib.error.HTTPError as e:
@@ -389,4 +389,4 @@ class ExtraTools:
         doc = self._voice_doc(); doc[key] = {'voice': name, 'voice_id': cat[name][0], 'day': self._day()}
         self.app.adb.write_doc('toolbox', 'voice_choice', doc)
         self.app.log('persona %s: voice set to %s' % (key, name))
-        return 'saved: your voice notes now use %s' % name, False
+        return 'saved: your voice notes and what you say on the house speakers now use %s' % name, False
