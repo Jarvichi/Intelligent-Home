@@ -366,6 +366,8 @@
     $('view-overview').hidden = which !== 'overview';
     $('view-plan').hidden = which !== 'plan';
     $('view-train').hidden = which !== 'train';
+    $('view-replay').hidden = which !== 'replay';
+    $('tab-replay').setAttribute('aria-selected', String(which === 'replay'));
     $('tab-train').setAttribute('aria-selected', String(which === 'train'));
     $('tab-overview').setAttribute('aria-selected', String(which === 'overview'));
     $('tab-plan').setAttribute('aria-selected', String(which === 'plan'));
@@ -375,6 +377,7 @@
   $('tab-overview').addEventListener('click', () => tab('overview'));
   $('tab-plan').addEventListener('click', () => tab('plan'));
   $('tab-train').addEventListener('click', () => tab('train'));
+  $('tab-replay').addEventListener('click', () => tab('replay'));
 
   async function load() {
     try {
