@@ -258,13 +258,18 @@ class Speaker:
                 self.log('cache store failed', error=type(e).__name__)
         return row, data, False
 
+    @staticmethod
+    def clip_ext(row):
+        """The format a speaker is given: the stored one, or FLAC when the stored clip is too large for pyatv to start."""
+        return 'flac' if row['size'] > voice.SPEAKER_SAFE_BYTES else row['ext']
+
     def clip_url(self, row, ttl=URL_TTL_S):
         """Signed link a speaker can fetch (needs base_url and api_token). '' when it cannot be made."""
         base, tok = self.cfg['base_url'], self.cfg['api_token']
         if not base or not tok or not row:
             return ''
         exp = int(self.clock()) + ttl
-        return '%s/clip/%d.%s?exp=%d&sig=%s' % (base, row['id'], row['ext'], exp, sign_clip(tok, row['id'], exp))
+        return '%s/clip/%d.%s?exp=%d&sig=%s' % (base, row['id'], self.clip_ext(row), exp, sign_clip(tok, row['id'], exp))
 
     def seed(self, voice_id='', engine=''):
         """Make the pinned filler phrases for one voice (those not yet cached). -> number made. Plays nothing."""
