@@ -298,13 +298,17 @@ class Toolbox(mcp_extra.ExtraTools):
         return self._out(*self.api('POST', '/persona/%s/calibration_asked' % key, {'setting': str(a.get('setting') or '')}), 'noted')
 
     def t_send_voice_note(self, key, a):
-        url, tok = self.app.opts.get('speaker_url'), self.app.opts.get('speaker_token')
-        if not url or not tok:
-            return 'voice notes are not set up (speaker option missing)', True
         text = str(a.get('text') or '').strip()[:500]
         if not text:
             return 'text is required', True
-        body = {'text': text, 'persona': key, 'voice': key, 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': not self.app.is_live(key),
+        return self._voice_out(key, text, self.chosen_voice(key) or key)
+
+    def _voice_out(self, key, text, voice, label='voice note'):
+        """Render `text` in `voice` and send it as a Discord voice message from the persona's own bot. -> (answer, is_error)."""
+        url, tok = self.app.opts.get('speaker_url'), self.app.opts.get('speaker_token')
+        if not url or not tok:
+            return 'voice notes are not set up (speaker option missing)', True
+        body = {'text': text, 'persona': key, 'voice': voice, 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': not self.app.is_live(key),
                 'discord_user': VOICE_PERSONAS[key], 'to': 'discord'}
         req = urllib.request.Request(url + '/speak', data=json.dumps(body).encode(), headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
         res = {}
@@ -320,5 +324,5 @@ class Toolbox(mcp_extra.ExtraTools):
                 break
             self.app.sleep(3) if hasattr(self.app, 'sleep') else None
         ok = res.get('status') in ('spoken', 'dry', 'sent')
-        self.app.log('persona %s: voice note %s (%d chars, voice %s, delivery %s)' % (key, res.get('status'), len(text), res.get('voice'), res.get('delivery')))
+        self.app.log('persona %s: %s %s (%d chars, voice %s, delivery %s)' % (key, label, res.get('status'), len(text), res.get('voice'), res.get('delivery')))
         return json.dumps({k: res.get(k) for k in ('status', 'reason', 'voice', 'delivery', 'detail') if k in res}), not ok
