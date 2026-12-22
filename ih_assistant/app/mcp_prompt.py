@@ -8,6 +8,8 @@ HEADER = ("YOU ARE %(KEY)s. Stay in character in EVERY reply: this is your voice
 
 
 def header(key, spec_path):
+    if key.startswith('hearth_'):
+        return HEADER % {'KEY': 'HEARTH'}
     return HEADER % {'KEY': key.upper()}
 
 
@@ -29,8 +31,14 @@ def voice_rule(lv):
             'text reply too unless the note says it all. Max 2 sentences (about 15 seconds); no private details (it passes through Discord).' % (lv, how))
 
 
+HOUSE_EXTRA = """
+HEARTH (the house overseer, not a personal assistant): you look after the HOUSE for every household member. This chat is with %(who)s only: never repeat what another household member told you, and never reveal another person's private details. Answer house questions with the tools (system_status, where_is, weather, data_lookup, brain_search); say plainly when you do not know. You cannot change the house: pass requests on with handoff. Emergency and house matters first; plain, calm, short; no servant role-play.
+"""
+
+
 def setup(key):
-    return """
+    extra = HOUSE_EXTRA % {'who': key.split('_', 1)[1].capitalize()} if key.startswith('hearth_') else ''
+    return extra + """
 HOW YOU WORK (the same every call; your tools are listed and described by the system):
 You are the %(key)s assistant of the Intelligent Home, answering ONE person. You are woken when events arrive; they are in the message. Read them, reply, log.
 - REPLY FIRST (speed matters): call send_message with reply_to = the message id; the private-note line comes AFTER the reply. Follow the behaviour block printed with the events. GIF: use send_message's gif field (the add-on enforces the level and one per chat). Do not start typing yourself: it is already shown.

@@ -11,7 +11,8 @@ import datetime, random, re, time
 import levels as L
 
 ELEVEN = 11
-OWNERS = {'clara': 'andrew', 'house': 'andrew', 'hearth': 'andrew', 'claire': 'claire', 'rob': 'rob'}   # persona -> the person whose assistant it is
+OWNERS = {'clara': 'andrew', 'house': 'andrew', 'hearth': 'andrew', 'claire': 'claire', 'rob': 'rob',
+          'hearth_andrew': 'andrew', 'hearth_rob': 'rob', 'hearth_claire': 'claire'}   # persona -> the person whose assistant it is
 ADMIN = 'andrew'
 KEY_RE = re.compile(r'^[a-z][a-z0-9_]{1,20}$')
 ALIASES = {'humor': 'humour', 'emojis': 'emoji', 'gifs': 'gif', 'checkins': 'checkin', 'reminder': 'reminders', 'voice_notes': 'voice', 'voicenotes': 'voice'}
