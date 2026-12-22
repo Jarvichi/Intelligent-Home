@@ -144,6 +144,7 @@ class T(unittest.TestCase):
         self.assertFalse(self.call(tb, 'claire', 'voice_sample', {'voice': 'alba'})[1])
         self.assertEqual(self.sent[-1][2]['voice'], 'en_GB-alba-medium')
         self.assertTrue(self.call(tb, 'claire', 'voice_sample', {'voice': 'nobody'})[1])
+        self.assertIn('picard: Captain Picard', txt)
         self.assertEqual(self.call(tb, 'claire', 'set_voice', {'voice': 'jarvis'}), ('saved: your voice notes now use jarvis', False))
         self.assertIn('(yours now)', self.call(tb, 'claire', 'list_voices', {})[0])
         self.answers.append({'status': 'sent'})

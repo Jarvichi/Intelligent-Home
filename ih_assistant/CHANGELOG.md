@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.66.1] - 2026-12-22
+- The voice catalog gains `picard` (Captain Picard style, formal and dramatic), already installed in ih_speaker.
+
 ## [0.66.0] - 2026-12-22
 - Choosing a voice (Andrew 22 Dec). New tools for Clara, Rob and Claire: `list_voices` (alba, amy, northern, jarvis with a short description), `voice_sample` (one short Discord voice sample in a named voice, from the assistant's own bot; at most 4 an hour), `set_voice` (remembers the person's pick). Voice notes then use the chosen voice instead of the assistant's default. The prompt tells the assistant to list, offer samples and remember. New voices are added to `VOICE_CATALOG` once ih_speaker has the voice file and a `voices` entry. Tests in `tests/test_mcp_extra.py`.
 

@@ -22,6 +22,7 @@ VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, what it sou
     ('amy', 'en_US-amy-medium', 'American female, friendly'),
     ('northern', 'en_GB-northern_english_male-medium', 'northern English male, relaxed'),
     ('jarvis', 'en_gb-jarvis-high', 'British male, deep and calm'),
+    ('picard', 'Picard_en_US-picard_7399-medium', 'Captain Picard style, formal and dramatic'),
 ]
 SAMPLES_PER_HOUR = 4
 SAMPLE_TEXT = 'Hi, this is how I would sound. Do you like this voice?'
