@@ -16,6 +16,15 @@ HANDOFF_MAX, HANDOFF_RATE, HANDOFF_WINDOW_S = 300, 6, 600
 SHOP_ITEM_MAX, SHOP_CALL_MAX, SHOP_DAY_MAX = 80, 15, 40
 EMAIL_DAILY_MAX, EMAIL_TO_MAX, EMAIL_BODY_MAX = 5, 3, 4000
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+VOICE_KEYS = ('clara', 'rob', 'claire')   # the assistants that may send voice notes (same as mcp_toolbox.VOICE_PERSONAS)
+VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, what it sounds like. Add a voice here once ih_speaker has its file and a voices entry.
+    ('alba', 'en_GB-alba-medium', 'British female, soft'),
+    ('amy', 'en_US-amy-medium', 'American female, friendly'),
+    ('northern', 'en_GB-northern_english_male-medium', 'northern English male, relaxed'),
+    ('jarvis', 'en_gb-jarvis-high', 'British male, deep and calm'),
+]
+SAMPLES_PER_HOUR = 4
+SAMPLE_TEXT = 'Hi, this is how I would sound. Do you like this voice?'
 PERSON = {'clara': 'Andrew', 'rob': 'Rob', 'claire': 'Claire'}
 SPEAKERS = ('kitchen', 'bedroom', 'snug', 'dining_room')
 SERPER_URL = 'https://google.serper.dev/search'
@@ -43,10 +52,15 @@ EXTRA_TOOLS = [
     ('check_mail', "Ask the house mail checker to look at the house mailbox now (Andrew's forwarded mail). It files what it finds; say what happened in one line.", _obj({})),
     ('gift_read', "Read the family gift-ideas note (private).", _obj({})),
     ('gift_append', "Add ONE dated line to the family gift-ideas note (private; at most 1000 characters).", _obj({'text': S}, ['text'])),
+    ('list_voices', "List the voices you can use for voice notes, with a short description each, and which one is yours now. Use it when the person asks about voices.", _obj({})),
+    ('voice_sample', "Send the person ONE short voice sample in the named voice (a name from list_voices), so they can hear it. Offer samples of the voices they pick, a few at a time (max 4 samples per hour). Does not change your voice.",
+     _obj({'voice': S, 'text': S}, ['voice'])),
+    ('set_voice', "Remember the person's chosen voice (a name from list_voices): your voice notes use it from now on. Only after they said which they prefer. Tell them it is saved and that they can change it any time.",
+     _obj({'voice': S}, ['voice'])),
     ('read_attachment', 'Read a file or screenshot the person sent (msg_id from the message, n = file number from 0). Images come back as pictures.',
      _obj({'msg_id': S, 'n': {'type': 'integer'}}, ['msg_id'])),
 ]
-ALLOWED = {'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON)}
+ALLOWED = {'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON)}
 
 
 class ExtraTools:
@@ -318,3 +332,46 @@ class ExtraTools:
             return 'the note is full', True
         self.app.adb.note_set(self.GIFT_NOTE, cur + ('' if not cur or cur.endswith('\n') else '\n') + '%s %s\n' % (self._day(), line))
         return 'saved', False
+
+    # ---- choosing a voice: list, sample, remember ----
+    def _voice_doc(self):
+        adb = getattr(self.app, 'adb', None)
+        try:
+            return (adb.read_doc('toolbox', 'voice_choice') if adb else None) or {}
+        except Exception:
+            return {}
+
+    def chosen_voice(self, key):
+        """The voice id this persona's person picked (None = the persona's own default voice)."""
+        return (self._voice_doc().get(key) or {}).get('voice_id')
+
+    def _catalog(self):
+        return {n: (vid, desc) for n, vid, desc in VOICE_CATALOG}
+
+    def t_list_voices(self, key, a):
+        cur = self.chosen_voice(key)
+        lines = ['%s: %s%s' % (n, desc, ' (yours now)' if vid == cur else '') for n, vid, desc in VOICE_CATALOG]
+        return 'Voices you can use:\n' + '\n'.join(lines) + ('\nYou use the default voice now.' if not cur else ''), False
+
+    def t_voice_sample(self, key, a):
+        name = str(a.get('voice') or '').strip().lower()
+        cat = self._catalog()
+        if name not in cat:
+            return 'unknown voice; use a name from list_voices', True
+        if self._count('voice_sample', key, window_s=3600) >= SAMPLES_PER_HOUR:
+            return 'that is %d samples this hour: let them choose from those, or try again later' % SAMPLES_PER_HOUR, True
+        text = re.sub(r'\s+', ' ', str(a.get('text') or SAMPLE_TEXT)).strip()[:160]
+        out, err = self._voice_out(key, text, cat[name][0], label='voice sample %s' % name)
+        if not err:
+            self._count('voice_sample', key, add=1, window_s=3600)
+        return out, err
+
+    def t_set_voice(self, key, a):
+        name = str(a.get('voice') or '').strip().lower()
+        cat = self._catalog()
+        if name not in cat:
+            return 'unknown voice; use a name from list_voices', True
+        doc = self._voice_doc(); doc[key] = {'voice': name, 'voice_id': cat[name][0], 'day': self._day()}
+        self.app.adb.write_doc('toolbox', 'voice_choice', doc)
+        self.app.log('persona %s: voice set to %s' % (key, name))
+        return 'saved: your voice notes now use %s' % name, False
