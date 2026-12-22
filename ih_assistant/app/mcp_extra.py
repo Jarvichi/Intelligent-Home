@@ -17,12 +17,14 @@ SHOP_ITEM_MAX, SHOP_CALL_MAX, SHOP_DAY_MAX = 80, 15, 40
 EMAIL_DAILY_MAX, EMAIL_TO_MAX, EMAIL_BODY_MAX = 5, 3, 4000
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 VOICE_KEYS = ('clara', 'rob', 'claire')   # the assistants that may send voice notes (same as mcp_toolbox.VOICE_PERSONAS)
-VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, what it sounds like. Add a voice here once ih_speaker has its file and a voices entry.
-    ('alba', 'en_GB-alba-medium', 'British female, soft'),
-    ('amy', 'en_US-amy-medium', 'American female, friendly'),
-    ('northern', 'en_GB-northern_english_male-medium', 'northern English male, relaxed'),
+VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, what it sounds like. HIGH-quality voices only (Andrew 22 Dec); Kokoro stays off (too slow, 28 Nov).
+    ('cori', 'en_GB-cori-high', 'British female, warm and clear'),
+    ('lessac', 'en_US-lessac-high', 'American female, clear and neutral'),
+    ('ljspeech', 'en_US-ljspeech-high', 'American female, calm and even'),
+    ('ryan', 'en_US-ryan-high', 'American male, natural'),
     ('jarvis', 'en_gb-jarvis-high', 'British male, deep and calm'),
-]
+    ('picard', 'Picard_en_US-picard_7399-medium', 'Captain Picard style, formal and dramatic (a novelty voice)'),
+]   # add a voice here once ih_speaker has its file and a voices entry
 SAMPLES_PER_HOUR = 4
 SAMPLE_TEXT = 'Hi, this is how I would sound. Do you like this voice?'
 PERSON = {'clara': 'Andrew', 'rob': 'Rob', 'claire': 'Claire'}

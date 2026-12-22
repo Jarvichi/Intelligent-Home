@@ -139,11 +139,13 @@ class T(unittest.TestCase):
         tb = self.box()
         self.assertTrue(self.call(tb, 'hearth_rob', 'list_voices', {})[1])          # not for the house chat
         txt, err = self.call(tb, 'claire', 'list_voices', {})
-        self.assertFalse(err); self.assertIn('alba: British female', txt); self.assertIn('default voice', txt)
+        self.assertFalse(err); self.assertIn('cori: British female', txt); self.assertNotIn('alba', txt); self.assertIn('default voice', txt)
         self.answers.append({'status': 'sent', 'voice': 'en_GB-alba-medium', 'delivery': 'voice_message'})
-        self.assertFalse(self.call(tb, 'claire', 'voice_sample', {'voice': 'alba'})[1])
-        self.assertEqual(self.sent[-1][2]['voice'], 'en_GB-alba-medium')
+        self.assertFalse(self.call(tb, 'claire', 'voice_sample', {'voice': 'cori'})[1])
+        self.assertEqual(self.sent[-1][2]['voice'], 'en_GB-cori-high')
         self.assertTrue(self.call(tb, 'claire', 'voice_sample', {'voice': 'nobody'})[1])
+        self.assertTrue(self.call(tb, 'claire', 'voice_sample', {'voice': 'alba'})[1])       # medium quality: not offered
+        self.assertIn('picard: Captain Picard', txt)
         self.assertEqual(self.call(tb, 'claire', 'set_voice', {'voice': 'jarvis'}), ('saved: your voice notes now use jarvis', False))
         self.assertIn('(yours now)', self.call(tb, 'claire', 'list_voices', {})[0])
         self.answers.append({'status': 'sent'})
@@ -156,8 +158,8 @@ class T(unittest.TestCase):
     def test_voice_samples_are_rate_limited(self):
         tb = self.box()
         for _ in range(4):
-            self.answers.append({'status': 'sent'}); self.assertFalse(self.call(tb, 'rob', 'voice_sample', {'voice': 'amy'})[1])
-        self.assertIn('4 samples', self.call(tb, 'rob', 'voice_sample', {'voice': 'amy'})[0])
+            self.answers.append({'status': 'sent'}); self.assertFalse(self.call(tb, 'rob', 'voice_sample', {'voice': 'ryan'})[1])
+        self.assertIn('4 samples', self.call(tb, 'rob', 'voice_sample', {'voice': 'ryan'})[0])
 
 
 if __name__ == '__main__':
