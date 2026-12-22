@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.66.1] - 2026-12-22
-- A library of varied, HIGH-quality voices to choose from (Andrew 22 Dec): cori (British female), lessac, ljspeech (American female), ryan (American male), jarvis (British male) and picard as a novelty. The medium-quality voices (alba, amy, northern) are no longer offered; they stay as the assistants' defaults. The four new Piper voices are installed in /share/piper and listed in ih_speaker's `voices`. Kokoro stays off (too slow).
+- A library of 19 voices to choose from (Andrew 22 Dec). High quality, listed first and recommended: cori, lessac, ljspeech, ryan, jarvis, colin, mei. Medium quality, marked as such, offered only if asked: picard, kusal, fortune and nine game-character voices (brimstone, clove, iso, neon, phoenix, raze, skye, tejo, yoru). The prompt tells the assistant to steer people to the high ones. alba, amy and northern are not offered; they stay as the assistants' defaults. All the new voices are installed in /share/piper and listed in ih_speaker's `voices`. Kokoro stays off (too slow).
 
 ## [0.66.0] - 2026-12-22
 - Choosing a voice (Andrew 22 Dec). New tools for Clara, Rob and Claire: `list_voices` (alba, amy, northern, jarvis with a short description), `voice_sample` (one short Discord voice sample in a named voice, from the assistant's own bot; at most 4 an hour), `set_voice` (remembers the person's pick). Voice notes then use the chosen voice instead of the assistant's default. The prompt tells the assistant to list, offer samples and remember. New voices are added to `VOICE_CATALOG` once ih_speaker has the voice file and a `voices` entry. Tests in `tests/test_mcp_extra.py`.

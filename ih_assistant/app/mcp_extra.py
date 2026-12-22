@@ -17,13 +17,26 @@ SHOP_ITEM_MAX, SHOP_CALL_MAX, SHOP_DAY_MAX = 80, 15, 40
 EMAIL_DAILY_MAX, EMAIL_TO_MAX, EMAIL_BODY_MAX = 5, 3, 4000
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 VOICE_KEYS = ('clara', 'rob', 'claire')   # the assistants that may send voice notes (same as mcp_toolbox.VOICE_PERSONAS)
-VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, what it sounds like. HIGH-quality voices only (Andrew 22 Dec); Kokoro stays off (too slow, 28 Nov).
-    ('cori', 'en_GB-cori-high', 'British female, warm and clear'),
-    ('lessac', 'en_US-lessac-high', 'American female, clear and neutral'),
-    ('ljspeech', 'en_US-ljspeech-high', 'American female, calm and even'),
-    ('ryan', 'en_US-ryan-high', 'American male, natural'),
-    ('jarvis', 'en_gb-jarvis-high', 'British male, deep and calm'),
-    ('picard', 'Picard_en_US-picard_7399-medium', 'Captain Picard style, formal and dramatic (a novelty voice)'),
+VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, quality, what it sounds like. High quality first; medium ones are offered but the assistant steers people to the high ones (Andrew 22 Dec). Kokoro stays off (too slow, 28 Nov).
+    ('cori', 'en_GB-cori-high', 'high', 'British female, warm and clear'),
+    ('lessac', 'en_US-lessac-high', 'high', 'American female, clear and neutral'),
+    ('ljspeech', 'en_US-ljspeech-high', 'high', 'American female, calm and even'),
+    ('ryan', 'en_US-ryan-high', 'high', 'American male, natural'),
+    ('jarvis', 'en_gb-jarvis-high', 'high', 'British male, deep and calm'),
+    ('colin', 'colin-voice_high', 'high', 'a custom voice'),
+    ('mei', 'en_US-mei-high', 'high', 'a custom voice, very clean'),
+    ('picard', 'Picard_en_US-picard_7399-medium', 'medium', 'Captain Picard style, formal and dramatic (a novelty voice)'),
+    ('kusal', 'en_US-kusal-medium', 'medium', 'American male'),
+    ('fortune', 'fortune-en-multi', 'medium', 'a custom multi-speaker voice'),
+    ('brimstone', 'brimstone', 'medium', 'game-character style voice'),
+    ('clove', 'clove', 'medium', 'game-character style voice'),
+    ('iso', 'iso', 'medium', 'game-character style voice'),
+    ('neon', 'neon', 'medium', 'game-character style voice'),
+    ('phoenix', 'phoenix', 'medium', 'game-character style voice'),
+    ('raze', 'raze', 'medium', 'game-character style voice'),
+    ('skye', 'skye', 'medium', 'game-character style voice'),
+    ('tejo', 'tejo', 'medium', 'game-character style voice'),
+    ('yoru', 'yoru', 'medium', 'game-character style voice'),
 ]   # add a voice here once ih_speaker has its file and a voices entry
 SAMPLES_PER_HOUR = 4
 SAMPLE_TEXT = 'Hi, this is how I would sound. Do you like this voice?'
@@ -348,12 +361,12 @@ class ExtraTools:
         return (self._voice_doc().get(key) or {}).get('voice_id')
 
     def _catalog(self):
-        return {n: (vid, desc) for n, vid, desc in VOICE_CATALOG}
+        return {n: (vid, desc) for n, vid, q, desc in VOICE_CATALOG}
 
     def t_list_voices(self, key, a):
         cur = self.chosen_voice(key)
-        lines = ['%s: %s%s' % (n, desc, ' (yours now)' if vid == cur else '') for n, vid, desc in VOICE_CATALOG]
-        return 'Voices you can use:\n' + '\n'.join(lines) + ('\nYou use the default voice now.' if not cur else ''), False
+        lines = ['%s: %s%s%s' % (n, desc, '' if q == 'high' else ' [medium quality]', ' (yours now)' if vid == cur else '') for n, vid, q, desc in VOICE_CATALOG]
+        return 'Voices you can use (best quality first; recommend the high-quality ones and only offer medium ones if asked or for fun):\n' + '\n'.join(lines) + ('\nYou use the default voice now.' if not cur else ''), False
 
     def t_voice_sample(self, key, a):
         name = str(a.get('voice') or '').strip().lower()
