@@ -135,6 +135,31 @@ class T(unittest.TestCase):
         self.assertIn('This chat is with Claire only', s); self.assertIn('YOU ARE HEARTH', mcp_prompt.header('hearth_claire', 'x'))
         self.assertNotIn('HEARTH (the house', mcp_prompt.setup('rob'))
 
+    def test_voice_choice_list_sample_set_and_use(self):
+        tb = self.box()
+        self.assertTrue(self.call(tb, 'hearth_rob', 'list_voices', {})[1])          # not for the house chat
+        txt, err = self.call(tb, 'claire', 'list_voices', {})
+        self.assertFalse(err); self.assertIn('alba: British female', txt); self.assertIn('default voice', txt)
+        self.answers.append({'status': 'sent', 'voice': 'en_GB-alba-medium', 'delivery': 'voice_message'})
+        self.assertFalse(self.call(tb, 'claire', 'voice_sample', {'voice': 'alba'})[1])
+        self.assertEqual(self.sent[-1][2]['voice'], 'en_GB-alba-medium')
+        self.assertTrue(self.call(tb, 'claire', 'voice_sample', {'voice': 'nobody'})[1])
+        self.assertIn('picard: Captain Picard', txt)
+        self.assertEqual(self.call(tb, 'claire', 'set_voice', {'voice': 'jarvis'}), ('saved: your voice notes now use jarvis', False))
+        self.assertIn('(yours now)', self.call(tb, 'claire', 'list_voices', {})[0])
+        self.answers.append({'status': 'sent'})
+        self.call(tb, 'claire', 'send_voice_note', {'text': 'hello'})
+        self.assertEqual(self.sent[-1][2]['voice'], 'en_gb-jarvis-high')               # her choice, not the default
+        self.answers.append({'status': 'sent'})
+        self.call(tb, 'rob', 'send_voice_note', {'text': 'hi'})
+        self.assertEqual(self.sent[-1][2]['voice'], 'rob')                              # others keep their default
+
+    def test_voice_samples_are_rate_limited(self):
+        tb = self.box()
+        for _ in range(4):
+            self.answers.append({'status': 'sent'}); self.assertFalse(self.call(tb, 'rob', 'voice_sample', {'voice': 'amy'})[1])
+        self.assertIn('4 samples', self.call(tb, 'rob', 'voice_sample', {'voice': 'amy'})[0])
+
 
 if __name__ == '__main__':
     unittest.main()

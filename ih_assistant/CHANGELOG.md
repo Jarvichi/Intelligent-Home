@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.66.0] - 2026-12-22
+- Choosing a voice (Andrew 22 Dec). New tools for Clara, Rob and Claire: `list_voices` (alba, amy, northern, jarvis, picard with a short description), `voice_sample` (one short Discord voice sample in a named voice, from the assistant's own bot; at most 4 an hour), `set_voice` (remembers the person's pick). Voice notes then use the chosen voice instead of the assistant's default. The prompt tells the assistant to list, offer samples and remember. New voices are added to `VOICE_CATALOG` once ih_speaker has the voice file and a `voices` entry. Tests in `tests/test_mcp_extra.py`.
+
 ## [0.65.0] - 2026-12-21
 - Hearth as a house chat per person (task #738). Personas whose key starts with `hearth_` (hearth_andrew, hearth_rob, hearth_claire; each configured with the House Bot token and that person's user id) get the house-overseer prompt (brain note `process/hearth-assistant-spec`) and a smaller toolbox: house status, where is, weather, data, reminders, shopping, brain, handoff, notes. No email, voice notes, calendar writes, mail, gift or assistant-to-assistant tools. No new gateway: each chat reuses the single-person machinery, so a household member only ever sees their own chat. Tests in `tests/test_mcp_extra.py`.
 
