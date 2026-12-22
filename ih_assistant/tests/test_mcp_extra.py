@@ -146,7 +146,7 @@ class T(unittest.TestCase):
         self.assertTrue(self.call(tb, 'claire', 'voice_sample', {'voice': 'nobody'})[1])
         self.assertTrue(self.call(tb, 'claire', 'voice_sample', {'voice': 'alba'})[1])       # not in the library
         self.assertIn('picard: Captain Picard', txt)
-        self.assertEqual(self.call(tb, 'claire', 'set_voice', {'voice': 'jarvis'}), ('saved: your voice notes now use jarvis', False))
+        self.assertEqual(self.call(tb, 'claire', 'set_voice', {'voice': 'jarvis'}), ('saved: your voice notes and what you say on the house speakers now use jarvis', False))
         self.assertIn('(yours now)', self.call(tb, 'claire', 'list_voices', {})[0])
         self.answers.append({'status': 'sent'})
         self.call(tb, 'claire', 'send_voice_note', {'text': 'hello'})
@@ -154,6 +154,20 @@ class T(unittest.TestCase):
         self.answers.append({'status': 'sent'})
         self.call(tb, 'rob', 'send_voice_note', {'text': 'hi'})
         self.assertEqual(self.sent[-1][2]['voice'], 'rob')                              # others keep their default
+
+    def test_speak_aloud_uses_the_chosen_voice(self):
+        tb = self.box()
+        say = {'speaker': 'kitchen', 'text': 'hello'}
+        self.answers.append({'status': 'spoken'})
+        self.call(tb, 'claire', 'speak_aloud', say)
+        self.assertEqual((self.sent[-1][2]['persona'], self.sent[-1][2]['voice']), ('claire', 'claire'))   # no choice yet: her default
+        self.call(tb, 'claire', 'set_voice', {'voice': 'cori'})
+        self.answers.append({'status': 'spoken'})
+        self.call(tb, 'claire', 'speak_aloud', say)
+        self.assertEqual((self.sent[-1][2]['persona'], self.sent[-1][2]['voice']), ('claire', 'en_GB-cori-high'))
+        self.answers.append({'status': 'spoken'})
+        self.call(tb, 'rob', 'speak_aloud', say)
+        self.assertEqual(self.sent[-1][2]['voice'], 'rob')                              # one person's choice never changes another's
 
     def test_voice_samples_are_rate_limited(self):
         tb = self.box()
