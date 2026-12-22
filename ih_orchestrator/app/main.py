@@ -718,4 +718,6 @@ if __name__ == "__main__":
     init_manager()
     init_status_sensor(load_options.last)
     print("Intelligent Home status on port", PORT, "| ingest", "on" if TOKEN else "OFF (no ingest_token)", "| broker", "on" if BROKER else "off", flush=True)
+    import signal   # the trace store writes to disk in batches: write the last batch when the add-on is stopped (task 744)
+    signal.signal(signal.SIGTERM, lambda *_: (TRACES.flush(), os._exit(0)))
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

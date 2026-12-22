@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.1] - 2026-12-22
+- Less wear on the SSD (task #744): request traces are kept in memory and written to disk at most every 30 seconds (and when the add-on stops), not rewritten in full with a sync on every trace. The trace list and timelines read the same data, so nothing looks different. A trace received in the last 30 seconds before a crash or power cut is lost; a normal stop or restart writes it first. A failed write is retried at the next flush instead of refusing the trace.
+
 ## [0.19.0] - 2026-12-15
 - One Jobs page (Andrew 15 Dec 2026, task #678, hard cutover): removed the Manager Jobs tab. The Jobs add-on page owns the jobs UI. Today still lists a job that did not succeed and the job counts; its Open button now goes to the Jobs add-on page. Old `#jobs` and `#plugins` links open Today. The tab's live/test-mode buttons are gone from the Manager UI The unused `api/plugin/<name>/<mode>` endpoint (it flipped a job live/test and restarted the Jobs add-on) is removed too.
 
