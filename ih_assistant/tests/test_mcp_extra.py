@@ -107,7 +107,7 @@ class T(unittest.TestCase):
     def test_system_status_and_speaker(self):
         tb = self.box(health_token='')
         self.assertTrue(self.call(tb, 'rob', 'system_status', {})[0].startswith('UNKNOWN'))
-        tb = self.box(); self.answers.append({'status': 'dry'})
+        tb = self.box(); self.answers += [{'status': 'cached'}, {'status': 'dry'}]
         txt, err = self.call(tb, 'rob', 'speak_aloud', {'speaker': 'kitchen', 'text': 'tea is ready'})
         self.assertFalse(err); self.assertEqual(self.sent[0][2]['speaker'], 'kitchen')
         self.assertTrue(self.call(tb, 'rob', 'speak_aloud', {'speaker': 'attic', 'text': 'x'})[1])
@@ -158,16 +158,33 @@ class T(unittest.TestCase):
     def test_speak_aloud_uses_the_chosen_voice(self):
         tb = self.box()
         say = {'speaker': 'kitchen', 'text': 'hello'}
-        self.answers.append({'status': 'spoken'})
+        self.answers += [{'status': 'cached'}, {'status': 'spoken'}]
         self.call(tb, 'claire', 'speak_aloud', say)
         self.assertEqual((self.sent[-1][2]['persona'], self.sent[-1][2]['voice']), ('claire', 'claire'))   # no choice yet: her default
         self.call(tb, 'claire', 'set_voice', {'voice': 'cori'})
-        self.answers.append({'status': 'spoken'})
+        self.answers += [{'status': 'cached'}, {'status': 'spoken'}]
         self.call(tb, 'claire', 'speak_aloud', say)
         self.assertEqual((self.sent[-1][2]['persona'], self.sent[-1][2]['voice']), ('claire', 'en_GB-cori-high'))
-        self.answers.append({'status': 'spoken'})
+        self.answers += [{'status': 'cached'}, {'status': 'spoken'}]
         self.call(tb, 'rob', 'speak_aloud', say)
         self.assertEqual(self.sent[-1][2]['voice'], 'rob')                              # one person's choice never changes another's
+
+    def test_speak_aloud_asks_for_a_filler_only_when_the_clip_must_be_rendered(self):
+        say = {'speaker': 'kitchen', 'text': 'hello'}
+        tb = self.box()
+        self.answers += [{'status': 'dry'}, {'status': 'spoken'}]                        # not cached yet
+        self.call(tb, 'rob', 'speak_aloud', say)
+        (u1, _, pre), (u2, _, real) = self.sent
+        self.assertEqual((u1, pre['dry_run'], 'filler' in pre), ('http://spk.test/prepare', True, False))
+        self.assertEqual((u2, real['dry_run'], real['filler']), ('http://spk.test/speak', False, 'One moment'))
+        for first in ({'status': 'cached'}, {'status': 'blocked'}, {'status': 'error'}, 'boom'):
+            self.sent.clear(); self.answers += [first, {'status': 'spoken'}]
+            self.assertFalse(self.call(tb, 'rob', 'speak_aloud', say)[1])
+            self.assertEqual(self.sent[-1][0], 'http://spk.test/speak')
+            self.assertNotIn('filler', self.sent[-1][2], first)
+        tb = self.box(live=False); self.sent.clear(); self.answers.append({'status': 'dry'})
+        self.call(tb, 'rob', 'speak_aloud', say)                                         # dry assistant: no question, no filler
+        self.assertEqual([(u, 'filler' in b) for u, _, b in self.sent], [('http://spk.test/speak', False)])
 
     def test_voice_samples_are_rate_limited(self):
         tb = self.box()
