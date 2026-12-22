@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.66.3] - 2026-12-22
+- No awkward silence on the house speakers (Andrew 22 Dec): when `speak_aloud` has to render a new clip it asks ih_speaker to play the ready-made "One moment" first. ih_speaker would play it even for a clip it already has, so the assistant first asks with a dry `/prepare` (renders and plays nothing); a cached, blocked or unanswered question means no filler. Test in `tests/test_mcp_extra.py`.
+
 ## [0.66.2] - 2026-12-22
 - A chosen voice now applies on the house speakers too (Andrew 22 Dec): `speak_aloud` sends the person's `set_voice` pick, the same as voice notes; without a pick the assistant's default voice is used as before. Test in `tests/test_mcp_extra.py`.
 

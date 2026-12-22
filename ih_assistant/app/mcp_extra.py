@@ -17,6 +17,7 @@ SHOP_ITEM_MAX, SHOP_CALL_MAX, SHOP_DAY_MAX = 80, 15, 40
 EMAIL_DAILY_MAX, EMAIL_TO_MAX, EMAIL_BODY_MAX = 5, 3, 4000
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 VOICE_KEYS = ('clara', 'rob', 'claire')   # the assistants that may send voice notes (same as mcp_toolbox.VOICE_PERSONAS)
+FILLER = 'One moment'   # one of ih_speaker's ready-made phrases
 VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, quality, what it sounds like. High quality first; medium ones are offered but the assistant steers people to the high ones (Andrew 22 Dec). Kokoro stays off (too slow, 28 Nov).
     ('cori', 'en_GB-cori-high', 'high', 'British female, warm and clear'),
     ('lessac', 'en_US-lessac-high', 'high', 'American female, clear and neutral'),
@@ -244,6 +245,15 @@ class ExtraTools:
         return 'sent', False
 
     # ---- speaker ----
+    def _clip_missing(self, url, tok, body):
+        """True only when ih_speaker says this message is allowed and still has to be rendered. A dry /prepare renders and plays nothing.
+        ih_speaker plays a filler even when the clip is cached, so we ask first. Any doubt = no filler."""
+        try:
+            res = self._post_json(url, tok, '/prepare', dict(body, dry_run=True), 10)[1]
+        except (urllib.error.URLError, OSError, ValueError):
+            return False
+        return (res or {}).get('status') == 'dry'
+
     def t_speak_aloud(self, key, a):
         sp = str(a.get('speaker') or '')
         if sp not in SPEAKERS:
@@ -255,6 +265,8 @@ class ExtraTools:
         if not text:
             return 'text is required', True
         body = {'text': text, 'persona': key, 'speaker': sp, 'voice': self.chosen_voice(key) or key, 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': not self.app.is_live(key)}
+        if not body['dry_run'] and self._clip_missing(url, tok, body):
+            body['filler'] = FILLER   # something is heard at once while the real clip is rendered
         try:
             code, res = self._post_json(url, tok, '/speak', body, 150)
         except urllib.error.HTTPError as e:
