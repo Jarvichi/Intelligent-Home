@@ -11,8 +11,9 @@ from agents import JobNotes
 from workers import Workers
 from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, iso, parse, utcnow, queue_order
 from workdb import WorkStore
+from ihlib import log as ihlog
 
-VERSION = '0.18.0'
+VERSION = '0.19.3'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -77,7 +78,7 @@ class Service:
         try:
             return fn()
         except Exception as e:
-            self.log('run log: write failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'run log write', e, secrets=ihlog.secret_values(self.opts))
 
     def _safe_reading(self, now):
         try:
@@ -441,7 +442,7 @@ class Service:
                 else:
                     self.feed_once(st, items, d, now)
             except Exception as e:
-                self.log('feed failed (%s)' % type(e).__name__)
+                ihlog.report(self.log, 'feed', e, secrets=ihlog.secret_values(self.opts))
 
     # ---- backlog feeder (default off): one item at a time, only while no run is active ----
     def _todo_items(self):
