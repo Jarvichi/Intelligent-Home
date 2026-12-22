@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.0] - 2026-12-22
+- Each persona sends its Discord voice messages from its OWN bot. New option `discord_tokens` (list of `persona=bot token`); a persona without an entry still uses `discord_token`. Before this, Rob's and Claire's voice notes arrived from Clara's bot. Tests in `tests/test_voice.py`.
+
 ## [0.5.2] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
