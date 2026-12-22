@@ -555,7 +555,7 @@ class Confidence(Sim):
         self.assertEqual(sum(r['windows'] for r in cal['reliability']), cal['windows'])
         self.rows('cl_phone', MEANS['bedroom'], NOW - 60, NOW)
         a = self.tick()['claire']
-        self.assertEqual((a['room'], a['confidence'], a['basis']), ('bedroom', 'weak', 'ble_calibrated_seeded'))   # 2.0.6: a seed is unsure until movement confirms it
+        self.assertEqual((a['room'], a['confidence'], a['basis']), ('bedroom', 'weak', 'ble_calibrated_seeded'))   # 2.0.7: a seed is unsure until movement confirms it
         self.assertIn('%', a['text'])
 
     def test_seed_is_capped_and_spread_only_to_near_rooms(self):
@@ -658,7 +658,7 @@ class Api(Sim):
         code, body = MAIN.answer(self.e, '')
         self.assertEqual(code, 200)
         self.assertIn('config_health', body)
-        self.assertEqual(body['version'], '2.0.6')
+        self.assertEqual(body['version'], '2.0.7')
         code, body = MAIN.answer(self.e, 'person=claire')
         self.assertTrue(body['trail'] and body['why'] is not None and 'held_24h' in body)
 
@@ -677,10 +677,10 @@ class Files(unittest.TestCase):
         return open(os.path.join(APP, *p)).read()
 
     def test_versions_agree(self):
-        self.assertEqual(E.VERSION, '2.0.6')
-        self.assertIn('version: "2.0.6"', self.read('config.yaml'))
-        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.6')
-        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.6]'))
+        self.assertEqual(E.VERSION, '2.0.7')
+        self.assertIn('version: "2.0.7"', self.read('config.yaml'))
+        self.assertEqual(json.loads(self.read('app', 'manifest.json'))['version'], '2.0.7')
+        self.assertTrue(self.read('CHANGELOG.md').startswith('# Changelog\n\n## [2.0.7]'))
 
     def test_new_option_is_in_schema_and_example(self):
         self.assertIn('room_aliases', self.read('config.yaml').split('options:')[1].split('schema:')[0])
