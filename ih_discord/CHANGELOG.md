@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.8] - 2026-12-22
+- Hard cutover (task 738): the add-on no longer passes Andrew's DMs and reactions in the Hearth chat to the Claude inbox. The ih_assistant `hearth_*` chats answer Hearth's DMs now. The DM code (`step_dm`, `dm_line`) is deleted, not switched off. #claude channel reactions are unchanged.
+
 ## [0.11.7] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

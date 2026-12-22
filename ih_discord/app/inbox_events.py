@@ -1,6 +1,6 @@
 """Posts Discord direct messages and emoji reactions to the orchestration inbox add-on (POST /events). stdlib only.
 The same file lives in ih_discord and ih_assistant (a repo test keeps the two copies identical).
-It replaces the host scripts dm_watch.py and react_watch.py: same lines of text, same "only this person" rule, bots ignored.
+It replaces the host script react_watch.py: same lines of text, same "only this person" rule, bots ignored. (Hearth's DMs are no longer passed on: the ih_assistant hearth_* chats answer them, task 738.)
 SHADOW (the default): nothing is sent, the would-be events are logged without their text. LIVE: sent; a failed send is retried
 next round because the position only moves after the inbox stored (or already had) the event. The event ref is the Discord message
 id (plus the emoji for reactions), so a repeat is stored once. Persisted position: <data>/inbox_events.json."""
@@ -15,12 +15,6 @@ def safe_ref(*parts):
     """A ref the inbox accepts (letters, digits and _ . : -): other characters (emoji) become hex."""
     ref = '-'.join(PATH_OK.sub(lambda m: 'u%x' % ord(m.group(0)), str(p)) for p in parts)
     return ref[:80]
-
-
-def dm_line(m):
-    """The line dm_watch.py printed: 'HH:MM UTC: text url url'."""
-    ts = str(m.get('timestamp') or '')[11:16]
-    return ' '.join([ts + ' UTC:', m.get('content') or '(attachment/sticker)'] + [a.get('url', '') for a in m.get('attachments', [])])[:EVENT_TEXT_MAX]
 
 
 def reaction_line(emoji_name, mid, content):
@@ -82,27 +76,6 @@ class InboxEvents:
             self.failed += 1
             self.log('inbox_events: post of %s failed (%s), will retry' % (kind, self.last_error))
         return ok
-
-    # ---- direct messages from one person ----
-    def step_dm(self, name, get, channel, user_id, source):
-        """New messages of user_id in a DM channel. get(path) -> parsed JSON (raises on error). -> number handled.
-        First run: start at the newest message (history is not replayed)."""
-        last = self._get('dm_' + name)
-        if last is None:
-            m = get('/channels/%s/messages?limit=1' % channel)
-            self._set('dm_' + name, m[0]['id'] if m else '0')
-            return 0
-        msgs = sorted(get('/channels/%s/messages?after=%s&limit=20' % (channel, last)) or [], key=lambda m: int(m['id']))
-        done = 0
-        for m in msgs:
-            a = m.get('author') or {}
-            if str(a.get('id')) == str(user_id) and not a.get('bot'):
-                if not self.post('dm', source, safe_ref('dm', m['id']), dm_line(m)):
-                    break
-                done += 1
-            last = m['id']
-            self._set('dm_' + name, last)
-        return done
 
     # ---- reactions of the given people on messages the bot wrote ----
     def step_reactions(self, name, get, channel, user_ids, source):

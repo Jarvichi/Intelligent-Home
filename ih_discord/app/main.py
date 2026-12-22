@@ -228,13 +228,7 @@ class Module:
     def inbox_tick(self):
         """One round. Each part is independent: a failure in one does not stop the others. -> events handled."""
         ib, uid, n = self.inbox, self.opts['inbox_user_id'], 0
-        if not hasattr(self, '_inbox_dm'):
-            st, d = self.tdiscord.req('POST', '/users/@me/channels', {'recipient_id': uid})
-            if st != 200 or not d:
-                raise RuntimeError('discord %s opening the DM' % st)
-            self._inbox_dm = str(d['id'])
-        steps = [lambda: ib.step_dm('dm', self.inbox_get, self._inbox_dm, uid, 'dm-house'),
-                 lambda: ib.step_reactions('dm', self.inbox_get, self._inbox_dm, [uid], 'dm-house')]
+        steps = []
         if self.opts.get('inbox_claude_channel'):
             steps.append(lambda: ib.step_reactions('claude', self.inbox_get, self.opts['inbox_claude_channel'], [uid], 'claude-channel'))
         for fn in steps:
