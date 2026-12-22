@@ -34,7 +34,8 @@ import welcome as welcomemod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.50.0'
+VERSION = '0.67.1'
+SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -2480,6 +2481,7 @@ class Assistant:
             return 502, {'ok': False, 'why': 'discord: %s' % e}
         if ok:
             self.watch_sent(key)
+            self.remember_sent(key, text)
         st.log_outbox(dict({'kind': 'reply', 'chars': len(text), 'mode': 'live', 'ok': ok}, **auto))
         if ok:
             st.update_state(lambda s: s.pop('keepers', None))
@@ -3203,6 +3205,17 @@ class Assistant:
         self.wake_events[key].set()
         self.log('persona %s: button tapped' % key)
         return True
+
+    def remember_sent(self, key, text):
+        """#735: keep the last few texts this persona sent, so a retry after an interrupted turn can be told what already went out."""
+        now = self.clock()
+        def add(s):
+            r = [x for x in s.get('recent_sent', []) if now - x['ts'] < SENT_KEEP_S][-(SENT_MAX - 1):]
+            r.append({'ts': now, 'text': text[:SENT_CHARS]}); s['recent_sent'] = r
+        self.stores[key].update_state(add)
+
+    def recent_sent(self, key, since):
+        return [x for x in self.stores[key].state().get('recent_sent', []) if x['ts'] >= since]
 
     def watch_sent(self, key):
         """0.13.1: remember the message the persona's bot just sent so the person's emoji reactions on it become 'reaction' events."""

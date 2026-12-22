@@ -33,6 +33,7 @@ class App:
     def complete_message(self, k, b): self.completed.append(b['event_id']); return 200, {'ok': True}
     def usage_texts_view(self, k): return 200, {'notime': ['holding text']}
     def rng_choice(self, s): return s[0]
+    def recent_sent(self, k, since): return [{'ts': self.t - 60, 'text': 'already told her about the vet'}]
     def reply(self, k, b): self.replies.append(b['text']); return 200, {'sent': True}
 
 
@@ -75,6 +76,14 @@ class T(unittest.TestCase):
         self.assertEqual(self.app.replies, ['holding text'])                            # once per failure streak
         self.assertEqual(r['wait_s'], 120)
         self.assertEqual(len(self.w.claim('rob', {'holder': 'h'})[1]['work']['events']), 1)
+
+    def test_a_retry_is_told_what_was_already_sent(self):
+        self.w.claim('rob', {'holder': 'h'}); self.msg(3)
+        first = self.w.claim('rob', {'holder': 'h'})[1]['work']
+        self.assertNotIn('ALREADY SENT', first['prompt'])                               # first attempt: nothing to warn about
+        self.w.result('rob', {'id': first['id'], 'ok': False})
+        again = self.w.claim('rob', {'holder': 'h'})[1]['work']['prompt']
+        self.assertIn('ALREADY SENT', again); self.assertIn('already told her about the vet', again)
 
     def test_command_is_handled_in_the_add_on(self):
         self.w.claim('rob', {'holder': 'h'}); self.msg(3, 'set rob gif 3')
@@ -123,3 +132,10 @@ class T(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class VersionTest(unittest.TestCase):
+    def test_banner_version_matches_config(self):          # the log banner said 0.50.0 for weeks
+        import main as appmain
+        cfg = open(os.path.join(os.path.dirname(__file__), '..', 'config.yaml')).read()
+        self.assertIn('version: "%s"' % appmain.VERSION, cfg)

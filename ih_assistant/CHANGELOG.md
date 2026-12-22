@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.67.1] - 2026-12-22
+- A retry after an interrupted turn is told what the persona already sent in the last 30 minutes ("ALREADY SENT ... do not send these again"), so a half-finished reply is not sent twice (task 735, second half). The add-on keeps the last 5 sent texts (200 characters each, one hour) per persona. The log banner and `/status` now show the real version (it said 0.50.0).
+
 ## [0.67.0] - 2026-12-22
 - The assistants get into the season by themselves. From 1 December to 1 January (both days included) and from 25 to 31 October, the persona prompt carries one extra line asking for a light festive touch in the persona's own voice, within its emoji and GIF limits, and never in anything serious or urgent. Dates follow the `timezone` option. Prompt only: no extra messages, no change to caps, levels or quiet hours; fixed texts sent without a model are unchanged. New option `seasonal` (default true). New `app/seasons.py`; tests in `tests/test_seasons.py`.
 
