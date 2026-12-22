@@ -286,6 +286,23 @@ def run_group(cmd, timeout=30, env=None, **_ignored):
     return subprocess.CompletedProcess(cmd, 0, out, err)
 
 
+SCRATCH_RAM = '/dev/shm'
+SCRATCH_MIN_FREE = 48 * 1024 * 1024   # one Chromium profile + screenshot + grey copy fits comfortably; less than this and the disk is used as before
+
+
+def scratch_dir(ram=SCRATCH_RAM, need=SCRATCH_MIN_FREE):
+    """Where each Chromium picture keeps its throw-away profile and screenshots: RAM (tmpfs) when there is room, else the default temp folder.
+    Chromium starts per picture and sets up a new profile every time; on the SSD that was most of this add-on's writes (task 744, NVMe wear)."""
+    try:
+        if os.path.isdir(ram) and os.access(ram, os.W_OK):
+            st = os.statvfs(ram)
+            if st.f_bavail * st.f_frsize >= need:
+                return ram
+    except OSError:
+        pass
+    return None
+
+
 class Renderer:
     """Chromium is started per picture (about 200 MB while it runs), so nothing stays resident between renders."""
     ARGS = ('--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--hide-scrollbars', '--force-device-scale-factor=1',
@@ -306,7 +323,7 @@ class Renderer:
     def shoot(self, html_text, size=None):
         """One Chromium picture from a page -> greyscale PNG bytes, or None on any failure. `size` = (width, height) for a smaller card."""
         try:
-            with tempfile.TemporaryDirectory(prefix='kindle-html-') as folder:
+            with tempfile.TemporaryDirectory(prefix='kindle-html-', dir=scratch_dir()) as folder:
                 source, shot = os.path.join(folder, 'page.html'), os.path.join(folder, 'shot.png')
                 with open(source, 'w', encoding='utf-8') as f:
                     f.write(html_text)
@@ -333,7 +350,7 @@ class Renderer:
     def shoot_url(self, url, size=None):
         """A picture of a web page (the ih_house floor page): greyscale PNG bytes, or None on any failure. Never raises; the url is not logged."""
         try:
-            with tempfile.TemporaryDirectory(prefix='kindle-url-') as folder:
+            with tempfile.TemporaryDirectory(prefix='kindle-url-', dir=scratch_dir()) as folder:
                 shot = os.path.join(folder, 'shot.png')
                 args = self.ARGS if not size else [a if not a.startswith('--window-size') else '--window-size=%d,%d' % size for a in self.ARGS]
                 if not self.busy.acquire(timeout=self.queue_wait):

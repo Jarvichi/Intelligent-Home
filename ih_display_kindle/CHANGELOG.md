@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.4] - 2026-12-22
+- Less wear on the SSD (task #744): each Chromium picture keeps its throw-away profile and screenshots in RAM (`/dev/shm`) when at least 48 MB is free there, and in the normal temp folder otherwise. Chromium starts for every picture and sets up a new profile each time, which was most of this add-on's disk writes (about 20 GB a day). Pictures look the same.
+
 ## [0.18.3] - 2026-12-18
 - New read-only `GET /api/render.png?screen=main` (also `dinner`, `home`, `birthdays`) on the device listener (port 8841). It answers only when the caller is the Home Assistant host itself (exactly `127.0.0.1` or `172.30.32.1`); every other address, including other add-ons, gets 403. No token is used. Nothing else is served this way. Purpose: the dashboard safe-deploy check can render the Kindle picture without the retired screensaver add-on (task #685).
 - Tests: `tests/test_host_render.py`.
