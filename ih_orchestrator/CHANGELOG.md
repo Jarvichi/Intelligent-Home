@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.2] - 2026-12-23
+- Less wear on the SSD (task #744): traces are now written to disk at most every 5 minutes instead of every 30 seconds. Measured on the Pi: the 1.3 MB traces file was being rewritten 2,880 times a day, about 4 GB/day, and the filesystem adds about 2.8 times that on the real disk. A normal stop or restart still saves first; a crash can lose up to 5 minutes of traces. No behaviour change otherwise. Tested by the existing batch tests.
+
 ## [0.19.1] - 2026-12-22
 - Less wear on the SSD (task #744): request traces are kept in memory and written to disk at most every 30 seconds (and when the add-on stops), not rewritten in full with a sync on every trace. The trace list and timelines read the same data, so nothing looks different. A trace received in the last 30 seconds before a crash or power cut is lost; a normal stop or restart writes it first. A failed write is retried at the next flush instead of refusing the trace.
 
