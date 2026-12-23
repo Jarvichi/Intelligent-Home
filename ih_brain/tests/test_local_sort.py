@@ -25,7 +25,7 @@ class _Resp:
 
 def make_brain():
     d = tempfile.mkdtemp()
-    for rel in ('lifestyle/cars/a.md', 'lifestyle/food/b.md', 'technology/network/c.md', 'inbox/x.md', 'attachments/y/z.md', 'people/family/rob/p.md'):
+    for rel in ('lifestyle/cars/a.md', 'lifestyle/food/b.md', 'technology/network/c.md', 'inbox/x.md', 'attachments/y/z.md', 'people/family/sam/p.md'):
         p = os.path.join(d, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'w').write('x')
     return d
 
@@ -41,7 +41,7 @@ class LocalSort(unittest.TestCase):
         a = local_sort.areas(self.brain)
         self.assertIn('lifestyle/cars', a); self.assertIn('technology/network', a)
         self.assertFalse([x for x in a if x.startswith(('inbox', 'attachments'))])
-        self.assertNotIn('people/family/rob', a)   # depth 2 only
+        self.assertNotIn('people/family/sam', a)   # depth 2 only
 
     def test_parse_plain_fenced_and_bad(self):
         a = ['lifestyle/cars']

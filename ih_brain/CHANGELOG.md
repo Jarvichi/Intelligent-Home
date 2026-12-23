@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.2] - 2026-12-23
+- Privacy clean-up (task 629): example names in comments, docs, changelog and tests are now neutral placeholders. No behaviour change.
+
 ## [0.11.1] - 2026-12-21
 - Standard logging (task #674): the pocket sync failures now go to the log with the error type and reason (secrets removed, repeats counted) via `ihlib.log.report`, and the start line uses `ihlib.log.startup`. The add-on's `ihlib/log.py` copy was refreshed. The `VERSION` constant (it said 0.7.0) now matches the add-on version.
 
@@ -16,7 +19,7 @@
 - Reader parity, slice 1 (task #588): the reader now shows pictures and files stored in the brain, as the old Wiki page did. New read-only routes `GET /api/image?path=` (png, jpg, gif, webp, svg, max 6 MB) and `GET /api/file?path=` (pdf, zip, xlsx, docx, pptx and images, max 20 MB), Home Assistant ingress only. A path or a bare file name is accepted; `..`, hidden folders, links out of the brain folder and other file types are refused. SVG is served with a sandbox policy (no scripts) and never opens inline from `/api/file`. `![](attachments/..)` and `![[file.png]]` show as images; links to PDF/zip/office files show an Open (PDF only) and Download row. Remote images are still never loaded. The JSX/TSX Render button is not ported (runs untrusted code, needs a CDN). Aliases and extended Markdown follow in later slices.
 
 ## [0.8.0] - 2026-12-07
-- Diary topics are linked to the rest of the brain (Andrew 7 Dec 2026). `POST /diary/add` takes `related` (existing note paths, a list or comma text, at most 5; unknown paths and diary notes are ignored). They go into the topic note's `related:` list and a "See also" section, and each linked note gets a back line `Diary topic: [[diary/topics/<topic>]]`. Works on a new topic and on an existing one, never twice. A NEW topic also gets best-effort suggestions: notes whose title or path hold at least two of the topic's words (one word for a one-word topic), never diary, inbox, process or done-project notes. No match leaves the plain stub.
+- Diary topics are linked to the rest of the brain (owner, 7 Dec 2026). `POST /diary/add` takes `related` (existing note paths, a list or comma text, at most 5; unknown paths and diary notes are ignored). They go into the topic note's `related:` list and a "See also" section, and each linked note gets a back line `Diary topic: [[diary/topics/<topic>]]`. Works on a new topic and on an existing one, never twice. A NEW topic also gets best-effort suggestions: notes whose title or path hold at least two of the topic's words (one word for a one-word topic), never diary, inbox, process or done-project notes. No match leaves the plain stub.
 
 ## [0.7.1] - 2026-12-07
 - Page standard (task #503): burger tools menu top right (agent instructions, names to scrub), view tabs use the shared `ihTabs` helper (keyboard works), no shadow on the selected tab. Shared UI copies refreshed.
