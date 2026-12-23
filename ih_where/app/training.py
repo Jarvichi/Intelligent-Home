@@ -681,6 +681,26 @@ class Training:
             res['match'] = lab[0]['room'] == room
         return res
 
+    # ---- replay (task #727): read-only views of the logged history
+    def _replay_args(self, person):
+        return (self._fetch(), self.model(), person, self.person_devices.get(person, []), self.rooms(), self.boards, self.adj(), self.motion)
+
+    def replay(self, person, t0, t1):
+        """The logged signal, cues, labels and the model's guess for one person between t0 and t1 (epoch seconds)."""
+        import replay as R
+        t1 = min(float(t1), float(t0) + R.MAX_RANGE_S)
+        cues = self.db.query('SELECT ts, entity, state FROM cue WHERE ts >= ? AND ts < ? ORDER BY ts', (float(t0) - CUE_LOOKBACK_S, t1))
+        fetch, model, person, devs, rooms, boards, adj, motion = self._replay_args(person)
+        return R.build(fetch, cues, self._all_labels(), model, person, devs, rooms, boards, adj, motion, t0, t1)
+
+    def replay_days(self, person, offset_min=0):
+        import replay as R
+        cues = self.db.query('SELECT ts, entity, state FROM cue ORDER BY ts')
+        fetch, model, person, devs, rooms, boards, adj, motion = self._replay_args(person)
+        days = R.day_scores(fetch, cues, self._all_labels(), model, person, devs, rooms, boards, adj, motion, offset_min)
+        span = self.db.query('SELECT MIN(ts), MAX(ts) FROM rssi')[0]
+        return {'days': days, 'first': span[0], 'last': span[1]}
+
     # ---- API (shared by the ingress page and the token endpoints)
     def map_json(self):
         hm = self.housemap()
@@ -711,6 +731,19 @@ class Training:
             return 200, self.calibration()
         if name == 'labels':
             return 200, {'labels': self.labels(person or None, int((params.get('limit') or ['50'])[0] or 50))}
+        if name in ('replay', 'replay_days'):
+            if person not in self.person_devices:
+                return 404, {'error': 'unknown person', 'people': self.o['people']}
+            try:
+                if name == 'replay_days':
+                    return 200, self.replay_days(person, int((params.get('offset') or ['0'])[0] or 0))
+                t1 = float((params.get('to') or [self.clock()])[0])
+                t0 = float((params.get('from') or [t1 - 3600])[0])
+            except ValueError:
+                return 400, {'error': 'bad number'}
+            if not t1 > t0:
+                return 400, {'error': 'from must be before to'}
+            return 200, self.replay(person, t0, t1)
         if name in ('readings', 'predict', 'state'):
             if person not in self.person_devices:
                 return 404, {'error': 'unknown person', 'people': self.o['people']}
