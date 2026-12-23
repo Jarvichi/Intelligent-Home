@@ -17,7 +17,7 @@ MAX_ATTR_INT = 1000000000
 MAX_BODY_SPANS = 40
 MAX_SPANS = 5000
 RETENTION_S = 7 * 86400
-FLUSH_S = 30   # spans are kept in memory and written to disk at most this often (22 Dec 2026, task 744: one fsync of the whole file per trace was a large share of the NVMe wear)
+FLUSH_S = 300   # spans are kept in memory and written to disk at most this often (22 Dec 2026, task 744: one fsync of the whole file per trace was a large share of the NVMe wear; 23 Dec: 30 s still rewrote the 1.3 MB file 2,880 times a day, about 4 GB/day before the filesystem's own overhead)
 
 
 def _attr_ok(k, v):
