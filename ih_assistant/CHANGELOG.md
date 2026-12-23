@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.67.2] - 2026-12-23
+- Standard failure logging (task 674). The per-persona failure lines in the log (gif, usage note, meal sensor, presence, dates, bedtime, reminders, arrivals, progress, receipts, data lookups, buttons, tick and others) now use `ihlib.log.report`: they say what failed, the error type and a short reason (secrets scrubbed, repeats held back for 60 seconds and counted). The start line now uses `ihlib.log.startup`. `ihlib/log.py` is copied from the master. Text shown to the persona or the owner is unchanged. Test in `tests/test_standard_log.py`.
+
 ## [0.67.1] - 2026-12-22
 - A retry after an interrupted turn is told what the persona already sent in the last 30 minutes ("ALREADY SENT ... do not send these again"), so a half-finished reply is not sent twice (task 735, second half). The add-on keeps the last 5 sent texts (200 characters each, one hour) per persona. The log banner and `/status` now show the real version (it said 0.50.0).
 

@@ -34,7 +34,7 @@ import welcome as welcomemod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.67.1'
+VERSION = '0.67.2'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -557,7 +557,7 @@ class Assistant:
                 if not 200 <= r.status < 300:
                     self.log('trace upload failed (http_error)')
         except Exception as e:
-            self.log('trace upload failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'trace upload', e)
 
     def sender_label(self, key):
         """Configured short label; never infer a person's identity from a persona key."""
@@ -1133,7 +1133,7 @@ class Assistant:
             try:
                 self.gif_rate_last(key, m.get('content'))   # 0.50.0
             except Exception as e:
-                self.log('persona %s: gif rating failed (%s)' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: gif rating' % key, e)
             ev = {'type': 'message', 'msg_id': m['id'], 'text': str(m.get('content') or ''),
                              'attachments': len(m.get('attachments') or []),
                              'files': [{'n': i, 'name': safe_name(a.get('filename')), 'size': int(a.get('size') or 0), 'type': str(a.get('content_type') or '')}
@@ -1147,7 +1147,7 @@ class Assistant:
             try:
                 self.usage_note_message(key, newest)
             except Exception as e:
-                self.log('persona %s: usage note error %s' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: usage note' % key, e)
         return added
 
     def typing_now(self, key, msg_id):
@@ -1158,7 +1158,7 @@ class Assistant:
                 self.discord[key].typing(self._channel(key))
             self.typing(key, {'msg_id': str(msg_id)})
         except Exception as e:
-            self.log('persona %s: instant typing failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: instant typing' % key, e)
 
     # ---- behaviour levels (0.7.0) ----
     def lv(self, key):
@@ -1801,7 +1801,7 @@ class Assistant:
             if c['meal_plan_entity'] and self.ha is not None:
                 eat = self._eat_minute(self.ha.state(c['meal_plan_entity']), day)
         except Exception as e:
-            self.log('persona %s: meal sensor unreadable (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: meal sensor read' % key, e)
             note = note or 'meal sensor unreadable (%s)' % type(e).__name__
         if c.get('meal_fact') and self.opts.get('facts_url') and self.opts.get('facts_key'):   # the orchestrator fact wins over the sensor when it has today's time
             try:
@@ -1812,7 +1812,7 @@ class Assistant:
                     e2 = self._fact_eat(got, day)
                     eat = e2 if e2 is not None else eat
             except Exception as e:
-                self.log('persona %s: meal fact unreadable (%s), default meal windows' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: meal fact read (using default meal windows)' % key, e)
                 note = note or 'meal fact unreadable (%s)' % type(e).__name__
         # static layers: busy_windows + default meals, minus free_windows (free wins). The eat-time window and calendar events always block.
         wd = day.weekday()
@@ -1997,7 +1997,7 @@ class Assistant:
             st.update_state(put)
             self.log('persona %s: [SHADOW] adaptive would pick %d times (current plan %d); nothing sent' % (key, len(slots), len(current)))
         except Exception as e:
-            self.log('persona %s: shadow plan failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: shadow plan' % key, e)
 
     @staticmethod
     def held_by_messages(slot_times, msg_mins, quiet_h):
@@ -2108,7 +2108,7 @@ class Assistant:
                 if self.ha.state(own_ent) in ('not_home', 'off', 'away'):
                     return 'not home'
             except Exception as e:
-                self.log('persona %s: presence unreadable (%s)' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: presence read' % key, e)
         if slot['kind'] in ('random', 'adaptive'):
             busy, _ = self.busy_for(key, self.now().date())
             if any(x <= nm < y for x, y in busy):
@@ -2356,31 +2356,31 @@ class Assistant:
         try:
             self.tick_usage(key)
         except Exception as e:
-            self.log('persona %s: usage auto-reply error %s' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: usage auto-reply' % key, e)
         try:
             self.tick_dates(key)
         except Exception as e:
-            self.log('persona %s: dates failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: dates' % key, e)
         try:
             self.tick_bedtime(key)
         except Exception as e:
-            self.log('persona %s: bedtime failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: bedtime' % key, e)
         try:
             self.tick_special(key)
         except Exception as e:
-            self.log('persona %s: special day failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: special day' % key, e)
         try:
             self.tick_self(key)
         except Exception as e:
-            self.log('persona %s: self prompt failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: self prompt' % key, e)
         try:
             self.tick_reminders(key)
         except Exception as e:
-            self.log('persona %s: reminders failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: reminders' % key, e)
         try:
             self.tick_arrivals(key)
         except Exception as e:
-            self.log('persona %s: arrivals failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: arrivals' % key, e)
         try:
             f = len(self.tick_checkins(key))
         except StoreError as e:
@@ -2388,7 +2388,7 @@ class Assistant:
         try:
             self.publish_reply_progress(key)
         except Exception as e:
-            self.log('persona %s: progress publish failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: progress publish' % key, e)
         return n, f
 
     def publish_reply_progress(self, key, force=False):
@@ -2412,7 +2412,7 @@ class Assistant:
             with (self.facts_opener or urllib.request.urlopen)(req, timeout=FACT_TIMEOUT_S) as r:
                 return 200 <= getattr(r, 'status', 200) < 300
         except Exception as e:
-            self.log('persona %s: progress publish unavailable (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: progress publish' % key, e)
             return False
 
     def complete_message(self, key, body):
@@ -2423,7 +2423,7 @@ class Assistant:
         try:
             done = self.stores[key].complete_message(event_id=event_id)
         except Exception as e:
-            self.log('persona %s: completion receipt failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: completion receipt' % key, e)
             return 503, {'ok': False, 'why': 'completion receipt unavailable'}
         if not done:
             return 404, {'ok': False, 'why': 'tracked message not found'}
@@ -2493,7 +2493,7 @@ class Assistant:
                     completed = st.complete_message(msg_id=rt)
                     self.publish_reply_progress(key, force=True)
                 except Exception as e:
-                    self.log('persona %s: reply sent; completion receipt unavailable (%s)' % (key, type(e).__name__))
+                    ihlog.report(self.log, 'persona %s: completion receipt (reply was sent)' % key, e)
             if not st.profile()['introduced'] and st.state().get('intro_requested'):
                 st.merge_profile({'introduced': True})
         self.log('persona %s: sent %d chars' % (key, len(text)))
@@ -2568,7 +2568,7 @@ class Assistant:
                 try:
                     item = self.gif_fetch(words, tokens, cache)
                 except Exception as e:
-                    self.log('persona %s: GIPHY failed (%s)' % (key, type(e).__name__))
+                    ihlog.report(self.log, 'persona %s: GIPHY' % key, e)
             if item is None and fitting:
                 item, how = fitting[0], 'reused'   # GIPHY unavailable: a cached one beats nothing
             if item is None:
@@ -2580,7 +2580,7 @@ class Assistant:
             self.log('persona %s: gif sent (%s)' % (key, how))
             return 'sent (%s)' % how
         except Exception as e:
-            self.log('persona %s: gif failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: gif' % key, e)
             return 'failed'
 
     def gif_remember_sent(self, key, gid, now):
@@ -2893,7 +2893,7 @@ class Assistant:
             self.log('persona %s: weather lookup refused (HTTP %s)' % (key, e.code))
             return 200, {'ok': False, 'available': False, 'text': 'The weather service refused the lookup, so I cannot check the weather right now.'}
         except Exception as e:
-            self.log('persona %s: weather lookup failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: weather lookup' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the weather service just now.'}
         if not isinstance(data, dict) or not isinstance(data.get('data'), dict):
             return 200, {'ok': False, 'available': False, 'text': 'The weather service gave an answer I could not read.'}
@@ -2946,7 +2946,7 @@ class Assistant:
                 return 200, {'ok': False, 'available': False, 'text': 'The data service did not accept that question' + (': ' + why if why else '') + '.'}
             return 200, {'ok': False, 'available': False, 'text': 'The data service refused the lookup.'}
         except Exception as e:
-            self.log('persona %s: data lookup %s failed (%s)' % (key, base, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: data lookup %s' % (key, base), e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the data service just now.'}
         if plain:
             try:
@@ -2978,7 +2978,7 @@ class Assistant:
                 hub = json.loads(r.read())
             listed = {t['topic']: str(t.get('description') or '')[:200] for t in hub['topics'] if isinstance(t, dict) and isinstance(t.get('topic'), str)}
         except Exception as e:
-            self.log('persona %s: data topic list failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: data topic list' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not get the list of data topics just now.'}
         rows = [{'topic': t, 'how': (DATA_SPECS.get(t) or (0, 0, ''))[2], 'about': listed[t]} for t in sorted(mine & set(listed))]
         return 200, {'ok': True, 'available': True, 'topics': rows}
@@ -3001,7 +3001,7 @@ class Assistant:
             self.log('persona %s: phone lookup refused (HTTP %s)' % (key, e.code))
             return 200, {'ok': False, 'available': False, 'text': 'Heart rate is not available right now.'}
         except Exception as e:
-            self.log('persona %s: phone lookup failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: phone lookup' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the phone data just now.'}
         metrics = data.get('metrics') if isinstance(data, dict) else None
         if not isinstance(metrics, dict):
@@ -3044,7 +3044,7 @@ class Assistant:
                 return 200, {'ok': False, 'available': False, 'text': 'The location service does not know that person.'}
             return 200, {'ok': False, 'available': False, 'text': 'The location service refused the lookup, so I cannot tell where anyone is right now.'}
         except Exception as e:
-            self.log('persona %s: where lookup failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: where lookup' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the location service just now, so I cannot tell where anyone is.'}
         if not isinstance(data, dict):
             return 200, {'ok': False, 'available': False, 'text': 'The location service gave an answer I could not read.'}
@@ -3110,7 +3110,7 @@ class Assistant:
                       'status': 'ok', 'reason': '', 'started_at': now, 'duration_ms': 0}, **reply_attrs)
             ])
         except Exception as e:
-            self.log('trace correlation failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'trace correlation', e)
 
     def typing(self, key, body=None):
         mid = (body or {}).get('msg_id')
@@ -3162,14 +3162,14 @@ class Assistant:
                     try:
                         mid = d.send_buttons(ch, text, [(ASK_LABEL[o], BUTTON_PREFIX + o) for o in opts])
                     except (DiscordError, KeyError, TypeError) as e:
-                        self.log('persona %s: buttons failed (%s); using reactions' % (key, type(e).__name__))
+                        ihlog.report(self.log, 'persona %s: buttons (using reactions)' % key, e)
                 if mid is None:   # plain ask, or the emoji fallback
                     r = d.call('POST', '/channels/%s/messages' % ch, {'content': text[:1900]})
                     mid = str(r['id'])
                     for o in opts:
                         d.react(ch, mid, ASK_EMOJI[o])
             except (DiscordError, KeyError, TypeError) as e:
-                self.log('persona %s: ask failed (%s)' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: ask' % key, e)
                 return 502, {'ok': False, 'why': 'discord error'}
         now = self.clock()
         def add(s):
@@ -3199,7 +3199,7 @@ class Assistant:
         try:
             d.answer_click(info['id'], info['token'], (text + '\n\n\u2714 ' + ASK_LABEL[opt])[:1900])
         except DiscordError as e:
-            self.log('persona %s: click answer failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: click answer' % key, e)
             return False
         self.stores[key].append_event({'type': 'button', 'msg_id': info.get('msg_id'), 'value': opt})
         self.wake_events[key].set()
@@ -3276,7 +3276,7 @@ class Assistant:
         except DiscordError:
             raise
         except Exception as e:
-            self.log('persona %s: inbox events failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: inbox events' % key, e)
             return 0
 
     def tick_typing(self, key):
@@ -3504,7 +3504,7 @@ class Assistant:
                     d.call('PATCH', '/guilds/%s/members/@me' % g['id'], {'nick': nick or None}); n += 1
                 changed.append('nickname (%d servers)' % n)
         except (DiscordError, KeyError, TypeError) as e:
-            self.log('persona %s: identity failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: identity' % key, e)
             return 502, {'ok': False, 'why': 'discord error', 'changed': changed}
         st.log_outbox({'kind': 'identity', 'mode': 'live', 'changed': changed, 'private_prompt': bool(selfwin)})
         if selfwin:
@@ -3805,7 +3805,7 @@ def worker(app, key):
         try:
             app.tick(key)
         except Exception as e:
-            app.log('persona %s: tick error %s' % (key, type(e).__name__))
+            ihlog.report(app.log, 'persona %s: tick' % key, e)
         app.wait_tick(key)
 
 
@@ -3825,9 +3825,8 @@ def main():
         log('option problem: ' + p)
     app = Assistant(opts, os.environ.get('IHP_DATA', '/data'), log, tz=tz, ha=ihha.HA())
     app.toolbox = mcp_toolbox.Toolbox(app, os.environ.get('IHP_PORT', '8830'))
-    log('ih_assistant %s starting: mode %s, %d personas (%s), token %s' % (
-        VERSION, opts['mode'], len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg),
-        'set' if opts['api_token'] else 'NOT set (all requests refused)'))
+    ihlog.startup(log, 'ih_assistant', VERSION, mode=opts['mode'], personas='%d (%s)' % (len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg)),
+                  api='token set' if opts['api_token'] else 'token NOT set (all requests refused)')
     for k in app.cfg:
         w = app.cap_warning(k)
         if w:
