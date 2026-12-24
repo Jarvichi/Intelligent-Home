@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.17.1] - 2026-12-24
+- Bus tracking no longer stops until a restart when IH Jobs sends a broken reply or a pass fails unexpectedly.
+- Fuel: miles per gallon and pence per mile now count every fill between two full tanks, including partial fills.
+
 ## [0.17.0] - 2026-12-19
 - New **Bus windows** view in the Buses tab: a table of when the ih_data hub may ask the bus feed (stop or all stops, days, From, To) with add, edit and remove (admin only). The rows are kept in this add-on's database; every save builds the whole line list and sends it to the hub (`PUT <data_url>/data/bus/windows`, needs the ih_data release that has this route). If the hub refuses (bad line, 403, not answering) the page shows the reason and the lines it rejected, and nothing is saved here.
 - On start-up the stored list is sent to the hub again so the two cannot drift. The first time (no rows yet) the rows are copied from the hub's current lines (`GET /data/bus/windows`); the page says so, or says clearly when the hub is not set, answers 403 or is down. Usual-time lines (`days@HH:MM-B+A`) are kept as they are. New routes `GET/POST api/bus/windows`, `PUT/DELETE api/bus/windows/<id>`. Part of task #691.
