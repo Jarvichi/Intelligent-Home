@@ -88,6 +88,16 @@ class Files(unittest.TestCase):
         self.assertIn("api('POST', '/tasks/merge', { keep: keep.id, merge: others })", js)
         self.assertIn("api('POST', '/tasks/duplicates/dismiss', { ids: g.ids })", js)
 
+    def test_bulk_verify_mode(self):
+        page = (UI / 'index.html').read_text()
+        js = (UI / 'ui.js').read_text()
+        self.assertRegex(page, r'<button id="verify-toggle"[^>]*aria-pressed="false">Bulk verify</button>')
+        self.assertIn("state.verifying && t.stage === 'verifying'", js)                       # only Verifying cards can be ticked
+        self.assertIn("Select all in Verifying", js)
+        self.assertIn("confirmButton(label, 'primary'", js)                                    # one confirm tap
+        self.assertIn("api('POST', '/tasks/' + t.id + '/move', { to: 'done' })", js)           # same move as the single button
+        self.assertIn("failed.push(", js)                                                     # failures are listed, the rest still finish
+
     def test_new_task_modal(self):
         page = (UI / 'index.html').read_text()
         js = (UI / 'ui.js').read_text()
