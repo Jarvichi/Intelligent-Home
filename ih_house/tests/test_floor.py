@@ -63,11 +63,11 @@ def test_floor_overlay_details():
 def test_heat_class_without_target():
     assert house._heat_class(16, None) == 'cold' and house._heat_class(21, None) == 'warm' and house._heat_class(25, None) == 'hot'
     assert house.avatar_path({'person.x': {'attributes': {'entity_picture': '/local/a.png'}}}, 'x') == ['/local/house-wall-profiles/x.png']   # only /api/image/serve pictures are trusted
-    # Rob has no entity_picture: the wall display photo is used; a missing person gets nothing
-    assert house.avatar_path({'person.rob': {'attributes': {}}}, 'rob') == ['/local/house-wall-profiles/rob.png']
-    assert house.avatar_path({'person.andrew_lawson': {'attributes': {'entity_picture': '/api/image/serve/abc/512x512'}}}, 'andrew_lawson') == ['/api/image/serve/abc/512x512', '/local/house-wall-profiles/andrew.png']
-    assert house.avatar_path({}, 'rob') == []
-    assert house._avatar({'person.rob': {'attributes': {'friendly_name': 'Rob'}}}, 'Rob') == 'api/avatar/rob'
+    # Jo has no entity_picture: the wall display photo is used; a missing person gets nothing
+    assert house.avatar_path({'person.jo': {'attributes': {}}}, 'jo') == ['/local/house-wall-profiles/jo.png']
+    assert house.avatar_path({'person.alex_smith': {'attributes': {'entity_picture': '/api/image/serve/abc/512x512'}}}, 'alex_smith') == ['/api/image/serve/abc/512x512', '/local/house-wall-profiles/alex.png']
+    assert house.avatar_path({}, 'jo') == []
+    assert house._avatar({'person.jo': {'attributes': {'friendly_name': 'Jo'}}}, 'Jo') == 'api/avatar/jo'
 
 
 def test_plan_validation_and_override():
@@ -113,10 +113,10 @@ def test_lights_on_counted_per_room():
 
 
 def test_arrival_photo_files():
-    by = {'person.rob': {'attributes': {}}, 'input_number.arrival_last_photo_rob': {'state': '26.0', 'attributes': {}}}
-    assert house.avatar_files(by, 'rob') == ['/media/arrivals/rob/rob_26_round.png', '/media/arrivals/rob/rob_1_round.png']
-    assert house.avatar_files({'person.rob': {'attributes': {}}}, 'rob') == ['/media/arrivals/rob/rob_1_round.png']
-    assert house.avatar_files({}, 'rob') == []
+    by = {'person.jo': {'attributes': {}}, 'input_number.arrival_last_photo_jo': {'state': '26.0', 'attributes': {}}}
+    assert house.avatar_files(by, 'jo') == ['/media/arrivals/jo/jo_26_round.png', '/media/arrivals/jo/jo_1_round.png']
+    assert house.avatar_files({'person.jo': {'attributes': {}}}, 'jo') == ['/media/arrivals/jo/jo_1_round.png']
+    assert house.avatar_files({}, 'jo') == []
 
 
 def test_room_sensor_and_fire_beat_the_radiator_valve():

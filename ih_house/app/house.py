@@ -39,7 +39,7 @@ def _state_ok(st):
 
 
 # ---------------------------------------------------------------- heating
-# The car's climate control is not house heating (Andrew 11 Dec): always skipped, whatever the exclude option says.
+# The car's climate control is not house heating (owner decision, 11 Dec): always skipped, whatever the exclude option says.
 CAR_CLIMATE_WORDS = ('volkswagen', 'troc', 't_roc', 'climate_control')
 
 

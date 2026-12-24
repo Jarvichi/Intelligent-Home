@@ -140,7 +140,7 @@ class SecurityEnergyNetworks(unittest.TestCase):
     def test_person_stale_tracker(self):
         from datetime import datetime, timezone
         now = datetime(2026, 12, 11, 14, 0, tzinfo=timezone.utc)
-        by = H.index_states([st('person.r', 'home', friendly_name='Rob', device_trackers=['device_tracker.p']),
+        by = H.index_states([st('person.r', 'home', friendly_name='Jo', device_trackers=['device_tracker.p']),
                              {'entity_id': 'device_tracker.p', 'state': 'home', 'attributes': {}, 'last_reported': '2026-12-11T10:10:00+00:00'}])
         d = H.where_payload(None, by, now)
         self.assertIsNone(d['people'][0]['home'])
