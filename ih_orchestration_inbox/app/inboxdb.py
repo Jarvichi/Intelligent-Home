@@ -184,11 +184,15 @@ class InboxStore:
             for path, kind, target in sources:
                 if not os.path.isfile(path):
                     continue
+                if fresh:                         # every outage writes the same names again
+                    self._forget_import(path, older_than=os.path.getmtime(path))
                 try:
                     r = ihdb.import_legacy_json(self.db, path, target, self.trash_dir, skip_bad_lines=True)   # a torn last line is skipped, as before
                 except ihdb.LegacyImportError as e:
                     self._import_failed(path, e)
                     continue
+                if fresh:
+                    self._forget_import(path)
                 if r['status'] == 'imported':
                     self.imported[kind] = self.imported.get(kind, 0) + 1
                     self.log('inbox: imported %s (%d row(s)) into the database, old file moved to trash' % (os.path.basename(path), r['rows']))
@@ -196,6 +200,19 @@ class InboxStore:
                 os.rmdir(qdir)                    # only succeeds when empty
             except OSError:
                 pass
+
+    def _forget_import(self, path, older_than=None):
+        """Drop ihlib's "already imported" record of a degraded file, so the next file of that name is imported.
+        older_than = only when the record predates that time (the file there now was written after the import).
+        A record newer than the file is kept: a crash between the import and the move must not import twice."""
+        source = os.path.abspath(path)
+        con = self.db.con
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ih_legacy_import'").fetchone():
+            return
+        row = con.execute('SELECT imported_at FROM ih_legacy_import WHERE source=?', (source,)).fetchone()
+        if row and (older_than is None or datetime.fromisoformat(row[0]).timestamp() < older_than):
+            with self.db.tx() as tx:
+                tx.execute('DELETE FROM ih_legacy_import WHERE source=?', (source,))
 
     def _import_failed(self, path, e):
         msg = '%s: %s' % (os.path.relpath(path, self.data_dir), _short(e))

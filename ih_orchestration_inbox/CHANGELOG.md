@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.2] - 2026-12-24
+- Files written while the database could not be used are now imported after every outage, not only the first. The same file names are used each time, and a later set was moved to trash without being imported. No schema change. Files already moved to trash by this are not restored automatically (they stay in `/data/trash` for 30 days).
+
 ## [0.4.1] - 2026-12-24
 - Standard failure logging (task 674): failures in the push, tick, start, bus handler and doorbell now log the error type, the reason and the place, with secret option values removed (`ihlib/log.py` report/startup). Same startup line as the other add-ons. No other change.
 
