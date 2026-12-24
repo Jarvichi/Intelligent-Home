@@ -193,6 +193,25 @@
     if (spec.detail) table.detail = spec.detail;
   }
 
+  // Apple Music: "Make a playlist on my iPhone". Keeps ONE pending list; the second Shortcut fetches it (api/playlist/queue is POST only here).
+  if (name === 'apple_music' && $('res-top')) {
+    const box = el('ih-stack'), nm = document.createElement('input'), ta = document.createElement('textarea'), go = document.createElement('ih-button'), msg = el('p', 'ih-metadata', '');
+    nm.placeholder = 'New playlist name'; nm.maxLength = 200; nm.setAttribute('aria-label', 'New playlist name');
+    ta.placeholder = 'One song per line: Title || Artist'; ta.rows = 6; ta.setAttribute('aria-label', 'Songs, one per line');
+    go.textContent = 'Queue for my iPhone';
+    go.addEventListener('click', async () => {
+      msg.textContent = 'Saving…';
+      try {
+        const r = await fetch('api/playlist/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nm.value, songs: ta.value }) });
+        const j = await r.json();
+        msg.textContent = r.ok ? 'Queued ' + j.songs + ' songs. Run the second Shortcut on your iPhone.' : (j.error || 'Could not save.');
+        if (r.ok) { nm.value = ''; ta.value = ''; }
+      } catch (e) { msg.textContent = 'Could not save.'; }
+    });
+    box.append(el('p', 'ih-metadata', 'Make a playlist: the house keeps this list until your second Shortcut fetches it.'), nm, ta, go, msg);
+    $('res-top').append(box);
+  }
+
   let fieldsKey = '';
   async function results() {
     if (!spec) { $('res-state').textContent = NOTES[name] ? '' : 'No extra results for this job yet.'; $('res-note').textContent = NOTES[name] || ''; return; }

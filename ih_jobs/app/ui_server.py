@@ -43,6 +43,15 @@ def playlist_remove(body,data_dir=None):
   found=apple_music.delete_playlist(os.path.join(data_dir or DATA,'apple_music'),name)
  except Exception: return 503,{'ok':False,'error':'Could not remove the playlist.'}
  return (200,{'ok':True}) if found else (404,{'ok':False,'error':'No such playlist.'})
+ 
+def playlist_queue(body,data_dir=None):
+ """POST /api/playlist/queue {name, songs}: keep ONE pending list for the iPhone's second Shortcut to fetch. Returns (http_code, dict)."""
+ if not isinstance(body,dict): return 400,{'ok':False,'error':'Bad request.'}
+ try:
+  from plugins import apple_music
+  n=apple_music.queue_set(os.path.join(data_dir or DATA,'apple_music'),body.get('name'),body.get('songs'),time.time())
+ except Exception: return 503,{'ok':False,'error':'Could not save the list.'}
+ return (200,{'ok':True,'songs':n}) if n else (400,{'ok':False,'error':'Give a name and at least one song.'})
 def plan_check_payload(data_dir=None):
  """Outside-AI plan check card: per AI and month, how many plans named something that does not exist. Counts only."""
  try:
@@ -336,14 +345,14 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
   route=self.path.split('?',1)[0]
-  big={'/api/playlist/remove','/api/property/search','/api/property/pause','/api/property/refresh','/api/run','/api/job-mode'}
+  big={'/api/playlist/remove','/api/playlist/queue','/api/property/search','/api/property/pause','/api/property/refresh','/api/run','/api/job-mode'}
   if route!='/api/battery/stock' and route not in big: return self.send_error(404)
   try:
    n=int(self.headers.get('Content-Length') or 0)
-   if n<=0 or n>(4096 if route in big else 1024): raise ValueError
+   if n<=0 or n>(40000 if route=='/api/playlist/queue' else 4096 if route in big else 1024): raise ValueError
    body=json.loads(self.rfile.read(n))
   except Exception: return self.reply(400,b'{"ok":false,"error":"Bad request."}','application/json; charset=utf-8')
-  fn={'/api/playlist/remove':playlist_remove,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh,'/api/run':run_job,'/api/job-mode':set_mode}.get(route,stock_change)
+  fn={'/api/playlist/remove':playlist_remove,'/api/playlist/queue':playlist_queue,'/api/property/search':property_search,'/api/property/pause':property_pause,'/api/property/refresh':property_refresh,'/api/run':run_job,'/api/job-mode':set_mode}.get(route,stock_change)
   code,out=fn(body)
   self.reply(code,json.dumps(out).encode(),'application/json; charset=utf-8')
  def reply(self,code,body,typ):

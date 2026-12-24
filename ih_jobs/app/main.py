@@ -438,6 +438,9 @@ def make_handler(mod):
                 q = {k: v[0] for k, v in parse_qs(self.path.partition('?')[2]).items()}
                 code, obj = self._plugin_mod(name).http_playlists(d, rest, q)
                 self._reply(code, obj)
+            elif rest == ['queue'] and getattr(self._plugin_mod(name), 'queue_take', None):   # 0.55.0: the pending 'make this playlist' list for Shortcut 2; cleared once fetched
+                got = self._plugin_mod(name).queue_take(d)
+                self._reply(200, got if got else {'name': '', 'count': 0, 'songs': ''})
             elif len(rest) == 2 and rest[0] == 'file':
                 if not FNAME_RE.match(rest[1]) or '..' in rest[1]:
                     self._reply(400, {'ok': False, 'why': 'bad file name'}); return
