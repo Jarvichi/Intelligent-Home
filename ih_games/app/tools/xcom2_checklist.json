@@ -1,0 +1,12 @@
+{
+ "verified": false,
+ "source": "Written from general knowledge of the game, 2026-12-18. The campaign is random, so these are loose phases with neutral names (no story events). Not checked in game: fix with the 'target' command. Counters are optional and only counted.",
+ "items": [
+  {"id": "early", "alias": "early", "name": "Early campaign: first squad and base set up", "target": 1, "unit": "flag"},
+  {"id": "middle", "alias": "middle", "name": "Middle campaign: base grown, new enemy types met", "target": 1, "unit": "flag"},
+  {"id": "late", "alias": "late", "name": "Late campaign: advanced gear and top-rank soldiers", "target": 1, "unit": "flag"},
+  {"id": "finale", "alias": "finale", "name": "Final stretch: last big missions", "target": 1, "unit": "flag"},
+  {"id": "lost", "alias": "lost", "name": "Soldiers lost (optional count)", "target": 999, "unit": "count"},
+  {"id": "month", "alias": "month", "name": "Campaign month (optional count)", "target": 999, "unit": "count"}
+ ]
+}
