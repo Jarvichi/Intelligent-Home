@@ -152,7 +152,7 @@ class Generator(unittest.TestCase):
         self.assertEqual(script['sequence'][1]['action'], 'scene.create')
         steps = script['sequence'][2]['repeat']
         self.assertEqual(steps['count'], 2)
-        self.assertEqual(steps['sequence'][0]['data']['media_content_id'], effect['sound'])
+        self.assertEqual(steps['sequence'][0]['then'][0]['data']['media_content_id'], effect['sound'])   # inside the "not Off" check
         self.assertTrue(any(a.get('action') == 'light.turn_off' for a in steps['sequence']))
         self.assertEqual(script['sequence'][-2]['action'], 'scene.turn_on')
         self.assertIn('nye_storm:', G.generate(event)['scripts.yaml'])

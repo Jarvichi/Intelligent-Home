@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.1.18] - 2026-12-24
+- Fix: sounds in built effects now follow the event's effect speaker list. Before, they played on every event speaker whatever was chosen. Random picks one room other than the kitchen, a named room plays there only, and Off is silent. The test button still plays on all the speakers. Effect scripts that are already installed change only when installed again. The manifest and `VERSION` numbers now match the add-on version.
+
 ## [0.1.17] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 
