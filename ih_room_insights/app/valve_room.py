@@ -1,4 +1,4 @@
-"""Valve says warm, room is cold: pure logic. A radiator valve hidden behind a sofa can reach its target while the room is
+"""Valve says warm, room is cold: pure logic. A radiator valve hidden behind furniture can reach its target while the room is
 still cold. An event = for at least `minutes` the valve reads at/above (target - VALVE_SLACK) or is idle, while the room sensor
 is at least `gap` below target, and the boiler was on for BOILER_MIN or more inside that stretch. No network, no HA calls."""
 from datetime import datetime, timezone

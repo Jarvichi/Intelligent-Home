@@ -38,7 +38,7 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `valve_gap_c` | 1.0 | How many degrees the room sensor must be below target to count. |
 | `valve_gap_min` | 30 | For how many minutes that must last. |
 
-**Valve warm, room cold.** A valve behind a sofa can read its target while the room is still cold, and close early. An event is logged when the valve reads at or above target minus 0.3 (or is idle) while the room sensor is `valve_gap_c` or more below target for `valve_gap_min` minutes, with `boiler_entity` on for 15 minutes or more in that time (a cold room with the boiler off is normal). Events are kept in the add-on's database and shown in a table on the page. Read-only: no notification, no setpoint change.
+**Valve warm, room cold.** A valve behind furniture can read its target while the room is still cold, and close early. An event is logged when the valve reads at or above target minus 0.3 (or is idle) while the room sensor is `valve_gap_c` or more below target for `valve_gap_min` minutes, with `boiler_entity` on for 15 minutes or more in that time (a cold room with the boiler off is normal). Events are kept in the add-on's database and shown in a table on the page. Read-only: no notification, no setpoint change.
 
 ## After install (Andrew)
 Set `api_token`, turn on auto_update in the Supervisor page of the add-on. Boot is auto and the watchdog is set in config.yaml. Dry first: read the log, then switch to `live`.
