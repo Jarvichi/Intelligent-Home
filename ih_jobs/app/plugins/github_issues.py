@@ -3,12 +3,13 @@ Built for the review feedback that Muse (Meta AI) raises as issues on the public
 Rules:
   - The repo is PUBLIC: the comment on GitHub holds only the task number. Task text (title, issue URL, issue body) goes to the Tasks add-on only.
   - Pull requests are skipped. Closed issues are never listed, so they are never touched.
+  - Only issues from listed authors are imported (allowed_authors); others are not touched, only counted in the log.
   - An open issue is skipped when it has the label ih-task, a comment containing 'IH Task #N', or a row in the plugin's own table (dedupe by issue number).
   - The row issue -> task is written BEFORE the comment and label. If one of those fails, the next run retries only that part.
   - Dry (the default): reads GitHub (public, read-only), logs what it would do, writes nothing to GitHub, the Tasks add-on or the table (except the one seed row).
   - Seed: issue 439 -> task 500 (already tracked by hand). On the first live run it gets its comment and label.
 Settings (JSON in plugins[].settings); defaults in brackets:
-  repo [Jarvichi/Intelligent-Home], label [ih-task], due_days [7], max_new [5] (new tasks per run), minutes [15], seed [{"439": 500}],
+  repo [Jarvichi/Intelligent-Home], allowed_authors [empty = the owner part of repo], label [ih-task], due_days [7], max_new [5] (new tasks per run), minutes [15], seed [{"439": 500}],
   github_api [https://api.github.com], tasks_url [empty = the option tasks_url, else the Tasks add-on on the add-on network]
 Options: github_token (needs issues write on the repo; REPLACE_ME until set), tasks_token (the Tasks add-on worker token).
 Table: /data/github_issues/ih.db, table issue_links(issue, task, title, created_at, commented, labeled). No secrets in it."""
@@ -23,7 +24,7 @@ from ihlib import db as ihdb
 
 NAME = 'github_issues'
 SCHEDULE = {'kind': 'every', 'minutes': 15}
-DEFAULTS = {'repo': 'Jarvichi/Intelligent-Home', 'label': 'ih-task', 'due_days': 7, 'max_new': 5, 'minutes': 15, 'seed': {'439': 500},
+DEFAULTS = {'repo': 'Jarvichi/Intelligent-Home', 'allowed_authors': '', 'label': 'ih-task', 'due_days': 7, 'max_new': 5, 'minutes': 15, 'seed': {'439': 500},
             'github_api': 'https://api.github.com', 'tasks_url': ''}
 DEFAULT_TASKS_URL = 'http://32c8114c-ih-tasks:8818'
 PLACEHOLDER = 'REPLACE_ME'
@@ -72,6 +73,15 @@ def guess_addon(text):
     """First ih_<name> word in the issue text, without the ih_ prefix; '' if none."""
     m = ADDON_RE.search(text or '')
     return m.group(1)[3:] if m else ''
+
+
+def allowed_authors(settings):
+    """Lower-case logins from allowed_authors (list, or text split on commas/spaces); empty = the repo owner."""
+    v = settings.get('allowed_authors') or ''
+    if isinstance(v, str):
+        v = re.split(r'[,\s]+', v)
+    names = {str(x).strip().lower() for x in v if str(x).strip()}
+    return names or {str(settings['repo']).split('/')[0].lower()}
 
 
 def make_title(issue):
@@ -191,7 +201,11 @@ def _process(ctx, s, gh, client, d, issues, token, tasks_token):
     label, made, failed, new_seen = s['label'], 0, 0, 0
     known = {r[0]: r for r in d.query('SELECT issue, task, commented, labeled FROM issue_links')}
     label_ready = False
-    for issue in issues:
+    allowed = allowed_authors(s)
+    listed = [i for i in issues if str((i.get('user') or {}).get('login') or '').lower() in allowed]
+    if len(listed) < len(issues):
+        ctx.log('skipped %d issue(s) from authors not listed in allowed_authors' % (len(issues) - len(listed)))
+    for issue in listed:
         n = issue['number']
         if issue.get('state') not in (None, 'open'):
             continue

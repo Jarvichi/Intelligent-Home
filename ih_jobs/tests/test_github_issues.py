@@ -25,9 +25,9 @@ class Fake:
         self.next_task = 600
         self.tasks = []
 
-    def add(self, n, title='Bug', body='text', labels=(), state='open', pr=False):
+    def add(self, n, title='Bug', body='text', labels=(), state='open', pr=False, author='o'):
         i = {'number': n, 'title': title, 'body': body, 'state': state, 'html_url': 'https://example.test/issues/%d' % n,
-             'labels': [{'name': x} for x in labels]}
+             'labels': [{'name': x} for x in labels], 'user': {'login': author}}
         if pr:
             i['pull_request'] = {}
         self.issues[n] = i
@@ -163,6 +163,29 @@ class T(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(self.fake.tasks, [])
         self.assertEqual(self.posts('/repos'), [])
+
+    def test_only_listed_authors_default_repo_owner(self):
+        self.fake.add(5, author='someone')
+        self.fake.add(6, author='O')            # case does not matter
+        self.fake.add(439, author='someone')    # already has a row: still left alone
+        ok, c = self.run_it(seed={'439': 500})
+        self.assertTrue(ok)
+        self.assertEqual([t['title'] for t in self.fake.tasks], ['IH: Bug (GH #6)'])
+        self.assertEqual(sorted(self.fake.comments), [6])
+        self.assertFalse([x for x in self.fake.calls if re.search(r'/issues/(5|439)/', x[1])])
+        self.assertIn('skipped 2 issue(s) from authors not listed in allowed_authors', c.logs)
+        self.assertNotIn('someone', ' '.join(c.logs))
+
+    def test_allowed_authors_setting(self):
+        for v in ('Helper, other', ['HELPER', 'other']):
+            self.assertEqual(G.allowed_authors({'repo': 'o/r', 'allowed_authors': v}), {'helper', 'other'})
+        self.assertEqual(G.allowed_authors({'repo': 'Own/r', 'allowed_authors': []}), {'own'})
+        self.fake.add(5, author='helper')
+        self.fake.add(6)
+        c = Ctx(self.folder, self.url, False)
+        c.settings['allowed_authors'] = 'Helper'
+        self.assertTrue(G.run(c))
+        self.assertEqual([t['title'] for t in self.fake.tasks], ['IH: Bug (GH #5)'])
 
     def test_dry_writes_nothing(self):
         self.fake.add(7)
