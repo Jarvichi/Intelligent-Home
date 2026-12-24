@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.71.1] - 2026-12-24
+- Fix: the `assistants_channel_id` and `assistants_forum_id` options were never read, so threads and forum posts always answered "not set".
+- Clara, Rob and Claire can now use cards, polls, threads and forum posts from chat (`send_card`, `send_poll`, `start_thread`, `forum_post`); before this only the HTTP routes existed.
+
 ## [0.71.0] - 2026-12-24
 - Threads and forum posts (task 741, part 2). `POST /persona/<key>/thread {"title", "text"}` starts a public thread in the assistants channel and `POST /persona/<key>/forum {"title", "text"}` starts a post in the assistants forum. The target comes only from the new options `assistants_channel_id` and `assistants_forum_id`; a request that names any channel is refused, and an empty option refuses the call. Dry unless the persona is live. These are the only server channels the assistants can post to. Private chat content must not go into them. Tests in `tests/test_thread_forum.py`.
 
