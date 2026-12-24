@@ -108,6 +108,34 @@ class HttpPlaylistsTest(unittest.TestCase):
             self.assertEqual(am.http_playlists(d, ['playlists', 'x' * 201], {})[0], 400)
 
 
+class QueueTest(unittest.TestCase):
+    def test_queue_roundtrip_clears_and_replaces(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'apple_music')
+            self.assertIsNone(am.queue_take(f))          # no database yet: not created
+            self.assertFalse(os.path.exists(f))
+            self.assertEqual(am.queue_set(f, 'Road', 'A||B\nC', 1.0), 2)
+            self.assertEqual(am.queue_peek(f), ('Road', 2))
+            self.assertEqual(am.queue_set(f, 'Road2', ['X || Y'], 2.0), 1)   # replaces
+            got = am.queue_take(f)
+            self.assertEqual(got, {'name': 'Road2', 'count': 1, 'songs': 'X || Y'})
+            self.assertIsNone(am.queue_take(f))          # cleared once fetched
+
+    def test_queue_rejects_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'apple_music')
+            self.assertEqual(am.queue_set(f, '', 'A||B', 1.0), 0)
+            self.assertEqual(am.queue_set(f, 'N', '  \n', 1.0), 0)
+
+    def test_ui_post(self):
+        import ui_server as U
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(U.playlist_queue({'name': 'N', 'songs': 'A||B'}, d), (200, {'ok': True, 'songs': 1}))
+            self.assertEqual(U.playlist_queue({'name': 'N'}, d)[0], 400)
+            self.assertEqual(U.playlist_queue('x', d)[0], 400)
+            self.assertEqual(am.queue_take(os.path.join(d, 'apple_music'))['name'], 'N')
+
+
 class PlaylistsRouteTest(unittest.TestCase):
     def test_route_auth_and_reply(self):
         import json, threading, urllib.error, urllib.request
@@ -121,6 +149,7 @@ class PlaylistsRouteTest(unittest.TestCase):
             am.event(ctx(f), {'playlist': 'Forge', 'songs': 'S1 || A1\nS2 || A2'})
             srv = ThreadingHTTPServer(('127.0.0.1', 0), M.make_handler(mod))
             threading.Thread(target=srv.serve_forever, daemon=True).start()
+            am.queue_set(f, 'Q', 'S1 || A1', 1.0)
             def get(path, tok):
                 h = {'Authorization': 'Bearer ' + tok} if tok else {}
                 try:
@@ -136,6 +165,9 @@ class PlaylistsRouteTest(unittest.TestCase):
                 code, o = get('/plugin/apple_music/playlists/Forge?offset=1&limit=1', 't' * 24)
                 self.assertEqual((code, o['total'], o['tracks']), (200, 2, [['S2', 'A2']]))
                 self.assertEqual(get('/plugin/apple_music/playlists/nope', 't' * 24)[0], 404)
+                self.assertEqual(get('/plugin/apple_music/queue', None)[0], 401)
+                self.assertEqual(get('/plugin/apple_music/queue', 't' * 24), (200, {'name': 'Q', 'count': 1, 'songs': 'S1 || A1'}))
+                self.assertEqual(get('/plugin/apple_music/queue', 't' * 24), (200, {'name': '', 'count': 0, 'songs': ''}))
                 mod.opts['files_token'] = ''
                 self.assertEqual(get('/plugin/apple_music/playlists', 't' * 24)[0], 403)
             finally:

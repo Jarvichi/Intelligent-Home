@@ -18,6 +18,7 @@ DB_NAME = 'apple_music.db'
 MIGRATIONS = [
     (1, 'CREATE TABLE playlists(name TEXT PRIMARY KEY, updated REAL NOT NULL, songs INTEGER NOT NULL)'),
     (2, 'CREATE TABLE songs(playlist TEXT NOT NULL, pos INTEGER NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT "", PRIMARY KEY(playlist, pos))'),
+    (3, 'CREATE TABLE queue(id INTEGER PRIMARY KEY CHECK(id = 1), name TEXT NOT NULL, songs TEXT NOT NULL, added REAL NOT NULL)'),
 ]
 _DBS = {}
 
@@ -103,6 +104,48 @@ def http_playlists(folder, rest, query):
     if not total and not tracks:
         return 404, {'ok': False, 'why': 'unknown playlist'}
     return 200, {'name': name, 'total': total, 'tracks': tracks}
+
+
+def queue_set(folder, name, songs, now, limit=500):
+    """Store ONE pending 'make this playlist' list (replaces any older one). songs: text lines or list. -> number of songs, 0 when nothing valid."""
+    name = str(name or '').strip()[:200]
+    parsed = parse_songs(songs, limit)
+    if not name or not parsed:
+        return 0
+    text = '\n'.join('%s %s %s' % (t, SEP, a) if a else t for t, a in parsed)
+    con = _db(folder)
+    with con.tx() as c:
+        c.execute('INSERT OR REPLACE INTO queue(id, name, songs, added) VALUES (1,?,?,?)', (name, text, float(now)))
+    return len(parsed)
+
+
+def queue_take(folder):
+    """Return the pending list as {name, count, songs: 'Title || Artist' lines} and clear it; None when nothing waits. Never creates the database."""
+    if not os.path.exists(os.path.join(folder, DB_NAME)):
+        return None
+    con = _db(folder)
+    with con.tx() as c:
+        row = c.execute('SELECT name, songs FROM queue WHERE id = 1').fetchone()
+        if not row:
+            return None
+        c.execute('DELETE FROM queue WHERE id = 1')
+    return {'name': row[0], 'count': len([x for x in row[1].splitlines() if x.strip()]), 'songs': row[1]}
+
+
+def queue_peek(folder):
+    """-> (name, song count) of the pending list or None. Read-only."""
+    path = os.path.join(folder, DB_NAME)
+    if not os.path.exists(path):
+        return None
+    import sqlite3
+    con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+    try:
+        r = con.execute('SELECT name, songs FROM queue WHERE id = 1').fetchone()
+        return (r[0], len(r[1].splitlines())) if r else None
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
 
 
 def delete_playlist(folder, name):
