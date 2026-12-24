@@ -43,7 +43,7 @@ def playlist_remove(body,data_dir=None):
   found=apple_music.delete_playlist(os.path.join(data_dir or DATA,'apple_music'),name)
  except Exception: return 503,{'ok':False,'error':'Could not remove the playlist.'}
  return (200,{'ok':True}) if found else (404,{'ok':False,'error':'No such playlist.'})
- 
+
 def playlist_queue(body,data_dir=None):
  """POST /api/playlist/queue {name, songs}: keep ONE pending list for the iPhone's second Shortcut to fetch. Returns (http_code, dict)."""
  if not isinstance(body,dict): return 400,{'ok':False,'error':'Bad request.'}
