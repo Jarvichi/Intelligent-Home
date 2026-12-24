@@ -35,7 +35,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.69.0'
+VERSION = '0.70.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -3233,6 +3233,68 @@ class Assistant:
         self.log('persona %s: asked, %d chars' % (key, len(text)))
         return 200, {'ok': True, 'sent': True, 'dry': False, 'msg_id': mid}
 
+    def _post_own_chat(self, key, kind, chars, payload, auto):
+        """0.70.0: shared send for embed and poll. Own private chat only (self._channel), dry unless the persona is live."""
+        st = self.stores[key]
+        if not self.is_live(key):
+            st.log_outbox(dict({'kind': kind, 'chars': chars, 'mode': 'dry'}, **auto))
+            self._count_out(key, 'reply')
+            self.log('persona %s: [DRY] would send %s' % (key, kind))
+            return 200, {'ok': True, 'sent': False, 'dry': True}
+        if key not in self.discord:
+            return 409, {'ok': False, 'why': 'no bot configured'}
+        with self._send_lock(key):
+            try:
+                r = self.discord[key].call('POST', '/channels/%s/messages' % self._channel(key), payload)
+                mid = str(r['id'])
+            except (DiscordError, KeyError, TypeError) as e:
+                ihlog.report(self.log, 'persona %s: %s' % (key, kind), e)
+                return 502, {'ok': False, 'why': 'discord error'}
+        st.log_outbox(dict({'kind': kind, 'chars': chars, 'mode': 'live'}, **auto))
+        self._count_out(key, 'reply')
+        self.log('persona %s: sent %s' % (key, kind))
+        return 200, {'ok': True, 'sent': True, 'dry': False, 'msg_id': mid}
+
+    def embed(self, key, body):
+        """0.70.0 (task 741): a rich card in the persona's own private chat. title, text, colour (hex string or int), image (https URL)."""
+        title, text = body.get('title'), body.get('text')
+        if not isinstance(title, str) or not title.strip() or len(title) > 256:
+            return 400, {'ok': False, 'why': 'title required (1..256 characters)'}
+        if text is not None and (not isinstance(text, str) or len(text) > 4000):
+            return 400, {'ok': False, 'why': 'text: up to 4000 characters'}
+        e = {'title': title.strip()}
+        if text:
+            e['description'] = text
+        col = body.get('colour', body.get('color'))
+        if col is not None:
+            try:
+                e['color'] = (int(col.lstrip('#'), 16) if isinstance(col, str) else int(col)) & 0xFFFFFF
+            except (ValueError, TypeError):
+                return 400, {'ok': False, 'why': 'colour: hex like 3366ff'}
+        img = body.get('image')
+        if img is not None:
+            if not isinstance(img, str) or not img.startswith('https://') or len(img) > 500:
+                return 400, {'ok': False, 'why': 'image: an https URL'}
+            e['image'] = {'url': img}
+        auto = {'auto': True} if self._auto_reply(key, body) else {}
+        return self._post_own_chat(key, 'embed', len(title) + len(text or ''), {'embeds': [e]}, auto)
+
+    def poll(self, key, body):
+        """0.70.0 (task 741): a Discord poll in the persona's own private chat. question, answers (2..10), hours (1..168), multi."""
+        q, ans = body.get('question'), body.get('answers')
+        if not isinstance(q, str) or not q.strip() or len(q) > 300:
+            return 400, {'ok': False, 'why': 'question required (1..300 characters)'}
+        if (not isinstance(ans, list) or not 2 <= len(ans) <= 10
+                or any(not isinstance(a, str) or not a.strip() or len(a) > 55 for a in ans)):
+            return 400, {'ok': False, 'why': 'answers: 2 to 10 texts, each up to 55 characters'}
+        hours = body.get('hours', 24)
+        if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 168:
+            return 400, {'ok': False, 'why': 'hours: whole number 1..168'}
+        poll = {'question': {'text': q.strip()}, 'answers': [{'poll_media': {'text': a.strip()}} for a in ans],
+                'duration': hours, 'allow_multiselect': body.get('multi') is True}
+        auto = {'auto': True} if self._auto_reply(key, body) else {}
+        return self._post_own_chat(key, 'poll', len(q) + sum(len(a) for a in ans), {'poll': poll}, auto)
+
     def handle_click(self, key, info):
         """0.33.0: a button click arrived on the Gateway (its own thread). Answer Discord within 3 s, then queue an event.
         Only the persona's own person counts; anyone else's click is acknowledged and ignored. Nothing is logged but counts."""
@@ -3794,6 +3856,10 @@ def make_handler(app):
                 return self._send(*app.typing(key, body))
             if act == 'ask' and len(parts) == 3:
                 return self._send(*app.ask(key, body))
+            if act == 'embed' and len(parts) == 3:
+                return self._send(*app.embed(key, body))
+            if act == 'poll' and len(parts) == 3:
+                return self._send(*app.poll(key, body))
             if act == 'selfdone' and len(parts) == 3:
                 return self._send(*app.selfdone(key, body))
             if act == 'asked' and len(parts) == 3:

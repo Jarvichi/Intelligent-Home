@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.70.0] - 2026-12-24
+- Embeds and polls (task 741, part 1). `POST /persona/<key>/embed {"title", "text", "colour", "image"}` sends a rich card and `POST /persona/<key>/poll {"question", "answers" (2-10), "hours" (1-168), "multi"}` sends a Discord poll. Both go only to the persona's own private chat, are dry unless the persona is live, and are checked for length. Threads and forum posts follow in a second change. Tests in `tests/test_embed_poll.py`.
+
 ## [0.69.0] - 2026-12-24
 - Fact check for the assistants (task 634). New tool `fact_check(question)` (route `POST /persona/<key>/fact_check`) asks ih_ai_layer `current_facts` (web search first, answer only from the results, with source links) for current public facts and news. It uses a new assistants-only AI Layer token (option `ai_layer_facts_token`, needs ih_ai_layer 0.15.0 with `assistant_facts_token`) that can send `current_facts` and nothing else. Off while the token is empty.
 - Public-only guard (`app/facts.py`): the question is cut to 120 characters and refused, before anything leaves the add-on, when it holds an email, IP or MAC address, web link, entity id, long number, postcode, street address, a persona or person name, or a word from `fact_block_words`. The question text is never logged.
