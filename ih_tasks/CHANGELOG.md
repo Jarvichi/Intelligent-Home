@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-24
+- New read endpoint `GET /dayplan` (API token or owner token; also on the ingress page as `/api/dayplan`): returns `{count, jobs_today, rows, built}`, the same rows the day plan sensor publishes (task #750, part 2 of #733). Readers such as the tech dashboard and the day plan card can use it instead of `sensor.claude_day_plan`. Read only; the sensor option `dayplan` is unchanged and still works. Each request builds the plan fresh (automation configs stay cached for an hour). New `jobs_today` field (= row count) also added to the built plan.
+
 ## [0.18.1] - 2026-12-20
 - Standard failure logging (`ihlib.log`, task #674): failed requests, server stops, the day plan, agents dash, mirror, reminder pass, daily snapshot and backup-status save now log one line with the error type, the reason and the place (secret option values scrubbed), instead of the type alone. The boot line uses the standard startup format. No behaviour change.
 
