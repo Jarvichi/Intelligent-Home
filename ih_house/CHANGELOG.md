@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.14.1] - 2026-12-24
+- Example names in comments, tests and changelog are now neutral placeholders (task 629). No behaviour change.
+
 ## [0.14.0] - 2026-12-19
 Floor plan editor (tasks #722, #723, #724, #725):
 - **Fixed: the editor reloaded by itself and lost edits (#722).** Cause: the page re-fetched `/api/house` every 60 seconds and rebuilt the open tab each time, which re-created the editor from the saved file. The timer now leaves the Editor tab alone, and leaving the tab and coming back keeps unsaved edits.
@@ -34,7 +37,7 @@ Floor plan editor (tasks #722, #723, #724, #725):
 - Where tab and floor plan room details show the Where add-on's rough odds per room (bar chart, open by default) and the moving line for each person, as the Where page does.
 
 ## [0.9.0] - 2026-12-13
-- 3D rooms: Andrew, Claire and Rob show as pixel-art figures standing in the room instead of a round photo (task #668). Anyone else keeps the round initials. A figure is dimmed when the room is only a likely guess.
+- 3D rooms: Alex, Sam and Jo show as pixel-art figures standing in the room instead of a round photo (task #668). Anyone else keeps the round initials. A figure is dimmed when the room is only a likely guess.
 
 ## [0.8.8] - 2026-12-12
 - Kindle page: the drawing sits in a fixed 800 px area (scaled to fit, centred) so the room rows below it always start at the same height, whichever floor or mode.
@@ -66,7 +69,7 @@ Floor plan editor (tasks #722, #723, #724, #725):
 - 3D view: a room with lights on glows yellow (floor tint and glow, 💡 flag, in the legend). Lights belong to a room by their Home Assistant area, or by a `lights` list under the room's `entities` in the plan file.
 - 3D view: doors are drawn at 84% of the wall height (they were capped at 34 units, so they looked too short on tall walls and out of scale with the wall).
 - 3D view: walls are now sorted one by one across the whole floor (after all floor slabs) instead of room by room, so walls of L-shaped and other complex rooms no longer draw in front of walls that should hide them. Heat colour, hover, selection, click and focus dimming work as before; doors and windows sit with their own wall piece.
-- People pictures: someone with no Home Assistant picture (Rob) now gets the round photo the wall display uses for "who is home" (`www/house-wall-profiles/<first name>.png`, read through Home Assistant `/local`). A person.* picture still wins when there is one. If no picture can be found the circle shows initials.
+- People pictures: someone with no Home Assistant picture (Jo) now gets the round photo the wall display uses for "who is home" (`www/house-wall-profiles/<first name>.png`, read through Home Assistant `/local`). A person.* picture still wins when there is one. If no picture can be found the circle shows initials.
 
 ## [0.8.0] - 2026-12-12
 - 3D floor plan now fits the screen width on a phone (viewBox scaling, no sideways scroll). Labels, people and icons grow when the drawing is shrunk so they stay readable (about 10 px).
@@ -92,7 +95,7 @@ Floor plan editor (tasks #722, #723, #724, #725):
 
 ## [0.5.1] - 2026-12-11
 - Floor plan: rooms are blue (cold), orange (warm) or red (hot); emoji for heating, a lit fire and motion; bigger people with profile pictures (served by the add-on from the HA person pictures); doors, windows and locks with a red circle when open or unlocked; a "To look at" list that says what is wrong (battery level and change date, open or unlocked, stuck valve).
-- Floor plan: thermostats are matched to rooms by their Home Assistant area (Rob's Room and the first-floor Bathroom were missing), short labels for the landings, WC and bathroom, labels no longer clipped, and the drawing is cropped to the house.
+- Floor plan: thermostats are matched to rooms by their Home Assistant area (Jo's Room and the first-floor Bathroom were missing), short labels for the landings, WC and bathroom, labels no longer clipped, and the drawing is cropped to the house.
 - Floor plan: the Snug shows its temperature from the Twinguard sensor (the room has no thermostat).
 
 ## [0.5.0] - 2026-12-11
@@ -105,10 +108,10 @@ Floor plan editor (tasks #722, #723, #724, #725):
 - Networks: Wi-Fi (mesh points online/offline, connected device counts from the TP-Link router sensors), Matter (devices and whether each is online, via the device registry) and Thread (network name, channel) replace the placeholders.
 
 ## [0.3.1] - 2026-12-11
-- Networks: Zigbee devices come from ZHA (zha/devices over the websocket: link quality, availability), so the tab and the Status tile have real data. Where fallback: a person whose phone tracker has not reported for 3 hours shows as Unknown, not Home (Andrew: respect the last update time).
+- Networks: Zigbee devices come from ZHA (zha/devices over the websocket: link quality, availability), so the tab and the Status tile have real data. Where fallback: a person whose phone tracker has not reported for 3 hours shows as Unknown, not Home (Alex: respect the last update time).
 
 ## [0.3.0] - 2026-12-11
-- Andrew's phone review. Energy tab now shows named Octopus sources (using now, rate, today and yesterday, gas, week and month cost trackers, heating cost) instead of guessing by sensor type. Tabs are one swipeable row. Battery cards fill with the due colour; dates read like Tue 29 Dec. Networks says No data when no Zigbee devices are found. Connectivity drops raw IP addresses and the car; Security drops the car. Heating tags no longer stretch. Where wording simplified.
+- Alex's phone review. Energy tab now shows named Octopus sources (using now, rate, today and yesterday, gas, week and month cost trackers, heating cost) instead of guessing by sensor type. Tabs are one swipeable row. Battery cards fill with the due colour; dates read like Tue 29 Dec. Networks says No data when no Zigbee devices are found. Connectivity drops raw IP addresses and the car; Security drops the car. Heating tags no longer stretch. Where wording simplified.
 - Reused: existing tokens and ihFilter. New: none shared.
 
 ## [0.2.0] - 2026-12-11
