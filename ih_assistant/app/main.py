@@ -35,7 +35,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.71.1'
+VERSION = '0.72.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -3346,6 +3346,122 @@ class Assistant:
         """POST /persona/<key>/forum {title, text}: a post in the assistants forum. Never put private chat content in it."""
         return self._post_shared(key, 'forum', body.get('title'), body.get('text'), body)
 
+    def _shared_parents(self):
+        """The configured assistants channel and forum ids: the only places a shared thread may live (0.72.0)."""
+        ids = (str(self.opts.get(o) or '').strip() for o in ('assistants_channel_id', 'assistants_forum_id'))
+        return [i for i in ids if i.isdigit()]
+
+    def _find_shared_thread(self, key, thread_id, title):
+        """-> (thread, None) or (None, (status, answer)). Only public threads / forum posts whose parent_id is one of the two configured channels."""
+        parents = self._shared_parents()
+        if not parents:
+            return None, (409, {'ok': False, 'why': 'assistants_channel_id and assistants_forum_id are not set'})
+        tid, want = str(thread_id or '').strip(), title.strip().casefold() if isinstance(title, str) else ''
+        if bool(tid) == bool(want):
+            return None, (400, {'ok': False, 'why': 'give a title or a thread_id (one of the two)'})
+        if tid and not (tid.isascii() and tid.isdigit() and len(tid) <= 25):
+            return None, (400, {'ok': False, 'why': 'thread_id: digits only'})
+        if key not in self.discord:
+            return None, (409, {'ok': False, 'why': 'no bot configured'})
+        d = self.discord[key]
+
+        def shared(t):
+            return str(t.get('parent_id')) in parents and t.get('type') == 11   # 11 = public thread; a forum post is one too
+
+        try:
+            if tid:
+                t = d.call('GET', '/channels/%s' % tid)
+                if not shared(t):
+                    return None, (403, {'ok': False, 'why': 'not a thread or post in the shared assistants channel or forum'})
+                return t, None
+            found, guilds = {}, set()
+            for parent in parents:
+                gid = str(d.call('GET', '/channels/%s' % parent)['guild_id'])
+                threads = []
+                if gid not in guilds:   # one list of active threads per server
+                    guilds.add(gid)
+                    threads += d.call('GET', '/guilds/%s/threads/active' % gid)['threads']
+                threads += d.call('GET', '/channels/%s/threads/archived/public?limit=100' % parent)['threads']
+                found.update((str(t['id']), t) for t in threads if shared(t))
+        except (DiscordError, KeyError, TypeError, AttributeError) as e:
+            ihlog.report(self.log, 'persona %s: find thread' % key, e)
+            return None, (502, {'ok': False, 'why': 'discord error'})
+        hits = [t for t in found.values() if str(t.get('name', '')).strip().casefold() == want]
+        hits = hits or [t for t in found.values() if want in str(t.get('name', '')).casefold()]
+        if len(hits) == 1:
+            return hits[0], None
+        newest = sorted(hits or found.values(), key=lambda t: int(t['id']), reverse=True)[:15]
+        listed = '; '.join('%s [thread_id %s]' % (t.get('name'), t['id']) for t in newest) or 'none'
+        if hits:
+            return None, (409, {'ok': False, 'why': 'more than one title matches, use thread_id: ' + listed})
+        return None, (404, {'ok': False, 'why': 'no post or thread with that title. There are: ' + listed})
+
+    def thread_reply(self, key, body):
+        """POST /persona/<key>/thread_reply {title | thread_id, text}: reply inside an existing thread or forum post of the two shared channels.
+        Never put private chat content in it. Dry unless the persona is live (a dry call makes no Discord request, so the target is not looked up)."""
+        for k in ('channel', 'channel_id', 'forum', 'forum_id', 'parent_id'):
+            if k in body:
+                return 400, {'ok': False, 'why': 'the channel cannot be chosen; only the configured ones are used'}
+        title, tid, text = body.get('title'), body.get('thread_id'), body.get('text')
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            return 400, {'ok': False, 'why': 'text required (1..2000 characters)'}
+        if title is not None and (not isinstance(title, str) or len(title) > 100):
+            return 400, {'ok': False, 'why': 'title: up to 100 characters'}
+        if not (str(title or '').strip() or str(tid or '').strip()):
+            return 400, {'ok': False, 'why': 'give a title or a thread_id'}
+        if not self._shared_parents():
+            return 409, {'ok': False, 'why': 'assistants_channel_id and assistants_forum_id are not set'}
+        auto = {'auto': True} if self._auto_reply(key, body) else {}
+        st = self.stores[key]
+        if not self.is_live(key):
+            st.log_outbox(dict({'kind': 'thread_reply', 'chars': len(text), 'mode': 'dry'}, **auto))
+            self._count_out(key, 'reply')
+            self.log('persona %s: [DRY] would reply in a shared thread' % key)
+            return 200, {'ok': True, 'sent': False, 'dry': True}
+        with self._send_lock(key):
+            t, refused = self._find_shared_thread(key, tid, title)
+            if refused:
+                return refused
+            try:
+                mid = str(self.discord[key].call('POST', '/channels/%s/messages' % t['id'], {'content': text})['id'])
+            except (DiscordError, KeyError, TypeError) as e:
+                ihlog.report(self.log, 'persona %s: thread_reply' % key, e)
+                return 502, {'ok': False, 'why': 'discord error'}
+        st.log_outbox(dict({'kind': 'thread_reply', 'chars': len(text), 'mode': 'live'}, **auto))
+        self._count_out(key, 'reply')
+        self.log('persona %s: replied in a shared thread' % key)
+        return 200, {'ok': True, 'sent': True, 'dry': False, 'thread_id': str(t['id']), 'title': t.get('name'), 'msg_id': mid}
+
+    def thread_read(self, key, title, thread_id):
+        """GET /persona/<key>/thread_read?title= | ?thread_id=: the opening message and the last 20 replies, from the two shared channels only."""
+        t, refused = self._find_shared_thread(key, thread_id, title)
+        if refused:
+            return refused
+        try:
+            d, path = self.discord[key], '/channels/%s/messages' % t['id']
+            first = d.call('GET', path + '?after=0&limit=1') or []
+            recent = d.call('GET', path + '?limit=20') or []   # newest first
+        except (DiscordError, KeyError, TypeError) as e:
+            ihlog.report(self.log, 'persona %s: thread_read' % key, e)
+            return 502, {'ok': False, 'why': 'discord error'}
+
+        def plain(m, limit):
+            m = m.get('referenced_message') or m if m.get('type') == 21 else m   # 21: the first line of a thread made from a message
+            parts = [m.get('content') or '']
+            parts += [' '.join(x for x in (e.get('title'), e.get('description')) if x) for e in m.get('embeds') or []]
+            poll = m.get('poll') or {}
+            if poll:
+                parts.append('Poll: %s (%s)' % ((poll.get('question') or {}).get('text'),
+                                                ', '.join(str((a.get('poll_media') or {}).get('text')) for a in poll.get('answers') or [])))
+            a = m.get('author') or {}
+            return {'author': str(a.get('global_name') or a.get('username') or '?')[:40],
+                    'text': '\n'.join(p for p in parts if p)[:limit] or '(no readable text)'}
+
+        opening = first[0] if first else None
+        replies = [plain(m, 300) for m in reversed(recent) if not opening or m.get('id') != opening.get('id')]
+        return 200, {'ok': True, 'thread_id': str(t['id']), 'title': t.get('name'),
+                     'opening': plain(opening, 1000) if opening else None, 'replies': replies}
+
     def handle_click(self, key, info):
         """0.33.0: a button click arrived on the Gateway (its own thread). Answer Discord within 3 s, then queue an event.
         Only the persona's own person counts; anyone else's click is acknowledged and ignored. Nothing is logged but counts."""
@@ -3844,6 +3960,9 @@ def make_handler(app):
                 return self._send(*app.whereis_view(key, (parse_qs(u.query).get('person') or [''])[0]))
             if method == 'GET' and act == 'where' and len(parts) == 3:
                 return self._send(*app.where_view(key))
+            if method == 'GET' and act == 'thread_read' and len(parts) == 3:
+                q = parse_qs(u.query)
+                return self._send(*app.thread_read(key, (q.get('title') or [''])[0], (q.get('thread_id') or [''])[0]))
             if method == 'GET' and act == 'diary' and len(parts) == 3:
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
@@ -3915,6 +4034,8 @@ def make_handler(app):
                 return self._send(*app.thread(key, body))
             if act == 'forum' and len(parts) == 3:
                 return self._send(*app.forum_post(key, body))
+            if act == 'thread_reply' and len(parts) == 3:
+                return self._send(*app.thread_reply(key, body))
             if act == 'selfdone' and len(parts) == 3:
                 return self._send(*app.selfdone(key, body))
             if act == 'asked' and len(parts) == 3:
