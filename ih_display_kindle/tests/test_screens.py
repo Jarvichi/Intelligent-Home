@@ -54,13 +54,30 @@ class Tests(unittest.TestCase):
         self.assertEqual(next(r for r in boxes if r.get('y')=='140').get('fill'),'black')
         self.assertEqual(next(r for r in boxes if r.get('y')=='1240').get('fill'),'white')
     def test_birthday_source_keeps_age_and_full_name(self):
-        value={'attributes':{'items':[{'n':'Example','full':'Example Person','fam':False,'d':'Mon 1 Jan','k':0,'age':50}]}}
-        result=device_state.birthdays(HA(value),'sensor.example')
+        value={'items':[{'n':'Example','full':'Example Person','fam':False,'d':'Mon 1 Jan','k':0,'age':50}]}
+        result=device_state.birthdays(value)
         self.assertEqual(result['items'][0]['name'],'Example Person');self.assertEqual(result['items'][0]['countdown'],'TODAY');self.assertIn('turns 50',result['items'][0]['date'])
+        self.assertIsNone(device_state.birthdays(None));self.assertIsNone(device_state.birthdays({'items':'x'}));self.assertIsNone(device_state.birthdays({'items':[{'n':'A'}]}))
+    def test_jobs_client_reads_birthdays_with_bearer_and_fails_closed(self):
+        import jobs_client
+        opener=Opener({'items':[{'n':'Example','d':'Mon 1 Jan','k':2}],'count':1})
+        client=jobs_client.JobsClient('http://example.invalid:1','tok',opener)
+        self.assertEqual(client.birthdays()['count'],1)
+        req=opener.calls[0];self.assertTrue(req.full_url.endswith('/plugin/birthdays_feed'));self.assertEqual(req.get_header('Authorization'),'Bearer tok');self.assertEqual(req.get_method(),'GET')
+        for url,token in (('','tok'),('http://example.invalid:1',''),('http://example.invalid:1?x=1','tok')):
+            o=Opener({});self.assertIsNone(jobs_client.JobsClient(url,token,o).birthdays());self.assertEqual(o.calls,[])
+        self.assertIsNone(jobs_client.JobsClient('http://example.invalid:1','tok',Opener([1])).birthdays())
+        class Down:
+            def open(self,request,timeout):raise OSError()
+        self.assertIsNone(jobs_client.JobsClient('http://example.invalid:1','tok',Down()).birthdays())
     def test_new_source_mapping_rejects_wrong_types(self):
-        self.assertTrue(source_settings.validate({'kindle_birthdays_entity':'sensor.example','kindle_presence_times_entity':'sensor.presence','render_presence':[{'name':'Example','entity':'switch.example','presence_key':'example'}]}))
-        self.assertFalse(source_settings.validate({'kindle_birthdays_entity':'input_text.example'}))
+        self.assertTrue(source_settings.validate({'kindle_presence_times_entity':'sensor.presence','render_presence':[{'name':'Example','entity':'switch.example','presence_key':'example'}]}))
+        self.assertFalse(source_settings.validate({'kindle_birthdays_entity':'sensor.example'}))   # dropped in 0.19.0
         self.assertFalse(source_settings.validate({'render_presence':[{'name':'Example','entity':'switch.example','presence_key':'bad key'}]}))
+    def test_old_birthdays_mapping_is_dropped_but_others_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=pathlib.Path(d)/'o.json';path.write_text(json.dumps({'kindle_birthdays_entity':'sensor.example','kindle_presence_times_entity':'sensor.presence'}))
+            self.assertEqual(source_settings.SourceSettings(path).read(),{'kindle_presence_times_entity':'sensor.presence'})
     def test_admin_can_preview_all_screens_without_exposing_them_publicly(self):
         data={'panels':[{'label':'Home','members':[{'name':'Example','home':True}]}],'birthdays':{'items':[{'name':'Example','date':'Monday','countdown':'2 days'}]}}
         menu=lambda page:{'items':[{'title':'Example recipe','eat':'19:00','lead':30}],'page':page,'pages':1}

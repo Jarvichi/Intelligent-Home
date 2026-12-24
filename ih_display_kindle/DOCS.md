@@ -48,6 +48,8 @@ The speaker names cycled by the label are the speaker names `kitchen`, `dining`,
 
 | Option | What it is |
 |---|---|
+| `jobs_url` | Address of the `ih_jobs` add-on (default `http://32c8114c-ih-jobs:8792`). The Kindle birthdays come from its `GET /plugin/birthdays_feed` data view (needs ih_jobs 0.56.0). |
+| `jobs_token` | The `files_token` of `ih_jobs`. Without it the birthdays screen says unavailable. |
 | `house_url` | Address of the `ih_house` Kindle port (default `http://32c8114c-ih-house:8882`). |
 | `house_token` | The `ih_house` `kindle_token`. Empty = floor plans off: the three tiles do nothing, as before. |
 

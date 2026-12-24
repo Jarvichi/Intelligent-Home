@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 ENTITY=re.compile(r'^[a-z][a-z0-9_]*\.[a-z0-9_]+$')
-SCALARS={'kindle_dishwasher_entity':'input_boolean.','kindle_wheel_entity':'input_text.','kindle_warning_dismissed_entity':'input_text.','kindle_presence_times_entity':'sensor.','kindle_birthdays_entity':'sensor.','kindle_battery_entity':'sensor.','kindle_last_seen_entity':'sensor.','kindle_page_entity':'input_text.',
+SCALARS={'kindle_dishwasher_entity':'input_boolean.','kindle_wheel_entity':'input_text.','kindle_warning_dismissed_entity':'input_text.','kindle_presence_times_entity':'sensor.','kindle_battery_entity':'sensor.','kindle_last_seen_entity':'sensor.','kindle_page_entity':'input_text.',
          'render_alarm':'alarm_control_panel.','render_cooking_entity':'sensor.',
          'render_intrusion_alert':'input_boolean.','render_intrusion_log':'input_text.',
          'render_heat_boiler':'binary_sensor.','render_heat_thermostat':'climate.',
@@ -76,6 +76,7 @@ class SourceSettings:
         try:
             if self.path.stat().st_size>65536:return {}
             value=json.loads(self.path.read_text(encoding='utf-8'))
+            if isinstance(value,dict):value.pop('kindle_birthdays_entity',None)   # dropped in 0.19.0: birthdays come from ih_jobs; an old saved value must not void the other mappings
             return value if validate(value) else {}
         except (OSError,ValueError,TypeError):return {}
     def save(self,value):

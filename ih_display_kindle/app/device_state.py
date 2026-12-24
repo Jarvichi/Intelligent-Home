@@ -27,11 +27,9 @@ def read(ha,battery_entity,last_seen_entity,page_entity='',now=None):
     except (TypeError,ValueError,KeyError,OverflowError,OSError):pass
     return result
 
-def birthdays(ha,entity):
-    if not entity:return None
-    value=ha.optional_state(entity)
-    attrs=value.get('attributes') if isinstance(value,dict) else None
-    rows=attrs.get('items') if isinstance(attrs,dict) else None
+def birthdays(data):
+    """data = the ih_jobs birthdays_feed answer ({'items': [...]}); None when not available."""
+    rows=data.get('items') if isinstance(data,dict) else None
     if not isinstance(rows,list) or len(rows)>100:return None
     out=[]
     for row in rows[:8]:

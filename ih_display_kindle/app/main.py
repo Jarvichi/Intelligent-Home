@@ -22,6 +22,7 @@ import kindle_actions
 import screens_html
 import template_editor
 import news_client
+import jobs_client
 import news_pages
 import news_speaker
 import house_floors
@@ -192,6 +193,7 @@ def main():
     news=news_client.NewsClient(opts.get('news_url',''),opts.get('news_token',''))
     house=house_floors.HouseFloors(opts.get('house_url',''),opts.get('house_token',''))   # the floor plans behind the ALARM, DOORS and HEAT tiles (off without both)
     speaker=news_speaker.NewsSpeaker(opts.get('speaker_url',''),opts.get('speaker_token',''),opts.get('news_voice','en_gb-jarvis-high'),opts.get('news_persona','hearth'))
+    jobs=jobs_client.JobsClient(opts.get('jobs_url',''),opts.get('jobs_token',''))   # birthdays from the ih_jobs data source (off without both)
     shared=profile_client.ProfileClient(opts.get('displays_url',''),opts.get('displays_token',''),'')
     def snapshot():
         cfg=sources.read()
@@ -202,7 +204,7 @@ def main():
         if unseen is not None:result['news']={'unseen':unseen}   # the NEWS pill on the main screen (absent = feature off or the add-on is down)
         halloween=ha.optional_state(cfg.get('render_halloween_entity','')) if cfg.get('render_halloween_entity') else None
         result['halloween_mode']=halloween.get('state') if isinstance(halloween,dict) and halloween.get('state') in ('on','off') else None
-        result['birthdays']=device_state.birthdays(ha,cfg.get('kindle_birthdays_entity',''))
+        result['birthdays']=device_state.birthdays(jobs.birthdays())
         presence=next((p for p in result.get('panels',[]) if p.get('label')=='Home'),None)
         times=ha.optional_state(cfg.get('kindle_presence_times_entity','')) if cfg.get('kindle_presence_times_entity') else None
         attrs=times.get('attributes',{}) if isinstance(times,dict) and isinstance(times.get('attributes'),dict) else {}
