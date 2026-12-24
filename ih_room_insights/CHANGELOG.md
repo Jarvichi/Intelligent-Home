@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1] - 2026-12-24
+
+- Fix config.yaml: `sensors: [str]?` was not valid YAML, so the store could not read the add-on and offered no update after 0.4.1.
+
 ## [0.6.0] - 2026-12-20
 - New read-only check "valve warm, room cold" (task 692): a radiator valve hidden behind furniture can report its target while the room is still cold. For each entry in the new option `valve_checks` (name, climate, room_sensor, optional target helper) the add-on replays history every run and logs an event when the valve reads at/above target minus 0.3 (or is idle) while the room sensor is at least `valve_gap_c` (default 1.0) below target for `valve_gap_min` (default 30) minutes, with the boiler (`boiler_entity`) on 15 min or more in that time. Events are kept in the add-on's own database (table `valve_events`) and shown in a new table on the page and as `valve_vs_room` on `/insights`. No notification, no setpoint change, no service call.
 
