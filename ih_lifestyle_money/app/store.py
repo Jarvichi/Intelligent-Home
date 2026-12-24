@@ -13,6 +13,11 @@ def open_store(path):
     db.execute("CREATE TABLE IF NOT EXISTS sent (key TEXT PRIMARY KEY, sent_date TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS deliveries (key TEXT NOT NULL, recipient TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY (key, recipient))")
     db.execute("CREATE TABLE IF NOT EXISTS planner (id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, data TEXT NOT NULL)")
+    if 'term' not in [row[1] for row in db.execute('PRAGMA table_info(deliveries)')]:
+        # Before 0.8.3 delivery rows had no term: they belong to the contract's current end date.
+        db.execute('ALTER TABLE deliveries ADD COLUMN term TEXT')
+        for cid, data in db.execute('SELECT id, data FROM contracts').fetchall():
+            db.execute("UPDATE deliveries SET term=? WHERE key LIKE ? || ':%'", (json.loads(data).get('end'), cid))
     db.commit()
     return db
 
@@ -430,8 +435,11 @@ def markdown(rows):
     return '\n'.join(lines)
 
 
+SAME_TERM = dt.timedelta(days=14)   # an end date moved by no more than this is a correction, not a renewal
+
+
 def due(db, today):
-    sent = {row[0] for row in db.execute('SELECT key FROM sent')}
+    sent = dict(db.execute('SELECT key, sent_date FROM sent'))
     out = []
     for c in records(db, today):
         if not c.get('end'):
@@ -439,6 +447,8 @@ def due(db, today):
         end = dt.date.fromisoformat(c['end'])
         for months in c['months']:
             key = '%s:%s' % (c['id'], months)
-            if reminder_date(end, months) <= today <= end and key not in sent:
+            start = reminder_date(end, months)
+            # A reminder sent before this term's window belongs to an earlier term.
+            if start <= today <= end and (key not in sent or dt.date.fromisoformat(sent[key]) < start - SAME_TERM):
                 out.append({'key': key, 'id': c['id'], 'months': months, 'end': c['end'], 'who': c.get('who', [])})
     return out

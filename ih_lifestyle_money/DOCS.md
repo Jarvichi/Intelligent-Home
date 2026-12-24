@@ -1,6 +1,6 @@
 # Lifestyle Money
 
-The admin-only Money page in Home Assistant lets you add and edit contracts, lease payments, balance snapshots, settlement quotes and reminders. The page talks to the add-on through Home Assistant ingress and never needs the API token. Existing fields and reminder history are retained when a record is edited. The dashboard sensor refreshes hourly.
+The admin-only Money page in Home Assistant lets you add and edit contracts, lease payments, balance snapshots, settlement quotes and reminders. The page talks to the add-on through Home Assistant ingress and never needs the API token. Existing fields and reminder history are retained when a record is edited. When an end date moves on by more than 14 days (a renewal), the new term gets its own reminders. The dashboard sensor refreshes hourly.
 
 The Move planner imports a private `ih-money-planner-v25` JSON file, stores the scenario and starting assumptions in the add-on's SQLite database, and lets you edit and save them. Download a backup before replacing an existing planner. An optimistic revision check refuses stale saves. Planner assumptions are independent of the live loan records: changing one does not update the other. Inputs and calculated outputs stay in the add-on and browser.
 

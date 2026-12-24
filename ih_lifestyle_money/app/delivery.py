@@ -1,4 +1,5 @@
 """Reminder delivery with a durable, per-recipient uncertain state."""
+import datetime as dt
 import json
 import urllib.parse
 import urllib.request
@@ -24,9 +25,13 @@ def run(db, today, personas, sender):
         for recipient in dict.fromkeys(recipients):
             # Commit before the network call. An interruption or ambiguous response
             # requires review, rather than silently sending the same DM twice.
+            end = dt.date.fromisoformat(reminder['end'])
             with db:
-                cursor = db.execute('INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)',
-                                    (reminder['key'], recipient, 'uncertain'))
+                row = db.execute('SELECT term FROM deliveries WHERE key=? AND recipient=?', (reminder['key'], recipient)).fetchone()
+                if row and row[0] and abs(dt.date.fromisoformat(row[0]) - end) > store.SAME_TERM:
+                    db.execute('DELETE FROM deliveries WHERE key=? AND recipient=?', (reminder['key'], recipient))
+                cursor = db.execute('INSERT OR IGNORE INTO deliveries (key, recipient, status, term) VALUES (?, ?, ?, ?)',
+                                    (reminder['key'], recipient, 'uncertain', reminder['end']))
             if cursor.rowcount == 0:
                 continue
             months = reminder['months']
@@ -43,4 +48,4 @@ def run(db, today, personas, sender):
         statuses = dict(db.execute('SELECT recipient, status FROM deliveries WHERE key=?', (reminder['key'],)))
         if all(statuses.get(w) == 'sent' for w in recipients):
             with db:
-                db.execute('INSERT OR IGNORE INTO sent VALUES (?, ?)', (reminder['key'], today.isoformat()))
+                db.execute('INSERT OR REPLACE INTO sent VALUES (?, ?)', (reminder['key'], today.isoformat()))
