@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.69.0] - 2026-12-24
+- Fact check for the assistants (task 634). New tool `fact_check(question)` (route `POST /persona/<key>/fact_check`) asks ih_ai_layer `current_facts` (web search first, answer only from the results, with source links) for current public facts and news. It uses a new assistants-only AI Layer token (option `ai_layer_facts_token`, needs ih_ai_layer 0.15.0 with `assistant_facts_token`) that can send `current_facts` and nothing else. Off while the token is empty.
+- Public-only guard (`app/facts.py`): the question is cut to 120 characters and refused, before anything leaves the add-on, when it holds an email, IP or MAC address, web link, entity id, long number, postcode, street address, a persona or person name, or a word from `fact_block_words`. The question text is never logged.
+- Optional `fact_sources`: comma-separated domains; answer lines that link to any other domain are dropped. Empty (default) allows all.
+- If the AI Layer fails, refuses or is over its daily cap, the tool returns a plain sentence saying it could not check and that the answer must not be presented as current. Hearth has the tool too.
+- Tests: `tests/test_facts.py` (guard, token/URL off, failure and cap fallbacks, allowlist).
+
 ## [0.68.0] - 2026-12-24
 - Dials are held by the assistant itself (task 636). Every level (voice_level, check-in, humour, emoji, gif and the rest) can be set in the add-on database, 0 to 10 (11 = one louder), with no restart: `POST /persona/<key>/levels {"voice_level": 4}` and `GET /persona/<key>/levels` (effective levels, database values, option values). Read order: database, then persona option, then default. One-time import `POST /tuning/import_levels` with `{"personas": {"<key>": {"voice_level": 4}}, "from_options": true}` copies explicit values and every persona option level that differs from the default into the database; existing database values are kept unless `overwrite` is true. The chat command `set <persona> voice 4` stores in the same place. No persona names in code. Tests in `tests/test_levels_db.py`.
 

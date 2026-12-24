@@ -31,6 +31,7 @@ import ownermsg as ownermsgmod
 import diary as diarymod
 import inboxadd
 import welcome as welcomemod
+import facts as factsmod
 import selfprompts as selfmod
 import random
 
@@ -382,6 +383,8 @@ def load_options(path):
             'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diarymod.AHEAD))),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
             'ai_layer_url': str(o.get('ai_layer_url') or '').strip().rstrip('/'), 'ai_layer_token': str(o.get('ai_layer_token') or '').strip(),
+            'facts_token': str(o.get('ai_layer_facts_token') or '').strip(), 'facts_block_words': [w.strip() for w in str(o.get('fact_block_words') or '').split(',') if w.strip()],
+            'facts_sources': [w.strip().lower() for w in str(o.get('fact_sources') or '').split(',') if w.strip()],
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
             'inbox_live': o.get('inbox_events') == 'live', 'inbox_url': str(o.get('inbox_url') or 'http://172.30.32.1:8800').strip().rstrip('/'), 'inbox_token': str(o.get('inbox_token') or '').strip(),
@@ -403,6 +406,7 @@ class Assistant:
         self.caldav_factory = caldav_factory
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
         self.data_opener = None      # urlopen-like for the generic data lookup (tests inject a fake)
+        self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
         self.inbox_opener = None     # urlopen-like for the inbox write call to ih_brain (tests inject a fake)
@@ -2905,6 +2909,23 @@ class Assistant:
         out.sort(key=lambda x: x['kind'] != 'gps')   # GPS first, then home/away presence as the fallback
         return out
 
+    def fact_check(self, key, question):
+        """Public facts and news only (task 634): asks ih_ai_layer `current_facts` with the assistants-only token. The question is refused
+        when it looks private (household names, emails, addresses, long numbers, ids). Off when `ai_layer_facts_token` is empty.
+        Plain-sentence answers on every failure; the question text is never logged. -> (code, body)"""
+        words = list(self.opts.get('facts_block_words') or [])
+        for k, st in self.stores.items():
+            words.append(k)
+            try:
+                pr = st.profile()
+            except Exception:
+                pr = {}
+            words += [str(pr.get(f) or '') for f in ('name', 'person_name')]
+        words += [str(w) for pr in self.opts.get('personas') or [] for w in (pr.get('key'),)]
+        r = factsmod.check(question, self.opts.get('ai_layer_url'), self.opts.get('facts_token'), words, self.opts.get('facts_sources'), opener=self.facts_ai_opener)
+        self.log('persona %s: fact check %s' % (key, 'ok' if r.get('ok') else r.get('reason')))
+        return 200, r
+
     def weather_view(self, key, days='3'):
         """The weather from the Data hub (GET <weather_url>/data/weather?days=N, bearer weather_token = this client's token in ih_data `clients`; read only, short timeout).
         Plain-sentence answers when it is off or fails; the token is never logged. -> (code, body)"""
@@ -3687,6 +3708,13 @@ def make_handler(app):
             if method == 'GET' and act == 'calendar' and len(parts) == 3:
                 q = parse_qs(u.query)
                 return self._send(*app.calendar_view(key, (q.get('days') or ['14'])[0], (q.get('start') or [None])[0]))
+            if method == 'POST' and act == 'fact_check' and len(parts) == 3:
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    fb = json.loads(self.rfile.read(n) or b'{}') if n <= 4096 else {}
+                except ValueError:
+                    fb = {}
+                return self._send(*app.fact_check(key, (fb if isinstance(fb, dict) else {}).get('question')))
             if method == 'GET' and act == 'weather' and len(parts) == 3:
                 return self._send(*app.weather_view(key, (parse_qs(u.query).get('days') or ['3'])[0]))
             if method == 'GET' and act == 'data' and len(parts) == 3:
@@ -3852,7 +3880,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['jobs_token'], opts['health_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['facts_token'], opts['jobs_token'], opts['health_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
