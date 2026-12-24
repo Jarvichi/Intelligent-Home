@@ -198,6 +198,36 @@ class T(unittest.TestCase):
         self.media.busy_now = False; self.media.ok = [True]
         self.assertEqual(self.wd.media_cycle()[0][1], 'ok')   # checked as soon as it is idle
 
+    def boom(self, *a):
+        raise OSError('HTTP 500')
+
+    def test_media_probe_error_counts_as_failed(self):
+        self.media.play_probe = self.boom
+        r = self.wd.media_cycle()
+        self.assertIn('retry failed', r[0][1])
+        self.assertEqual((self.media.reloaded, len(self.notes), len(self.tasks.added)), (1, 1, 1))
+        for _ in range(20):                            # same 30 min limit as any failed probe
+            self.now[0] += 60; self.assertEqual(self.wd.media_cycle(), [])
+        self.assertEqual((self.media.reloaded, len(self.notes), len(self.tasks.added)), (1, 1, 1))
+
+    def test_media_reload_and_task_errors_do_not_repeat(self):
+        self.opts['media_players'] = ['media_player.b2', 'media_player.b3']
+        self.media.play_probe = self.media.reload_entry = self.tasks.add = self.boom
+        self.assertEqual(len(self.wd.media_cycle()), 2)
+        self.now[0] += 60
+        self.assertEqual(self.wd.media_cycle(), [])
+        self.assertEqual(len(self.notes), 2)
+
+    def test_one_failing_check_does_not_block_the_others(self):
+        import main
+        ran = []
+        wd = mock.Mock()
+        wd.cycle.side_effect = ValueError('x')
+        wd.media_cycle.side_effect = OSError('y')
+        wd.discord_check.side_effect = lambda: ran.append('discord')
+        self.assertEqual(main.run_checks(wd), 'OSError')
+        self.assertEqual(ran, ['discord'])
+
     def test_media_not_in_dry(self):
         self.opts['mode'] = 'dry'; self.assertEqual(self.wd.media_cycle(), [])
 

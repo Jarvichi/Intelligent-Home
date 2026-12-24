@@ -406,6 +406,14 @@ class Watchdog:
         return top['age'], top['where'], out
 
     # ---- media probe (live mode only, once per 30 min) ----
+    def _play(self, ent):
+        """A probe that raises (HTTP error, timeout) is a failed probe."""
+        try:
+            return self.media.play_probe(ent)
+        except Exception as e:
+            self.fail_log('media probe of %s' % ent, e)
+            return False
+
     def media_cycle(self):
         o = self.opts()
         if o['mode'] != 'live' or not o['media_probe_enabled']:
@@ -418,18 +426,24 @@ class Watchdog:
             if self.media.busy(ent):      # someone is listening: never interrupt, look again next cycle
                 continue
             k['last'] = self.clock()
-            ok = self.media.play_probe(ent)
+            self.kv.save('media.' + ent, k)   # saved first: an error below must not repeat every cycle
+            ok = self._play(ent)
             res = 'ok' if ok else 'failed'
             if not ok:
-                self.media.reload_entry(ent)
-                ok2 = self.media.play_probe(ent)
+                try:
+                    self.media.reload_entry(ent)
+                except Exception as e:
+                    self.fail_log('reload of %s' % ent, e)
+                ok2 = self._play(ent)
                 res = 'failed; reloaded the config entry; retry %s' % ('ok' if ok2 else 'failed')
                 self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
                                 (self.clock(), 'media.' + ent, ent, 'did not reach playing within 10 s', res, 0, None, ''))
                 self.notify('Add-on watchdog: %s did not play the silent clip; %s.' % (ent, res))
                 if not ok2:
-                    n = self.tasks.add('Media player %s does not play after a reload' % ent, 'The silent-clip probe failed twice, even after reloading its config entry.')
-                    k['task'] = n
+                    try:
+                        k['task'] = self.tasks.add('Media player %s does not play after a reload' % ent, 'The silent-clip probe failed twice, even after reloading its config entry.')
+                    except Exception as e:
+                        self.fail_log('file task for %s' % ent, e)
             self.kv.save('media.' + ent, k)
             out.append((ent, res))
         return out
