@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.15.1] - 2026-12-24
+
+- Fix config.yaml: `guard_words: [str]?` was not valid YAML, so the store could not read the add-on and offered no update.
+
 ## [0.15.0] - 2026-12-24
 - New optional option `assistant_facts_token` (task #634). It lets the assistants (Clara, Rob, Claire) ask `current_facts` and nothing else: only `POST /request` with capability `current_facts`, no `model`, text cut to 120 characters, caller fixed to `ih_assistant`. Every other path or capability returns 403. Why: a leaked or buggy assistant must not reach other capabilities.
 
