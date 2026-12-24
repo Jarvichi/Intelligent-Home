@@ -13,7 +13,7 @@ from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, is
 from workdb import WorkStore
 from ihlib import log as ihlog
 
-VERSION = '0.19.3'
+VERSION = '0.19.4'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
@@ -386,6 +386,9 @@ class Service:
                 self.log('[DRY] would hand out item %s: %s' % (head['id'], head['title']))
                 return dict(claimed=False, dry=True, would_claim=brief(head), reason='test mode: would hand out item %s' % head['id'], gate=self.gate_line(d, r))
             it = self.store.claim(consumer, lease)
+            if not it:   # a run that ended just above cancelled everything that was still queued
+                self.save_state(st)
+                return dict(claimed=False, reason='queue empty')
             self.started(it, run and run['id'])
             if run and st.get('run') and it.get('kind') == 'todo' and it['id'] in (st['run'].get('ids') or []):   # only the to-dos the run fed count (not the plan job, not other jobs)
                 st['run']['started'] += 1
