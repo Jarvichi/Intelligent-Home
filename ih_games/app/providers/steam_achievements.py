@@ -154,13 +154,57 @@ def _event_time(epoch, now):
     return now
 
 
+def _is_left_game(title):
+    """Only Sam & Max 103 (The Mole, the Mob and the Meatball) gets the achievements-left note. Widen here."""
+    t = str(title or "").casefold()
+    return "meatball" in t and "mole" in t
+
+
+def left_text(title, schema, known):
+    """One short line: the achievements still locked. Hidden ones are only counted, never named."""
+    names, hidden = [], 0
+    for api_name, info in (schema or {}).items():
+        if api_name in known:
+            continue
+        info = info if isinstance(info, dict) else {}
+        if info.get("hidden"):
+            hidden += 1
+        else:
+            names.append(str(info.get("display_name") or "").strip() or "an achievement")
+    total = len(names) + hidden
+    if total == 0:
+        return f"All achievements in {title} are unlocked."
+    parts = list(names)
+    if hidden:
+        parts.append("1 hidden achievement" if hidden == 1 else f"{hidden} hidden achievements")
+    return f"{title}: {total} achievement{'s' if total != 1 else ''} left: " + ", ".join(parts)
+
+
+def _close_session(session, state, feed_path, now_iso):
+    """The game left 'now playing'. If something unlocked during the session, add one achievements_left event."""
+    state.pop("session", None)
+    if not session.get("new") or not _is_left_game(session.get("title")):
+        return
+    app = (state.get("games") or {}).get(str(session.get("appid"))) or {}
+    if not app.get("schema"):
+        return
+    text = left_text(session.get("title"), app.get("schema"), set(app.get("known") or []))
+    feed = _load(feed_path, {"events": []})
+    events = list(feed.get("events", []))
+    events.append({
+        "time": now_iso, "kind": "achievements_left", "platform": "steam", "count": 1, "tier": None,
+        "game": session.get("title"), "achievement_id": f"{session.get('appid')}:left:{now_iso}",
+        "big": False, "text": text,
+    })
+    feed.update({"source": NAME, "updated": now_iso, "current": {"now_playing": "", "app_id": ""}, "events": events[-50:]})
+    _atomic_write(feed_path, feed)
+
+
 def run(ctx, player, now=None):
     api_key = str(ctx.opts.get("steam_api_key") or "").strip()
     if not api_key:
         return
     title, appid_key, appid = _read_game(ctx, player)
-    if not title or not appid:
-        return
 
     now_dt = now or datetime.datetime.now().astimezone()
     now_iso = now_dt.isoformat(timespec="seconds")
@@ -169,6 +213,13 @@ def run(ctx, player, now=None):
     feed_path = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{player['key']}.json")
     history_path = os.path.join(ctx.data_dir, f"steam_achievement_history_{player['key']}.jsonl")
     state = _load(state_path, {"games": {}})
+    session = state.get("session") if isinstance(state.get("session"), dict) else None
+    if session and session.get("appid") != appid_key:
+        _close_session(session, state, feed_path, now_iso)
+        _atomic_write(state_path, state)
+        session = None
+    if not title or not appid:
+        return
     try:
         steam_id = _steam_id(ctx, api_key, player, state, now_epoch)
     except Exception as exc:
@@ -207,6 +258,11 @@ def run(ctx, player, now=None):
             display_name = str((schema.get(api_name) or {}).get("display_name") or "").strip()
             if display_name:
                 new_names.append((api_name, display_name, unlocktime))
+
+    if new_names and _is_left_game(title or api_title):
+        session = session or {"appid": appid_key, "title": title or api_title, "new": []}
+        session["new"] = list(session["new"]) + [n[0] for n in new_names]
+        state["session"] = session
 
     try:
         feed = _load(feed_path, {"events": []})

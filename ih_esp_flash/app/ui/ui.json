@@ -1,0 +1,7 @@
+{
+  "title": "ESP Flash",
+  "purpose": "Flash ESP32 boards over USB with esptool.",
+  "description": "Pick a board and a firmware file; the add-on checks the chip, saves the old flash, then writes. Flashing is off until USB access is switched on.",
+  "navigation": ["Flash a board", "Boards", "Firmware files", "Recent flashes"],
+  "access": "Home Assistant authenticated ingress only"
+}

@@ -70,7 +70,8 @@ class BatteryMaintenance:
             worn=[]
             for part in group['parts']:
                 raw=robot_tasks.state(states,part['entity'])
-                if raw is None or raw in ('unknown','unavailable'):complete=False;continue
+                if raw=='unavailable':continue   # robot unplugged/offline: the robot task row already says so
+                if raw is None or raw=='unknown':complete=False;continue
                 value=robot_tasks.number(raw)
                 if value is not None and value<=part['threshold']:worn.append(part['label'].strip())
             if worn:maintenance.append(task(('✂️ ' if group['kind']=='mower' else '🧹 ')+group['name'].strip()+' — replace '+', '.join(worn)))

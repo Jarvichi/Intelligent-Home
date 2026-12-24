@@ -8,7 +8,7 @@ from ihlib import db as ihdb
 NOW = 1_796_660_000.0
 TOK = 'client-token-0123456789'
 SID = '7' * 17
-PLAYERS = ['pa|%s|3|4611686018400000001|PsnName' % SID, 'pb||||']
+PLAYERS = ['pa|%s|3|46116860184|PsnName' % SID, 'pb||||']
 OPTS = {'clients': ['ih_games:' + TOK, 'other:other-token-0123456789'], 'games_clients': ['ih_games'], 'games_players': PLAYERS,
         'steam_api_key': 'K-steam', 'igdb_client_id': 'cid', 'igdb_client_secret': 'csecret', 'bungie_api_key': 'K-bungie', 'psn_npsso': 'N-psn'}
 SECRETS = ('K-steam', 'csecret', 'K-bungie', 'N-psn')

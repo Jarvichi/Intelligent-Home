@@ -52,9 +52,9 @@ class R(Base):
 
     def test_daily_limit_per_author(self):
         for i in range(inbox_add.DAILY_MAX):
-            self.assertEqual(self.post({'author': 'rob', 'text': 'n%d' % i})[0], 200)
-        self.assertEqual(self.post({'author': 'rob', 'text': 'one more'})[0], 429)
-        self.assertEqual(self.post({'author': 'claire', 'text': 'fine'})[0], 200)
+            self.assertEqual(self.post({'author': 'sam', 'text': 'n%d' % i})[0], 200)
+        self.assertEqual(self.post({'author': 'sam', 'text': 'one more'})[0], 429)
+        self.assertEqual(self.post({'author': 'kim', 'text': 'fine'})[0], 200)
 
 
 class NoToken(Base):

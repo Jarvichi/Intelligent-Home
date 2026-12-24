@@ -62,6 +62,8 @@ Same body and bearer token as `/speak` (`text`, `persona`, `speaker`, optional `
 
 Messages longer than 120 characters are played only from the cached clip (by link, needs `base_url`). If the clip is not ready within 90 s the answer is `error` with reason `clip not ready: ...` and nothing is played; use `/prepare` earlier, or send `"filler": "one moment"` so the speaker is not silent while the clip finishes. Short messages may still fall back to `tts.speak`. Without `base_url` the old `tts.speak` path is used for every length (set `base_url`).
 
+A clip larger than 57,344 bytes (about a sentence of Piper MP3) is served to the speaker as FLAC, converted when it is fetched. Home Assistant streams the link with pyatv, which cannot start a larger MP3 (`failed to init decoder`). The `tts.speak` fallback does not go through this, so set `base_url`.
+
 ## Voice clip to Discord
 
 Add `"to": "discord"` (or `"both"`) and `"discord_user": "alex"` to the request. The message is rendered by Home Assistant text-to-speech (same engine and voice as the speaker, nothing is played), converted with ffmpeg to ogg/opus and sent as a Discord **voice message** DM (round player bubble, with duration and waveform). A voice message cannot carry text; `"caption": true` sends the text as a second message. If Discord refuses the voice message the clip goes as a plain audio file (`delivery: attachment`). `status` is `sent` when delivered. Quiet hours do not apply (a DM is silent); the `discord_permissions` rule does. With `both`, the speaker result is the main answer and the Discord result is under `discord`. The speech text leaves the house to Discord: keep it free of private details.

@@ -1,0 +1,1 @@
+{"requires": [], "ui": {"title": "ESP Flash", "purpose": "Flash ESP32 boards (C6, S3) over USB with esptool. Off until USB access is switched on."}}

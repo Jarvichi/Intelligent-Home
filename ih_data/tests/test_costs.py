@@ -30,7 +30,7 @@ class FakeHA:
 
 def hub(clients=('clara',), clock=lambda: NOW):
     d = tempfile.mkdtemp()
-    o = {'clients': ['clara:' + TOK, 'rob:' + TOK + 'x'], 'costs_clients': list(clients)}
+    o = {'clients': ['clara:' + TOK, 'other:' + TOK + 'x'], 'costs_clients': list(clients)}
     return H.Hub(ihdb.open(os.path.join(d, 'ih.db'), H.MIGRATIONS), None, o, clock=clock)
 
 
@@ -97,10 +97,10 @@ class T(unittest.TestCase):
     def test_client_scope(self):
         h = hub()
         h.costs.collect(FakeHA(states()), NOW)
-        self.assertEqual(h.get('costs', {}, 'rob')[0], 403)         # a client not named in costs_clients
+        self.assertEqual(h.get('costs', {}, 'other')[0], 403)         # a client not named in costs_clients
         self.assertEqual(h.get('costs', {}, 'clara')[0], 200)
         self.assertEqual(h.get('costs', {}, 'ingress page', count=False)[0], 200)
-        self.assertNotIn('data', h.get('costs', {}, 'rob')[1])
+        self.assertNotIn('data', h.get('costs', {}, 'other')[1])
         self.assertEqual(hub(clients=()).get('costs', {}, 'clara')[0], 403)   # default: nobody
 
     def test_read_only_no_ha_call_on_read(self):

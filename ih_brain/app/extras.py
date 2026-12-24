@@ -3,6 +3,7 @@ Both are DRY unless switched on in the options. No secret is ever logged or retu
 import base64, hashlib, json, os, re, time, urllib.request, urllib.error
 from collections import deque
 from datetime import datetime
+from ihlib import log as ihlog
 
 # ---------------------------------------------------------------- Apple Notes -> staging folder (outside the brain)
 
@@ -367,10 +368,12 @@ class Pocket:
         try:
             out['pull'] = self.pull()
         except Exception as e:
+            ihlog.report(self.log, 'pocket pull', e)
             out['pull'] = {'error': type(e).__name__}
         try:
             out['push'] = self.push()
         except Exception as e:
+            ihlog.report(self.log, 'pocket push', e)
             out['push'] = {'error': type(e).__name__}
         out['at'] = self.now()
         self.last = out

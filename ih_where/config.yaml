@@ -1,5 +1,5 @@
 name: "Intelligent Home - Where"
-version: "2.0.5"
+version: "2.1.0"
 slug: ih_where
 image: "ghcr.io/jarvichi/{arch}-ih_where"
 description: "Read-only room finder: says whether each person is home and which room, with a forward filter that follows each person through the house (motion edges move people, BLE signal strength only chooses who, TV and lights say who stays) and a training page. Answers only: no notifications, no automations, no service calls."

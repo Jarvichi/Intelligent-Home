@@ -1,5 +1,5 @@
 name: "Intelligent Home - Brain"
-version: "0.10.0"
+version: "0.11.2"
 slug: ih_brain
 image: "ghcr.io/jarvichi/{arch}-ih_brain"
 description: "Serves House Brain notes to Claude over MCP and provides an admin-only ingress UI to browse, search and read notes. Optional admin-only instructions editor (off by default)."
@@ -29,6 +29,8 @@ options:
   api_token: ""
   codex_read_token: ""
   codex_todo_token: ""
+  persona_brain_token: ""
+  persona_brain_exclude: []
   inbox_add_token: ""
   read_only: true
   port: 8820
@@ -57,6 +59,9 @@ schema:
   api_token: password
   codex_read_token: password
   codex_todo_token: password
+  persona_brain_token: password?
+  persona_brain_exclude:
+    - str?
   inbox_add_token: password?
   read_only: bool
   port: int(1024,65535)

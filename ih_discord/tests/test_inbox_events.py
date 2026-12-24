@@ -49,42 +49,7 @@ class T(unittest.TestCase):
     def test_safe_ref_and_lines(self):
         self.assertEqual(ie.safe_ref('55', '\U0001f44d'), '55-u1f44d')
         self.assertEqual(ie.safe_ref('55', 'blob:12'), '55-blob:12')
-        self.assertEqual(ie.dm_line(msg(1, content='hello')), '10:15 UTC: hello')
-        self.assertEqual(ie.dm_line(msg(1, content='', atts=[{'url': 'https://u/a.png'}])), '10:15 UTC: (attachment/sticker) https://u/a.png')
         self.assertEqual(ie.reaction_line('x', '5', 'a\nb'), 'x on message 5: a b')
-
-    def test_dm_first_run_does_not_replay_then_posts_only_the_person(self):
-        ib = self.mk(); ch = Chan([msg(10)])
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 'dm-house'), 0)
-        self.assertEqual(self.op.sent, [])
-        ch.msgs += [msg(11, content='from me'), msg(12, uid=BOT, bot=True, content='bot reply'), msg(13, uid='77', content='stranger')]
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 'dm-house'), 1)
-        url, auth, body = self.op.sent[0]
-        self.assertEqual((url, auth), ('http://x:8800/events', 'Bearer tok'))
-        self.assertEqual(body, {'kind': 'dm', 'source': 'dm-house', 'ref': 'dm-11', 'text': '10:15 UTC: from me'})
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 'dm-house'), 0)   # nothing twice
-        self.assertEqual(len(self.op.sent), 1)
-
-    def test_dm_failed_post_is_retried_not_lost(self):
-        ib = self.mk(); ch = Chan([msg(10)])
-        ib.step_dm('dm', ch, 'C', ME, 's')
-        ch.msgs.append(msg(11))
-        self.op.fail = True
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 's'), 0)
-        self.assertEqual(ib.failed, 1)
-        self.op.fail = False
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 's'), 1)
-        self.assertEqual(self.op.sent[0][2]['ref'], 'dm-11')
-
-    def test_shadow_sends_nothing_logs_no_text_and_moves_on(self):
-        ib = self.mk(live=False); ch = Chan([msg(10)])
-        ib.step_dm('dm', ch, 'C', ME, 's'); ch.msgs.append(msg(11, content='secret words'))
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 's'), 1)
-        self.assertEqual(self.op.sent, [])
-        self.assertTrue(any('SHADOW' in l for l in self.logs))
-        self.assertFalse(any('secret' in l for l in self.logs))
-        self.assertEqual(ib.step_dm('dm', ch, 'C', ME, 's'), 0)
-        self.assertEqual(ib.status()['mode'], 'shadow')
 
     def test_reactions_only_from_the_person_on_bot_messages(self):
         up = {'name': '\U0001f44d', 'id': None}
@@ -110,12 +75,6 @@ class T(unittest.TestCase):
         ib = self.mk(); ib.step_reactions('c', ch, 'C', [ME], 's'); ib.step_reactions('c', ch, 'C', [ME], 's')
         self.assertFalse(any('/reactions/' in c for c in calls))
 
-    def test_state_survives_restart(self):
-        ib = self.mk(); ch = Chan([msg(10)]); ib.step_dm('dm', ch, 'C', ME, 's'); ch.msgs.append(msg(11)); ib.step_dm('dm', ch, 'C', ME, 's')
-        ib2 = ie.InboxEvents('http://x:8800', 'tok', True, self.tmp.name, self.logs.append, opener=self.op)
-        self.assertEqual(ib2.step_dm('dm', ch, 'C', ME, 's'), 0)
-
-
 class ModuleWiring(unittest.TestCase):
     """The add-on's Module: options -> thread setup -> one round against a fake Discord."""
     def setUp(self):
@@ -140,26 +99,22 @@ class ModuleWiring(unittest.TestCase):
         mod.tdiscord = object()
         self.assertIsNone(mod.build_inbox())
 
-    def test_round_posts_dm_and_both_reaction_sources(self):
+    def test_round_posts_only_the_claude_channel_reactions_and_never_the_hearth_dm(self):
         up = {'name': 'ok', 'id': None}
-        dm = Chan([msg(10)])
         chan = Chan([msg(40, uid=BOT, bot=True, reactions=[{'emoji': up, 'count': 2, 'me': True}])], {('40', 'ok'): [BOT, ME]})
         class FakeD:
             def req(s, method, path, body=None):
-                if method == 'POST': return 200, {'id': 'DMCH'}
-                return 200, (dm if '/channels/DMCH/' in path else chan)(path)
+                if method == 'POST': raise AssertionError('the Hearth DM must not be opened (ih_assistant answers it, task 738)')
+                return 200, chan(path)
         mod = self.m.Module(self.opts(inbox_events='live', inbox_token='t', inbox_claude_channel='CC'), discord=object(), data=self.tmp.name)
         mod.tdiscord = FakeD()
         ib = mod.build_inbox(); ib.opener = Opener()
-        self.assertTrue(ib.live)
         self.assertEqual(mod.inbox_tick(), 0)                      # baseline round
-        dm.msgs.append(msg(11, content='ping'))
         chan.msgs.append(msg(41, uid=BOT, bot=True, content='new', reactions=[{'emoji': up, 'count': 2, 'me': True}]))
         chan.users[('41', 'ok')] = [BOT, ME]
-        self.assertEqual(mod.inbox_tick(), 2)
-        got = sorted((b['kind'], b['source']) for _, _, b in ib.opener.sent)
-        self.assertEqual(got, [('dm', 'dm-house'), ('reaction', 'claude-channel')])
-        self.assertEqual(mod.status()['inbox_events']['sent'], 2)
+        self.assertEqual(mod.inbox_tick(), 1)
+        self.assertEqual([(b['kind'], b['source']) for _, _, b in ib.opener.sent], [('reaction', 'claude-channel')])
+        self.assertEqual(mod.status()['inbox_events']['sent'], 1)
 
 
 if __name__ == '__main__':

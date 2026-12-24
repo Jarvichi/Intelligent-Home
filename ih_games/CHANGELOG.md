@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.26.0] - 2026-12-21
+- Sam & Max 103 (The Mole, the Mob and the Meatball) achievements-left note (task #698). When the game leaves "now playing" and at least one achievement unlocked during that session, the Steam provider adds one `achievements_left` event ("N achievements left: ..."). Locked list = Steam schema minus unlocked; hidden ones are only counted. No new API calls, no AI. The orchestrator sends it like other messages (quiet hours, dry-run default and daily limits still apply). Other games are unaffected.
+
 ## [0.25.2] - 2026-12-18
 - New game tool `tribes_of_midgard` (task #161): the game card shows Steam achievements earned out of the game's total (Steam app 858820). Read-only; uses the existing `steam_api_key` and the player's `steam_id` or `steam_profile_url`; needs public Steam game details. Only earned achievement names are kept, so unearned ones (which can name bosses) are never shown. No quest list and no save-file reading: no verifiable source exists.
 

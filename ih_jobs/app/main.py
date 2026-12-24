@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import schedule_client
+from ihlib import log as ihlog
 import jobs_link
 import pluginhost
 from jobs import common, backupstore, metoffice
@@ -226,7 +227,7 @@ class Module:
                 ok = x.status == 200 and json.load(x).get('ok') is True
         except Exception as e:
             why = type(e).__name__
-            self.log('forward %s failed (%s)' % (job, type(e).__name__))
+            ihlog.report(self.log, 'forward %s' % job, e, secrets=ihlog.secret_values(self.opts))
         self._invoke_line('fwd-' + job, 'scheduler', 'forward:' + job, 0, t0, ok, why if not ok and why != '-' else ('child_said_no' if not ok else '-'))
         self.forward_results[job] = (time.time(), ok)
         return ok
@@ -372,7 +373,7 @@ def push(mod, manifest, now=None, opener=None, log=print):
         with (opener or urllib.request.urlopen)(r, timeout=5) as x:
             return x.status == 200
     except Exception as e:
-        log('ih push: failed (%s)' % type(e).__name__)
+        ihlog.report(log, 'ih push', e, secrets=ihlog.secret_values(o))
         return False
 
 
@@ -566,11 +567,12 @@ def main():
     try:
         mod.start_scheduler()
     except Exception as e:
-        lg.info('scheduler not started (%s)', type(e).__name__)
+        ihlog.report(lg.info, 'scheduler start', e, every=0, secrets=ihlog.secret_values(mod.opts))
     mod.start_run_all()
     mod.plugins = pluginhost.Host(mod.opts, data=DATA, log=lg.info)
     mod.plugins.start()
-    lg.info('ih_jobs %s starting: %s; first run in %d s', VERSION, ', '.join('%s=%s' % (n, mod.mode(n)) for n in JOBS), START_DELAY_S)
+    ihlog.startup(lg.info, 'ih_jobs', VERSION, secrets=ihlog.secret_values(mod.opts), data=DATA, first_run_s=START_DELAY_S,
+                  modes=','.join('%s=%s' % (n, mod.mode(n)) for n in JOBS))
     if any(mod.mode(n) == 'live' for n in JOBS):
         lg.info('LIVE: really setting HA states for %s. Kill switch: create %s/%s', [n for n in JOBS if mod.mode(n) == 'live'], DATA, STOP_FILE)
     manifest = json.load(open(os.path.join(HERE, 'manifest.json')))

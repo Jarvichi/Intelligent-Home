@@ -208,7 +208,7 @@ class DiscordCheck(unittest.TestCase):
         self.db = ihdb.open_db(os.path.join(d, 'ih.db'), core.MIGRATIONS); self.kv = ihdb.KV(self.db, 'w')
         self.tasks, self.notes, self.now, self.chat = Tasks(), [], [1000000.0], Chat()
         self.host = Host(self.now)
-        self.opts = dict(OPTS, claude_channel_id='C1', claude_unanswered_minutes=5, discord_bot_token='tok', claude_dm_chats=[], token_clara='ct')
+        self.opts = dict(OPTS, claude_channel_id='C1', claude_unanswered_minutes=5, discord_bot_token='tok', claude_dm_chats=[], dm_bots=[{'name': 'persona1', 'token': 'ct', 'label': 'Persona One', 'key': 'p1'}])
         self.wd = core.Watchdog(self.db, self.kv, Sup(), lambda u: (True, 'x'), self.tasks, self.notes.append, Media(), lambda: self.opts, lambda: self.now[0],
                                 discord=self.chat, host=self.host, incident=lambda: 'no incident')
         self.set_host()
@@ -287,13 +287,13 @@ class DiscordCheck(unittest.TestCase):
         self.assertEqual(self.db.query("SELECT dry FROM incidents WHERE slug='discord.claude'")[0][0], 1)
 
     def test_persona_dm_is_alert_only(self):
-        self.opts['claude_dm_chats'] = ['77:clara']; self.chat.channels['dm-77'] = [msg('5', author='77', ago=1500, now=self.now[0])]
-        self.set_host(managed=['clara']); r = self.wd.discord_check()
+        self.opts['claude_dm_chats'] = ['77:persona1']; self.chat.channels['dm-77'] = [msg('5', author='77', ago=1500, now=self.now[0])]
+        self.set_host(managed=['p1']); r = self.wd.discord_check()
         self.assertEqual(r['probe'], 'ok'); self.assertEqual(self.host.sent, [])
-        self.assertEqual(sum('Clara has not answered' in n for n in self.notes), 1); self.tick(60, managed=['clara']); self.assertEqual(len(self.notes), 1)
+        self.assertEqual(sum('Persona One has not answered' in n for n in self.notes), 1); self.tick(60, managed=['p1']); self.assertEqual(len(self.notes), 1)
 
     def test_unmanaged_dm_counts_as_stuck_and_fresh_start_carries_the_message(self):
-        self.opts['claude_dm_chats'] = ['77:clara']; self.chat.channels['dm-77'] = [msg('5', author='77', ago=1500, now=self.now[0])]
+        self.opts['claude_dm_chats'] = ['77:persona1']; self.chat.channels['dm-77'] = [msg('5', author='77', ago=1500, now=self.now[0])]
         self.wd.discord_check(); st = self.kv.load('claude_chat', {}); st['retries'] = [self.now[0] - 100] * 3; self.kv.save('claude_chat', st); self.tick(300)
         op, kw = self.host.sent[-1]; self.assertEqual(op, 'fresh'); self.assertEqual(kw['details'][0]['msg_id'], '5')
 
@@ -303,6 +303,16 @@ class DiscordCheck(unittest.TestCase):
     def test_watch_switch_off(self):
         s = self.wd.st('discord.claude'); s['enabled'] = False; self.wd.save('discord.claude', s)
         self.stuck_msg(); self.wd.discord_check(); self.assertEqual((self.notes, self.host.sent), ([], []))
+
+
+class DmBotsOption(unittest.TestCase):
+    def test_defaults_and_legacy_token_fallback(self):
+        o = {'dm_bots': [{'name': 'a', 'token': 't1'}, {'name': 'b', 'label': 'Bee', 'key': 'kb'}, {'token': 'x'}], 'token_b': 'legacy'}
+        r = core.dm_bots(o)
+        self.assertEqual(r['a'], {'token': 't1', 'label': 'a', 'key': 'a'})
+        self.assertEqual(r['b'], {'token': 'legacy', 'label': 'Bee', 'key': 'kb'})
+        self.assertEqual(len(r), 2)
+        self.assertEqual(core.dm_bots({}), {})
 
 
 if __name__ == '__main__':

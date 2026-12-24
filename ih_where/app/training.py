@@ -7,7 +7,9 @@ Read-only towards Home Assistant: only GET states. Other evidence (Wi-Fi node, l
 `extra` log-score bonuses from the engine."""
 import json
 import math
+import os
 import re
+import sqlite3
 import threading
 import time
 
@@ -27,6 +29,7 @@ MOTION_ON = 4.0
 CUE_LOOKBACK_S = 6 * 3600
 CUE_WORDS = ('motion', 'occupancy', 'door', 'presence')
 DEFAULT_PLAN = '/share/ih_house/floorplan.json'
+LEGACY_DB = '/share/ih_where/rssi.db'   # optional: a copy of the old stand-alone logger database, imported once
 
 MIGRATIONS = [
     (5, 'CREATE TABLE rssi(ts REAL, board TEXT, who TEXT, dbm REAL)'),
@@ -467,8 +470,49 @@ class Training:
             con.execute('DELETE FROM rssi WHERE ts < ?', (cut,))
             con.execute('DELETE FROM cue WHERE ts < ?', (cut,))
 
+    def import_legacy(self, path, force=False):
+        """One-off copy of an old stand-alone logger database (tables rssi, cue, label) into this add-on's tables.
+        The old file is opened read-only and never changed. Safe to repeat: rows already present are skipped, and a file
+        already imported (same name, size and time) is skipped unless force. Signal and cue rows at or after the first
+        signal row this add-on logged itself are skipped, so the two loggers never double-count the same time.
+        -> {'rssi': n, 'cue': n, 'label': n} rows added, or None when the file is missing or was already imported."""
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        key = '%s|%d|%d' % (os.path.basename(path), st.st_size, int(st.st_mtime))
+        if not force and self.db.query('SELECT 1 FROM legacy_import WHERE src = ?', (key,)):
+            return None
+        src = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=30)
+        added = {'rssi': 0, 'cue': 0, 'label': 0}
+        try:
+            first = self.db.query('SELECT MIN(ts) FROM rssi')[0][0]
+            cut = first if first is not None else float('inf')
+            with self.db.tx() as con:
+                for ts, board, who, dbm in src.execute('SELECT ts, board, who, dbm FROM rssi WHERE ts < ? ORDER BY ts', (cut,)):
+                    if not con.execute('SELECT 1 FROM rssi WHERE ts = ? AND board = ? AND who = ?', (ts, board, who)).fetchone():
+                        con.execute('INSERT INTO rssi VALUES(?,?,?,?)', (ts, board, who, dbm))
+                        added['rssi'] += 1
+                for ts, entity, state in src.execute('SELECT ts, entity, state FROM cue WHERE ts < ? ORDER BY ts', (cut,)):
+                    if not con.execute('SELECT 1 FROM cue WHERE ts = ? AND entity = ? AND state = ?', (ts, entity, state)).fetchone():
+                        con.execute('INSERT INTO cue VALUES(?,?,?)', (ts, entity, state))
+                        added['cue'] += 1
+                for ts, person, room, note in src.execute('SELECT ts, person, room, note FROM label ORDER BY ts'):
+                    if not con.execute('SELECT 1 FROM label WHERE ts = ? AND person = ? AND room = ?', (ts, person, room)).fetchone():
+                        con.execute('INSERT INTO label VALUES(?,?,?,?)', (ts, person, room, note))
+                        added['label'] += 1
+                con.execute('INSERT OR REPLACE INTO legacy_import VALUES(?,?,?,?,?)', (key, self.clock(), added['rssi'], added['cue'], added['label']))
+        finally:
+            src.close()
+        self.log('training: imported old logger data %s', added)
+        return added
+
     def run_logger(self):
         """Blocking loop for a daemon thread."""
+        try:
+            self.import_legacy(os.environ.get('IHWH_IMPORT_DB', LEGACY_DB))
+        except Exception as e:
+            self.log('training import failed (%s)', type(e).__name__)
         last_purge = 0.0
         while True:
             t = time.time()
@@ -637,6 +681,26 @@ class Training:
             res['match'] = lab[0]['room'] == room
         return res
 
+    # ---- replay (task #727): read-only views of the logged history
+    def _replay_args(self, person):
+        return (self._fetch(), self.model(), person, self.person_devices.get(person, []), self.rooms(), self.boards, self.adj(), self.motion)
+
+    def replay(self, person, t0, t1):
+        """The logged signal, cues, labels and the model's guess for one person between t0 and t1 (epoch seconds)."""
+        import replay as R
+        t1 = min(float(t1), float(t0) + R.MAX_RANGE_S)
+        cues = self.db.query('SELECT ts, entity, state FROM cue WHERE ts >= ? AND ts < ? ORDER BY ts', (float(t0) - CUE_LOOKBACK_S, t1))
+        fetch, model, person, devs, rooms, boards, adj, motion = self._replay_args(person)
+        return R.build(fetch, cues, self._all_labels(), model, person, devs, rooms, boards, adj, motion, t0, t1)
+
+    def replay_days(self, person, offset_min=0):
+        import replay as R
+        cues = self.db.query('SELECT ts, entity, state FROM cue ORDER BY ts')
+        fetch, model, person, devs, rooms, boards, adj, motion = self._replay_args(person)
+        days = R.day_scores(fetch, cues, self._all_labels(), model, person, devs, rooms, boards, adj, motion, offset_min)
+        span = self.db.query('SELECT MIN(ts), MAX(ts) FROM rssi')[0]
+        return {'days': days, 'first': span[0], 'last': span[1]}
+
     # ---- API (shared by the ingress page and the token endpoints)
     def map_json(self):
         hm = self.housemap()
@@ -667,6 +731,19 @@ class Training:
             return 200, self.calibration()
         if name == 'labels':
             return 200, {'labels': self.labels(person or None, int((params.get('limit') or ['50'])[0] or 50))}
+        if name in ('replay', 'replay_days'):
+            if person not in self.person_devices:
+                return 404, {'error': 'unknown person', 'people': self.o['people']}
+            try:
+                if name == 'replay_days':
+                    return 200, self.replay_days(person, int((params.get('offset') or ['0'])[0] or 0))
+                t1 = float((params.get('to') or [self.clock()])[0])
+                t0 = float((params.get('from') or [t1 - 3600])[0])
+            except ValueError:
+                return 400, {'error': 'bad number'}
+            if not t1 > t0:
+                return 400, {'error': 'from must be before to'}
+            return 200, self.replay(person, t0, t1)
         if name in ('readings', 'predict', 'state'):
             if person not in self.person_devices:
                 return 404, {'error': 'unknown person', 'people': self.o['people']}

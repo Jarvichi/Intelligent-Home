@@ -7,6 +7,8 @@ usage: assistant_bridge.py wait <key> [timeout_min=720]   poll the add-on inbox,
        assistant_bridge.py send <key> "text" --correction       resend after a STALE hold, text must say what it corrects (4 Dec 2026)
        assistant_bridge.py send <key> "text" --gif "search words"   also sends ONE GIF link, only if the behaviour levels allow it (max one per chat)
        assistant_bridge.py setup <key> [owner=..] [bridge=..] [mailnote=..] [voicenote=..]   the persona's setup prompt (host runner only)
+       assistant_bridge.py lease <key> <holder> [ttl_s]   runner only: take the inbox lease (exit 9 = another runner holds it)
+       assistant_bridge.py note <key> read [head|tail|all] | append "text" | import <file> [replace]   the person's private chat note (kept in the add-on)
        assistant_bridge.py behaviour <key>                      the behaviour block to follow for this reply (also printed by wait)
        assistant_bridge.py levels <key> | setlevel <key> <setting> <0-10, or 11 = Spinal Tap one louder>   show / override levels (persona_levels.json); chat command 'set <persona> <setting> <n>' works in your own assistant's chat; the owner can set any persona
        assistant_bridge.py asked <key> <setting>               record that you asked the calibration question for <setting> (wait offers it, rarely)
@@ -419,6 +421,23 @@ def main():
         if code != 200 or not isinstance(r, dict) or not r.get('text'):
             sys.exit(3)
         print(r['text'])
+    elif cmd == 'lease':   # task #735: the persona runner takes the inbox lease; exit 9 = another runner holds it (stop)
+        code, r = call('POST', '/persona/%s/lease' % key_arg(2), {'holder': sys.argv[3] if len(sys.argv) > 3 else '', 'ttl_s': int(sys.argv[4]) if len(sys.argv) > 4 else 90}, timeout=10)
+        print('ok' if code == 200 else (r or {}).get('why', 'failed %s' % code))
+        sys.exit(0 if code == 200 else 9 if code == 409 else 3)
+    elif cmd == 'note':   # task #737 P1: this persona's own private chat note, kept in the add-on: note <key> read [head|tail|all] | append "text" | import <file> [replace]
+        k, sub = key_arg(2), (sys.argv[3] if len(sys.argv) > 3 else 'read')
+        if sub == 'read':
+            code, r = call('GET', '/persona/%s/note?part=%s' % (k, sys.argv[4] if len(sys.argv) > 4 else 'all'))
+            print((r or {}).get('text', '') if code == 200 else 'no note (%s)' % code)
+        elif sub == 'append' and len(sys.argv) > 4:
+            code, r = call('POST', '/persona/%s/note' % k, {'text': sys.argv[4]})
+            print('saved' if code == 200 else (r or {}).get('why', 'failed %s' % code))
+        elif sub == 'import' and len(sys.argv) > 4:
+            code, r = call('POST', '/persona/%s/note/import' % k, {'text': open(sys.argv[4]).read(), 'replace': 'replace' in sys.argv[5:]}, timeout=60)
+            print('imported %s chars' % (r or {}).get('chars') if code == 200 else (r or {}).get('why', 'failed %s' % code))
+        else:
+            sys.exit(__doc__)
     elif cmd == 'behaviour':
         b = get_behaviour(key_arg(2))
         print(PL.prompt_text(b) if b else 'no behaviour data (carry on as before)')

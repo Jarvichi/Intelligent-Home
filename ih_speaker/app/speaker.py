@@ -137,6 +137,7 @@ def parse_options(o):
         'night_deny': {k: _names(v) for k, v in _pairs(o.get('night_deny')).items()},
         'keep_volume_speakers': _names(','.join(o.get('keep_volume_speakers') or [])),
         'discord_token': str(o.get('discord_token') or ''),
+        'discord_tokens': {k: v for k, v in _pairs(o.get('discord_tokens')).items() if v},   # 0.6.0: each persona sends from its OWN bot
         'discord_users': {k: v for k, v in _pairs(o.get('discord_users')).items() if v.isdigit()},
         'discord_permissions': {k: _names(v) for k, v in _pairs(o.get('discord_permissions')).items()},
         'engines': [e for e in (o.get('engines') or ['tts.piper', 'tts.kokoro']) if isinstance(e, str) and e.startswith('tts.')],
@@ -257,13 +258,18 @@ class Speaker:
                 self.log('cache store failed', error=type(e).__name__)
         return row, data, False
 
+    @staticmethod
+    def clip_ext(row):
+        """The format a speaker is given: the stored one, or FLAC when the stored clip is too large for pyatv to start."""
+        return 'flac' if row['size'] > voice.SPEAKER_SAFE_BYTES else row['ext']
+
     def clip_url(self, row, ttl=URL_TTL_S):
         """Signed link a speaker can fetch (needs base_url and api_token). '' when it cannot be made."""
         base, tok = self.cfg['base_url'], self.cfg['api_token']
         if not base or not tok or not row:
             return ''
         exp = int(self.clock()) + ttl
-        return '%s/clip/%d.%s?exp=%d&sig=%s' % (base, row['id'], row['ext'], exp, sign_clip(tok, row['id'], exp))
+        return '%s/clip/%d.%s?exp=%d&sig=%s' % (base, row['id'], self.clip_ext(row), exp, sign_clip(tok, row['id'], exp))
 
     def seed(self, voice_id='', engine=''):
         """Make the pinned filler phrases for one voice (those not yet cached). -> number made. Plays nothing."""
@@ -713,14 +719,14 @@ class Speaker:
         engine = self._engine()
         dry = bool(req.get('dry_run')) or self.cfg['mode'] != 'live'
         p.update(engine=engine or 'fallback', voice=voice_id if engine == 'tts.piper' else '', format='ogg/opus voice message',
-                 token_set=bool(self.cfg['discord_token']), caption=req.get('caption') is True)
+                 token_set=bool(self._token_for(persona)), own_bot=persona in self.cfg['discord_tokens'], caption=req.get('caption') is True)
         if dry:
             p['dry_run_reason'] = 'requested' if req.get('dry_run') else 'add-on mode is dry'
         if not engine:
             p['reason'] = 'neither TTS engine is available'
             return self._done('fallback', p)
-        if not dry and not self.cfg['discord_token']:
-            p['reason'] = 'discord_token is not set'
+        if not dry and not self._token_for(persona):
+            p['reason'] = 'no Discord token for %s (set discord_tokens or discord_token)' % persona
             return self._done('error', p)
         try:   # rendering plays nothing anywhere: no speaker, no volume change
             ogg, secs, wave = self._encode(self._audio(engine, text, voice_id, store=not dry))
@@ -730,10 +736,14 @@ class Speaker:
         p.update(audio_bytes=len(ogg), duration_s=secs, waveform_bytes=len(wave) * 3 // 4)
         if dry:
             return self._done('dry', p)
-        return self._deliver(p, self.cfg['discord_users'][user], ogg, secs, wave)
+        return self._deliver(p, self.cfg['discord_users'][user], ogg, secs, wave, self._token_for(persona))
 
-    def _deliver(self, p, user_id, ogg, secs, wave):
-        d, tok = self._discord or _real_discord(), self.cfg['discord_token']
+    def _token_for(self, persona):
+        """The persona's own bot token when one is set, else the shared discord_token."""
+        return self.cfg['discord_tokens'].get(persona) or self.cfg['discord_token']
+
+    def _deliver(self, p, user_id, ogg, secs, wave, tok=None):
+        d, tok = self._discord or _real_discord(), tok or self.cfg['discord_token']
         try:
             d.send_voice_message(tok, user_id, ogg, secs, wave)
             p['delivery'] = 'voice_message'

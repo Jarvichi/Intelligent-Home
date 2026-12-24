@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.3] - 2026-12-22
+- Standard failure logging (`ihlib/log.py` report/startup): failures in the request handler, the ticker, the workers sensor, the run log and the feeder now log the error type, the reason and the place (secrets removed, repeats counted) instead of only the error type. The first log line uses the standard startup format. The version shown in the log was stale (0.18.0) and is now correct.
+
 ## [0.19.2] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

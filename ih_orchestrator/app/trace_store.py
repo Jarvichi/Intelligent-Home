@@ -17,6 +17,7 @@ MAX_ATTR_INT = 1000000000
 MAX_BODY_SPANS = 40
 MAX_SPANS = 5000
 RETENTION_S = 7 * 86400
+FLUSH_S = 300   # spans are kept in memory and written to disk at most this often (22 Dec 2026, task 744: one fsync of the whole file per trace was a large share of the NVMe wear; 23 Dec: 30 s still rewrote the 1.3 MB file 2,880 times a day, about 4 GB/day before the filesystem's own overhead)
 
 
 def _attr_ok(k, v):
@@ -44,17 +45,33 @@ class TraceStore:
         self.path, self.clock = path, clock
         self.lock = threading.RLock()
         self.spans = self._load()
+        self.dirty = False
         threading.Thread(target=self._cleanup_loop, daemon=True).start()
+        threading.Thread(target=self._flush_loop, daemon=True).start()
+
+    def _flush_loop(self):
+        while True:
+            time.sleep(FLUSH_S)
+            self.flush()
+
+    def flush(self):
+        """Write the spans to disk if anything changed since the last write. Safe to call at any time (also on shutdown)."""
+        with self.lock:
+            if not self.dirty:
+                return True
+            try:
+                self._save()
+            except OSError:
+                return False
+            self.dirty = False
+            return True
 
     def _cleanup_loop(self):
         while True:
             time.sleep(3600)
             with self.lock:
                 if self._prune(self.clock()):
-                    try:
-                        self._save()
-                    except OSError:
-                        pass
+                    self.dirty = True
 
     def _load(self):
         try:
@@ -177,21 +194,14 @@ class TraceStore:
                 else:
                     self.spans.append(span)
             self._prune(now)
-            try:
-                self._save()
-            except OSError:
-                self.spans = previous
-                return 503, {"error": "trace storage unavailable"}
+            self.dirty = True
         return 200, {"ok": True, "accepted": len(clean)}
 
     def list(self, limit=100):
         now = self.clock()
         with self.lock:
             if self._prune(now):
-                try:
-                    self._save()
-                except OSError:
-                    pass
+                self.dirty = True
             grouped = {}
             for s in self.spans:
                 grouped.setdefault(s["trace_id"], []).append(s)

@@ -137,7 +137,7 @@ Limits: another program that writes the file at the same instant as a save can s
 
 `related` on `/diary/add` (0.8.0): existing note paths the topic belongs with (list or comma text, at most 5). They are written into the topic note (`related:` and a "See also" list) and each linked note gets `Diary topic: [[diary/topics/<topic>]]`. A new topic also gets best-effort suggestions (title or path holds two of its words). Use it whenever a topic belongs with a person, car, trip or project note.
 
-- add: `text`, `kind` (event, todo, note, fact), `topic` (a short name such as `rob-learning-to-drive`, or an existing note path), `date`, `time`, `author`, `replaces` (an id). A missing topic note is created as a stub in `diary/topics/` with a link back to the day. Every line gets a 4-character id.
+- add: `text`, `kind` (event, todo, note, fact), `topic` (a short name such as `sam-learning-to-drive`, or an existing note path), `date`, `time`, `author`, `replaces` (an id). A missing topic note is created as a stub in `diary/topics/` with a link back to the day. Every line gets a 4-character id.
 - replaces: the old line is marked `[superseded by ^id]`. mark: `{id, status: cancelled, reason}` or `{id, status: done}`. Text is never changed or deleted.
 - read: the current lines from 7 days back to 14 days ahead (options `diary_past_days`, `diary_ahead_days`), oldest first, with one count line for entries outside the window. Ask for `date`, `from`/`to`, `topic` or `history: true` to go beyond it.
 - Refused: secrets, and health or money words ("keep this one out of the diary").

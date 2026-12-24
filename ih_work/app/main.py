@@ -19,6 +19,9 @@ import agents as AG
 import gate as G
 from service import Service, VERSION
 from store import STATUSES, StoreError
+from ihlib import log as ihlog
+
+SECRETS = []   # option values to scrub from log lines (filled in main())
 
 DATA = os.environ.get('IHW_DATA', '/data')
 PORT = int(os.environ.get('IHW_PORT', '8802'))
@@ -166,7 +169,7 @@ def make_handler(svc, token_of):
             except StoreError as e:
                 self._send(HTTP[e.code], {'error': str(e)})
             except Exception as e:
-                logging.getLogger('ihwork').info('request failed (%s)', type(e).__name__)
+                ihlog.report(logging.getLogger('ihwork').info, 'request', e, secrets=SECRETS)
                 self._send(500, {'error': 'internal error'})
 
         def do_GET(self):
@@ -223,6 +226,7 @@ def main():
     sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S'))
     lg.addHandler(sh)
     opts = load_options(log=lg.info)
+    SECRETS[:] = ihlog.secret_values(opts)
     from ihlib.ha import HA
     from pace import PaceReader
     ha = HA()
@@ -231,10 +235,11 @@ def main():
     svc = Service(DATA, opts, PaceReader(ha, opts['week_entity'], opts['session_entity'], opts['reset_entity']), tasks if tasks.configured else None, log=lg.info)
     if not tasks.configured:
         lg.info('WARNING: tasks_api_url / tasks_api_token are not set: no task is handed out (IH Work takes its tasks only from IH Tasks)')
-    lg.info('ih_work %s starting: %s, API %s, feed_backlog %s, bands day %g/%g night %g/%g (%s-%s)', VERSION,
-            'LIVE' if opts['mode'] == 'live' else 'TEST MODE (nothing is handed out)', 'on' if opts['api_token'] else 'OFF (no api_token)',
-            'on' if opts['feed_backlog'] else 'off', opts['bands'].day_start, opts['bands'].day_stop, opts['bands'].night_start,
-            opts['bands'].night_stop, opts['bands'].night_from, opts['bands'].night_to)
+    ihlog.startup(lg.info, 'ih_work', VERSION, secrets=SECRETS, data=DATA, port=PORT,
+                  mode='LIVE' if opts['mode'] == 'live' else 'TEST (nothing is handed out)',
+                  api='on' if opts['api_token'] else 'OFF (no api_token)', feed_backlog='on' if opts['feed_backlog'] else 'off',
+                  day='%g/%g' % (opts['bands'].day_start, opts['bands'].day_stop),
+                  night='%g/%g (%s-%s)' % (opts['bands'].night_start, opts['bands'].night_stop, opts['bands'].night_from, opts['bands'].night_to))
 
     svc.store.start_maintenance(opts['tz'])
 
@@ -243,12 +248,12 @@ def main():
             try:
                 svc.tick()
             except Exception as e:
-                lg.info('tick failed (%s)', type(e).__name__)
+                ihlog.report(lg.info, 'tick', e, secrets=SECRETS)
             if opts['workers_sensor'] != 'off':
                 try:
                     AG.publish(ha, opts['workers_entity'], opts['workers_sensor'], svc.workers.view(), lg.info)
                 except Exception as e:
-                    lg.info('workers sensor failed (%s)', type(e).__name__)
+                    ihlog.report(lg.info, 'workers sensor', e, secrets=SECRETS)
             time.sleep(30)
     threading.Thread(target=ticker, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(svc, lambda: opts['api_token'])).serve_forever()

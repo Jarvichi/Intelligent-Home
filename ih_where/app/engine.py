@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.5'
+VERSION = '2.0.7'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),
@@ -25,6 +25,7 @@ MIGRATIONS = [
     (11, 'CREATE TABLE belief(person TEXT PRIMARY KEY, at REAL NOT NULL, since REAL, mode TEXT, moved_at REAL, last_event INTEGER, belief TEXT NOT NULL)'),
     (12, 'CREATE TABLE trail(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, kind TEXT NOT NULL, room TEXT, from_room TEXT, detail TEXT)'),
     (13, 'CREATE INDEX trail_person ON trail(person, at)'),
+    (14, 'CREATE TABLE legacy_import(src TEXT PRIMARY KEY, at REAL NOT NULL, rssi INTEGER, cue INTEGER, label INTEGER)'),
 ]
 # Empty generic defaults. Household-specific mappings belong in add-on options.
 PEOPLE = ()
@@ -699,6 +700,12 @@ class Engine:
         return {'post': tracker.softmax({r: v for r, v in scores.items() if r in trained}, cal['temperature']),
                 'calibrated': bool(cal['calibrated']), 'untrained': set(scores) - trained}
 
+    @staticmethod
+    def _seed_near(post, adj, sensed):
+        """Trained rooms next to the signal model's top room (through rooms with no sensor): an untrained room would get a fixed 0.5 signal factor and could overtake the top room, so it gets nothing. For the capped model-only seed."""
+        r = tracker.top(post)[0]
+        return sorted(x for x in tracker.reach_set(r, adj, sensed) if x in post) if r else []
+
     def _track(self, now, homes, signals, kinds, conflicts, presence, active_now):
         rooms = self.training.rooms()
         room_set = set(rooms)
@@ -725,7 +732,7 @@ class Engine:
                 self.belief[p] = b = {'p': tracker.uniform(rooms), 'since': now, 'mode': 'unknown', 'moved_at': 0.0, 'at': now}
             if b['mode'] == 'unknown':   # nothing placed this person yet: the first usable report seeds the belief
                 if ble:
-                    b.update(p=tracker.seed_from_ble(ble['post']), mode='ble_seed', since=now)
+                    b.update(p=tracker.seed_from_ble(ble['post'], self._seed_near(ble['post'], adj, sensed)), mode='ble_seed', since=now)
                     self._trail(now, p, 'seeded', tracker.top(b['p'])[0], None, 'from the signal model only (no earlier belief)')
                 elif p in signals and p not in conflicts and signals[p] in room_set:
                     r = signals[p]
@@ -1114,7 +1121,8 @@ class Engine:
             return dict(base, text='%s: home, room unknown. %s' % (name, reason), rooms=[{'room': r, 'p': round(p, 3)} for r, p in sorted(post.items(), key=lambda kv: -kv[1])[:5] if p >= 0.02])
         cal = bool(ble and ble['calibrated'])
         strong = cal or (b['mode'] == 'events' and self._alone_at_home(person))
-        label = 'likely' if share >= CONF_LIKELY and strong and not held else 'weak'
+        seeded = b['mode'] in ('ble_seed', 'signal_seed') and not held   # placed by the model only: unsure until movement confirms it
+        label = 'likely' if share >= CONF_LIKELY and strong and not held and not seeded else 'weak'
         if ble:
             basis = 'held' if held else ('ble_calibrated' if cal else 'ble_uncalibrated')
         else:

@@ -1,0 +1,13 @@
+/* Replay tab. Loaded after train.css. */
+.rp-slider{display:flex;gap:10px;align-items:center;margin:8px 0}
+.rp-slider input{flex:1;min-height:32px}
+.rp-strip{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:0 0 10px;background:var(--ih-surface-raised)}
+.rp-strip i{flex:1;display:block}
+.rp-strip i.ok{background:var(--ih-ok)}
+.rp-strip i.bad{background:var(--ih-error,#c0392b)}
+.rp-strip i.guess{background:color-mix(in srgb,var(--ih-muted) 45%,transparent)}
+.tr-room.rp-ok{fill:color-mix(in srgb,var(--ih-ok) 38%,var(--ih-surface-raised));stroke:var(--ih-ok);stroke-width:5}
+.tr-room.rp-bad{fill:color-mix(in srgb,var(--ih-error,#c0392b) 30%,var(--ih-surface-raised));stroke:var(--ih-error,#c0392b);stroke-width:5}
+.tr-room.rp-guess{stroke:var(--ih-accent);stroke-width:5}
+.tr-room.rp-lab{stroke-dasharray:10 6;stroke:var(--ih-warn);stroke-width:5}
+#view-replay .tr-room{cursor:default}

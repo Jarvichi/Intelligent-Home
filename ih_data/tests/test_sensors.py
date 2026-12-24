@@ -26,7 +26,7 @@ class FakeHA:
 
 def hub(clients=('clara',)):
     d = tempfile.mkdtemp()
-    o = {'clients': ['clara:' + TOK, 'rob:' + TOK + 'x'], 'sensors_clients': list(clients), 'sensors_entities': ENTS}
+    o = {'clients': ['clara:' + TOK, 'other:' + TOK + 'x'], 'sensors_clients': list(clients), 'sensors_entities': ENTS}
     return H.Hub(ihdb.open(os.path.join(d, 'ih.db'), H.MIGRATIONS), FakeHA(), o, clock=lambda: NOW)
 
 
@@ -51,7 +51,7 @@ class T(unittest.TestCase):
         self.assertEqual([r['label'] for r in b['data']['sensors']], ['Snug temperature', 'Snug humidity'])
 
     def test_403_for_others(self):
-        self.assertEqual(hub().get('sensors', {}, 'rob')[0], 403)
+        self.assertEqual(hub().get('sensors', {}, 'other')[0], 403)
         self.assertEqual(hub(clients=()).get('sensors', {}, 'clara')[0], 403)
 
     def test_ingress_ok_and_no_list(self):

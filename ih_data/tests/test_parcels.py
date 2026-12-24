@@ -21,7 +21,7 @@ class FakeHA:
 
 def hub(states, clients=('clara',), clock=lambda: NOW):
     d = tempfile.mkdtemp()
-    o = {'clients': ['clara:' + TOK, 'rob:' + TOK + 'x'], 'parcels_clients': list(clients)}
+    o = {'clients': ['clara:' + TOK, 'other:' + TOK + 'x'], 'parcels_clients': list(clients)}
     return H.Hub(ihdb.open(os.path.join(d, 'ih.db'), H.MIGRATIONS), FakeHA(states), o, clock=clock)
 
 
@@ -74,7 +74,7 @@ class T(unittest.TestCase):
         h = hub([], clients=())
         self.assertEqual(h.get('parcels', {}, 'clara')[0], 403)
         h = hub([])
-        self.assertEqual(h.get('parcels', {}, 'rob')[0], 403)
+        self.assertEqual(h.get('parcels', {}, 'other')[0], 403)
         self.assertEqual(h.get('parcels', {}, 'ingress page')[0], 200)
 
     def test_on_health_card(self):

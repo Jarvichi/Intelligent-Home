@@ -16,9 +16,13 @@ from ihlib import ha as ihha
 from ihlib import trace as ihtrace
 import planner
 import levels
+import tuning
+import persona_work
+import mcp_toolbox
 import persona_prompt
 import caldav as caldavmod
 import dates as datesmod
+import seasons
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -30,7 +34,8 @@ import welcome as welcomemod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.50.0'
+VERSION = '0.67.2'
+SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
 ATTACH_HOSTS = ('cdn.discordapp.com', 'media.discordapp.net')
@@ -357,7 +362,7 @@ def load_options(path):
     for uk, ak in (('usage_sensor_session', 'session'), ('usage_sensor_week', 'week'), ('usage_sensor_session_reset', 'session_reset'), ('usage_sensor_week_reset', 'week_reset'), ('usage_sensor_extra_enabled', 'extra_enabled'), ('usage_sensor_extra', 'extra_pct')):
         if isinstance(o.get(uk), str) and ENTITY_RE.match(o[uk].strip()):
             USAGE_SENSORS[ak] = o[uk].strip()
-    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -367,7 +372,12 @@ def load_options(path):
             'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')), 'data_topics': parse_data_topics(o.get('data_topics')),
             'phone_url': str(o.get('phone_url') or PHONE_DEFAULT_URL).strip().rstrip('/'), 'phone_tokens': parse_phone_tokens(o.get('phone_tokens')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
-            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(),
+            'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(), 'brain_persona_token': str(o.get('brain_persona_token') or '').strip(),
+            'email_url': str(o.get('email_url') or 'http://172.30.32.1:8845').strip().rstrip('/'), 'email_token': str(o.get('email_token') or '').strip(),
+            'email_enabled': [str(x).strip() for x in (o.get('email_enabled') or []) if isinstance(x, str) and str(x).strip()],
+            'serper_key': str(o.get('serper_key') or '').strip(),
+            'jobs_url': str(o.get('jobs_url') or 'http://172.30.32.1:8792').strip().rstrip('/'), 'jobs_token': str(o.get('jobs_token') or '').strip(),
+            'health_url': str(o.get('health_url') or 'http://172.30.32.1:8790').strip().rstrip('/'), 'health_token': str(o.get('health_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
             'diary_ahead_days': max(0, min(365, int(o.get('diary_ahead_days') if o.get('diary_ahead_days') is not None else diarymod.AHEAD))),
             'where_url': str(o.get('where_url') or WHERE_DEFAULT_URL).strip().rstrip('/'), 'where_token': str(o.get('where_token') or '').strip(),
@@ -405,6 +415,11 @@ class Assistant:
         self.rng = rng or random.random
         self.progress_publish_at = {}
         self.adb = assistantdb.get(data_dir)
+        class _TuningStore:
+            doc_get = staticmethod(lambda name, a=self.adb: a.read_doc('tuning', name))
+            doc_set = staticmethod(lambda name, doc, a=self.adb: a.write_doc('tuning', name, doc))
+        self.tuning = tuning.Tuning(_TuningStore, self.clock, self.rng)
+        self.work = persona_work.Work(self)
         self.cfg, self.stores, self.discord = {}, {}, {}
         for p in opts['personas']:
             k = p['key']
@@ -542,7 +557,7 @@ class Assistant:
                 if not 200 <= r.status < 300:
                     self.log('trace upload failed (http_error)')
         except Exception as e:
-            self.log('trace upload failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'trace upload', e)
 
     def sender_label(self, key):
         """Configured short label; never infer a person's identity from a persona key."""
@@ -1118,7 +1133,7 @@ class Assistant:
             try:
                 self.gif_rate_last(key, m.get('content'))   # 0.50.0
             except Exception as e:
-                self.log('persona %s: gif rating failed (%s)' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: gif rating' % key, e)
             ev = {'type': 'message', 'msg_id': m['id'], 'text': str(m.get('content') or ''),
                              'attachments': len(m.get('attachments') or []),
                              'files': [{'n': i, 'name': safe_name(a.get('filename')), 'size': int(a.get('size') or 0), 'type': str(a.get('content_type') or '')}
@@ -1132,7 +1147,7 @@ class Assistant:
             try:
                 self.usage_note_message(key, newest)
             except Exception as e:
-                self.log('persona %s: usage note error %s' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: usage note' % key, e)
         return added
 
     def typing_now(self, key, msg_id):
@@ -1143,7 +1158,7 @@ class Assistant:
                 self.discord[key].typing(self._channel(key))
             self.typing(key, {'msg_id': str(msg_id)})
         except Exception as e:
-            self.log('persona %s: instant typing failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: instant typing' % key, e)
 
     # ---- behaviour levels (0.7.0) ----
     def lv(self, key):
@@ -1251,18 +1266,36 @@ class Assistant:
         view['changes'] = changes
         return code, view
 
+    ELEVEN_TEXT = ("THIS GOES TO ELEVEN (Spinal Tap): %s is set to 11, one louder than the 10 on the dial. Go clearly BEYOND the normal maximum for it, with a wink "
+                   "(e.g. GIF and emoji in every reply). Do not explain the joke unless asked. Dials only go to 10: 11 is the one exception; 12 or more is not a setting.")
+
+    def season_line(self):
+        """The festive sentence added to GET /behaviour in season ('' otherwise, or with the `seasonal` option off)."""
+        return seasons.line(self.now().date()) if self.opts.get('seasonal', True) else ''
+
+    def rng_choice(self, seq):
+        return seq[int(self.rng() * len(seq)) % len(seq)]
+
     def behaviour(self, key):
-        """The levels, the prompt block for the persona prompt, and a fresh gif decision (random draw each call)."""
-        lv = self.lv(key)
+        """The levels (with the chat overrides applied), the prompt block for the persona prompt, and a fresh gif decision (random draw each call)."""
+        base = self.lv(key)
+        lv, eleven = self.tuning.effective(key, base)
         roll = self.rng()
-        out = {'ok': True, 'levels': dict(lv), 'prompt': levels.prompt_block(lv, key, self.cfg[key].get('fixed_rule')), 'gif_ok': levels.gif_allowed(lv['gif_level'], roll),
-                'emoji_max': levels.emoji_cap(lv['emoji_level']), 'checkins_per_day_cap': self.checkin_cap(key), 'checkin_rules': self.checkin_rules_view(key)[1]}
+        out = {'ok': True, 'levels': dict(lv), 'prompt': levels.prompt_block(lv, key, self.cfg[key].get('fixed_rule')),
+               'gif_ok': True if 'gif_level' in eleven else levels.gif_allowed(lv['gif_level'], roll),
+               'emoji_max': levels.emoji_cap(lv['emoji_level']) + (3 if 'emoji_level' in eleven else 0), 'checkins_per_day_cap': self.checkin_cap(key),
+               'checkin_rules': self.checkin_rules_view(key)[1], 'overridden': sorted(self.tuning.overrides(key)), 'eleven': eleven}
         sp = self.special_line(key)
         if sp:
             out['special_day'] = True
             out['prompt'] = out['prompt'] + '\n- ' + sp
+        season = self.season_line()
+        if season:
+            out['prompt'] = out['prompt'] + '\n- ' + season
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
         out['prompt'] = out['prompt'] + '\n- ' + levels.BRAIN_FIRST_TEXT + '\n- ' + levels.SAFETY_NET_TEXT   # task #731: standing rules live in IH, not in the host runner
+        if eleven:
+            out['prompt'] = out['prompt'] + '\n' + self.ELEVEN_TEXT % ', '.join(x[:-6] for x in eleven)
         return self._with_offer(key, dict(out, **self._offer_part(key, lv)))
 
     def _offer_part(self, key, lv):
@@ -1275,6 +1308,63 @@ class Assistant:
         if b.get('offer_prompt'):
             b['prompt'] = b['prompt'] + '\n- ' + b['offer_prompt']
         return b
+
+    # ---- runner lease (task #735, Andrew 21 Dec 2026): one consumer per persona ----
+    LEASE_DEFAULT_S, LEASE_MAX_S = 90, 600
+
+    def lease(self, key, body):
+        """The persona's runner takes (or renews) the lease on its inbox. A second, different holder is refused (409) while the first
+        is alive, so a stray duplicate runner stops itself instead of answering every message twice. In memory only: a restart frees it."""
+        holder = str((body or {}).get('holder') or '').strip()[:80] if isinstance(body, dict) else ''
+        if not holder:
+            return 400, {'ok': False, 'why': 'holder is required'}
+        try:
+            ttl = max(10, min(int((body or {}).get('ttl_s') or self.LEASE_DEFAULT_S), self.LEASE_MAX_S))
+        except (TypeError, ValueError):
+            ttl = self.LEASE_DEFAULT_S
+        now = self.clock()
+        leases = self.__dict__.setdefault('_leases', {})
+        cur = leases.get(key)
+        if cur and cur['until'] > now and cur['holder'] != holder:
+            self.log('persona %s: lease refused to %s (held by another runner)' % (key, holder))
+            return 409, {'ok': False, 'why': 'held by another runner', 'expires_in_s': int(cur['until'] - now)}
+        leases[key] = {'holder': holder, 'until': now + ttl}
+        return 200, {'ok': True, 'holder': holder, 'ttl_s': ttl}
+    # ---- private notes (task #737 P1): a persona reaches ONLY its own person's chat note ----
+    NOTE_OWNER = {'clara': 'andrew'}          # Clara is Andrew's assistant; the others use their own key
+    NOTE_HEAD, NOTE_TAIL, NOTE_MAX = 5000, 4500, 400000
+
+    def note_name(self, key):
+        return '%s_chat' % self.NOTE_OWNER.get(key, key)   # KV names may not hold a slash
+
+    def note_read(self, key, part='all'):
+        """part: head (first 5000 characters), tail (last 4500), all."""
+        text = self.adb.note_get(self.note_name(key))
+        if text is None:
+            return 404, {'ok': False, 'why': 'no note yet'}
+        out = text[:self.NOTE_HEAD] if part == 'head' else text[-self.NOTE_TAIL:] if part == 'tail' else text
+        return 200, {'ok': True, 'text': out, 'chars': len(text)}
+
+    def note_write(self, key, body, mode):
+        """mode append: add one block of text to the end. mode import: first-time copy of the whole note (refused when a note exists, unless replace)."""
+        text = (body or {}).get('text') if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            return 400, {'ok': False, 'why': 'text is required'}
+        name = self.note_name(key)
+        if mode == 'import':
+            if self.adb.note_get(name) is not None and not (body or {}).get('replace'):
+                return 409, {'ok': False, 'why': 'a note already exists (send replace:true to overwrite)'}
+            if len(text) > self.NOTE_MAX:
+                return 413, {'ok': False, 'why': 'too long'}
+            self.adb.note_set(name, text if text.endswith('\n') else text + '\n')
+            self.log('persona %s: private note imported (%d chars)' % (key, len(text)))
+            return 200, {'ok': True, 'chars': len(text)}
+        if len(text) > 4000:
+            return 413, {'ok': False, 'why': 'one append is at most 4000 characters'}
+        cur = self.adb.note_get(name) or ''
+        if len(cur) + len(text) > self.NOTE_MAX:
+            return 413, {'ok': False, 'why': 'the note is full'}
+        return 200, {'ok': True, 'chars': self.adb.note_append(name, text)}
 
     def checkin_offer(self, key, body):
         """The persona reports: asked (starts the week), no (never again), yes (waits for the owner, who changes the options)."""
@@ -1711,7 +1801,7 @@ class Assistant:
             if c['meal_plan_entity'] and self.ha is not None:
                 eat = self._eat_minute(self.ha.state(c['meal_plan_entity']), day)
         except Exception as e:
-            self.log('persona %s: meal sensor unreadable (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: meal sensor read' % key, e)
             note = note or 'meal sensor unreadable (%s)' % type(e).__name__
         if c.get('meal_fact') and self.opts.get('facts_url') and self.opts.get('facts_key'):   # the orchestrator fact wins over the sensor when it has today's time
             try:
@@ -1722,7 +1812,7 @@ class Assistant:
                     e2 = self._fact_eat(got, day)
                     eat = e2 if e2 is not None else eat
             except Exception as e:
-                self.log('persona %s: meal fact unreadable (%s), default meal windows' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: meal fact read (using default meal windows)' % key, e)
                 note = note or 'meal fact unreadable (%s)' % type(e).__name__
         # static layers: busy_windows + default meals, minus free_windows (free wins). The eat-time window and calendar events always block.
         wd = day.weekday()
@@ -1907,7 +1997,7 @@ class Assistant:
             st.update_state(put)
             self.log('persona %s: [SHADOW] adaptive would pick %d times (current plan %d); nothing sent' % (key, len(slots), len(current)))
         except Exception as e:
-            self.log('persona %s: shadow plan failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: shadow plan' % key, e)
 
     @staticmethod
     def held_by_messages(slot_times, msg_mins, quiet_h):
@@ -2018,7 +2108,7 @@ class Assistant:
                 if self.ha.state(own_ent) in ('not_home', 'off', 'away'):
                     return 'not home'
             except Exception as e:
-                self.log('persona %s: presence unreadable (%s)' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: presence read' % key, e)
         if slot['kind'] in ('random', 'adaptive'):
             busy, _ = self.busy_for(key, self.now().date())
             if any(x <= nm < y for x, y in busy):
@@ -2266,31 +2356,31 @@ class Assistant:
         try:
             self.tick_usage(key)
         except Exception as e:
-            self.log('persona %s: usage auto-reply error %s' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: usage auto-reply' % key, e)
         try:
             self.tick_dates(key)
         except Exception as e:
-            self.log('persona %s: dates failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: dates' % key, e)
         try:
             self.tick_bedtime(key)
         except Exception as e:
-            self.log('persona %s: bedtime failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: bedtime' % key, e)
         try:
             self.tick_special(key)
         except Exception as e:
-            self.log('persona %s: special day failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: special day' % key, e)
         try:
             self.tick_self(key)
         except Exception as e:
-            self.log('persona %s: self prompt failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: self prompt' % key, e)
         try:
             self.tick_reminders(key)
         except Exception as e:
-            self.log('persona %s: reminders failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: reminders' % key, e)
         try:
             self.tick_arrivals(key)
         except Exception as e:
-            self.log('persona %s: arrivals failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: arrivals' % key, e)
         try:
             f = len(self.tick_checkins(key))
         except StoreError as e:
@@ -2298,7 +2388,7 @@ class Assistant:
         try:
             self.publish_reply_progress(key)
         except Exception as e:
-            self.log('persona %s: progress publish failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: progress publish' % key, e)
         return n, f
 
     def publish_reply_progress(self, key, force=False):
@@ -2322,7 +2412,7 @@ class Assistant:
             with (self.facts_opener or urllib.request.urlopen)(req, timeout=FACT_TIMEOUT_S) as r:
                 return 200 <= getattr(r, 'status', 200) < 300
         except Exception as e:
-            self.log('persona %s: progress publish unavailable (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: progress publish' % key, e)
             return False
 
     def complete_message(self, key, body):
@@ -2333,7 +2423,7 @@ class Assistant:
         try:
             done = self.stores[key].complete_message(event_id=event_id)
         except Exception as e:
-            self.log('persona %s: completion receipt failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: completion receipt' % key, e)
             return 503, {'ok': False, 'why': 'completion receipt unavailable'}
         if not done:
             return 404, {'ok': False, 'why': 'tracked message not found'}
@@ -2391,6 +2481,7 @@ class Assistant:
             return 502, {'ok': False, 'why': 'discord: %s' % e}
         if ok:
             self.watch_sent(key)
+            self.remember_sent(key, text)
         st.log_outbox(dict({'kind': 'reply', 'chars': len(text), 'mode': 'live', 'ok': ok}, **auto))
         if ok:
             st.update_state(lambda s: s.pop('keepers', None))
@@ -2402,7 +2493,7 @@ class Assistant:
                     completed = st.complete_message(msg_id=rt)
                     self.publish_reply_progress(key, force=True)
                 except Exception as e:
-                    self.log('persona %s: reply sent; completion receipt unavailable (%s)' % (key, type(e).__name__))
+                    ihlog.report(self.log, 'persona %s: completion receipt (reply was sent)' % key, e)
             if not st.profile()['introduced'] and st.state().get('intro_requested'):
                 st.merge_profile({'introduced': True})
         self.log('persona %s: sent %d chars' % (key, len(text)))
@@ -2477,7 +2568,7 @@ class Assistant:
                 try:
                     item = self.gif_fetch(words, tokens, cache)
                 except Exception as e:
-                    self.log('persona %s: GIPHY failed (%s)' % (key, type(e).__name__))
+                    ihlog.report(self.log, 'persona %s: GIPHY' % key, e)
             if item is None and fitting:
                 item, how = fitting[0], 'reused'   # GIPHY unavailable: a cached one beats nothing
             if item is None:
@@ -2489,7 +2580,7 @@ class Assistant:
             self.log('persona %s: gif sent (%s)' % (key, how))
             return 'sent (%s)' % how
         except Exception as e:
-            self.log('persona %s: gif failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: gif' % key, e)
             return 'failed'
 
     def gif_remember_sent(self, key, gid, now):
@@ -2802,7 +2893,7 @@ class Assistant:
             self.log('persona %s: weather lookup refused (HTTP %s)' % (key, e.code))
             return 200, {'ok': False, 'available': False, 'text': 'The weather service refused the lookup, so I cannot check the weather right now.'}
         except Exception as e:
-            self.log('persona %s: weather lookup failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: weather lookup' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the weather service just now.'}
         if not isinstance(data, dict) or not isinstance(data.get('data'), dict):
             return 200, {'ok': False, 'available': False, 'text': 'The weather service gave an answer I could not read.'}
@@ -2855,7 +2946,7 @@ class Assistant:
                 return 200, {'ok': False, 'available': False, 'text': 'The data service did not accept that question' + (': ' + why if why else '') + '.'}
             return 200, {'ok': False, 'available': False, 'text': 'The data service refused the lookup.'}
         except Exception as e:
-            self.log('persona %s: data lookup %s failed (%s)' % (key, base, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: data lookup %s' % (key, base), e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the data service just now.'}
         if plain:
             try:
@@ -2887,7 +2978,7 @@ class Assistant:
                 hub = json.loads(r.read())
             listed = {t['topic']: str(t.get('description') or '')[:200] for t in hub['topics'] if isinstance(t, dict) and isinstance(t.get('topic'), str)}
         except Exception as e:
-            self.log('persona %s: data topic list failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: data topic list' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not get the list of data topics just now.'}
         rows = [{'topic': t, 'how': (DATA_SPECS.get(t) or (0, 0, ''))[2], 'about': listed[t]} for t in sorted(mine & set(listed))]
         return 200, {'ok': True, 'available': True, 'topics': rows}
@@ -2910,7 +3001,7 @@ class Assistant:
             self.log('persona %s: phone lookup refused (HTTP %s)' % (key, e.code))
             return 200, {'ok': False, 'available': False, 'text': 'Heart rate is not available right now.'}
         except Exception as e:
-            self.log('persona %s: phone lookup failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: phone lookup' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the phone data just now.'}
         metrics = data.get('metrics') if isinstance(data, dict) else None
         if not isinstance(metrics, dict):
@@ -2953,7 +3044,7 @@ class Assistant:
                 return 200, {'ok': False, 'available': False, 'text': 'The location service does not know that person.'}
             return 200, {'ok': False, 'available': False, 'text': 'The location service refused the lookup, so I cannot tell where anyone is right now.'}
         except Exception as e:
-            self.log('persona %s: where lookup failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: where lookup' % key, e)
             return 200, {'ok': False, 'available': False, 'text': 'I could not reach the location service just now, so I cannot tell where anyone is.'}
         if not isinstance(data, dict):
             return 200, {'ok': False, 'available': False, 'text': 'The location service gave an answer I could not read.'}
@@ -3019,7 +3110,7 @@ class Assistant:
                       'status': 'ok', 'reason': '', 'started_at': now, 'duration_ms': 0}, **reply_attrs)
             ])
         except Exception as e:
-            self.log('trace correlation failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'trace correlation', e)
 
     def typing(self, key, body=None):
         mid = (body or {}).get('msg_id')
@@ -3071,14 +3162,14 @@ class Assistant:
                     try:
                         mid = d.send_buttons(ch, text, [(ASK_LABEL[o], BUTTON_PREFIX + o) for o in opts])
                     except (DiscordError, KeyError, TypeError) as e:
-                        self.log('persona %s: buttons failed (%s); using reactions' % (key, type(e).__name__))
+                        ihlog.report(self.log, 'persona %s: buttons (using reactions)' % key, e)
                 if mid is None:   # plain ask, or the emoji fallback
                     r = d.call('POST', '/channels/%s/messages' % ch, {'content': text[:1900]})
                     mid = str(r['id'])
                     for o in opts:
                         d.react(ch, mid, ASK_EMOJI[o])
             except (DiscordError, KeyError, TypeError) as e:
-                self.log('persona %s: ask failed (%s)' % (key, type(e).__name__))
+                ihlog.report(self.log, 'persona %s: ask' % key, e)
                 return 502, {'ok': False, 'why': 'discord error'}
         now = self.clock()
         def add(s):
@@ -3108,12 +3199,23 @@ class Assistant:
         try:
             d.answer_click(info['id'], info['token'], (text + '\n\n\u2714 ' + ASK_LABEL[opt])[:1900])
         except DiscordError as e:
-            self.log('persona %s: click answer failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: click answer' % key, e)
             return False
         self.stores[key].append_event({'type': 'button', 'msg_id': info.get('msg_id'), 'value': opt})
         self.wake_events[key].set()
         self.log('persona %s: button tapped' % key)
         return True
+
+    def remember_sent(self, key, text):
+        """#735: keep the last few texts this persona sent, so a retry after an interrupted turn can be told what already went out."""
+        now = self.clock()
+        def add(s):
+            r = [x for x in s.get('recent_sent', []) if now - x['ts'] < SENT_KEEP_S][-(SENT_MAX - 1):]
+            r.append({'ts': now, 'text': text[:SENT_CHARS]}); s['recent_sent'] = r
+        self.stores[key].update_state(add)
+
+    def recent_sent(self, key, since):
+        return [x for x in self.stores[key].state().get('recent_sent', []) if x['ts'] >= since]
 
     def watch_sent(self, key):
         """0.13.1: remember the message the persona's bot just sent so the person's emoji reactions on it become 'reaction' events."""
@@ -3174,7 +3276,7 @@ class Assistant:
         except DiscordError:
             raise
         except Exception as e:
-            self.log('persona %s: inbox events failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: inbox events' % key, e)
             return 0
 
     def tick_typing(self, key):
@@ -3402,7 +3504,7 @@ class Assistant:
                     d.call('PATCH', '/guilds/%s/members/@me' % g['id'], {'nick': nick or None}); n += 1
                 changed.append('nickname (%d servers)' % n)
         except (DiscordError, KeyError, TypeError) as e:
-            self.log('persona %s: identity failed (%s)' % (key, type(e).__name__))
+            ihlog.report(self.log, 'persona %s: identity' % key, e)
             return 502, {'ok': False, 'why': 'discord error', 'changed': changed}
         st.log_outbox({'kind': 'identity', 'mode': 'live', 'changed': changed, 'private_prompt': bool(selfwin)})
         if selfwin:
@@ -3481,6 +3583,20 @@ def make_handler(app):
             parts = [p for p in u.path.split('/') if p]
             if method == 'GET' and parts == ['healthz']:
                 return self._send(200, 'ok', 'text/plain')
+            if len(parts) == 2 and parts[0] == 'mcp' and parts[1] in app.stores:   # task #737 P2: the persona's MCP toolbox, its OWN token (not the api token)
+                if not mcp_toolbox.token_ok(app.opts['api_token'], parts[1], self.headers.get('Authorization')):
+                    return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
+                    return self._send(503, {'ok': False, 'why': 'STOP file present'})
+                if method != 'POST':
+                    return self._send(405, {'ok': False, 'why': 'POST only'})
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    msg = json.loads(self.rfile.read(n) or b'{}') if n <= 65536 else None
+                except ValueError:
+                    msg = None
+                code, ans = app.toolbox.handle(parts[1], msg)
+                return self._send(code, ans if ans is not None else '', 'application/json')
             if not app.authed(self.headers.get('Authorization')):
                 return self._send(401, {'ok': False, 'why': 'bearer token required'})
             if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
@@ -3498,6 +3614,14 @@ def make_handler(app):
                 except ValueError:
                     gb = {}
                 return self._send(*app.gif_verdict_set(parts[1], str((gb or {}).get('verdict', ''))))
+            if method == 'POST' and parts == ['tuning', 'import']:   # one-time copy of persona_levels.json and persona_calibration.json from the Pi
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    ib = json.loads(self.rfile.read(n) or b'{}') if n <= 200000 else {}
+                except ValueError:
+                    ib = {}
+                app.tuning.import_files((ib or {}).get('overrides'), (ib or {}).get('calibration'))
+                return self._send(200, {'ok': True})
             if len(parts) < 3 or parts[0] != 'persona' or parts[1] not in app.stores:
                 return self._send(404, {'ok': False})
             key, act = parts[1], parts[2]
@@ -3544,6 +3668,13 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'work' and len(parts) == 4 and parts[3] == 'state':   # for a rollback to the old runner: where the add-on got to
+                st = app.work.state(key)
+                return self._send(200, {'ok': True, 'cursor': st.get('cursor'), 'sid': st.get('sid'), 'context_tokens': st.get('context_tokens')})
+            if method == 'GET' and act == 'mcp_config' and len(parts) == 3:   # for the host executor: where this persona's toolbox is and its token
+                return self._send(200, {'ok': True, 'path': '/mcp/%s' % key, 'token': mcp_toolbox.persona_token(app.opts['api_token'], key)})
+            if method == 'GET' and act == 'note' and len(parts) == 3:
+                return self._send(*app.note_read(key, (parse_qs(u.query).get('part') or ['all'])[0]))
             if method == 'GET' and act == 'behaviour' and len(parts) == 3:
                 return self._send(200, app.behaviour(key))
             if method == 'GET' and act == 'setup' and len(parts) == 3:   # task #732: the setup prompt lives here; the host passes only what it alone knows
@@ -3618,6 +3749,24 @@ def make_handler(app):
                 return self._send(*app.remind_add(key, body))
             if act == 'remind' and len(parts) == 4 and parts[3] == 'cancel':
                 return self._send(*app.remind_cancel(key, body))
+            if act == 'lease' and len(parts) == 3:
+                return self._send(*app.lease(key, body))
+            if act == 'work' and len(parts) == 4 and parts[3] in ('claim', 'result', 'compact'):
+                return self._send(*{'claim': app.work.claim, 'result': app.work.result, 'compact': app.work.compact_result}[parts[3]](key, body))
+            if act == 'handoff_result' and len(parts) == 3:
+                return self._send(*app.work.results_add(key, body))
+            if act == 'work' and len(parts) == 4 and parts[3] == 'cursor':
+                try:
+                    app.work.set_cursor(key, int((body or {}).get('cursor')), (body or {}).get('sid')); return self._send(200, {'ok': True})
+                except (TypeError, ValueError):
+                    return self._send(400, {'ok': False, 'why': 'cursor is a number'})
+            if act == 'calibration_asked' and len(parts) == 3:
+                ok = app.tuning.mark_asked(key, str((body or {}).get('setting') or '')) if isinstance(body, dict) else False
+                return self._send(200 if ok else 400, {'ok': ok})
+            if act == 'note' and len(parts) == 3:
+                return self._send(*app.note_write(key, body, 'append'))
+            if act == 'note' and len(parts) == 4 and parts[3] == 'import':
+                return self._send(*app.note_write(key, body, 'import'))
             if act == 'checkin_offer' and len(parts) == 3:
                 return self._send(*app.checkin_offer(key, body))
             if act == 'plan' and len(parts) == 4 and parts[3] == 'rebuild':
@@ -3656,13 +3805,13 @@ def worker(app, key):
         try:
             app.tick(key)
         except Exception as e:
-            app.log('persona %s: tick error %s' % (key, type(e).__name__))
+            ihlog.report(app.log, 'persona %s: tick' % key, e)
         app.wait_tick(key)
 
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['jobs_token'], opts['health_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
@@ -3675,9 +3824,9 @@ def main():
     for p in problems:
         log('option problem: ' + p)
     app = Assistant(opts, os.environ.get('IHP_DATA', '/data'), log, tz=tz, ha=ihha.HA())
-    log('ih_assistant %s starting: mode %s, %d personas (%s), token %s' % (
-        VERSION, opts['mode'], len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg),
-        'set' if opts['api_token'] else 'NOT set (all requests refused)'))
+    app.toolbox = mcp_toolbox.Toolbox(app, os.environ.get('IHP_PORT', '8830'))
+    ihlog.startup(log, 'ih_assistant', VERSION, mode=opts['mode'], personas='%d (%s)' % (len(opts['personas']), ', '.join('%s=%s' % (k, 'live' if app.is_live(k) else 'dry') for k in app.cfg)),
+                  api='token set' if opts['api_token'] else 'token NOT set (all requests refused)')
     for k in app.cfg:
         w = app.cap_warning(k)
         if w:

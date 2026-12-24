@@ -1,4 +1,4 @@
-"""Single or double deck for a bus, looked up from its fleet number (ported from rob_bus).
+"""Single or double deck for a bus, looked up from its fleet number (ported from an earlier bus helper).
 
 bustimes.org HTML pages only (robots.txt allows /vehicles/ and the operator fleet list, forbids /api/): at most one request a
 second, in a background thread, so a bus answer never waits for it. Unknown = None until the lookup finishes; failures retry

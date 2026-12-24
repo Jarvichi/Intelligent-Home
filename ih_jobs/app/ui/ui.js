@@ -116,16 +116,18 @@
       ['Kind', 'Family add-on'], ['Mode', L.modeLabel(r.mode)], ['Running', job.up ? 'Yes' : 'No, not responding'],
       ['Last heard from', last !== null ? when(last, now) : 'Not reported'], ['Version', job.version || 'Not reported']
     ] : [
-      ['Kind', L.kindLabel(job.kind)], ['Mode', L.modeLabel(r.mode)], ['Why', L.whyText(job.why)],
+      ['Kind', L.kindLabel(job.kind)], ['Mode', L.modeLabel(r.mode)], ['Running as', L.modeLabel(r.mode) + (job.live_set === true && r.mode !== 'live' ? ' (set to Live, held back)' : job.live_set === false && r.mode === 'live' ? ' (set to Test, restart pending)' : '')], ['Why', L.whyText(job.why)],
       ['Schedule', L.scheduleText(job)],
       ['Last run', last !== null ? when(last, now) : 'Not reported'],
       ['Last run mode', job.last_mode ? L.modeLabel(job.last_mode) : 'Not reported'],
       ['Result', result],
+      ['Last success', L.parseMs(job.last_success) !== null ? when(L.parseMs(job.last_success), now) + (job.last_success_mode ? ' (' + L.modeLabel(job.last_success_mode).toLowerCase() + ')' : '') : 'Not reported'],
       ['Next run', next !== null ? when(next, now) : 'Not reported'],
       ['Runs', job.runs], ['Errors', job.errors],
       ['Last error', job.last_error ? job.last_error : 'None']
     ]));
     if (runnable(job)) wrap.append(runButton(job, r.status === 'failed'));
+    if (typeof job.live_set === 'boolean') wrap.append(modeButton(job), undoButton());
     if (!job.family) { const b = document.createElement('ih-button'); b.setAttribute('variant', 'secondary'); b.setAttribute('data-job-page', job.name); b.textContent = 'Open job page'; wrap.append(b); }
     if (trust && job.name === trustName()) wrap.append(trustDetail());
     return wrap;
@@ -139,6 +141,31 @@
     b.setAttribute('data-run-job', job.family ? job.key : job.name); b.setAttribute('data-run-label', job.name);
     b.textContent = failedRow ? 'Retry' : 'Run now';
     return b;
+  }
+  // Make live / Make test: plugins only. Two taps (the second confirms). The add-on changes its own setting and restarts itself (a few seconds).
+  function modeButton(job) {
+    const b = document.createElement('ih-button'), toLive = job.live_set !== true;
+    b.setAttribute('variant', 'secondary'); b.setAttribute('data-mode-job', job.name); b.setAttribute('data-mode-live', toLive ? '1' : '0');
+    b.textContent = toLive ? 'Make live' : 'Make test';
+    return b;
+  }
+  function undoButton() { const b = document.createElement('ih-button'); b.setAttribute('variant', 'quiet'); b.setAttribute('data-mode-undo', '1'); b.textContent = 'Undo last mode change'; return b; }
+  async function changeMode(btn) {
+    const undo = btn.hasAttribute('data-mode-undo'), msg = $('run-msg'), name = btn.getAttribute('data-mode-job') || '', toLive = btn.getAttribute('data-mode-live') === '1';
+    if (btn.dataset.sure !== '1') {
+      btn.dataset.sure = '1'; const old = btn.textContent;
+      btn.textContent = undo ? 'Tap again to undo' : toLive ? 'Tap again: ' + name + ' will really act, and the Jobs add-on restarts' : 'Tap again: back to test mode, and the Jobs add-on restarts';
+      setTimeout(() => { btn.dataset.sure = ''; btn.textContent = old; }, 8000);
+      return;
+    }
+    btn.dataset.sure = ''; btn.setAttribute('loading', ''); msg.hidden = false; msg.textContent = 'Changing the mode…';
+    try {
+      const r = await fetch(base + 'api/job-mode', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(undo ? { undo: true } : { name: name, live: toLive }) });
+      let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
+      if (r.ok && j.ok) msg.textContent = j.changed === false ? 'Already set that way.' : 'Mode changed. The Jobs add-on is restarting; this page updates in about a minute.';
+      else msg.textContent = 'Not changed: ' + (j.error || 'error ' + r.status);
+    } catch (e) { msg.textContent = 'Not changed: the page could not reach the add-on.'; }
+    btn.removeAttribute('loading');
   }
   async function runJob(btn) {
     const msg = $('run-msg'), name = btn.getAttribute('data-run-job'), label = btn.getAttribute('data-run-label') || name;
@@ -275,6 +302,8 @@
   document.addEventListener('click', (e) => {
     const u = e.target.closest('[data-url]');
     if (u && /^https:\/\//.test(u.getAttribute('data-url'))) { window.open(u.getAttribute('data-url'), '_blank', 'noopener'); return; }
+    const md = e.target.closest('[data-mode-job],[data-mode-undo]');
+    if (md) { if (!md.hasAttribute('loading')) changeMode(md); return; }
     const rn = e.target.closest('[data-run-job]');
     if (rn) { if (!rn.hasAttribute('loading')) runJob(rn); return; }
     const pg = e.target.closest('[data-job-page]');

@@ -1,6 +1,7 @@
 """Shared helpers for the ih_jobs jobs. stdlib only. HA REST goes through the Supervisor proxy with the add-on's own SUPERVISOR_TOKEN."""
 import os, time, urllib.request
 from ihlib.ha import HA, REST_BASE
+from ihlib import log as ihlog
 
 HA_BASE = REST_BASE
 SUP_BASE = 'http://supervisor/'
@@ -46,6 +47,6 @@ class Ctx:
             d[entity] = {'state': state, 'attributes': attributes, 'ts': time.time()}
             st.save('published', d)
         except Exception as e:
-            self.log('could not save the published value (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'saving the published value', e)
         self.ha('states/' + entity, {'state': state, 'attributes': attributes})
         return True

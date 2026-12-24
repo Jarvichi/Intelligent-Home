@@ -4,13 +4,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
-import brainlib, mcp, extras, codex_todo, local_sort
+from ihlib import log as ihlog
+import brainlib, mcp, extras, codex_todo, local_sort, persona_brain
 import ui_server
 import instructions_api
 import diary
 import inbox_add
 
-VERSION = '0.7.0'
+VERSION = '0.11.2'
 MAX_BODY = 512 * 1024
 
 
@@ -31,7 +32,7 @@ def load_options(path):
     except Exception:
         o = {}
     return {'brain_dir': str(o.get('brain_dir') or '/share/brain'), 'api_token': str(o.get('api_token') or ''),
-            'codex_read_token': str(o.get('codex_read_token') or ''), 'codex_todo_token': str(o.get('codex_todo_token') or ''), 'inbox_add_token': str(o.get('inbox_add_token') or ''),
+            'codex_read_token': str(o.get('codex_read_token') or ''), 'persona_brain_token': str(o.get('persona_brain_token') or ''), 'persona_brain_exclude': [str(x) for x in (o.get('persona_brain_exclude') or []) if isinstance(x, str)], 'codex_todo_token': str(o.get('codex_todo_token') or ''), 'inbox_add_token': str(o.get('inbox_add_token') or ''),
             'read_only': o.get('read_only', True) is not False, 'port': int(o.get('port') or 8820),
             'rate_per_min': int(o.get('rate_per_min') or 120),
             'apple_notes_dir': str(o.get('apple_notes_dir') or '/share/apple_notes_staging'),
@@ -114,7 +115,7 @@ class State:
                 'last_index': self.brain.last_index, 'token_set': bool(self.opts['api_token']),
                 'codex_read_token_set': bool(self.opts.get('codex_read_token')),
                 'codex_todo_token_set': bool(self.opts.get('codex_todo_token')),
-                'inbox_add_token_set': bool(self.opts.get('inbox_add_token')),
+                'inbox_add_token_set': bool(self.opts.get('inbox_add_token')), 'persona_brain_token_set': bool(self.opts.get('persona_brain_token')),
                 'apple_notes_live': self.opts['apple_notes_live'], 'pocket_live': self.opts['pocket_live'],
                 'pocket_configured': self.pocket is not None, 'pocket_last': self.pocket.last if self.pocket else None}
 
@@ -178,16 +179,16 @@ def make_handler(st):
                 return self._send(200, st.status())
             if p == '/local-sort/summary':
                 return self._send(200, st.shadow.summary())
-            if p in ('/mcp', '/codex-mcp', '/codex-todo-mcp'):
+            if p in ('/mcp', '/codex-mcp', '/codex-todo-mcp', '/persona-mcp'):
                 self.send_response(405); self.send_header('Allow', 'POST'); self.send_header('Content-Length', '0'); self.end_headers(); return
             self._send(404, {'ok': False})
 
         def do_POST(self):
             p = self.path.split('?')[0].rstrip('/') or '/'
-            if p not in ('/mcp', '/codex-mcp', '/codex-todo-mcp', '/', '/apple-notes', '/pocket-sync',
+            if p not in ('/mcp', '/codex-mcp', '/codex-todo-mcp', '/persona-mcp', '/', '/apple-notes', '/pocket-sync',
                      '/local-sort/suggest', '/local-sort/filed', '/diary/add', '/diary/mark', '/diary/read', '/inbox_add'):
                 return self._send(404, {'ok': False})
-            if not (self._codex_gate('codex_todo_token' if p == '/codex-todo-mcp' else 'codex_read_token') if p in ('/codex-mcp', '/codex-todo-mcp') else (self._inbox_gate() if p == '/inbox_add' else self._gate())):
+            if not (self._codex_gate({'/codex-todo-mcp': 'codex_todo_token', '/persona-mcp': 'persona_brain_token'}.get(p, 'codex_read_token')) if p in ('/codex-mcp', '/codex-todo-mcp', '/persona-mcp') else (self._inbox_gate() if p == '/inbox_add' else self._gate())):
                 return
             try:
                 n = int(self.headers.get('Content-Length') or 0)
@@ -246,6 +247,9 @@ def make_handler(st):
                 if p == '/codex-todo-mcp':
                     resp = mcp.handle_rpc(st.todo, msg, VERSION, tools=codex_todo.TOOLS, server_name='ih-brain-codex-todo',
                                           instructions=codex_todo.CODEX_TODO_INSTRUCTIONS)
+                elif p == '/persona-mcp':
+                    resp = mcp.handle_rpc(persona_brain.PersonaBrain(st.brain, st.opts.get('persona_brain_exclude')), msg, VERSION, tools=mcp.PERSONA_TOOLS,
+                                          server_name='ih-brain-personas')
                 elif p == '/codex-mcp':
                     class ShareableBrain:
                         def t_brain_search(self, args): return st.brain.t_codex_brain_search(args)
@@ -276,8 +280,8 @@ def main():
                                                  os.path.join(st.data_dir, 'instructions'))
     ui_server.serve(st.brain, editor, st.data_dir, st.pocket, st.shadow)
     lg.info('instructions editor: %s (%d file(s) listed)', editor.mode, len(editor.table) if editor.mode != 'off' else 0)
-    lg.info('ih_brain %s starting: %d notes in %s; %s; token %s', VERSION, len(st.brain._notes()), opts['brain_dir'],
-            'READ-ONLY' if opts['read_only'] else 'writes allowed', 'set' if opts['api_token'] else 'NOT set (all requests refused)')
+    ihlog.startup(lg.info, 'ih_brain', VERSION, secrets=[v for v in (opts['api_token'],) if v], notes=len(st.brain._notes()), brain_dir=opts['brain_dir'],
+                  mode='READ-ONLY' if opts['read_only'] else 'writes allowed', auth='token set' if opts['api_token'] else 'NOT set (all requests refused)')
     if st.pocket and opts['pocket_interval_min']:
         lg.info('pocket sync every %d min (%s)', opts['pocket_interval_min'], 'LIVE' if opts['pocket_live'] else 'DRY')
         threading.Thread(target=st.pocket_loop, daemon=True).start()

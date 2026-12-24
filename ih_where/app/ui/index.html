@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="ih-patterns.css">
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="train.css">
+  <link rel="stylesheet" href="replay.css">
 </head>
 <body>
   <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
@@ -23,6 +24,7 @@
         <button id="tab-overview" class="wh-tab" role="tab" aria-selected="true" aria-controls="view-overview" type="button">Overview</button>
         <button id="tab-plan" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-plan" type="button">Floor plan</button>
         <button id="tab-train" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-train" type="button">Training</button>
+        <button id="tab-replay" class="wh-tab" role="tab" aria-selected="false" aria-controls="view-replay" type="button">Replay</button>
       </div>
       <section id="view-plan" class="wh-view" role="tabpanel" aria-labelledby="tab-plan" hidden>
         <ih-card class="wh-card">
@@ -74,6 +76,43 @@
         <ul id="sources" class="wh-list"></ul>
       </ih-card>
       </section>
+      <section id="view-replay" class="wh-view" role="tabpanel" aria-labelledby="tab-replay" hidden>
+        <ih-card class="wh-card">
+          <p class="ih-metadata">Drag the slider through the logged signal, motion and door events. Green room: the guess matches what was labelled. Red: it does not. The guess uses the model as trained today, so labelled times are partly the model marking its own homework.</p>
+          <div class="tr-bar">
+            <ih-status id="rp-pill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+            <label>Who <select id="rp-person"></select></label>
+            <label>Day <select id="rp-day"></select></label>
+          </div>
+          <p id="rp-score" class="ih-metadata"></p>
+          <p id="rp-status" class="ih-metadata" role="status"></p>
+          <label class="rp-slider">Time <input id="rp-slider" type="range" min="0" max="0" value="0" step="1"> <b id="rp-time"></b></label>
+          <div id="rp-strip" class="rp-strip" aria-hidden="true"></div>
+          <div id="rp-floors" class="wh-tabs" role="tablist" aria-label="Floors"></div>
+          <div id="rp-plan" class="tr-plan"></div>
+          <p id="rp-plan-empty" class="ih-empty-inline" hidden></p>
+          <p id="rp-now"></p>
+        </ih-card>
+        <ih-card class="wh-card">
+          <h2>Signal at this time (dBm)</h2>
+          <div id="rp-bars"></div>
+          <p id="rp-bars-empty" class="ih-empty-inline" hidden>No readings at this time.</p>
+        </ih-card>
+        <ih-card class="wh-card">
+          <h2>Motion, door and label events near this time</h2>
+          <ul id="rp-events" class="wh-list"></ul>
+          <p id="rp-events-empty" class="ih-empty-inline" hidden>No events near this time.</p>
+        </ih-card>
+        <ih-card class="wh-card">
+          <h2>Say where I am</h2>
+          <p class="ih-metadata">Writes a label for now. Stand still in the room for about a minute.</p>
+          <div class="tr-bar">
+            <label>Room <select id="rp-room"></select></label>
+            <button id="rp-say" type="button" class="tr-btn">Say where I am</button>
+          </div>
+          <p id="rp-say-status" class="ih-metadata" role="status"></p>
+        </ih-card>
+      </section>
       <div id="view-overview" class="wh-view" role="tabpanel" aria-labelledby="tab-overview">
       <ih-card class="wh-card">
         <div id="summary" class="wh-summary"></div>
@@ -112,5 +151,6 @@
   <script src="trail_copy.js"></script>
   <script src="ui.js"></script>
   <script src="train.js"></script>
+  <script src="replay.js"></script>
 </body>
 </html>

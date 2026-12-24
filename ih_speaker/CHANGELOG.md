@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1] - 2026-12-22
+- Fix: a HomePod could not play longer messages (`failed to init decoder`). The cause is in pyatv, which Home Assistant uses to stream the link: it cannot start an MP3 larger than 57,344 bytes (about a sentence). A clip above that size is now served to the speaker as FLAC, converted with ffmpeg when it is fetched; smaller clips and the cache are unchanged.
+- `/status` and the start log report the right version (they still said 0.5.0).
+
+## [0.6.0] - 2026-12-22
+- Each persona sends its Discord voice messages from its OWN bot. New option `discord_tokens` (list of `persona=bot token`); a persona without an entry still uses `discord_token`. Before this, Rob's and Claire's voice notes arrived from Clara's bot. Tests in `tests/test_voice.py`.
+
 ## [0.5.2] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

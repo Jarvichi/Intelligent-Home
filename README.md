@@ -103,6 +103,7 @@ For a full walk-through of a clean install, read [docs/clean-install-walkthrough
 | **Intelligent Home - Room Insights** (`ih_room_insights`) | Read-only room insights from Home Assistant history: learned warm-up minutes per room, frozen-valve check, mould risk from humidity, heating race, Nest schedule, heating days, gas per degree-day. | nothing else | [DOCS](ih_room_insights/DOCS.md) |
 | **Intelligent Home - Transport** (`ih_transport`) | Buses, trains, cars and selected flight information in one place. | nothing else | [DOCS](ih_transport/DOCS.md) |
 | **Intelligent Home - Where** (`ih_where`) | Read-only room finder: says whether each person is home and, when the evidence allows, which room. | nothing else | [DOCS](ih_where/DOCS.md) |
+| **Intelligent Home - ESP Flash** (`ih_esp_flash`) | Flashes ESP32 boards (C6, S3) over USB with esptool after a chip check and a backup. Off until USB access is switched on. | nothing else | [DOCS](ih_esp_flash/DOCS.md) |
 
 ### Work and tasks
 

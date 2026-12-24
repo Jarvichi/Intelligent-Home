@@ -1,0 +1,328 @@
+"""MCP toolbox for the personas (task #737 P2, Andrew 21 Dec 2026).
+
+Why: a persona's tools used to be listed only in its first prompt; compaction dropped them and Clara said she could not send voice notes.
+An MCP server hands every call its tools as native tool definitions, outside the conversation, so they cannot be forgotten.
+
+Transport: MCP "streamable HTTP" in its simplest form: POST /mcp/<key> with a JSON-RPC message, a JSON answer (no streaming, no sessions).
+Auth: each persona has its OWN token, HMAC-SHA256(api_token, 'mcp:' + key); it reaches only that persona's tools. The host executor gets the
+URL and token from GET /persona/<key>/mcp_config (api token needed). Most tools call the add-on's own routes over loopback, so their
+checks (dry mode, stale holds, calendar writes, caps) stay exactly as they were.
+"""
+import hashlib, hmac, json, urllib.error, urllib.parse, urllib.request
+
+import mcp_extra
+
+PROTOCOL = '2025-03-26'
+SERVER = {'name': 'ih_assistant', 'version': '1'}
+RESULT_MAX = 8000
+VOICE_PERSONAS = {'clara': 'andrew', 'rob': 'rob', 'claire': 'claire'}   # who may send a Discord voice note, and to whom (persona -> person label for ih_speaker; each only to their own person, as ih_speaker's discord_permissions say)
+OTHER_PERSONAS = ('clara', 'rob', 'claire')
+
+
+def persona_token(api_token, key):
+    return hmac.new(api_token.encode(), ('mcp:' + key).encode(), hashlib.sha256).hexdigest()
+
+
+def token_ok(api_token, key, header):
+    if not api_token or not header or not header.startswith('Bearer '):
+        return False
+    return hmac.compare_digest(header[7:].strip().encode(), persona_token(api_token, key).encode())
+
+
+def _obj(props, required=()):
+    return {'type': 'object', 'properties': props, 'required': list(required)}
+
+
+S = {'type': 'string'}
+TOOLS = [
+    ('send_message', 'Send ONE reply to your person. reply_to = the message id you answer. gif = two or three search words (the add-on gates and sends it). Held as stale if they wrote again meanwhile.',
+     _obj({'text': S, 'reply_to': S, 'gif': S, 'gif_asked': {'type': 'boolean'}, 'based_on': {'type': 'integer'}, 'correction': {'type': 'boolean'}}, ['text'])),
+    ('ask_question', 'Ask your person a question with tick / cross / question reactions, or Yes / No / Not sure buttons.',
+     _obj({'text': S, 'buttons': {'type': 'boolean'}}, ['text'])),
+    ('weather', 'The house weather, read only. days 1 to 7 (default 3).', _obj({'days': {'type': 'integer'}})),
+    ('data_topics', 'The house data topics you may ask, and how to ask each.', _obj({})),
+    ('data_lookup', 'Ask one house data topic (read only), for example flight_schedule, rail, streaming. params = name/value pairs.',
+     _obj({'topic': S, 'params': {'type': 'object', 'additionalProperties': S}}, ['topic'])),
+    ('where_am_i', 'Where your person is (GPS, home or away), who else is home, and their calendar events around now.', _obj({})),
+    ('where_is', 'Who is where in the house now (room and confidence), read only. person is optional.', _obj({'person': S})),
+    ('calendar_list', 'Events in your person\'s calendars, read only. days default 14, start = YYYY-MM-DD.', _obj({'days': {'type': 'integer'}, 'start': S})),
+    ('calendar_add', 'Add ONE event. start/end "YYYY-MM-DD HH:MM", or "YYYY-MM-DD" for all day. Check for a clash first.',
+     _obj({'calendar': S, 'summary': S, 'start': S, 'end': S}, ['calendar', 'summary', 'start'])),
+    ('calendar_edit', 'Change ONE event (not a recurring one). Fields: summary, start, end, location, description (start and end together). summary_was = its current title.',
+     _obj({'calendar': S, 'uid': S, 'summary_was': S, 'summary': S, 'start': S, 'end': S, 'location': S, 'description': S}, ['calendar', 'uid', 'summary_was'])),
+    ('calendar_delete', 'Delete ONE event. Only after they clearly asked and you named it back and they said yes. Cannot be undone.',
+     _obj({'calendar': S, 'uid': S, 'summary_was': S}, ['calendar', 'uid', 'summary_was'])),
+    ('remind_set', 'Set a reminder. when = "YYYY-MM-DD HH:MM" local time, or leave when empty and set when_home=true to remind when they get home. repeat: none, daily, weekly, monthly, yearly.',
+     _obj({'when': S, 'text': S, 'repeat': S, 'when_home': {'type': 'boolean'}, 'expires_hours': {'type': 'integer'}}, ['text'])),
+    ('remind_list', 'Your pending reminders.', _obj({})),
+    ('remind_cancel', 'Cancel a reminder by id.', _obj({'id': S}, ['id'])),
+    ('agree_time', 'Save an agreed catch-up time (date today, tomorrow or YYYY-MM-DD; time HH:MM).', _obj({'date': S, 'time': S}, ['time'])),
+    ('tell_assistant', 'Pass a short text to another assistant (clara, rob or claire) when it helps their person. Keep private what was asked to stay private; never pass passwords, tokens or card numbers.',
+     _obj({'to': {'type': 'string', 'enum': list(OTHER_PERSONAS)}, 'text': S}, ['to', 'text'])),
+    ('note_read', 'Read your person\'s private chat note (part: head, tail or all).', _obj({'part': {'type': 'string', 'enum': ['head', 'tail', 'all']}})),
+    ('note_append', 'Add one dated line to your person\'s private chat note (at most 4000 characters).', _obj({'text': S}, ['text'])),
+    ('brain_search', 'Search the House Brain (read only). Do this BEFORE you ask the person something or say you do not know: the answer may already be there. Then brain_read a result.',
+     _obj({'query': S, 'area': S, 'limit': {'type': 'integer'}}, ['query'])),
+    ('brain_read', 'Read one House Brain note (read only) by a path from brain_search.', _obj({'path': S}, ['path'])),
+    ('brain_inbox_add', 'Leave ONE private note for the brain inbox sorter (never put the person\'s private chat in the shared brain; no passwords or tokens). At most 10 a day.',
+     _obj({'text': S}, ['text'])),
+    ('calibration_asked', 'Record that you asked the optional calibration question for this setting (starts the 7-day gap).',
+     _obj({'setting': S}, ['setting'])),
+    ('send_voice_note', 'Send a Discord voice-message bubble in your own voice (max 2 sentences, about 15 seconds, no private details). Also send the normal text reply unless the note says it all.',
+     _obj({'text': S}, ['text'])),
+]
+ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS))   # a tool not listed here: every persona
+TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
+
+
+# Hearth oversees the house for every household member (task #738): one chat per person, keys hearth_<person>. A smaller toolbox: house status,
+# lookups, reminders, shopping, handoff. No email, no voice notes, no calendar writes, no gift/mail tools, no other assistants.
+HOUSE_PREFIX = 'hearth_'
+HOUSE_TOOLS = {'send_message', 'ask_question', 'weather', 'data_topics', 'data_lookup', 'where_am_i', 'where_is', 'calendar_list', 'remind_set', 'remind_list', 'remind_cancel',
+               'note_read', 'note_append', 'brain_search', 'brain_read', 'brain_inbox_add', 'handoff', 'handoff_done', 'shop_add', 'system_status', 'speak_aloud',
+               'diary_read', 'read_attachment', 'calibration_asked'}
+
+
+def is_house(key):
+    return str(key).startswith(HOUSE_PREFIX)
+
+
+def tools_for(key):
+    return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS
+            if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))]
+
+
+class Toolbox(mcp_extra.ExtraTools):
+    def __init__(self, app, port, opener=urllib.request.urlopen):
+        self.app, self.port, self.opener = app, int(port), opener
+
+    # ---- JSON-RPC ----
+    def handle(self, key, msg):
+        """-> (http status, JSON-able answer or None for a notification)."""
+        if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0':
+            return 400, {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'invalid request'}}
+        mid, method = msg.get('id'), msg.get('method')
+        if mid is None:
+            return 202, None                                  # notifications (initialized, cancelled): nothing to answer
+        if method == 'initialize':
+            return 200, self._ok(mid, {'protocolVersion': PROTOCOL, 'capabilities': {'tools': {}}, 'serverInfo': SERVER})
+        if method == 'ping':
+            return 200, self._ok(mid, {})
+        if method == 'tools/list':
+            return 200, self._ok(mid, {'tools': tools_for(key)})
+        if method == 'tools/call':
+            p = msg.get('params') or {}
+            return 200, self._ok(mid, self.call(key, str(p.get('name') or ''), p.get('arguments') or {}))
+        return 200, {'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32601, 'message': 'method not found'}}
+
+    @staticmethod
+    def _ok(mid, result):
+        return {'jsonrpc': '2.0', 'id': mid, 'result': result}
+
+    def call(self, key, name, args):
+        names = {t['name'] for t in tools_for(key)}
+        if name not in names:
+            return self._res('this tool is not available to you', True)
+        if not isinstance(args, dict):
+            return self._res('arguments must be an object', True)
+        try:
+            text, err = getattr(self, 't_' + name)(key, args)
+        except Exception as e:                                # a tool never takes the server down
+            self.app.log('persona %s: tool %s failed (%s)' % (key, name, type(e).__name__))
+            return self._res('the tool failed (%s)' % type(e).__name__, True)
+        self.app.log('persona %s: tool %s %s' % (key, name, 'FAILED' if err else 'ok'))   # name and outcome only, never the arguments
+        if isinstance(text, dict):                            # a tool that returns its own content (a picture)
+            return text
+        return self._res(text, err)
+
+    def mcp_path(self, key):
+        return '/mcp/%s' % key
+
+    def allowed_tool_names(self, key):
+        return ['mcp__ih__%s' % t['name'] for t in tools_for(key)]
+
+    @staticmethod
+    def _res(text, is_error=False):
+        return {'content': [{'type': 'text', 'text': str(text)[:RESULT_MAX]}], 'isError': bool(is_error)}
+
+    # ---- loopback to the add-on's own routes ----
+    def api(self, method, path, body=None, timeout=60):
+        req = urllib.request.Request('http://127.0.0.1:%d%s' % (self.port, path), method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={'Authorization': 'Bearer ' + self.app.opts['api_token'], 'Content-Type': 'application/json'})
+        try:
+            with self.opener(req, timeout=timeout) as r:
+                return r.status, json.loads(r.read() or b'null')
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b'null')
+            except ValueError:
+                return e.code, None
+
+    def _out(self, code, r, ok_text=None):
+        if code == 200:
+            return (ok_text if ok_text is not None else json.dumps(r)), False
+        why = (r or {}).get('why') or (r or {}).get('text') or ''
+        if code == 409 and (r or {}).get('stale'):
+            return ('STALE, NOT SENT: %d newer message(s) from the person arrived while you were drafting. Read them, then redraft one reply that covers everything '
+                    '(or, if your first answer already went out and is now wrong, call send_message again with correction=true and a text that says what you correct).'
+                    % len((r or {}).get('newer') or [])), True
+        return 'failed %s: %s' % (code, why), True
+
+    # ---- tools ----
+    def t_send_message(self, key, a):
+        body = {'text': str(a.get('text') or '')}
+        for k in ('reply_to', 'gif', 'based_on'):
+            if a.get(k) not in (None, ''):
+                body[k] = a[k]
+        if a.get('gif_asked'):
+            body['gif_asked'] = True
+        if a.get('correction'):
+            body['stale_ok'] = True
+        code, r = self.api('POST', '/persona/%s/reply' % key, body)
+        if code == 200:
+            return ('dry (not sent)' if r.get('dry') else 'sent' if r.get('sent') else json.dumps(r)), False
+        return self._out(code, r)
+
+    def t_ask_question(self, key, a):
+        code, r = self.api('POST', '/persona/%s/ask' % key, {'text': str(a.get('text') or ''), **({'buttons': True} if a.get('buttons') else {})})
+        return self._out(code, r, 'dry (not sent)' if (r or {}).get('dry') else 'asked, message %s' % (r or {}).get('msg_id'))
+
+    def t_weather(self, key, a):
+        n = max(1, min(7, int(a.get('days') or 3)))
+        code, r = self.api('GET', '/persona/%s/weather?days=%d' % (key, n), timeout=15)
+        return self._out(code, r, json.dumps(r.get('summary')) if (r or {}).get('ok') else (r or {}).get('text'))
+
+    def t_data_topics(self, key, a):
+        code, r = self.api('GET', '/persona/%s/data' % key, timeout=15)
+        return self._out(code, r)
+
+    def t_data_lookup(self, key, a):
+        topic = str(a.get('topic') or '')
+        pairs = [(k, v) for k, v in (a.get('params') or {}).items() if isinstance(k, str) and isinstance(v, str)]
+        q = urllib.parse.urlencode(pairs + [('format', 'text')])
+        code, r = self.api('GET', '/persona/%s/data/%s?%s' % (key, urllib.parse.quote(topic, safe='/'), q), timeout=15)
+        return self._out(code, r, (r or {}).get('text') or json.dumps(r))
+
+    def t_where_am_i(self, key, a):
+        return self._out(*self.api('GET', '/persona/%s/where' % key))
+
+    def t_where_is(self, key, a):
+        who = str(a.get('person') or '')
+        return self._out(*self.api('GET', '/persona/%s/whereis%s' % (key, '?person=' + urllib.parse.quote(who) if who else ''), timeout=30))
+
+    def t_calendar_list(self, key, a):
+        path = '/persona/%s/calendar?days=%d' % (key, int(a.get('days') or 14)) + ('&start=' + urllib.parse.quote(str(a['start'])) if a.get('start') else '')
+        return self._out(*self.api('GET', path))
+
+    def t_calendar_add(self, key, a):
+        body = {k: a[k] for k in ('calendar', 'summary', 'start', 'end') if a.get(k)}
+        return self._out(*self.api('POST', '/persona/%s/calendar/add' % key, body))
+
+    def t_calendar_edit(self, key, a):
+        body = {k: a[k] for k in ('calendar', 'uid', 'summary_was', 'summary', 'start', 'end', 'location', 'description') if a.get(k)}
+        return self._out(*self.api('POST', '/persona/%s/calendar/edit' % key, body))
+
+    def t_calendar_delete(self, key, a):
+        body = {k: a[k] for k in ('calendar', 'uid', 'summary_was') if a.get(k)}
+        return self._out(*self.api('POST', '/persona/%s/calendar/delete' % key, body))
+
+    def t_remind_set(self, key, a):
+        if a.get('when_home'):
+            body = {'when_home': True, 'text': str(a.get('text') or '')}
+            if a.get('expires_hours'):
+                body['expires_hours'] = int(a['expires_hours'])
+        else:
+            body = {'when': str(a.get('when') or ''), 'text': str(a.get('text') or '')}
+            if a.get('repeat'):
+                body['repeat'] = str(a['repeat'])
+        return self._out(*self.api('POST', '/persona/%s/remind' % key, body))
+
+    def t_remind_list(self, key, a):
+        return self._out(*self.api('GET', '/persona/%s/reminders' % key))
+
+    def t_remind_cancel(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/remind/cancel' % key, {'id': str(a.get('id') or '')}))
+
+    def t_agree_time(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/agree' % key, {'date': str(a.get('date') or 'today'), 'time': str(a.get('time') or '')}))
+
+    def t_tell_assistant(self, key, a):
+        to = str(a.get('to') or '')
+        if to not in OTHER_PERSONAS or to == key:
+            return 'to must be another assistant: clara, rob or claire', True
+        return self._out(*self.api('POST', '/persona/%s/tell/%s' % (key, to), {'text': str(a.get('text') or '')}), 'told')
+
+    def t_note_read(self, key, a):
+        part = a.get('part') if a.get('part') in ('head', 'tail', 'all') else 'all'
+        code, r = self.api('GET', '/persona/%s/note?part=%s' % (key, part))
+        return self._out(code, r, (r or {}).get('text'))
+
+    def t_note_append(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/note' % key, {'text': str(a.get('text') or '')}), 'saved')
+
+    def _brain(self, tool, args):
+        """Call ih_brain's persona door (read only). -> (text, is_error)."""
+        url, tok = self.app.opts.get('brain_url'), self.app.opts.get('brain_persona_token')
+        if not url or not tok:
+            return 'the brain is not set up for assistants (brain_persona_token missing)', True
+        body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': tool, 'arguments': args}}
+        req = urllib.request.Request(url + '/persona-mcp', data=json.dumps(body).encode(), headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
+                                                                                                  'Accept': 'application/json'})
+        try:
+            with self.opener(req, timeout=30) as r:
+                res = json.loads(r.read() or b'{}')
+        except urllib.error.HTTPError as e:
+            return 'brain failed (%s)' % e.code, True
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return 'brain failed (%s)' % type(e).__name__, True
+        if 'error' in res:
+            return 'brain refused: %s' % (res['error'].get('message') if isinstance(res['error'], dict) else res['error']), True
+        out = res.get('result') or {}
+        return ''.join(c.get('text', '') for c in out.get('content', [])), bool(out.get('isError'))
+
+    def t_brain_search(self, key, a):
+        args = {'query': str(a.get('query') or '')[:300]}
+        if a.get('area'):
+            args['area'] = str(a['area'])[:100]
+        if a.get('limit'):
+            args['limit'] = int(a['limit'])
+        return self._brain('brain_search', args)
+
+    def t_brain_read(self, key, a):
+        return self._brain('brain_read', {'path': str(a.get('path') or '')[:300]})
+
+    def t_brain_inbox_add(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/inbox_add' % key, {'text': str(a.get('text') or '')}), 'saved to the brain inbox')
+
+    def t_calibration_asked(self, key, a):
+        return self._out(*self.api('POST', '/persona/%s/calibration_asked' % key, {'setting': str(a.get('setting') or '')}), 'noted')
+
+    def t_send_voice_note(self, key, a):
+        text = str(a.get('text') or '').strip()[:500]
+        if not text:
+            return 'text is required', True
+        return self._voice_out(key, text, self.chosen_voice(key) or key)
+
+    def _voice_out(self, key, text, voice, label='voice note'):
+        """Render `text` in `voice` and send it as a Discord voice message from the persona's own bot. -> (answer, is_error)."""
+        url, tok = self.app.opts.get('speaker_url'), self.app.opts.get('speaker_token')
+        if not url or not tok:
+            return 'voice notes are not set up (speaker option missing)', True
+        body = {'text': text, 'persona': key, 'voice': voice, 'urgency': 'normal', 'skip_if_playing': True, 'dry_run': not self.app.is_live(key),
+                'discord_user': VOICE_PERSONAS[key], 'to': 'discord'}
+        req = urllib.request.Request(url + '/speak', data=json.dumps(body).encode(), headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+        res = {}
+        for attempt in (1, 2):                                # the first call after Piper has been idle can fail to decode: one retry
+            try:
+                with self.opener(req, timeout=150) as r:
+                    res = json.loads(r.read() or b'{}')
+            except urllib.error.HTTPError as e:
+                res = {'status': 'error', 'detail': e.read().decode()[:200]}
+            except (urllib.error.URLError, OSError) as e:
+                res = {'status': 'error', 'detail': type(e).__name__}
+            if res.get('status') != 'error':
+                break
+            self.app.sleep(3) if hasattr(self.app, 'sleep') else None
+        ok = res.get('status') in ('spoken', 'dry', 'sent')
+        self.app.log('persona %s: %s %s (%d chars, voice %s, delivery %s)' % (key, label, res.get('status'), len(text), res.get('voice'), res.get('delivery')))
+        return json.dumps({k: res.get(k) for k in ('status', 'reason', 'voice', 'delivery', 'detail') if k in res}), not ok
