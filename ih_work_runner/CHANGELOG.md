@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.3] - 2026-12-24
+- A live pass now runs one job, like a dry pass. Before, the worker kept claiming queued jobs until the queue was empty, so the `stop` option, the `STOP` file, `mode: dry` and removing `LIVE` only took effect after that. With more jobs queued, the next one starts after `idle_check_s` (15 s by default).
+
 ## [0.8.2] - 2026-12-19
 - Image now includes `openssh-client` (ssh, scp). Andrew approved it for task 388 (read-only look at the Kindle's old scripts). It adds only the programs; no key or host is added by this change.
 

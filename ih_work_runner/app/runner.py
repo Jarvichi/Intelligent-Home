@@ -95,7 +95,8 @@ def preflight(opts, wq=None, which=shutil.which):
 def run_pass(opts, wq=None, run=subprocess.run):
     """One worker pass. Returns a short result text. The worker keeps its own lock (.worker.lock), so a second runner (e.g. the old tmux loop) is refused there."""
     wq = wq or WQ; live = is_live(opts, wq)
-    args = ["python3", "queue_worker.py", "--live" if live else "--once"]
+    # always --once: without it a live worker keeps claiming jobs, and stop, STOP, mode and LIVE are only checked between passes
+    args = ["python3", "queue_worker.py"] + (["--live"] if live else []) + ["--once"]
     with open(os.path.join(wq, "loop.out"), "a") as out:
         r = run(args, cwd=wq, env=build_env(opts), stdout=out, stderr=subprocess.STDOUT)
     return f"{'live' if live else 'dry'} pass exit {r.returncode}"
