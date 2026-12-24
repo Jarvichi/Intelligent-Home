@@ -1,6 +1,7 @@
 """Valve says warm, room is cold: pure logic. A radiator valve hidden behind furniture can reach its target while the room is
 still cold. An event = for at least `minutes` the valve reads at/above (target - VALVE_SLACK) or is idle, while the room sensor
 is at least `gap` below target, and the boiler was on for BOILER_MIN or more inside that stretch. No network, no HA calls."""
+import math
 from datetime import datetime, timezone
 
 import ihlib.series as S
@@ -42,7 +43,7 @@ def find_events(valve_rows, room_rows, target_rows, boiler_rows, t0, t1, gap=1.0
                                'gap': round(max(p['gap'] for p in run), 1), 'boiler_min': round(boil), 'ongoing': ongoing})
         run.clear()
 
-    t = t0
+    t = math.ceil(t0 / STEP) * STEP   # fixed 5-minute grid, so a replay a few minutes later finds the same starts
     while t < t1:
         v, r, tg, a, b = _series_at(cur, t), _series_at(room, t), _series_at(tgt, t), _series_at(act, t), _series_at(boiler, t)
         if v is None or r is None or tg is None:

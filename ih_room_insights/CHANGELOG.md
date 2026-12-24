@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.2] - 2026-12-24
+
+- "Valve warm, room cold": one cold stretch is now one event. It was logged again on every check, so the count kept rising; existing overlapping copies still inside the history window are merged.
+- Warm-up learning: a run stored while still heating is completed later, so minutes per degree no longer comes from the first half hour only.
+
 ## [0.6.1] - 2026-12-24
 
 - Fix config.yaml: `sensors: [str]?` was not valid YAML, so the store could not read the add-on and offered no update after 0.4.1.
