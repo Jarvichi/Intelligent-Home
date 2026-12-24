@@ -67,7 +67,7 @@ class Brain:
     def __init__(self, base, data_dir="/data", read_only=True):
         self.base = Path(base)
         self.base.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()   # re-entrant: append and the diary hold it around read, change and write
         self.read_only = read_only
         Path(data_dir).mkdir(parents=True, exist_ok=True)
         self.db = Path(data_dir) / "index.sqlite"
@@ -419,7 +419,7 @@ class Brain:
         with self.lock:
             f.parent.mkdir(parents=True, exist_ok=True)
             if f.exists():
-                hist = self.base / ".history" / Path(path).with_suffix("")
+                hist = self.base / ".history" / f.relative_to(self.base.resolve()).with_suffix("")   # from the checked path, never the raw input
                 hist.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, hist / f"{datetime.now():%Y%m%d-%H%M%S}.md")
                 old = sorted(hist.glob("*.md"))
@@ -444,4 +444,5 @@ class Brain:
         text = a.get("text") or a.get("content") or ""   # 12 Oct 2026: clients send "content" (as for brain_write); only "text" was read, so appends were silently empty
         if not text.strip():
             return "Nothing to append (send the text as 'content')."
-        return self._write(a.get("path"), f.read_text().rstrip("\n") + "\n" + text.strip("\n") + "\n", a.get("author"), "append")
+        with self.lock:
+            return self._write(a.get("path"), f.read_text().rstrip("\n") + "\n" + text.strip("\n") + "\n", a.get("author"), "append")

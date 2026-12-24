@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.3] - 2026-12-24
+- Fix: the note history folder is now built from the checked note path, so it always stays inside the brain's `.history`.
+- Fix: two additions at the same moment (brain_append, diary) are both kept.
+- Fix: pocket sync leaves out notes marked `share: False`, `share: "false"` or saved with Windows line endings, as the page already shows them as private.
+- Fix: a failed bulk delete during pocket sync is reported and tried again next time.
+- Fix: the persona brain exclude list also matches other spellings of an excluded path.
+
 ## [0.11.2] - 2026-12-23
 - Privacy clean-up (task 629): example names in comments, docs, changelog and tests are now neutral placeholders. No behaviour change.
 
