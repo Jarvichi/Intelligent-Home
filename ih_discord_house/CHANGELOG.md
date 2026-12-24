@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.24] - 2026-12-24
+- `got ...` typed in the house channel now ticks the open item by its id, as the shopping channel does. Ticking by name could pick an already-ticked item of the same name, leaving the open one on the list while the reply said "Ticked".
+
 ## [0.2.23] - 2026-12-16
 - `where is <name>`: the names are no longer built into the code. New option `where_names` (comma-separated); if empty, the names in the `presence` option are used. Set one of them live to keep the command working. Test and changelog wording now use placeholder names. (task #629)
 
