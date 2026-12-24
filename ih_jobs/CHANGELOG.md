@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.56.0] - 2026-12-24
+- Read endpoint for plugin data (task #749, part of #733): `GET /plugin/<name>` (also `/plugin/<name>/data`) with `Authorization: Bearer <files_token>` returns the plugin's data as JSON when the plugin has a data view. Two plugins have one: `birthdays_feed` gives `{upcoming, week7, items, count}` (the same values as `sensor.upcoming_birthdays` and `sensor.kindle_birthdays`, including the `week7` list) and `contracts` gives `{count, rows, md}` (as `sensor.contracts`, computed for today from the add-on's own contracts file). Read-only: nothing is written, sent or published. Plugins without a data view answer 404; no people folder 503; no contracts file 404. Existing routes are unchanged. Lets readers (Kindle display, wall card, daily status) drop the HA sensors. Tested with a fake brain folder and fake contracts over a real local HTTP server (auth 401/403, both views, errors, read-only); not tested against the live add-on.
+
 ## [0.55.0] - 2026-12-24
 - Apple Music: make a playlist from a song list (task #672). The Apple Music job page has a "Queue for my iPhone" form (name + `Title || Artist` lines). The house keeps ONE pending list in the plugin's own database (new table `queue`, migration 3; a new list replaces the old one). `GET /plugin/apple_music/queue` (same files_token as the receiver) returns `{name, count, songs}` and CLEARS the list once fetched; with nothing waiting it returns count 0. The second iPhone Shortcut fetches it, searches each song in Apple Music and adds the matches to a new playlist (only the iPhone can write to Apple Music). New UI route `POST /api/playlist/queue`. No new access. Tested with unit tests and the HTTP route; the form and the Shortcut are not tested live.
 
