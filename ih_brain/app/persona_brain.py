@@ -1,4 +1,4 @@
-"""Brain access for the personas' MCP toolbox (task #737 P2b, Andrew 21 Dec 2026).
+"""Brain access for the personas' MCP toolbox (task #737 P2b, owner, 21 Dec 2026).
 
 The assistants used to call the full house-brain MCP through a host script. This is their own door: POST /persona-mcp with its own token
 (option persona_brain_token). Two read-only tools, brain_search and brain_read, over the WHOLE brain (parity with before) minus any path

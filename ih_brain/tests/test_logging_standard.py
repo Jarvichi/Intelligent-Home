@@ -26,8 +26,8 @@ class StandardLogging(unittest.TestCase):
         self.assertNotIn('hunter2', line)
 
     def test_startup_line(self):
-        line = ihlog.startup(lambda m: None, 'ih_brain', '0.11.1', secrets=['hunter2'], notes=3, api_token='hunter2')
-        self.assertTrue(line.startswith('ih_brain 0.11.1 starting'))
+        line = ihlog.startup(lambda m: None, 'ih_brain', '0.11.2', secrets=['hunter2'], notes=3, api_token='hunter2')
+        self.assertTrue(line.startswith('ih_brain 0.11.2 starting'))
         self.assertNotIn('hunter2', line)
 
 

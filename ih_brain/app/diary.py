@@ -103,13 +103,13 @@ def _topic_link(brain, topic, author, day, now, related=None):
     topic = (topic or '').strip()
     if not topic:
         return ''
-    if '/' in topic:                                   # an existing note path (family/rob-driving) or a diary topic path
+    if '/' in topic:                                   # an existing note path (family/sam-driving) or a diary topic path
         rel = topic.removesuffix('.md')
         slug = None
     else:
         slug = re.sub(r'[^a-z0-9]+', '-', topic.lower()).strip('-')
         if not SLUG_RE.match(slug or ''):
-            raise DiaryError('topic: a short name such as rob-learning-to-drive')
+            raise DiaryError('topic: a short name such as sam-learning-to-drive')
         rel = 'diary/topics/' + slug
     f = brain._safe(rel + '.md')
     if not f.exists():
