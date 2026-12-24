@@ -17,6 +17,7 @@ def send(url, token, persona, text):
 
 def run(db, today, personas, sender):
     contracts = {c['id']: c for c in store.records(db, today)}
+    store.settle_terms(db)
     for reminder in store.due(db, today):
         c = contracts[reminder['id']]
         recipients = c.get('who', [])
@@ -27,11 +28,14 @@ def run(db, today, personas, sender):
             # requires review, rather than silently sending the same DM twice.
             end = dt.date.fromisoformat(reminder['end'])
             with db:
-                row = db.execute('SELECT term FROM deliveries WHERE key=? AND recipient=?', (reminder['key'], recipient)).fetchone()
-                if row and row[0] and abs(dt.date.fromisoformat(row[0]) - end) > store.SAME_TERM:
+                row = db.execute('SELECT term FROM delivery_terms WHERE key=? AND recipient=?', (reminder['key'], recipient)).fetchone()
+                if row and abs(dt.date.fromisoformat(row[0]) - end) > store.SAME_TERM:
                     db.execute('DELETE FROM deliveries WHERE key=? AND recipient=?', (reminder['key'], recipient))
-                cursor = db.execute('INSERT OR IGNORE INTO deliveries (key, recipient, status, term) VALUES (?, ?, ?, ?)',
-                                    (reminder['key'], recipient, 'uncertain', reminder['end']))
+                cursor = db.execute('INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)',
+                                    (reminder['key'], recipient, 'uncertain'))
+                if cursor.rowcount:
+                    db.execute('INSERT OR REPLACE INTO delivery_terms VALUES (?, ?, ?)',
+                               (reminder['key'], recipient, reminder['end']))
             if cursor.rowcount == 0:
                 continue
             months = reminder['months']

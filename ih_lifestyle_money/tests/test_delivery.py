@@ -49,17 +49,44 @@ class T(unittest.TestCase):
         self.save('2028-03-01', ('sam', 'alex')); self.run_on('2028-02-02')
         self.assertEqual(self.sent, ['p1', 'p1', 'p2'])
 
-    def test_uncertain_row_from_before_the_upgrade_is_not_resent(self):
-        self.save('2027-03-01')
-        with self.db:                                               # the table as 0.8.2 made it
-            self.db.execute('DROP TABLE deliveries')
-            self.db.execute('CREATE TABLE deliveries (key TEXT NOT NULL, recipient TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY (key, recipient))')
-            self.db.execute("INSERT INTO deliveries VALUES ('net:1', 'sam', 'uncertain')")
+    def as_082(self, rows, sent=()):
+        """The database as 0.8.2 left it."""
+        with self.db:
+            self.db.execute('DROP TABLE IF EXISTS delivery_terms')
+            self.db.executemany('INSERT INTO deliveries VALUES (?, ?, ?)', rows)
+            self.db.executemany('INSERT INTO sent VALUES (?, ?)', sent)
+
+    def upgrade(self):
         store.open_store(self.t.name + '/m.db').close()
+
+    def test_uncertain_row_from_before_the_upgrade_is_not_resent(self):
+        self.save('2027-03-01'); self.as_082([('net:1', 'sam', 'uncertain')]); self.upgrade()
         self.run_on('2027-02-02')
         self.assertEqual(self.sent, [])
         self.save('2028-03-01'); self.run_on('2028-02-02')
         self.assertEqual(self.sent, ['p1'])
+
+    def test_contract_renewed_before_the_upgrade_is_reminded(self):
+        self.save('2027-03-01'); self.as_082([('net:1', 'sam', 'sent')], [('net:1', '2026-02-01')]); self.upgrade()
+        self.run_on('2027-02-02')
+        self.assertEqual(self.sent, ['p1'])
+
+    def test_current_term_sent_before_the_upgrade_is_not_resent(self):
+        self.save('2027-03-01'); self.as_082([('net:1', 'sam', 'sent')], [('net:1', '2027-02-01')]); self.upgrade()
+        self.run_on('2027-02-02')
+        self.assertEqual(self.sent, [])
+
+    def test_end_date_missing_at_upgrade_then_renewed(self):
+        store.save_contract(self.db, {'id': 'net', 'name': 'Broadband', 'kind': 'broadband', 'who': ['sam']})
+        self.as_082([('net:1', 'sam', 'sent')], [('net:1', '2026-02-01')]); self.upgrade()
+        self.save('2027-03-01'); self.run_on('2027-02-02')
+        self.assertEqual(self.sent, ['p1'])
+
+    def test_older_version_can_still_write_after_the_upgrade(self):
+        self.save('2027-03-01'); self.upgrade(); self.run_on('2027-02-02')
+        with self.db:   # the exact statement 0.8.2 runs
+            self.db.execute('INSERT OR IGNORE INTO deliveries VALUES (?, ?, ?)', ('other:1', 'sam', 'uncertain'))
+        self.upgrade()
 
 
 if __name__ == '__main__':

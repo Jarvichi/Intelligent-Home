@@ -13,12 +13,10 @@ def open_store(path):
     db.execute("CREATE TABLE IF NOT EXISTS sent (key TEXT PRIMARY KEY, sent_date TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS deliveries (key TEXT NOT NULL, recipient TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY (key, recipient))")
     db.execute("CREATE TABLE IF NOT EXISTS planner (id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, data TEXT NOT NULL)")
-    if 'term' not in [row[1] for row in db.execute('PRAGMA table_info(deliveries)')]:
-        # Before 0.8.3 delivery rows had no term: they belong to the contract's current end date.
-        db.execute('ALTER TABLE deliveries ADD COLUMN term TEXT')
-        for cid, data in db.execute('SELECT id, data FROM contracts').fetchall():
-            db.execute("UPDATE deliveries SET term=? WHERE key LIKE ? || ':%'", (json.loads(data).get('end'), cid))
+    # A table of its own, so an older version can still use the database after a rollback.
+    db.execute("CREATE TABLE IF NOT EXISTS delivery_terms (key TEXT NOT NULL, recipient TEXT NOT NULL, term TEXT NOT NULL, PRIMARY KEY (key, recipient))")
     db.commit()
+    settle_terms(db)
     return db
 
 
@@ -436,6 +434,30 @@ def markdown(rows):
 
 
 SAME_TERM = dt.timedelta(days=14)   # an end date moved by no more than this is a correction, not a renewal
+
+
+def settle_terms(db):
+    """Give delivery rows that have no term (written before 0.8.3) one, or drop them if they belong to an earlier term.
+
+    A reminder completed before the current end date's window was for an earlier term: its rows must not block this one.
+    Otherwise the rows belong to the current end date, so an uncertain delivery is not sent again.
+    """
+    rows = db.execute('SELECT d.key, d.recipient FROM deliveries d LEFT JOIN delivery_terms t '
+                      'ON t.key = d.key AND t.recipient = d.recipient WHERE t.key IS NULL').fetchall()
+    if not rows:
+        return
+    ends = {cid: json.loads(data).get('end') for cid, data in db.execute('SELECT id, data FROM contracts')}
+    sent = dict(db.execute('SELECT key, sent_date FROM sent'))
+    with db:
+        for key, recipient in rows:
+            cid, _, months = key.rpartition(':')
+            if not ends.get(cid):
+                continue
+            start = reminder_date(dt.date.fromisoformat(ends[cid]), int(months))
+            if key in sent and dt.date.fromisoformat(sent[key]) < start - SAME_TERM:
+                db.execute('DELETE FROM deliveries WHERE key=? AND recipient=?', (key, recipient))
+            else:
+                db.execute('INSERT OR IGNORE INTO delivery_terms VALUES (?, ?, ?)', (key, recipient, ends[cid]))
 
 
 def due(db, today):

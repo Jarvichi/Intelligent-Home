@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.8.3] - 2026-12-24
-- Fix: a renewed contract (end date moved on) is reminded again. Before, the first term's reminder stopped every later one. Moving an end date by up to 14 days still counts as the same term. Existing reminder history is kept.
+- Fix: a renewed contract (end date moved on) is reminded again. Before, the first term's reminder stopped every later one. Moving an end date by up to 14 days still counts as the same term. Existing reminder history is kept, including for contracts already renewed before this update. Terms are kept in a new table, so rolling back to 0.8.2 still works with the same database.
 
 ## [0.8.2] - 2026-12-10
 - Add icon, logo and `options.example.json` (clean-install check). No code change.
