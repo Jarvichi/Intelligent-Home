@@ -34,6 +34,11 @@ Every list option may stay empty: empty means "find them yourself". You only fil
 | `boiler_entity` | empty | Boiler on/off sensor for the race and heating days. Empty = that analysis is skipped. |
 | `nest_entity` | empty | The hall thermostat (schedule and warm-room status). Empty = skipped, and no climate is left out of the room list because of it. |
 | `weather_entity` | empty | Weather entity for degree-days. Empty = skipped. |
+| `valve_checks` | empty | List for the "valve warm, room cold" check. Each item: `name`, `climate` (the radiator valve), `room_sensor` (a temperature sensor in the room), optional `target` (a helper holding the wanted temperature; empty = the valve's own target). Empty list = check off. |
+| `valve_gap_c` | 1.0 | How many degrees the room sensor must be below target to count. |
+| `valve_gap_min` | 30 | For how many minutes that must last. |
+
+**Valve warm, room cold.** A valve behind furniture can read its target while the room is still cold, and close early. An event is logged when the valve reads at or above target minus 0.3 (or is idle) while the room sensor is `valve_gap_c` or more below target for `valve_gap_min` minutes, with `boiler_entity` on for 15 minutes or more in that time (a cold room with the boiler off is normal). Events are kept in the add-on's database and shown in a table on the page. Read-only: no notification, no setpoint change.
 
 ## After install (Andrew)
 Set `api_token`, turn on auto_update in the Supervisor page of the add-on. Boot is auto and the watchdog is set in config.yaml. Dry first: read the log, then switch to `live`.

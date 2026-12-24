@@ -12,6 +12,7 @@ ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys of the engine result are ever sent. Options are never included.
 ROOM_KEYS = ('room', 'current', 'target', 'min_per_deg', 'runs', 'minutes_to_target', 'frozen', 'frozen_why')
+EVENT_KEYS = ('room', 'start', 'minutes', 'valve', 'room_temp', 'target', 'gap', 'boiler_min', 'ongoing')
 RT_KEYS = ('room', 'name', 'temp', 'source', 'count', 'target', 'error', 'would_set')
 
 
@@ -31,6 +32,9 @@ def public_data(eng, version):
         'rooms': [{k: r.get(k) for k in ROOM_KEYS} for r in (last.get('rooms') or {}).values()],
         'room_temps': [{k: r.get(k) for k in RT_KEYS} for r in (last.get('room_temps') or {}).values()],
         'frozen': [{'room': f.get('room'), 'why': f.get('why'), 'since': f.get('since')} for f in (last.get('frozen') or [])],
+        'valve_vs_room': {'gap_c': (last.get('valve_vs_room') or {}).get('gap_c'), 'minutes': (last.get('valve_vs_room') or {}).get('minutes'),
+                          'checks': [{k: c.get(k) for k in ('name', 'events_total', 'events_window')} for c in (last.get('valve_vs_room') or {}).get('checks') or []],
+                          'events': [{k: e.get(k) for k in EVENT_KEYS} for e in (last.get('valve_vs_room') or {}).get('events') or []]},
         'mould': [{'sensor': m.get('room'), 'level': m.get('level'), 'minutes_above': m.get('minutes_above'), 'now': m.get('now')}
                   for m in (last.get('mould') or {}).values()],
     }

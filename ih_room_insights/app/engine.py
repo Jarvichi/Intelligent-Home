@@ -7,11 +7,13 @@ from datetime import datetime, timedelta, timezone
 import heating as H
 import insights as I
 import roomtemp as RT
+import valve_room as V
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
     (2, 'CREATE TABLE room_temp(room TEXT NOT NULL, at TEXT NOT NULL, temp REAL, source TEXT, target REAL, error REAL, would_set REAL, PRIMARY KEY(room,at))'),
+    (3, 'CREATE TABLE valve_events(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, valve REAL, room_temp REAL, target REAL, gap REAL, boiler_min REAL, ongoing INTEGER, PRIMARY KEY(room,start))'),
 ]
 
 
@@ -111,7 +113,8 @@ class Engine:
                 continue
             mould[ent] = dict(I.mould_check(hs, now, pct, hrs), room=I.slug(ent))
         self.last = {'at': now.isoformat(), 'version': VERSION, 'rooms': rooms, 'frozen': frozen, 'mould': mould,
-                     'mould_pct': pct, 'mould_hours': hrs, 'heating': self.heating_insights(now)}
+                     'mould_pct': pct, 'mould_hours': hrs, 'heating': self.heating_insights(now),
+                     'valve_vs_room': self.valve_vs_room(now)}
         try:
             self.last['room_temps'] = self.room_temperatures(now)
         except Exception as e:
@@ -150,6 +153,29 @@ class Engine:
         self.db.execute('DELETE FROM room_temp WHERE at < ?', ((now - timedelta(days=60)).isoformat(),))
         self.room_temps = out
         return out
+
+    # ---- valve warm, room cold (history reads only; events kept in our own database) ----
+    def valve_vs_room(self, now):
+        checks = [c for c in (self.opts.get('valve_checks') or []) if c.get('name') and c.get('climate') and c.get('room_sensor')]
+        gap, mins = float(self.opts.get('valve_gap_c', 1.0)), int(self.opts.get('valve_gap_min', 30))
+        start = now - timedelta(days=int(self.opts.get('history_days', 14)))
+        boiler_ent, out = self.opts.get('boiler_entity') or '', []
+        for c in checks:
+            try:
+                h = lambda e: self.ha.history(e, start, now) if e else []
+                ev = V.find_events(h(c['climate']), h(c['room_sensor']), h(c.get('target')), h(boiler_ent),
+                                   start.timestamp(), now.timestamp(), gap, mins)
+            except Exception as e:
+                self.log('valve check failed for %s (%s)' % (c['name'], type(e).__name__))
+                continue
+            for e in ev:
+                self.db.execute('INSERT OR REPLACE INTO valve_events(room,start,minutes,valve,room_temp,target,gap,boiler_min,ongoing) VALUES(?,?,?,?,?,?,?,?,?)',
+                                (c['name'], e['start'], e['minutes'], e['valve'], e['room'], e['target'], e['gap'], e['boiler_min'], 1 if e['ongoing'] else 0))
+            n = self.db.query('SELECT COUNT(*) FROM valve_events WHERE room=?', (c['name'],))[0][0]
+            out.append({'name': c['name'], 'events_total': n, 'events_window': len(ev)})
+        rows = self.db.query('SELECT room,start,minutes,valve,room_temp,target,gap,boiler_min,ongoing FROM valve_events ORDER BY start DESC LIMIT 100')
+        return {'gap_c': gap, 'minutes': mins, 'checks': out,
+                'events': [dict(zip(('room', 'start', 'minutes', 'valve', 'room_temp', 'target', 'gap', 'boiler_min', 'ongoing'), r)) for r in rows]}
 
     # ---- heating analysis (ported from the old scripts; history reads only) ----
     def heating_insights(self, now):
