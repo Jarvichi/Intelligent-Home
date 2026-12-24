@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.72.0] - 2026-12-24
+- Clara, Rob and Claire can reply inside an existing thread or forum post in the two shared channels. New chat tools `thread_read(title | thread_id)` (opening message and the last 20 replies) and `thread_reply(title | thread_id, text)`; routes `GET /persona/<key>/thread_read` and `POST /persona/<key>/thread_reply`. A target is used only when it is a public thread whose parent is `assistants_channel_id` or `assistants_forum_id`; anything else is refused. Replies are dry unless the persona is live (a dry reply does not look the target up). Private chat content must not go into them. Reading the text of other people's messages needs the Message Content intent on each assistant's bot. Tests in `tests/test_thread_reply.py`.
+
 ## [0.71.1] - 2026-12-24
 - Fix: the `assistants_channel_id` and `assistants_forum_id` options were never read, so threads and forum posts always answered "not set".
 - Clara, Rob and Claire can now use cards, polls, threads and forum posts from chat (`send_card`, `send_poll`, `start_thread`, `forum_post`); before this only the HTTP routes existed.
