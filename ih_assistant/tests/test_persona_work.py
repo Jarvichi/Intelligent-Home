@@ -67,6 +67,15 @@ class T(unittest.TestCase):
         self.msg(4); w2 = self.w.claim('rob', {'holder': 'h'})[1]['work']
         self.assertEqual((w2['sid'], w2['new_session']), ('a' * 36, False))
 
+    def test_self_prompt_text_and_id_reach_the_persona(self):
+        self.w.claim('rob', {'holder': 'h'})
+        self.app.stores['rob'].evs += [
+            {'id': 1, 'type': 'self_prompt', 'source': 'special_day', 'prompt_id': 'special_day_morning', 'text': 'Send one personal greeting.'},
+            {'id': 2, 'type': 'self_prompt', 'source': 'self', 'silent': True, 'prompt_id': 'memory_tidy', 'text': 'INTERNAL: tidy your notes.'}]
+        prompt = self.w.claim('rob', {'holder': 'h'})[1]['work']['prompt']
+        self.assertIn('#1 self_prompt special_day_morning: Send one personal greeting.', prompt)
+        self.assertIn('#2 self_prompt memory_tidy: INTERNAL: tidy your notes.', prompt)
+
     def test_failure_keeps_events_and_sends_the_canned_notice_once(self):
         self.w.claim('rob', {'holder': 'h'}); self.msg(3)
         for n in (1, 2, 3):
