@@ -15,6 +15,8 @@ Keys and message text are never logged by this file: only short reason codes."""
 import hashlib, hmac, json, os, re, threading, time, uuid
 from collections import OrderedDict, deque
 
+from ihlib import log as ihlog
+
 V = 1
 ROOT = 'ih/discord'
 KINDS = ('in', 'out', 'res', 'ack', 'hello')
@@ -442,7 +444,7 @@ class ModuleClient:
             h(d)
         except Exception as e:
             ok, why = False, type(e).__name__
-            self.log('bus: handler failed (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'bus handler', e, secrets=[self.key])
         try:
             self.log(self._inv_line(d, ok, why, t0, ck))
         except Exception:

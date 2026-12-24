@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.1] - 2026-12-24
+- Standard failure logging (task 674): failures in the push, tick, start, bus handler and doorbell now log the error type, the reason and the place, with secret option values removed (`ihlib/log.py` report/startup). Same startup line as the other add-ons. No other change.
+
 ## [0.4.0] - 2026-12-18
 - Add the doorbell: the add-on can type ONE fixed line (counts and checked kind names, never message text) into the Claude tmux session over a socket in /share/agents. Same timing rules as the old host script. Off by default (`doorbell_live` false = logs `[DRY] doorbell would ring`); a `STOP` file next to the socket forces dry at once. Maps `share`; installs tmux.
 

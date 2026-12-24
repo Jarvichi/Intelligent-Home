@@ -5,6 +5,8 @@ the add-on has no other way to put text into the session. The tmux socket is the
 Dry by default: the option doorbell_live must be true AND no STOP file in the socket folder. Dry mode logs '[DRY] would ring ...' only."""
 import os, re, subprocess, threading, time
 
+from ihlib import log as ihlog
+
 SESSION = 'discord'
 SOCKET = '/share/agents/tmux-discord.sock'
 STOP_NAME = 'STOP'                 # file next to the socket: forces dry at once
@@ -117,7 +119,7 @@ class Doorbell:
                 self.log('doorbell state %s' % st)
             self.state = st
         except Exception as e:
-            self.log('doorbell error (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'doorbell', e)
         return self.state
 
     def status(self):
