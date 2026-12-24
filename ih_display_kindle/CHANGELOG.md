@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-24
+- Birthdays now come from the ih_jobs data source (`GET /plugin/birthdays_feed`, task #751, part of #733) instead of the Home Assistant sensor. New options `jobs_url` and `jobs_token`; the `kindle_birthdays_entity` source setting is removed (an old saved value is dropped when read, the other mappings are kept). The screen output is the same. Needs ih_jobs 0.56.0 or later; without the token the birthdays screen shows "unavailable". Tested with a fake ih_jobs; not tested against the live add-on or the Kindle.
+
 ## [0.18.4] - 2026-12-22
 - Less wear on the SSD (task #744): each Chromium picture keeps its throw-away profile and screenshots in RAM (`/dev/shm`) when at least 48 MB is free there, and in the normal temp folder otherwise. Chromium starts for every picture and sets up a new profile each time, which was most of this add-on's disk writes (about 20 GB a day). Pictures look the same.
 
