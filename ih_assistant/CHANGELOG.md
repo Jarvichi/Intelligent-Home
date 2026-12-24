@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.68.0] - 2026-12-24
+- Dials are held by the assistant itself (task 636). Every level (voice_level, check-in, humour, emoji, gif and the rest) can be set in the add-on database, 0 to 10 (11 = one louder), with no restart: `POST /persona/<key>/levels {"voice_level": 4}` and `GET /persona/<key>/levels` (effective levels, database values, option values). Read order: database, then persona option, then default. One-time import `POST /tuning/import_levels` with `{"personas": {"<key>": {"voice_level": 4}}, "from_options": true}` copies explicit values and every persona option level that differs from the default into the database; existing database values are kept unless `overwrite` is true. The chat command `set <persona> voice 4` stores in the same place. No persona names in code. Tests in `tests/test_levels_db.py`.
+
 ## [0.67.2] - 2026-12-23
 - Standard failure logging (task 674). The per-persona failure lines in the log (gif, usage note, meal sensor, presence, dates, bedtime, reminders, arrivals, progress, receipts, data lookups, buttons, tick and others) now use `ihlib.log.report`: they say what failed, the error type and a short reason (secrets scrubbed, repeats held back for 60 seconds and counted). The start line now uses `ihlib.log.startup`. `ihlib/log.py` is copied from the master. Text shown to the persona or the owner is unchanged. Test in `tests/test_standard_log.py`.
 
