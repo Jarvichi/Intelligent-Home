@@ -71,8 +71,17 @@ TOOLS = [
      _obj({'setting': S}, ['setting'])),
     ('send_voice_note', 'Send a Discord voice-message bubble in your own voice (max 2 sentences, about 15 seconds, no private details). Also send the normal text reply unless the note says it all.',
      _obj({'text': S}, ['text'])),
+    ('send_card', 'Send a rich card (embed) in your own private chat. colour = hex like 3366ff, image = an https URL.',
+     _obj({'title': S, 'text': S, 'colour': S, 'image': S}, ['title'])),
+    ('send_poll', 'Send a Discord poll in your own private chat. 2 to 10 answers (55 characters each), hours 1 to 168 (default 24).',
+     _obj({'question': S, 'answers': {'type': 'array', 'items': S}, 'hours': {'type': 'integer'}, 'multi': {'type': 'boolean'}}, ['question', 'answers'])),
+    ('start_thread', 'Start a thread in the one shared assistants channel. Others in that channel see it: never put private chat content in it.',
+     _obj({'title': S, 'text': S}, ['title', 'text'])),
+    ('forum_post', 'Make a post in the one shared assistants forum. Others in that forum see it: never put private chat content in it.',
+     _obj({'title': S, 'text': S}, ['title', 'text'])),
 ]
-ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS))   # a tool not listed here: every persona
+SHARED_TOOLS = ('send_card', 'send_poll', 'start_thread', 'forum_post')
+ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
 TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 
 
@@ -187,6 +196,22 @@ class Toolbox(mcp_extra.ExtraTools):
     def t_ask_question(self, key, a):
         code, r = self.api('POST', '/persona/%s/ask' % key, {'text': str(a.get('text') or ''), **({'buttons': True} if a.get('buttons') else {})})
         return self._out(code, r, 'dry (not sent)' if (r or {}).get('dry') else 'asked, message %s' % (r or {}).get('msg_id'))
+
+    def _post_tool(self, key, route, a, fields):
+        code, r = self.api('POST', '/persona/%s/%s' % (key, route), {f: a[f] for f in fields if a.get(f) not in (None, '')})
+        return self._out(code, r, 'dry (not sent)' if (r or {}).get('dry') else 'sent')
+
+    def t_send_card(self, key, a):
+        return self._post_tool(key, 'embed', a, ('title', 'text', 'colour', 'image'))
+
+    def t_send_poll(self, key, a):
+        return self._post_tool(key, 'poll', a, ('question', 'answers', 'hours', 'multi'))
+
+    def t_start_thread(self, key, a):
+        return self._post_tool(key, 'thread', a, ('title', 'text'))
+
+    def t_forum_post(self, key, a):
+        return self._post_tool(key, 'forum', a, ('title', 'text'))
 
     def t_fact_check(self, key, a):
         code, r = self.api('POST', '/persona/%s/fact_check' % key, {'question': str(a.get('question') or '')}, timeout=40)
