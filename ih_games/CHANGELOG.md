@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.31.0] - 2026-12-24
+- New game tool `two_point_hospital` (task #181): Steam achievements for Two Point Hospital (read from the existing Steam cache, unearned names stay hidden) plus a star checklist (0-3 per hospital) that the player keeps by hand in chat (`stars <hospital> <0-3>`, `remove`, `hospitals`). Stars are not read from the game: it has no player API and no known save parser. No new options.
+
 ## [0.30.0] - 2026-12-24
 - New game tool `xenoraid` (Xenoraid: The First Space War, Steam app 460220, task #187): Steam achievements read from the existing provider cache (automatic, unearned names hidden, no "0 of N" until Steam data exists), plus a hand-kept record: missions done (a counter, missions are random), 4 boss fights ticked by number only, best score for each of 3 Survival stages. Kept in its own file, separate from Steam data. No campaign progress is read from the game.
 
