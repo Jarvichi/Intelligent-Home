@@ -114,7 +114,7 @@ def backup_rows(info, today):
 
 def assemble(rows, now):
     rows = sorted(rows, key=lambda r: (r['time'] == '' and r['time_entity'] == '', r['time'] or '99:99'))
-    return {'count': len(rows), 'rows': rows, 'built': now.strftime('%H:%M')}
+    return {'count': len(rows), 'jobs_today': len(rows), 'rows': rows, 'built': now.strftime('%H:%M')}
 
 
 class DayPlan:
@@ -140,14 +140,16 @@ class DayPlan:
         self.cache, self.cache_at = out, self.clock()
         return out
 
-    def build(self):
+    def build(self, store=None):
+        """store: the caller's own task store (each server thread has its own database connection); default the one given at start."""
+        store = store or self.store
         now = self.now()
         today = now.date()
         try:
             info = self.ha.ws({'type': 'backup/info'})
         except Exception:
             info = None
-        rows = backup_rows(info, today) + automation_rows(self.configs(), today, self.people) + task_rows(self.store.list(), today)
+        rows = backup_rows(info, today) + automation_rows(self.configs(), today, self.people) + task_rows(store.list(), today)
         return assemble(rows, now)
 
     def run(self, entity, mode, log):

@@ -5,7 +5,7 @@ API on IHT_PORT (bearer token; an empty token refuses everything except /healthz
   api_token    -> the caller is a worker (or, with "actor": "check", an automated check). It can never act as the owner.
   owner_token  -> the caller is the owner (approve, reject, answer, reopen, import).
   GET  /healthz (open)   GET /status   GET /board[?all=1]   GET /tasks?stage=a,b&needs_input=1&waiting=owner&q=text   GET /tasks/<n>   GET /tasks/<n>/history   GET /tasks/<n>/detail (dashboard drill-down text)
-  GET  /labels (labels in use, with counts)   GET  /legacy?kind=todo_uid&value=...
+  GET  /dayplan (today's rows + jobs_today count, read only; the same data the day plan sensor publishes)   GET  /labels (labels in use, with counts)   GET  /legacy?kind=todo_uid&value=...
   POST /tasks {title, description?, due?, priority? (high|normal|low), labels? (list of words), raised_by? (default: the caller; 'claude' for a worker or check),
                blocked_by? / depends_on? / relates_to? (lists of task numbers, set with the new task), source?, legacy?, allow_duplicate?}
   A task cannot move to Verifying without a pull request (field pr: a GitHub PR link, set with edit or sent with the move), unless it is a parent whose
@@ -48,7 +48,7 @@ import model as M
 from ihlib import log as ihlog
 from store import TaskStore
 
-VERSION = '0.18.1'
+VERSION = '0.19.0'
 SECRETS = []     # secret option values, set in main(); scrubbed from every failure line
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
@@ -147,12 +147,16 @@ def actor_of(role, body):
     raise M.RuleError('forbidden', 'this token can act as worker or check only')
 
 
-def dispatch(store, status, method, path, query, body, role, user=''):
+def dispatch(store, status, method, path, query, body, role, user='', plan=None):
     """One request -> the reply object. Raises RuleError. `role` comes from the token (or the ingress page), never from the request body.
     `user` is the signed-in Home Assistant user's name on the ingress page ('' on the API): it is who a new task is raised by."""
     if method == 'GET':
         if path == '/status':
             return status()
+        if path == '/dayplan':    # read-only day plan: {count, jobs_today, rows, built}; replaces sensor.claude_day_plan for readers
+            if plan is None:
+                raise M.RuleError('missing', 'day plan is not available')
+            return plan(store)
         if path == '/board':
             return store.board(all_old=((parse_qs(query).get('all') or [''])[0]) in ('1', 'true', 'yes'))
         if path == '/tasks':
@@ -316,7 +320,7 @@ class Base(BaseHTTPRequestHandler):
         pass
 
 
-def make_api_handler(store, status, tokens):
+def make_api_handler(store, status, tokens, plan=None):
     def role_of(h):
         given = h.headers.get('Authorization', '')
         if not given.startswith('Bearer '):
@@ -337,7 +341,7 @@ def make_api_handler(store, status, tokens):
             role = role_of(self)
             if not role:
                 return self._send(401, {'error': 'unauthorized'})
-            self._run(lambda: dispatch(store, status, 'GET', u.path, u.query, None, role))
+            self._run(lambda: dispatch(store, status, 'GET', u.path, u.query, None, role, plan=plan))
 
         def do_POST(self):
             u = urlparse(self.path)
@@ -348,7 +352,7 @@ def make_api_handler(store, status, tokens):
     return H
 
 
-def make_ui_handler(store, status, peer=INGRESS_PEER):
+def make_ui_handler(store, status, peer=INGRESS_PEER, plan=None):
     info = json.loads((UI_ROOT / 'ui.json').read_text())
 
     class H(Base):
@@ -375,7 +379,7 @@ def make_ui_handler(store, status, peer=INGRESS_PEER):
                     return self._send(200, {'stages': [{'id': s, 'label': M.STAGE_LABELS[s]} for s in M.STAGES],
                                             'close_reasons': [{'id': r, 'label': M.CLOSE_LABELS[r]} for r in M.CLOSE_REASONS], 'version': VERSION,
                                             'fields': list(M.TASK_FIELDS), 'user': self._user()})
-                return self._run(lambda: dispatch(store, status, 'GET', u.path[4:], u.query, None, 'owner'))
+                return self._run(lambda: dispatch(store, status, 'GET', u.path[4:], u.query, None, 'owner', plan=plan))
             if u.path == '/ui.json':
                 return self._send(200, {k: info.get(k) for k in ('title', 'purpose', 'description', 'navigation', 'access')})
             name = ASSETS.get(u.path)
@@ -469,14 +473,14 @@ def main():
 
     ihlog.startup(lg.info, 'ih_tasks', VERSION, secrets=SECRETS, data=DATA, api='on' if opts['api_token'] else 'OFF (no api_token)',
                   approve_by='owner link' if opts['owner_token'] else 'page only', mirror=opts['mirror'], tasks=sum(first.counts().values()))
-    serve(lambda s: HTTPServer(('0.0.0.0', PORT), make_api_handler(s, status_for(s), lambda: opts)), lambda: TaskStore(DATA), 'api', lg.info)
-    serve(lambda s: HTTPServer(('0.0.0.0', UI_PORT), make_ui_handler(s, status_for(s))), lambda: TaskStore(DATA), 'ui', lg.info)
     from ihlib import db as ihdb
     from ihlib.ha import HA
     ha = HA()
     day = None
     import dayplan as DP
     plan = DP.DayPlan(ha, first, people=opts['dayplan_people'])
+    serve(lambda s: HTTPServer(('0.0.0.0', PORT), make_api_handler(s, status_for(s), lambda: opts, plan.build)), lambda: TaskStore(DATA), 'api', lg.info)
+    serve(lambda s: HTTPServer(('0.0.0.0', UI_PORT), make_ui_handler(s, status_for(s), plan=plan.build)), lambda: TaskStore(DATA), 'ui', lg.info)
     last_plan = [0.0]
 
     def run_dayplan(entity, mode):   # own cadence (dayplan_minutes), the pass itself runs every mirror_minutes
