@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.1] - 2026-12-24
+- Add a read-only `GET /api/rows` route on the ingress port. It returns the shared to-do rows and alerts (the same ones the Kindle shows), read through the add-on, so a dashboard card needs no token. Nothing else changes; the wall card still uses its current config.
+
 ## [0.16.0] - 2026-12-13
 - Add a wall card generator: a generic card template plus a stored, importable wall card config (rules, people, tap actions) with a JSON edit box on the admin page. It only builds the card text and a preview; nothing is deployed to Home Assistant.
 
