@@ -24,6 +24,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | Option | Required? | What it is |
 |---|---|---|
 | `api_token` | Yes | Bearer token callers must send to this add-on's API. |
+| `assistant_facts_token` | No | Optional assistants-only token. It can call `/request` only with `current_facts` (text cut to 120 characters); it cannot access status, usage, feedback or other capabilities. |
 | `games_art_token` | No | Optional Games-only token. It can call `/request` only with `game_art_search`; it cannot access status, usage, feedback or other AI capabilities. |
 | `trust_scores_key` | No | Key for the AI Trust Test add-on's `/scores` (its `register_key`). Empty = use `register_key`. |
 | `register_key` | Yes | Shared secret. Must be the same value in this add-on and its parent. Empty = link off. |

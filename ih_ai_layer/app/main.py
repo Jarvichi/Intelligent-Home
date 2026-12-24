@@ -81,7 +81,7 @@ def make_handler(layer):
                     self._send(400, {'ok': False, 'error': 'bad json'}); return
                 ok, why = trust_store.ingest(layer.data, obj)
                 self._send(200 if ok else 400, {'ok': ok, 'note': why} if ok else {'ok': False, 'error': why}); return
-            if scope == 'games_art' and p != '/request':
+            if scope in ('games_art', 'assistant_facts') and p != '/request':
                 self._send(403, {'ok': False, 'error': 'forbidden'}); return
             if layer.stopped():
                 self._send(503, {'ok': False, 'error': 'stopped (kill switch)'}); return
@@ -98,6 +98,11 @@ def make_handler(layer):
                     self._send(403, {'ok': False, 'error': 'forbidden'}); return
                 obj['caller'] = 'ih_games'
                 obj['context'] = dict(art.clean_context(obj.get('context')), caller='ih_games')      # only plain title/platform/domains pass through
+            if scope == 'assistant_facts':
+                # Assistants may only ask for current facts; the text is cut to 120 characters and the caller is fixed.
+                if obj.get('capability') != 'current_facts' or obj.get('model'):
+                    self._send(403, {'ok': False, 'error': 'forbidden'}); return
+                obj = {'capability': 'current_facts', 'text': str(obj.get('text') or '')[:120], 'caller': 'ih_assistant'}
             code, r = layer.request(obj) if p == '/request' else layer.ask_many(obj) if p == '/ask_many' else layer.feedback(obj)
             self._send(code, r)
 

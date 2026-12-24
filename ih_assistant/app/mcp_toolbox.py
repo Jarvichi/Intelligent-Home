@@ -39,6 +39,7 @@ TOOLS = [
      _obj({'text': S, 'reply_to': S, 'gif': S, 'gif_asked': {'type': 'boolean'}, 'based_on': {'type': 'integer'}, 'correction': {'type': 'boolean'}}, ['text'])),
     ('ask_question', 'Ask your person a question with tick / cross / question reactions, or Yes / No / Not sure buttons.',
      _obj({'text': S, 'buttons': {'type': 'boolean'}}, ['text'])),
+    ('fact_check', 'Check a CURRENT public fact or news item on the web (prices, releases, results, news). Short public question only, no names or private details. Returns an answer with source links, or a plain sentence saying it could not check: then do not claim the answer is current.', _obj({'question': S}, ['question'])),
     ('weather', 'The house weather, read only. days 1 to 7 (default 3).', _obj({'days': {'type': 'integer'}})),
     ('data_topics', 'The house data topics you may ask, and how to ask each.', _obj({})),
     ('data_lookup', 'Ask one house data topic (read only), for example flight_schedule, rail, streaming. params = name/value pairs.',
@@ -78,7 +79,7 @@ TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 # Hearth oversees the house for every household member (task #738): one chat per person, keys hearth_<person>. A smaller toolbox: house status,
 # lookups, reminders, shopping, handoff. No email, no voice notes, no calendar writes, no gift/mail tools, no other assistants.
 HOUSE_PREFIX = 'hearth_'
-HOUSE_TOOLS = {'send_message', 'ask_question', 'weather', 'data_topics', 'data_lookup', 'where_am_i', 'where_is', 'calendar_list', 'remind_set', 'remind_list', 'remind_cancel',
+HOUSE_TOOLS = {'send_message', 'ask_question', 'weather', 'fact_check', 'data_topics', 'data_lookup', 'where_am_i', 'where_is', 'calendar_list', 'remind_set', 'remind_list', 'remind_cancel',
                'note_read', 'note_append', 'brain_search', 'brain_read', 'brain_inbox_add', 'handoff', 'handoff_done', 'shop_add', 'system_status', 'speak_aloud',
                'diary_read', 'read_attachment', 'calibration_asked'}
 
@@ -186,6 +187,10 @@ class Toolbox(mcp_extra.ExtraTools):
     def t_ask_question(self, key, a):
         code, r = self.api('POST', '/persona/%s/ask' % key, {'text': str(a.get('text') or ''), **({'buttons': True} if a.get('buttons') else {})})
         return self._out(code, r, 'dry (not sent)' if (r or {}).get('dry') else 'asked, message %s' % (r or {}).get('msg_id'))
+
+    def t_fact_check(self, key, a):
+        code, r = self.api('POST', '/persona/%s/fact_check' % key, {'question': str(a.get('question') or '')}, timeout=40)
+        return self._out(code, r, (r or {}).get('text'))
 
     def t_weather(self, key, a):
         n = max(1, min(7, int(a.get('days') or 3)))

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.15.0] - 2026-12-24
+- New optional option `assistant_facts_token` (task #634). It lets the assistants (Clara, Rob, Claire) ask `current_facts` and nothing else: only `POST /request` with capability `current_facts`, no `model`, text cut to 120 characters, caller fixed to `ih_assistant`. Every other path or capability returns 403. Why: a leaked or buggy assistant must not reach other capabilities.
+
 ## [0.14.0] - 2026-12-19
 - Privacy guard (task #706, stage A of #512). Before a prompt goes to an outside provider (any provider or agent that is not a local model), it is checked for network details (IP, MAC), email addresses, postal addresses, health words, money words and the household words listed in the new option `guard_words`. A hit refuses the call (`error: guard_<reason>`) and nothing leaves the house; the matched text is never logged or returned. It does not count against the provider's health. Local models (`ollama`) are skipped. New options `guard` (default `true`, turn it off with `false`) and `guard_words` (names and other words that must never leave; none are built in).
 - New `POST /ask_many`: one prompt to several named providers in parallel (up to 6), with a timeout. Body `{text, providers: ["groq", "gemini"], capability (default general_qa), context, caller, request_id, timeout_s}`. The reply has every answer under `answers`, and a reason code per provider that did not answer under `errors` (`not_available`, `no_capability`, `timeout`, `guard_*`, or the provider's own code). Shadow mode, STOP, rate limit and the guard apply as for `/request`.

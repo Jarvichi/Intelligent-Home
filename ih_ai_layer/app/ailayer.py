@@ -231,7 +231,7 @@ def load_options(path):
             return max(lo, min(hi, int(o.get(k, d))))
         except (TypeError, ValueError):
             return d
-    return {'api_token': str(o.get('api_token') or '').strip(), 'games_art_token': str(o.get('games_art_token') or '').strip(), 'register_key': str(o.get('register_key') or '').strip(),
+    return {'api_token': str(o.get('api_token') or '').strip(), 'games_art_token': str(o.get('games_art_token') or '').strip(), 'assistant_facts_token': str(o.get('assistant_facts_token') or '').strip(), 'register_key': str(o.get('register_key') or '').strip(),
             'guard': str(o.get('guard', True)).lower() not in ('false', '0', 'no', 'off'), 'guard_words': guard._words(o.get('guard_words')),
             'shadow': bool(o.get('shadow', True)), 'agent_timeout_s': num('agent_timeout_s', 20, 1, 60),
             'rate_per_min': num('rate_per_min', 30, 1, 600), 'max_tries': num('max_tries', 2, 1, 5),
@@ -346,7 +346,7 @@ class Layer:
         return os.path.exists(os.path.join(self.data, STOP_FILE))
 
     def auth_scope(self, header):
-        """Admin token has full API access; the optional Games token can only search game art."""
+        """Admin token has full API access; the optional Games token can only search game art; the optional assistant_facts token can only ask current_facts."""
         import hmac
         value = str(header or '')
         admin = self.opts.get('api_token')
@@ -355,6 +355,9 @@ class Layer:
         games_art = self.opts.get('games_art_token')
         if games_art and hmac.compare_digest(value, 'Bearer ' + games_art):
             return 'games_art'
+        facts = self.opts.get('assistant_facts_token')
+        if facts and hmac.compare_digest(value, 'Bearer ' + facts):
+            return 'assistant_facts'
         return ''
 
     def auth_ok(self, header):
