@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.32.0] - 2026-12-24
+- New game tool `phasmophobia` (task #747): evidence-to-ghost helper. `add <evidence>` / `not <evidence>` narrow the 24 ghosts, `ghosts` lists what still fits, `info <ghost>` shows a ghost's evidence, `clear` starts again. Static table, no API or account; the table is from public guides and not verified in game. Picked evidence is kept per player in /data/phasmophobia.
+
 ## [0.31.0] - 2026-12-24
 - New game tool `two_point_hospital` (task #181): Steam achievements for Two Point Hospital (read from the existing Steam cache, unearned names stay hidden) plus a star checklist (0-3 per hospital) that the player keeps by hand in chat (`stars <hospital> <0-3>`, `remove`, `hospitals`). Stars are not read from the game: it has no player API and no known save parser. No new options.
 
