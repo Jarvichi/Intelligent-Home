@@ -22,11 +22,12 @@ from urllib.parse import urlparse, parse_qs
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
+from ihlib import log as ihlog
 import bus_client, inboxdb, doorbell
 import filequeue
 from filequeue import CONSUMER_RE
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 DATA = os.environ.get('IHI_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
 PORT = int(os.environ.get('IHI_PORT', '8800'))
@@ -263,7 +264,7 @@ def push(mod, manifest, now=None, opener=None, log=print):
         with (opener or urllib.request.urlopen)(r, timeout=5) as x:
             return x.status == 200
     except Exception as e:
-        log('ih push: failed (%s)' % type(e).__name__)
+        ihlog.report(log, 'ih push', e, secrets=ihlog.secret_values(o))
         return False
 
 
@@ -376,7 +377,9 @@ def main():
         started = mod.start()
     except Exception as e:
         mod.error = 'start failed (%s)' % type(e).__name__
-    lg.info('ih_orchestration_inbox %s starting: %s, %d channel key(s), API %s, %s', VERSION, 'SHADOW (queue written, no reactions)' if opts['shadow'] else 'LIVE-CAPABLE (the transport decides)',
+        ihlog.report(lg.info, 'module start', e, secrets=ihlog.secret_values(opts))
+    ihlog.startup(lg.info, 'ih_orchestration_inbox', VERSION, secrets=ihlog.secret_values(opts), module=opts['module'], data=DATA)
+    lg.info('ih_orchestration_inbox %s mode: %s, %d channel key(s), API %s, %s', VERSION, 'SHADOW (queue written, no reactions)' if opts['shadow'] else 'LIVE-CAPABLE (the transport decides)',
             len(opts['channel_keys']), 'on' if opts['api_token'] else 'OFF (no api_token)', 'bus started' if started else 'bus not started: %s' % (mod.bus_reason or mod.error))
     manifest = json.load(open(os.path.join(HERE, 'manifest.json')))
 
@@ -387,7 +390,7 @@ def main():
     def ticker():
         while True:
             try: mod.tick()
-            except Exception as e: lg.info('tick failed (%s)', type(e).__name__)
+            except Exception as e: ihlog.report(lg.info, 'tick', e, secrets=ihlog.secret_values(opts))
             time.sleep(5)
     threading.Thread(target=pusher, daemon=True).start()
     threading.Thread(target=ticker, daemon=True).start()
