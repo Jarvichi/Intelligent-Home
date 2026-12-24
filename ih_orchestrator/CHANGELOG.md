@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.3] - 2026-12-24
+- Watchdog notices about an add-on that stays broken are sent once per outage instead of every cool-down: "restart limit reached", "on the never-restart list" and "restart FAILED". An outage ends when the add-on has passed its checks for an hour (or its watch switch is used). Messages for restarts that happen are unchanged, as are tasks and the incident list. A notice Discord did not accept is tried again after the cool-down.
+
 ## [0.19.2] - 2026-12-23
 - Less wear on the SSD (task #744): traces are now written to disk at most every 5 minutes instead of every 30 seconds. Measured on the Pi: the 1.3 MB traces file was being rewritten 2,880 times a day, about 4 GB/day, and the filesystem adds about 2.8 times that on the real disk. A normal stop or restart still saves first; a crash can lose up to 5 minutes of traces. No behaviour change otherwise. Tested by the existing batch tests.
 
