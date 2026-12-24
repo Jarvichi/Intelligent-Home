@@ -206,6 +206,41 @@ class Tuning:
             pass
         return out
 
+    # ---- settings held by the assistant (task #636): set one dial, or move option levels into the database ----
+    def set_level(self, key, name, value, source='api', now=None):
+        """Store one dial for a persona in the database. value 0..11 (11 = one louder). -> the stored int, or None when name or value is not valid."""
+        if name not in L.NAMES or isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= ELEVEN:
+            return None
+        val = int(round(value))
+        cap = L.CAPS.get(key, {}).get(name)
+        if cap is not None:
+            val = min(val, cap)
+        now = now or self.clock()
+        o = self._get('overrides'); cur = o.setdefault(key, {}).get(name)
+        o[key][name] = val
+        log = o.setdefault('_log', [])
+        log.append({'date': datetime.datetime.fromtimestamp(now).strftime('%Y-%m-%d'), 'persona': key, 'setting': name, 'old': cur, 'new': val, 'source': source})
+        o['_log'] = log[-LOG_KEEP:]
+        self.store.doc_set('overrides', o)
+        return val
+
+    def import_levels(self, values, overwrite=False):
+        """One-time import: values = {persona: {name_level: 0..11}} (the levels the options or the old host file held).
+        Existing database values win unless overwrite. -> {persona: [names written]}."""
+        done = {}
+        if not isinstance(values, dict):
+            return done
+        for key, d in values.items():
+            if not isinstance(key, str) or not KEY_RE.match(key) or not isinstance(d, dict):
+                continue
+            have = self.overrides(key)
+            for name, v in d.items():
+                if name in have and not overwrite:
+                    continue
+                if self.set_level(key, name, v, source='import') is not None:
+                    done.setdefault(key, []).append(name)
+        return done
+
     # ---- one-time import from the Pi's files ----
     def import_files(self, overrides, calibration):
         if isinstance(overrides, dict):

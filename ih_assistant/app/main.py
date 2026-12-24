@@ -1276,6 +1276,36 @@ class Assistant:
     def rng_choice(self, seq):
         return seq[int(self.rng() * len(seq)) % len(seq)]
 
+    def levels_view(self, key):
+        """GET /persona/<key>/levels: the effective levels, which come from the database, and the option levels underneath."""
+        base = self.lv(key)
+        lv, eleven = self.tuning.effective(key, base)
+        return 200, {'ok': True, 'levels': lv, 'database': self.tuning.overrides(key), 'options': dict(base), 'eleven': eleven}
+
+    def levels_set(self, key, body):
+        """POST /persona/<key>/levels {"voice_level": 4, ...}: store dials in the assistant database (0..10, or 11). No restart needed."""
+        if not isinstance(body, dict) or not body:
+            return 400, {'ok': False, 'why': 'send an object like {"voice_level": 4}'}
+        bad = [n for n, v in body.items() if n not in levels.NAMES or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= tuning.ELEVEN]
+        if bad:
+            return 400, {'ok': False, 'why': 'unknown dial or value outside 0..11: ' + ', '.join(sorted(map(str, bad)))}
+        for n, v in body.items():
+            self.tuning.set_level(key, n, v, source='api')
+        return self.levels_view(key)
+
+    def levels_import(self, body):
+        """POST /tuning/import_levels: {"personas": {"<key>": {"voice_level": 4}}, "from_options": true, "overwrite": false}.
+        from_options copies every persona option level that differs from the generic default into the database."""
+        body = body if isinstance(body, dict) else {}
+        vals = {k: dict(v) for k, v in (body.get('personas') or {}).items() if isinstance(v, dict)} if isinstance(body.get('personas'), dict) else {}
+        if body.get('from_options') is True:
+            for k, c in self.cfg.items():
+                diff = {n: c['levels'][n] for n in levels.NAMES if c['levels'].get(n) != levels.GENERIC[n]}
+                if diff:
+                    vals.setdefault(k, {}).update({n: v for n, v in diff.items() if n not in vals.get(k, {})})
+        vals = {k: v for k, v in vals.items() if k in self.cfg}
+        return 200, {'ok': True, 'written': self.tuning.import_levels(vals, body.get('overwrite') is True)}
+
     def behaviour(self, key):
         """The levels (with the chat overrides applied), the prompt block for the persona prompt, and a fresh gif decision (random draw each call)."""
         base = self.lv(key)
@@ -3614,6 +3644,13 @@ def make_handler(app):
                 except ValueError:
                     gb = {}
                 return self._send(*app.gif_verdict_set(parts[1], str((gb or {}).get('verdict', ''))))
+            if method == 'POST' and parts == ['tuning', 'import_levels']:   # task #636: move option levels / host levels into the database
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    lb = json.loads(self.rfile.read(n) or b'{}') if n <= 20000 else {}
+                except ValueError:
+                    lb = {}
+                return self._send(*app.levels_import(lb))
             if method == 'POST' and parts == ['tuning', 'import']:   # one-time copy of persona_levels.json and persona_calibration.json from the Pi
                 try:
                     n = int(self.headers.get('Content-Length') or 0)
@@ -3632,6 +3669,8 @@ def make_handler(app):
                 except ValueError:
                     return self._send(400, {'ok': False, 'why': 'after and limit are numbers'})
                 return self._send(200, {'ok': True, 'events': app.stores[key].read_inbox(after, limit)})
+            if method == 'GET' and act == 'levels' and len(parts) == 3:
+                return self._send(*app.levels_view(key))
             if method == 'GET' and act == 'plan' and len(parts) == 3:
                 return self._send(200, app.plan_view(key))
             if method == 'GET' and act == 'owner_messages' and len(parts) == 3:
@@ -3767,6 +3806,8 @@ def make_handler(app):
                 return self._send(*app.note_write(key, body, 'append'))
             if act == 'note' and len(parts) == 4 and parts[3] == 'import':
                 return self._send(*app.note_write(key, body, 'import'))
+            if act == 'levels' and len(parts) == 3:
+                return self._send(*app.levels_set(key, body))
             if act == 'checkin_offer' and len(parts) == 3:
                 return self._send(*app.checkin_offer(key, body))
             if act == 'plan' and len(parts) == 4 and parts[3] == 'rebuild':
