@@ -1,0 +1,14 @@
+{
+ "verified": false,
+ "source": "Written from general knowledge, 2026-12-18. Stage names only, vague on purpose (no recipes or how-to). Nothing is read from the game.",
+ "items": [
+  {"id": "basics", "alias": "basics", "name": "Overworld basics", "target": 1, "unit": "flag"},
+  {"id": "nether", "alias": "nether", "name": "Nether", "target": 1, "unit": "flag"},
+  {"id": "end", "alias": "end", "name": "The End", "target": 1, "unit": "flag"},
+  {"id": "dragon", "alias": "dragon", "name": "Ender Dragon", "target": 1, "unit": "flag"},
+  {"id": "elytra", "alias": "elytra", "name": "Elytra", "target": 1, "unit": "flag"},
+  {"id": "wither", "alias": "wither", "name": "Wither", "target": 1, "unit": "flag"},
+  {"id": "monument", "alias": "monument", "name": "Ocean monument", "target": 1, "unit": "flag"},
+  {"id": "mansion", "alias": "mansion", "name": "Mansion", "target": 1, "unit": "flag"}
+ ]
+}

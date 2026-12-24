@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.29.0] - 2026-12-24
+- New game tool `minecraft` (Minecraft Launcher, task #701): hand-ticked checklist of eight broad stages plus your own goals and builds (`goal`), ticked in chat. Names are vague on purpose (no recipes). No API exposes Minecraft progress, so nothing is automatic except play time from the Xbox feed; no achievement tracking.
+
 ## [0.27.0] - 2026-12-24
 - New game tool `xcom2` (XCOM 2, task #186): hand-ticked campaign-phase checklist (early, middle, late, final stretch) plus optional counts for soldiers lost and campaign month, ticked in chat. Names are spoiler-free; the list is not verified in game. No automatic campaign tracking (no API, saves stay on the PC). Play time stays automatic from the Steam feed when it covers the player. Achievement names are not shown.
 
