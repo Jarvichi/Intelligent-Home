@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.71.0] - 2026-12-24
+- Threads and forum posts (task 741, part 2). `POST /persona/<key>/thread {"title", "text"}` starts a public thread in the assistants channel and `POST /persona/<key>/forum {"title", "text"}` starts a post in the assistants forum. The target comes only from the new options `assistants_channel_id` and `assistants_forum_id`; a request that names any channel is refused, and an empty option refuses the call. Dry unless the persona is live. These are the only server channels the assistants can post to. Private chat content must not go into them. Tests in `tests/test_thread_forum.py`.
+
 ## [0.70.0] - 2026-12-24
 - Embeds and polls (task 741, part 1). `POST /persona/<key>/embed {"title", "text", "colour", "image"}` sends a rich card and `POST /persona/<key>/poll {"question", "answers" (2-10), "hours" (1-168), "multi"}` sends a Discord poll. Both go only to the persona's own private chat, are dry unless the persona is live, and are checked for length. Threads and forum posts follow in a second change. Tests in `tests/test_embed_poll.py`.
 

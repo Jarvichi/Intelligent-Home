@@ -35,7 +35,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.70.0'
+VERSION = '0.71.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -3295,6 +3295,56 @@ class Assistant:
         auto = {'auto': True} if self._auto_reply(key, body) else {}
         return self._post_own_chat(key, 'poll', len(q) + sum(len(a) for a in ans), {'poll': poll}, auto)
 
+    def _post_shared(self, key, kind, title, text, body):
+        """0.71.0 (task 741 part 2): a thread in the one assistants channel, or a post in the one assistants forum.
+        The target comes ONLY from the add-on options (assistants_channel_id / assistants_forum_id); the caller cannot name a channel.
+        Anything else is refused. Dry unless the persona is live. Visible to the server members who may see those two channels."""
+        opt = 'assistants_channel_id' if kind == 'thread' else 'assistants_forum_id'
+        target = str(self.opts.get(opt) or '').strip()
+        if not target.isdigit():
+            return 409, {'ok': False, 'why': '%s is not set' % opt}
+        for k in ('channel', 'channel_id', 'forum', 'forum_id', 'thread_id'):
+            if k in body:
+                return 400, {'ok': False, 'why': 'the channel cannot be chosen; only the configured one is used'}
+        if not isinstance(title, str) or not title.strip() or len(title) > 100:
+            return 400, {'ok': False, 'why': 'title required (1..100 characters)'}
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            return 400, {'ok': False, 'why': 'text required (1..2000 characters)'}
+        auto = {'auto': True} if self._auto_reply(key, body) else {}
+        st = self.stores[key]
+        if not self.is_live(key):
+            st.log_outbox(dict({'kind': kind, 'chars': len(title) + len(text), 'mode': 'dry'}, **auto))
+            self._count_out(key, 'reply')
+            self.log('persona %s: [DRY] would start %s' % (key, kind))
+            return 200, {'ok': True, 'sent': False, 'dry': True}
+        if key not in self.discord:
+            return 409, {'ok': False, 'why': 'no bot configured'}
+        d = self.discord[key]
+        with self._send_lock(key):
+            try:
+                if kind == 'thread':
+                    t = d.call('POST', '/channels/%s/threads' % target, {'name': title.strip(), 'type': 11, 'auto_archive_duration': 1440})
+                    tid = str(t['id'])
+                    d.call('POST', '/channels/%s/messages' % tid, {'content': text})
+                else:
+                    t = d.call('POST', '/channels/%s/threads' % target, {'name': title.strip(), 'auto_archive_duration': 1440, 'message': {'content': text}})
+                    tid = str(t['id'])
+            except (DiscordError, KeyError, TypeError) as e:
+                ihlog.report(self.log, 'persona %s: %s' % (key, kind), e)
+                return 502, {'ok': False, 'why': 'discord error'}
+        st.log_outbox(dict({'kind': kind, 'chars': len(title) + len(text), 'mode': 'live'}, **auto))
+        self._count_out(key, 'reply')
+        self.log('persona %s: started %s' % (key, kind))
+        return 200, {'ok': True, 'sent': True, 'dry': False, 'thread_id': tid}
+
+    def thread(self, key, body):
+        """POST /persona/<key>/thread {title, text}: a public thread in the assistants channel. Never put private chat content in it."""
+        return self._post_shared(key, 'thread', body.get('title'), body.get('text'), body)
+
+    def forum_post(self, key, body):
+        """POST /persona/<key>/forum {title, text}: a post in the assistants forum. Never put private chat content in it."""
+        return self._post_shared(key, 'forum', body.get('title'), body.get('text'), body)
+
     def handle_click(self, key, info):
         """0.33.0: a button click arrived on the Gateway (its own thread). Answer Discord within 3 s, then queue an event.
         Only the persona's own person counts; anyone else's click is acknowledged and ignored. Nothing is logged but counts."""
@@ -3860,6 +3910,10 @@ def make_handler(app):
                 return self._send(*app.embed(key, body))
             if act == 'poll' and len(parts) == 3:
                 return self._send(*app.poll(key, body))
+            if act == 'thread' and len(parts) == 3:
+                return self._send(*app.thread(key, body))
+            if act == 'forum' and len(parts) == 3:
+                return self._send(*app.forum_post(key, body))
             if act == 'selfdone' and len(parts) == 3:
                 return self._send(*app.selfdone(key, body))
             if act == 'asked' and len(parts) == 3:
