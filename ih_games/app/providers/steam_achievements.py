@@ -154,46 +154,91 @@ def _event_time(epoch, now):
     return now
 
 
-def _is_left_game(title):
-    """Only Sam & Max 103 (The Mole, the Mob and the Meatball) gets the achievements-left note. Widen here."""
-    t = str(title or "").casefold()
-    return "meatball" in t and "mole" in t
+MIN_SESSION_SECONDS = 30 * 60
+MAX_NAMES = 3
 
 
-def left_text(title, schema, known):
-    """One short line: the achievements still locked. Hidden ones are only counted, never named."""
-    names, hidden = [], 0
-    for api_name, info in (schema or {}).items():
-        if api_name in known:
-            continue
-        info = info if isinstance(info, dict) else {}
-        if info.get("hidden"):
-            hidden += 1
-        else:
-            names.append(str(info.get("display_name") or "").strip() or "an achievement")
-    total = len(names) + hidden
-    if total == 0:
-        return f"All achievements in {title} are unlocked."
-    parts = list(names)
+def _global_rates(ctx, appid):
+    """Global unlock rate per achievement (0-100). Needs no key. Empty on any failure."""
+    try:
+        response = _api_json(ctx, "ISteamUserStats", "GetGlobalAchievementPercentagesForApp", "2", {"gameid": appid})
+        rows = (response.get("achievementpercentages") or {}).get("achievements") or []
+        return {str(r["name"]): float(r.get("percent") or 0) for r in rows if isinstance(r, dict) and r.get("name")}
+    except Exception:
+        return {}
+
+
+def _library_minutes(data_dir, player_key, appid):
+    """Play time in minutes from the Steam library import (0 when unknown)."""
+    feed = _load(os.path.join(data_dir, "feeds", f"steam_library_{player_key}.json"), {})
+    for game in feed.get("owned_games") or []:
+        if isinstance(game, dict) and str(game.get("app_id")) == str(appid):
+            try:
+                return max(0, int(game.get("playtime_min") or 0))
+            except (TypeError, ValueError):
+                return 0
+    return 0
+
+
+def _hours_text(minutes):
+    if minutes <= 0:
+        return ""
+    return f"About {minutes / 60:.1f} h played."
+
+
+def left_text(title, schema, known, rates=None, minutes=0):
+    """One short note: how many achievements are left, up to 3 easiest names, hidden ones only counted, plus hours.
+    A game with no achievements gets the hours only."""
+    rates = rates or {}
+    hours = _hours_text(minutes)
+    schema = schema or {}
+    if not schema:
+        return f"{title}: {hours}" if hours else f"{title}: session finished."
+    left = [(k, v if isinstance(v, dict) else {}) for k, v in schema.items() if k not in known]
+    total = len(schema)
+    if not left:
+        return f"All {total} achievements in {title} are unlocked." + (" " + hours if hours else "")
+    shown = [(k, v) for k, v in left if not v.get("hidden")]
+    hidden = len(left) - len(shown)
+    shown.sort(key=lambda kv: -rates.get(kv[0], 0))   # easiest first; the sort is stable when rates are unknown
+    parts = [str(v.get("display_name") or "").strip() or "an achievement" for _, v in shown[:MAX_NAMES]]
+    more = len(shown) - len(parts)
+    if more > 0:
+        parts.append(f"{more} more")
     if hidden:
-        parts.append("1 hidden achievement" if hidden == 1 else f"{hidden} hidden achievements")
-    return f"{title}: {total} achievement{'s' if total != 1 else ''} left: " + ", ".join(parts)
+        parts.append(f"{hidden} hidden")
+    text = f"{title}: {len(left)} of {total} achievements left"
+    if parts:
+        text += ": " + ", ".join(parts)
+    text += "."
+    return text + (" " + hours if hours else "")
 
 
-def _close_session(session, state, feed_path, now_iso):
-    """The game left 'now playing'. If something unlocked during the session, add one achievements_left event."""
+def _close_session(ctx, player, session, state, feed_path, now_iso, now_epoch):
+    """The game left 'now playing'. After a session of 30+ minutes add one achievements_left event
+    (at most one per game per day). Games without achievements get an hours-only note."""
     state.pop("session", None)
-    if not session.get("new") or not _is_left_game(session.get("title")):
+    try:
+        seconds = float(session.get("last") or 0) - float(session.get("started") or 0)
+    except (TypeError, ValueError):
         return
-    app = (state.get("games") or {}).get(str(session.get("appid"))) or {}
-    if not app.get("schema"):
+    appid = str(session.get("appid"))
+    day = now_iso[:10]
+    noted = state.get("noted") if isinstance(state.get("noted"), dict) else {}
+    if seconds < MIN_SESSION_SECONDS or noted.get(appid) == day:
         return
-    text = left_text(session.get("title"), app.get("schema"), set(app.get("known") or []))
+    app = (state.get("games") or {}).get(appid) or {}
+    schema = app.get("schema") or {}
+    rates = _global_rates(ctx, appid) if schema else {}
+    minutes = _library_minutes(ctx.data_dir, player["key"], appid) + int(seconds // 60)
+    text = left_text(session.get("title"), schema, set(app.get("known") or []), rates, minutes)
+    noted[appid] = day
+    state["noted"] = dict(sorted(noted.items(), key=lambda kv: kv[1])[-MAX_GAMES * 4:])
     feed = _load(feed_path, {"events": []})
     events = list(feed.get("events", []))
     events.append({
         "time": now_iso, "kind": "achievements_left", "platform": "steam", "count": 1, "tier": None,
-        "game": session.get("title"), "achievement_id": f"{session.get('appid')}:left:{now_iso}",
+        "game": session.get("title"), "achievement_id": f"{appid}:left:{now_iso}",
         "big": False, "text": text,
     })
     feed.update({"source": NAME, "updated": now_iso, "current": {"now_playing": "", "app_id": ""}, "events": events[-50:]})
@@ -215,11 +260,16 @@ def run(ctx, player, now=None):
     state = _load(state_path, {"games": {}})
     session = state.get("session") if isinstance(state.get("session"), dict) else None
     if session and session.get("appid") != appid_key:
-        _close_session(session, state, feed_path, now_iso)
+        _close_session(ctx, player, session, state, feed_path, now_iso, now_epoch)
         _atomic_write(state_path, state)
         session = None
     if not title or not appid:
         return
+    if session is None:
+        session = {"appid": appid_key, "title": title, "started": now_epoch, "new": []}
+    session["last"] = now_epoch
+    state["session"] = session
+    _atomic_write(state_path, state)
     try:
         steam_id = _steam_id(ctx, api_key, player, state, now_epoch)
     except Exception as exc:
@@ -259,10 +309,8 @@ def run(ctx, player, now=None):
             if display_name:
                 new_names.append((api_name, display_name, unlocktime))
 
-    if new_names and _is_left_game(title or api_title):
-        session = session or {"appid": appid_key, "title": title or api_title, "new": []}
-        session["new"] = list(session["new"]) + [n[0] for n in new_names]
-        state["session"] = session
+    if new_names:
+        session["new"] = list(session.get("new") or []) + [n[0] for n in new_names]
 
     try:
         feed = _load(feed_path, {"events": []})

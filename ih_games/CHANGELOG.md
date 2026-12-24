@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.33.0] - 2026-12-24
+- Achievements-left note for every Steam game (task #746), no per-game code. When a game leaves "now playing" after a session of at least 30 minutes, the Steam provider adds one `achievements_left` event: "N of M achievements left" with up to 3 easiest names (highest global unlock rate, read from Steam without a key; hidden ones only counted) plus hours played (Steam library play time plus this session). Games with no achievements get an hours-only note. At most one note per game per day. Replaces the Sam & Max 103 only rule. Delivery is unchanged (orchestrator: quiet hours, daily limits, dry-run default). Not in this version: Steam update notes for Lost Ark and Nosgoth, and the Drawful 2 game-night line.
+
 ## [0.32.0] - 2026-12-24
 - New game tool `phasmophobia` (task #747): evidence-to-ghost helper. `add <evidence>` / `not <evidence>` narrow the 24 ghosts, `ghosts` lists what still fits, `info <ghost>` shows a ghost's evidence, `clear` starts again. Static table, no API or account; the table is from public guides and not verified in game. Picked evidence is kept per player in /data/phasmophobia.
 
