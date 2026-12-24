@@ -725,6 +725,10 @@ class Engine:
                     hm=self.now().strftime('%H:%M')
                     past=[x['at']+' '+x['text'] for x in plan['steps'] if x['at']<=hm and not x.get('auto')]
                     st0['done']=list(past);st0['told']=list(past);st0['gate_released']=True;st0['resumed']=True
+                    due=lambda m:(datetime.datetime.combine(self.now().date(),datetime.time.fromisoformat(eat))-datetime.timedelta(minutes=m)).strftime('%H:%M')
+                    if hm>=due(plan.get(RK+'minutes',15)):st0['child_sent']=True
+                    for m,_ in plan.get(RK+'nudges',[[10,''],[0,'']]):
+                        if hm>=due(m):st0['nudge%s'%m]=True
                     self.log('resume: %d steps already past at %s are treated as done; plan keeps its times'%(len(past),hm))
                 self.dump('state.json',st0)
                 self.stop_flag=threading.Event();self.thread=threading.Thread(target=self._loop,daemon=True);self.thread.start()
@@ -854,7 +858,11 @@ class Engine:
             if self.ts() - st.get('done_rows', {}).get(str(row), 0) < 90:
                 self.log(f'+5 ignored: row {row} was just done'); return {'ok': False, 'why': 'just done'}
             r = shift_step(p, self._row_key(row), minutes, self.now())
-            if r: self.log(f'delayed {r[0]} -> {r[1]}: {r[2]}')
+            if r:
+                self.log(f'delayed {r[0]} -> {r[1]}: {r[2]}')
+                fired = st.get('oven_fired', [])
+                if r[0] + ' ' + r[2] in fired:   # moved after its oven action ran: announce again, never start the oven again
+                    fired.append(r[1] + ' ' + r[2]); self.dump('state.json', st)
             p['steps'].sort(key=lambda s: s['at'])
             self.dump('plan.json', p, indent=1)
             return {'ok': bool(r), 'moved': r}

@@ -101,6 +101,10 @@ class ClashPoster:
         if res.get('errors') and not (res.get('days') or []):
             self.log('clash post: no data (%s)' % '; '.join(map(str, res['errors'])))
             return 'failed'
+        missing = [str(x) for x in res.get('errors') or [] if not str(x).startswith('timezone ')]
+        if missing and not res.get('clashes'):
+            self.log('clash post: calendar data missing (%s), no all-clear sent' % '; '.join(missing))
+            return 'failed'
         text = message(res, self.st.opts.get('clash_post_owner') or '')
         if not self.st.opts.get('clash_post_live'):
             self.log('clash post DRY, would send %d chars' % len(text))
@@ -128,8 +132,10 @@ class ClashPoster:
 class PlanPublisher:
     """Publishes the week plan as an HA sensor (state ok/down, attributes mon..sun and source), like the old ih_plan.py sensor.
     Off when option plan_publish_entity is empty. NEVER set it to the id the command_line sensor still uses: retire that one first."""
+    REFRESH_S = 600    # a state set over REST is lost when HA Core restarts, so post it again now and then
+
     def __init__(self, store, now=time.time, log=None):
-        self.st, self.log, self.last = store, log or store.log, None
+        self.st, self.now, self.log, self.last, self.sent_at = store, now, log or store.log, None, 0
 
     def entity(self):
         return str(self.st.opts.get('plan_publish_entity') or '').strip()
@@ -148,7 +154,7 @@ class PlanPublisher:
         if not ent or not self.st.opts.get('ha_token'):
             return 'off'
         p = self.payload()
-        if p == self.last:
+        if p == self.last and self.now() - self.sent_at < self.REFRESH_S:
             return 'same'
         from ihlib.ha import HA
         try:
@@ -156,7 +162,7 @@ class PlanPublisher:
         except Exception as e:
             self.log('plan sensor publish failed ' + type(e).__name__)
             return 'failed'
-        self.last = p
+        self.last, self.sent_at = p, self.now()
         return 'published'
 
     def start(self, interval=60):

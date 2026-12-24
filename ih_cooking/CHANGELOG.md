@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.1] - 2026-12-24
+- Sunday clash post: if a calendar could not be read and no clash was found, nothing is posted (it is retried) instead of "No meal clashes this week".
+- +5 / -5 on an oven step that was already announced no longer sends the oven action a second time.
+- Resuming a cook does not repeat the "food in 15 minutes" message or nudges whose time has passed.
+- The plan sensor is posted again every 10 minutes, so it comes back after a Home Assistant restart.
+
 ## [0.13.0] - 2026-12-21
 - **Cooking page redesign** (task #632): three tabs, Plan / Recipes / Shopping. Plan: seven day cards with the full meal name; tap a day for a picker (Leftovers, Takeaway, Eating out, Freestyle, Clear day, recipe search and tiles) instead of dropdowns; Save week, Reload, Fill usual week, Save as usual week and a "Next: shopping" link. Shopping: weekly staples switches, Preview list and Add to shopping list. Recipes tab unchanged. Phone shows a list, wide screens a week grid. Page only; no API, option or safety change (editing still needs plan editing on, shopping adds stay dry-run until live, 2-hour hold unchanged).
 
