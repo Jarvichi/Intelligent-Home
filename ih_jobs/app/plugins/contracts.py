@@ -138,3 +138,24 @@ def run(ctx):
         ctx.publish(s['publish_entity'], str(len(rows)), {'rows': rows, 'md': md(rows), 'unit_of_measurement': 'contracts',
                                                         'icon': 'mdi:file-document-clock', 'friendly_name': 'Contracts'})
     return True
+
+
+def http_data(folder, settings, now, rest, query):
+    """GET /plugin/contracts (0.56.0) -> (code, obj): the rows and markdown table the sensor carries, computed for today from <data>/contracts/contracts.json.
+    {"count": n, "rows": [...], "md": "..."}. Read-only: nothing is written and nothing is sent."""
+    if rest:
+        return 404, {'ok': False, 'why': 'not found'}
+    import json
+    import os
+    try:
+        with open(os.path.join(folder, 'contracts.json')) as f:
+            rows_in = json.load(f)
+    except (OSError, ValueError):
+        rows_in = None
+    if not isinstance(rows_in, list) or not rows_in:
+        return 404, {'ok': False, 'why': 'no contracts'}
+    try:
+        rows = load(rows_in, now.date())
+    except (KeyError, ValueError, TypeError):
+        return 500, {'ok': False, 'why': 'contracts file is not valid'}
+    return 200, {'count': len(rows), 'rows': rows, 'md': md(rows)}

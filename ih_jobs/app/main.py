@@ -405,6 +405,7 @@ def make_handler(mod):
 
         def _plugin_files(self, p):
             """Shared by GET/POST /plugin/<name>/(files|file/<f>|import). Returns (name, rest) after auth + plugin check, or None when already answered."""
+            p = p.split('?')[0].rstrip('/')
             parts = p.split('/')   # ['', 'plugin', name, ...]
             tok = mod.opts.get('files_token') or ''
             if not tok:
@@ -412,7 +413,7 @@ def make_handler(mod):
             if not hmac.compare_digest(('Bearer ' + tok).encode(), (self.headers.get('Authorization') or '').encode()):
                 self._reply(401, {'ok': False, 'why': 'unauthorized'}); return None
             names = mod.plugins.mods if mod.plugins else pluginhost.discover()
-            if len(parts) < 4 or parts[2] not in names:
+            if len(parts) < 3 or parts[2] not in names:
                 self._reply(404, {'ok': False, 'why': 'unknown plugin'}); return None
             return parts[2], parts[3:]
 
@@ -424,7 +425,19 @@ def make_handler(mod):
             if r is None:
                 return
             name, rest = r; d = os.path.join(DATA, name)
-            if rest == ['files']:
+            if rest[:1] == ['data'] or rest == []:   # 0.56.0: GET /plugin/<name> (or /data): the plugin's data as JSON, for readers that used its sensor
+                fn = getattr(self._plugin_mod(name), 'http_data', None)
+                if fn is None:
+                    self._reply(404, {'ok': False, 'why': 'no data view'}); return
+                from urllib.parse import parse_qs
+                q = {k: v[0] for k, v in parse_qs(self.path.partition('?')[2]).items()}
+                st = mod.plugins.settings(name)[0] if mod.plugins else dict(self._plugin_mod(name).DEFAULTS)
+                try:
+                    code, obj = fn(d, st, mod.plugins.clock() if mod.plugins else __import__('datetime').datetime.now(), rest[1:], q)
+                except Exception as e:
+                    mod.log('data view failed: %s' % type(e).__name__); code, obj = 500, {'ok': False, 'why': 'failed'}
+                self._reply(code, obj)
+            elif rest == ['files']:
                 fl = {f: os.path.getsize(os.path.join(d, f)) for f in sorted(os.listdir(d)) if FNAME_RE.match(f) and os.path.isfile(os.path.join(d, f))} if os.path.isdir(d) else {}
                 self._reply(200, {'files': fl})
             elif rest == ['overrides']:   # 0.19.0: a person's answers (bus deck types) from the add-on's own database

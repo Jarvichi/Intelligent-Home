@@ -363,6 +363,8 @@ Both plugins must use the same `media_out`, `share_out` and `skip_name_regex` va
 
 **Read playlists (0.51.0).** A plugin that defines `http_playlists(folder, rest, query)` answers `GET /plugin/<name>/playlists...` (same `files_token` rules). For `apple_music`: `GET /plugin/apple_music/playlists` gives `{"playlists": [{"name", "songs", "updated"}]}`; `GET /plugin/apple_music/playlists/<name>?offset=0&limit=50` (name URL-encoded, max 200 characters; limit max 500) gives `{"name", "total", "tracks": [[title, artist]]}`. Unknown playlist: 404. Read-only: it never creates the database and never logs names.
 
+**Read plugin data (0.56.0).** `GET /plugin/<name>` (or `/plugin/<name>/data`) with the same `files_token` returns the plugin's data as JSON, for plugins that define `http_data`. `birthdays_feed`: `{"upcoming": "Name|days;...", "week7": ["Name|days"], "items": [{n, d, k, age, full, fam}], "count": n}`. `contracts`: `{"count", "rows", "md"}`. Read-only. 404 for a plugin without a data view, 503 when the brain people folder is missing.
+
 **Run a plugin now (0.10.1).** `POST /plugin/<name>/run` with the same `files_token` runs a configured timer plugin (`daily` or `every`) at once, in its current mode, and answers `{"ok", "plugin", "mode"}`. Service plugins (their own thread) answer 409, as does a plugin that is not configured.
 
 ##### Plugin `mail_inbox` (0.10.0)

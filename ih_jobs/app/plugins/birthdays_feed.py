@@ -120,3 +120,17 @@ def run(ctx):
     if s['publish_kindle']:
         ctx.publish(s['publish_kindle'], str(len(its)), {'items': its, 'icon': 'mdi:cake-variant', 'friendly_name': 'Kindle birthdays'})
     return True
+
+
+def http_data(folder, settings, now, rest, query):
+    """GET /plugin/birthdays_feed (0.56.0) -> (code, obj): the same data the two sensors carry, read straight from the brain people notes.
+    {"upcoming": 'Name|days;...' (14-day Kindle view), "week7": ['Name|days', ...], "items": [{n,d,k,age,full,fam}], "count": n}. Read-only."""
+    if rest:
+        return 404, {'ok': False, 'why': 'not found'}
+    brain = settings.get('folder') or DEFAULTS['folder']
+    if not os.path.isdir(os.path.join(brain, 'people')):
+        return 503, {'ok': False, 'why': 'brain people folder not found'}
+    found = scan(brain)
+    today = now.date()
+    its = items(found, today, 8)
+    return 200, {'upcoming': upcoming_state(found, today), 'week7': lines(found, today, 7), 'items': its, 'count': len(its)}
