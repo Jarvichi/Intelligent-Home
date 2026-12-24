@@ -9,7 +9,7 @@
 - `never_restart` (default: core, supervisor, this add-on, ih_orchestrator, Mosquitto) gets a task only. Entries match the slug without its repository prefix. Add-ons with a running job must be put on this list by hand: the watchdog cannot see jobs.
 - At failure it saves the last 80 log lines (secrets, addresses, MACs and e-mail removed) with the probe result and the action.
 - It files ONE high task per add-on (source `ih_addon_watchdog`); repeats become comments. Needs the Tasks add-on token (`tasks_token`).
-- Media check (LIVE only, once per 30 min per player): plays a silent clip on each `media_players` entity and expects `playing` within 10 s. If not, it reloads that player's config entry and retries once. An error or timeout from the player counts as a failed check. Uses `/media/ih_watchdog/silence.wav`, made on first use.
+- Media check (LIVE only, once per 30 min per player): plays a silent clip on each `media_players` entity and expects `playing` within 10 s. If not, it reloads that player's config entry and retries once. An error or timeout from the player counts as a failed check. While it keeps failing, reloads back off (1 h, doubling, at most 24 h apart); the message goes out only on the first failure (at most one a day per player) and an open task is reused. Uses `/media/ih_watchdog/silence.wav`, made on first use.
 - `/healthz` on port 8851 feeds the Supervisor watchdog.
 
 ## Discord Claude session (task #658)

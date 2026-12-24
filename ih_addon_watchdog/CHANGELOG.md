@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.4.1] - 2026-12-24
-- Fix: a media check that raised (the player service returned an error or timed out) stopped the whole cycle before the Discord session check, on every cycle. It now counts as a failed check (reload, retry, one incident and message, at most once per 30 minutes per player). A failed reload or task filing is logged and does not stop the cycle. The three checks (add-ons, media, Discord session) now run independently. Tested with fakes; not tested on the live add-on.
+- Fix: a media check that raised (the player service returned an error or timed out) stopped the whole cycle before the Discord session check, on every cycle. It now counts as a failed check. A player that keeps failing (error or not) gets one incident, message and task: the message is sent only on the first failure (at most one a day per player), an open task is reused, and reloads back off (1 h, doubling, at most 24 h apart) until a check works first time. A failed reload or task filing is logged and does not stop the cycle. The three checks (add-ons, media, Discord session) now run independently. Tested with fakes; not tested on the live add-on.
 
 ## [0.4.0] - 2026-12-21
 - No household names built in (task #629). The fixed per-person bot options (`token_*`) are replaced by one list option `dm_bots` (entries `name`, `token`, optional `label`, `key`). The old `token_<name>` options are still read as a token fallback if a `dm_bots` entry has no token. Messages say "owner" instead of a first name. **Live install: add your DM bots to `dm_bots` (name = the part after the colon in `claude_dm_chats`, label = what the alert should call it, key = the persona runner's key).** Without it, DM chats of non-house bots are skipped. Tests added for the new option.

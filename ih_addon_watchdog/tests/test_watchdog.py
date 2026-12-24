@@ -218,6 +218,56 @@ class T(unittest.TestCase):
         self.assertEqual(self.wd.media_cycle(), [])
         self.assertEqual(len(self.notes), 2)
 
+    def media_for(self, hours):
+        """Run the media check every minute for that many simulated hours."""
+        for _ in range(int(hours * 60)):
+            self.wd.media_cycle(); self.now[0] += 60
+
+    def counts(self):
+        incidents = self.db.query("SELECT COUNT(*) FROM incidents WHERE slug LIKE 'media.%'")[0][0]
+        return len(self.tasks.added), len(self.notes), incidents, self.media.reloaded
+
+    def test_media_always_failing_for_24h(self):
+        for probe in (self.boom, lambda e: False):
+            self.setUp()
+            self.media.play_probe = probe
+            self.media_for(24)
+            self.assertEqual(self.counts(), (1, 1, 1, 5))   # reloads at 0, 1, 3, 7 and 15 h
+            self.media_for(48)
+            self.assertEqual(self.counts(), (1, 1, 1, 7))   # then at 31 h and at most once a day
+
+    def test_media_new_failure_reuses_open_task(self):
+        self.media.play_probe = lambda e: False
+        self.media_for(1)
+        self.media.play_probe = lambda e: True
+        self.media_for(30)
+        self.media.play_probe = lambda e: False
+        self.media_for(1)
+        self.assertEqual((len(self.tasks.added), len(self.tasks.comments), len(self.notes)), (1, 1, 2))
+        self.media.play_probe = lambda e: True
+        self.media_for(30)
+        self.tasks.open = False
+        self.media.play_probe = lambda e: False
+        self.media_for(1)
+        self.assertEqual(len(self.tasks.added), 2)
+
+    def test_media_flapping_is_limited(self):
+        seen = [0]                       # works only on the probe straight after a reload
+        def flap(e):
+            ok, seen[0] = self.media.reloaded > seen[0], self.media.reloaded
+            return ok
+        self.media.play_probe = flap
+        self.media_for(24)
+        self.assertEqual(self.counts(), (1, 1, 1, 5))   # broken between reloads: one task
+
+    def test_media_task_filing_is_retried(self):
+        add, self.tasks.add = self.tasks.add, self.boom
+        self.media.play_probe = lambda e: False
+        self.media_for(1)
+        self.tasks.add = add
+        self.media_for(3)
+        self.assertEqual((len(self.tasks.added), len(self.notes)), (1, 1))
+
     def test_one_failing_check_does_not_block_the_others(self):
         import main
         ran = []
