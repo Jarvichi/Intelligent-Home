@@ -27,7 +27,7 @@ import bus_client, inboxdb, doorbell
 import filequeue
 from filequeue import CONSUMER_RE
 
-VERSION = '0.4.1'
+VERSION = '0.4.2'
 DATA = os.environ.get('IHI_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
 PORT = int(os.environ.get('IHI_PORT', '8800'))

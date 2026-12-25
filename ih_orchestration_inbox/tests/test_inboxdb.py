@@ -243,6 +243,44 @@ class Degraded(Base):
         self.assertEqual((s.cursor('w'), s.cursor('z')), (1, 2))
         self.assertFalse(os.path.exists(self.p('degraded', 'queue')))
 
+    def outage(self, n):
+        fq = filequeue.Queue(self.p('degraded'), 7, self.clock)   # a new outage writes the same file names again
+        fq.add(rec(n)); fq.ack('z', 1)
+
+    def test_every_later_outage_is_imported_too(self):
+        for n in (1, 2, 3):
+            self.outage(n)
+            s = self.store()
+            self.assertEqual([m['msg_id'] for m in s.read(0)], ['m%d' % i for i in range(1, n + 1)])
+            s.close()
+
+    def test_record_left_by_an_older_version_does_not_block_a_later_outage(self):
+        self.outage(1)
+        s = self.store()
+        s.db.con.execute('INSERT OR REPLACE INTO ih_legacy_import VALUES(?, ?, 1, ?)',   # what 0.4.1 left behind
+                         (self.p('degraded', 'queue', 'q-000000000001.jsonl'), 'callable', '2026-11-12T06:00:00Z'))
+        s.close()
+        self.outage(2)
+        self.assertEqual([m['msg_id'] for m in self.store().read(0)], ['m1', 'm2'])
+
+    def test_crash_between_import_and_move_does_not_repeat_an_event(self):
+        event = rec(1, msg_id='', kind='note', source='x', ref='')
+        fq = filequeue.Queue(self.p('degraded'), 7, self.clock)
+        fq.add(event)
+        path = self.p('degraded', 'queue', 'q-000000000001.jsonl')
+        os.utime(path, (START - 5, START - 5))                                   # written before the import
+        real = ihdb.move_to_trash
+        ihdb.move_to_trash = lambda *a, **k: (_ for _ in ()).throw(SystemExit('killed'))
+        try:
+            s = inboxdb.InboxStore(self.d, 7, clock=self.clock, log=self.logs.append)
+            with self.assertRaises(BaseException):
+                s._call(s._open)
+            s.close()
+        finally:
+            ihdb.move_to_trash = real
+        self.assertEqual(len(self.store().read(0)), 1)
+        self.assertFalse(os.path.exists(path))
+
     def test_runtime_write_failure_falls_back_to_files(self):
         s = self.store()
         s.add(rec(1))
