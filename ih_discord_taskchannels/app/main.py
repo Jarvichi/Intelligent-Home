@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ih_discord_taskchannels 0.1.1: one private Discord channel per task, as a signed bus MODULE of the ih_discord transport (S6 of the split).
+"""ih_discord_taskchannels: one private Discord channel per task, as a signed bus MODULE of the ih_discord transport (S6 of the split).
 GENERIC: every detail (category keys, template name, retention days, channel keys) comes from the add-on options, none from code.
 It never holds a Discord token or a channel number. It receives `in` events for ONE channel key (default `tasks`, a catch-all claim) and creates, moves,
 re-topics and deletes channels through the transport's ADMIN ops (create_channel, move_channel, set_topic, delete_channel, list_channels). The transport
@@ -11,7 +11,7 @@ Commands (typed by an allowed user in the commands channel key):
   list                                        tracked task channels
   help
 A daily cleanup deletes channels that have been done for more than `cleanup_days` (default 30). It only asks to delete channels THIS module created
-(the transport refuses anything else). The goal text is never stored here; names and dates are (/data/state.json).
+(the transport refuses anything else). The goal text is never stored here; names, dates and the done summary are (/data/ih.db, see taskstore.py).
 SHADOW (option, default true): every op is sent with dry=true and logged '[DRY] would ...'; nothing is created and no state is recorded.
 /data/STOP_LIVE forces the same at once. The transport can also stop admin ops alone with /data/STOP_ADMIN (or _<module>).
 PUSH EVENTS (option `push_events`, default false; 0.2.0): the module also claims the key of every open task channel it created. When an allowed user
@@ -24,9 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
-import bus_client, events
+import bus_client, events, taskstore
 
-VERSION = '0.2.3'
+VERSION = '0.3.0'
 DATA = os.environ.get('IHT_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
 PORT = int(os.environ.get('IHT_PORT', '8797'))
@@ -42,6 +42,8 @@ NAME_PREFIX = 'task-'
 SLUG_MAX = 30
 HELP = ("**Task channels**\n`new <name> | <goal>` creates a private channel for the task (the goal becomes its topic)\n"
         "`done <name> | <summary>` moves it to Done\n`reopen <name>` moves it back\n`list` shows the task channels")
+
+STORE_DOWN = "Task channel storage has a problem, so nothing was changed. See the add-on log."
 
 
 def _text(v):
@@ -117,6 +119,7 @@ class Module:
         self.task_claims = set()         # task channel keys claimed for push events
         self.task_in = 0
         self.slug_max = max(1, min(SLUG_MAX, 60 - len(opts['module']) - 1))
+        self.store = None
         self.load_state()
 
     # ---- mode ----
@@ -129,37 +132,18 @@ class Module:
             self.client.dry = d
         return d
 
-    # ---- state (names and dates only; never the goal text) ----
-    def state_path(self): return os.path.join(self.data, 'state.json')
-
+    # ---- state (names, dates and the done summary; never the goal text): in ih.db ----
     def save_state(self):
-        try:
-            tmp = self.state_path() + '.tmp'
-            with open(tmp, 'w') as fh:
-                json.dump({'tasks': self.tasks, 'last_cleanup': self.last_cleanup}, fh)
-            os.replace(tmp, self.state_path())
-        except OSError:
-            self.lg.info('state not saved')
+        with self.lock:
+            self.store.save(self.tasks, self.last_cleanup)
 
     def load_state(self):
-        try:
-            d = json.load(open(self.state_path()))
-        except (OSError, ValueError):
-            return
-        t = d.get('tasks')
-        self.tasks = {k: v for k, v in (t or {}).items() if isinstance(v, dict) and v.get('key')} if isinstance(t, dict) else {}
-        try:
-            self.last_cleanup = float(d.get('last_cleanup') or 0)
-        except (TypeError, ValueError):
-            self.last_cleanup = 0.0
+        self.store = self.store or taskstore.TaskStore(self.data, log=self.lg.info)
+        self.tasks, self.last_cleanup = self.store.load()
 
-    def log_deleted(self, slug_, t):
-        try:
-            with open(os.path.join(self.data, 'cleanup_log.jsonl'), 'a') as f:   # name and dates only
-                f.write(json.dumps({'at': int(self.clock()), 'task': t.get('name', '')[:100], 'key': t.get('key'), 'created': t.get('created'), 'done': t.get('moved'),
-                                    'summary': (t.get('summary') or '')[:200]}) + '\n')
-        except OSError:
-            pass
+    def log_deleted(self, slug_, t):   # name, dates and summary only
+        self.store.log_deleted({'at': int(self.clock()), 'task': t.get('name', '')[:100], 'key': t.get('key'), 'created': t.get('created'),
+                                'done': t.get('moved'), 'summary': (t.get('summary') or '')[:200]})
 
     # ---- bus ops (each logs '[DRY] would ...' when dry, then sends; the transport also forces dry for a shadow grant) ----
     def _do(self, desc, fn):
@@ -275,6 +259,8 @@ class Module:
     def command(self, text, mid=None):
         word, _, rest = text.partition(' ')
         w = word.lower().rstrip(':')
+        if w in ('new', 'done', 'reopen', 'list') and not self.store.ok:
+            return STORE_DOWN
         if w == 'new':
             return self.cmd_new(rest.strip())
         if w == 'done':
@@ -416,7 +402,7 @@ class Module:
     def tick(self):
         """About every 5 s: one-off sync after start, then the daily cleanup."""
         with self.lock:
-            if self.client is None or not self.client.started:
+            if self.client is None or not self.client.started or not self.store.ok:
                 return
             now = self.clock()
             self.apply_mode()
@@ -444,7 +430,8 @@ class Module:
                                 'in': self.task_in, 'last': self.events.last},
                 'last_cleanup_s': None if not self.last_cleanup else int(now - self.last_cleanup),
                 'last_in_s': None if self.last_in is None else int(now - self.last_in),
-                'would_total': self.ring.would, 'last_would': list(self.ring.would_lines)[-10:]}
+                'would_total': self.ring.would, 'last_would': list(self.ring.would_lines)[-10:],
+                'db': self.store.status()}
 
 
 def push(mod, manifest, now=None, opener=None, log=print):
@@ -456,9 +443,10 @@ def push(mod, manifest, now=None, opener=None, log=print):
     st = mod.status()
     body = json.dumps({'source': o['module'], 'manifests': [manifest],
                        'status': [{'name': o['module'], 'probed_at': now,
-                                   'checks': [{'type': 'http', 'ok': st['healthy'] and st['bus']['active'],
-                                               'detail': '%s, bus %s, %d open, %d would-do' % ('shadow' if st['shadow'] else 'live', 'up' if st['bus']['connected'] else 'down',
-                                                                                              st['tasks']['open'], st['would_total'])}]}]}).encode()
+                                   'checks': [{'type': 'http', 'ok': st['healthy'] and st['bus']['active'] and not st['db']['degraded'],
+                                               'detail': '%s, bus %s, %d open, %d would-do%s' % ('shadow' if st['shadow'] else 'live', 'up' if st['bus']['connected'] else 'down',
+                                                                                              st['tasks']['open'], st['would_total'],
+                                                                                              ', STORAGE PROBLEM' if st['db']['degraded'] else '')}]}]}).encode()
     try:
         r = urllib.request.Request(o['ingest_url'] + '/ingest', data=body, method='POST',
                                    headers={'Authorization': 'Bearer ' + o['ingest_token'], 'Content-Type': 'application/json'})
@@ -517,6 +505,7 @@ def main():
             time.sleep(5)
     threading.Thread(target=pusher, daemon=True).start()
     threading.Thread(target=ticker, daemon=True).start()
+    threading.Thread(target=mod.store.upkeep_forever, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(mod)).serve_forever()
 
 
