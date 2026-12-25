@@ -11,6 +11,8 @@ itself (never below 0). State and the last 10 events live in the plugin state ('
 Settings (JSON in plugins[].settings), defaults in brackets:
   forecast_entity (sensor.battery_forecast)  swap_log_entity (sensor.battery_swap_log)  forecast_hours (6)  lookback_days (150)
   jump (30)  hold_s (540)  stock_prefix (input_number.battery_stock_)  skip_entities (sensor.kindle_battery, sensor.glanceclock_battery)
+  skip_platforms (cardata, bmw_connected_drive, polestar_api): integrations whose battery sensors are cars, not gadget batteries; never
+                        forecast or alerted (a parked car's "charge at end of trip" sat at 36% and was DMed as a battery to change).
   device_battery_types ({}: HA device id -> battery text for one device, e.g. {"<device id>": "recharge the battery pack"}; the old script had one)
 ALERT: with `alert_user_id` set, one Discord DM per battery when its change-by date is within `alert_days` (21) days or it is at or under `alert_pct` (25) %.
 It is sent once; the battery is armed again when it is no longer due (a new battery). Settings alert_user_id (''= off), alert_token_option (discord_token).
@@ -25,6 +27,7 @@ SCHEDULE = {'kind': 'every', 'minutes': 5}
 DEFAULTS = {'forecast_entity': 'sensor.battery_forecast', 'swap_log_entity': 'sensor.battery_swap_log', 'forecast_hours': 6, 'lookback_days': 150,
             'jump': 30.0, 'hold_s': 540, 'stock_prefix': 'input_number.battery_stock_',
             'skip_entities': ['sensor.kindle_battery', 'sensor.glanceclock_battery'], 'device_battery_types': {},
+            'skip_platforms': ['cardata', 'bmw_connected_drive', 'polestar_api'],
             'alert_user_id': '', 'alert_token_option': 'discord_token', 'alert_days': 21, 'alert_pct': 25.0}
 
 _LAST = {'ts': 0, 'fc': None}   # when the forecast last ran in this process, and its result
@@ -110,7 +113,7 @@ def drop_outs(history, now):
     return solo
 
 
-def forecast(days_by_id, states, entities, devices, areas, solo, now, tz, skip=(), dev_types=None):
+def forecast(days_by_id, states, entities, devices, areas, solo, now, tz, skip=(), dev_types=None, skip_platforms=()):
     """The forecast dict. states = {entity_id: state text}; entities/devices/areas = registry lists; now = unix seconds."""
     ent = {e['entity_id']: e for e in entities or []}
     dev = {d['id']: d for d in devices or []}
@@ -125,6 +128,8 @@ def forecast(days_by_id, states, entities, devices, areas, solo, now, tz, skip=(
                 cut = i
         seg = pts[cut:]
         en = ent.get(sid, {})
+        if en.get('platform') in skip_platforms:
+            continue
         dv = dev.get(en.get('device_id'), {})
         floor = FLOOR_MODEL.get(dv.get('model_id') or '', FLOOR_MODEL.get(dv.get('model') or '', FLOOR))
         res = {'d': None, 'r': None, 'e': None, 'c': None}
@@ -232,7 +237,7 @@ def run_forecast(ctx, all_states):
         except Exception as e:
             ctx.log('history for %s failed (%s)' % (eid, type(e).__name__))
     solo = drop_outs(hist, now)
-    out = forecast(day_series(stats), states, ents, devs, areas, solo, now, ctx.now.tzinfo, s['skip_entities'], s['device_battery_types'])
+    out = forecast(day_series(stats), states, ents, devs, areas, solo, now, ctx.now.tzinfo, s['skip_entities'], s['device_battery_types'], s['skip_platforms'])
     _LAST['ts'], _LAST['fc'] = now, out   # in memory: a start-up always forecasts; dry mode saves nothing to disk
     if not ctx.dry:
         ctx.state.save('forecast', out)

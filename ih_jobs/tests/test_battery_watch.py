@@ -259,6 +259,12 @@ class RunIt(unittest.TestCase):
         self.assertEqual((p['states/sensor.battery_swap_log']['state'], rows[0]['dev']), ('1', 'Valve'))
         self.assertEqual(ha.ws_calls, 1)                        # forecast only once inside 6 h
 
+    def test_forecast_skips_car_platforms(self):
+        ents = [{'entity_id': 'sensor.car_battery', 'platform': 'cardata'}]
+        series = {'sensor.car_battery': {d: [36.0] for d in range(3)}}
+        out = B.forecast(series, {'sensor.car_battery': '36'}, ents, [], [], {}, T, UTC, skip_platforms=B.DEFAULTS['skip_platforms'])
+        self.assertEqual(out, {})
+
     def test_forecast_again_after_6h(self):
         ha = FakeHA()
         B.run(Ctx(ha, True, self.tmp))
