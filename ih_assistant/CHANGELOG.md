@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.74.1] - 2026-12-25
+- `speak_aloud` can use `clara_screen`, Clara's own screen with a speaker (task 760, Waveshare ESP32-S3 AMOLED board on ESPHome). Needs the matching `clara_screen=media_player.clara_screen_speaker` entry in ih_speaker's `speakers`; ih_speaker's permissions still decide who may use it. Tested with the existing tests.
+
 ## [0.74.0] - 2026-12-25
 - A journal of a persona's own (task 761): new tools `journal_add` and `journal_read` (kinds noticing, poem, changed my mind, other), stored in the add-on database (table `journal`, schema 4). Each persona reads only its own. Not for Hearth. Secrets are refused; 2000 characters, 10 entries a day.
 - New read-only "Clara's journal" section on the add-on page (that journal only). The page also picks up the current shared IH tokens and navigation script.
