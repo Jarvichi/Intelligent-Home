@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.57.0] - 2026-12-24
+- `github_issues`: only import issues from listed authors. New setting `allowed_authors` (list, or names separated by commas/spaces; case-insensitive; default: the owner part of `repo`). Other issues get no task, comment or label; the log shows how many were skipped. Tested with a fake GitHub and Tasks server; not tested on the live add-on.
+
 ## [0.56.0] - 2026-12-24
 - Read endpoint for plugin data (task #749, part of #733): `GET /plugin/<name>` (also `/plugin/<name>/data`) with `Authorization: Bearer <files_token>` returns the plugin's data as JSON when the plugin has a data view. Two plugins have one: `birthdays_feed` gives `{upcoming, week7, items, count}` (the same values as `sensor.upcoming_birthdays` and `sensor.kindle_birthdays`, including the `week7` list) and `contracts` gives `{count, rows, md}` (as `sensor.contracts`, computed for today from the add-on's own contracts file). Read-only: nothing is written, sent or published. Plugins without a data view answer 404; no people folder 503; no contracts file 404. Existing routes are unchanged. Lets readers (Kindle display, wall card, daily status) drop the HA sensors. Tested with a fake brain folder and fake contracts over a real local HTTP server (auth 401/403, both views, errors, read-only); not tested against the live add-on.
 
