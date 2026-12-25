@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.76.0] - 2026-12-25
+- Clara sees jobs through (task #762). New tools `job_raise`, `job_list`, `job_status`, `job_comment` and `job_remind` use IH Tasks (0.21.0) with its limited token (new options `tasks_url`, `tasks_token`; empty token = off). She cannot approve anything. A job she raised that has not moved for 3 days gets one nudge (several are put in one), then nothing until it moves. Live only, not in quiet hours.
+
 ## [0.75.1] - 2026-12-25
 - Spoken chat (task 760): `POST /voice/ask {persona, text, device}` (api token) puts a `voice` event in the persona's inbox and waits up to 60 s for the new MCP tool `voice_reply(voice_id, text)`; the answer comes back in the HTTP reply so Home Assistant can speak it on the screen. A late answer is refused and the persona is told to use its chat instead; the caller then gets a short "I will send it in our chat" line. Clara only for now. The persona is told that anyone in the room may hear the answer, so nothing private is said aloud. Waiting slots live in memory only. Tested with fakes (answer, timeout and late reply, wrong persona, one answer only, rendering); not tested end to end.
 

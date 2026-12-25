@@ -4,6 +4,7 @@
 API on IHT_PORT (bearer token; an empty token refuses everything except /healthz):
   api_token    -> the caller is a worker (or, with "actor": "check", an automated check). It can never act as the owner.
   owner_token  -> the caller is the owner (approve, reject, answer, reopen, import).
+  clara_token  -> limited (requester.py): only GET/POST /mine, GET /mine/<n>, POST /mine/<n>/comment and /remind, on tasks it raised itself.
   GET  /healthz (open)   GET /status   GET /board[?all=1]   GET /tasks?stage=a,b&needs_input=1&waiting=owner&q=text   GET /tasks/<n>   GET /tasks/<n>/history   GET /tasks/<n>/detail (dashboard drill-down text)
   GET  /dayplan (today's rows + jobs_today count, read only; the same data the day plan sensor publishes)   GET  /labels (labels in use, with counts)   GET  /legacy?kind=todo_uid&value=...
   POST /tasks {title, description?, due?, priority? (high|normal|low), labels? (list of words), raised_by? (default: the caller; 'claude' for a worker or check),
@@ -45,10 +46,11 @@ import mirror as MIRROR
 import reminders as RMD
 import brokerlookup as BL
 import model as M
+import requester as REQ
 from ihlib import log as ihlog
 from store import TaskStore
 
-VERSION = '0.20.0'
+VERSION = '0.21.0'
 SECRETS = []     # secret option values, set in main(); scrubbed from every failure line
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
@@ -114,7 +116,10 @@ def load_options(path=None):
     api, owner = text('api_token'), text('owner_token')
     if owner and owner == api:
         owner = ''     # one token for both would let a worker approve its own plan
-    return {'api_token': api, 'owner_token': owner, 'mirror': text('mirror', 'off') if text('mirror', 'off') in ('off', 'dry', 'live') else 'off',
+    clara = text('clara_token')
+    if clara and clara in (api, owner):
+        clara = ''     # a shared token would give the assistant more than the limited access
+    return {'api_token': api, 'owner_token': owner, 'clara_token': clara, 'mirror': text('mirror', 'off') if text('mirror', 'off') in ('off', 'dry', 'live') else 'off',
             'mirror_entity': text('mirror_entity'), 'mirror_minutes': minutes,
             'dayplan': text('dayplan', 'off') if text('dayplan', 'off') in ('off', 'dry', 'live') else 'off', 'dayplan_entity': text('dayplan_entity'),
             'dayplan_minutes': _minutes(o.get('dayplan_minutes'), 15),
@@ -331,6 +336,8 @@ def make_api_handler(store, status, tokens, plan=None):
             return 'owner'
         if t['api_token'] and hmac.compare_digest(given, t['api_token'].encode()):
             return 'agent'
+        if t.get('clara_token') and hmac.compare_digest(given, t['clara_token'].encode()):
+            return 'requester'
         return None
 
     class H(Base):
@@ -341,6 +348,8 @@ def make_api_handler(store, status, tokens, plan=None):
             role = role_of(self)
             if not role:
                 return self._send(401, {'error': 'unauthorized'})
+            if role == 'requester':      # never reaches the general routes
+                return self._run(lambda: REQ.dispatch(store, 'GET', u.path, None))
             self._run(lambda: dispatch(store, status, 'GET', u.path, u.query, None, role, plan=plan))
 
         def do_POST(self):
@@ -348,6 +357,8 @@ def make_api_handler(store, status, tokens, plan=None):
             role = role_of(self)
             if not role:
                 return self._send(401, {'error': 'unauthorized'})
+            if role == 'requester':
+                return self._run(lambda: REQ.dispatch(store, 'POST', u.path, self._body()))
             self._run(lambda: dispatch(store, status, 'POST', u.path, u.query, self._body(), role))
     return H
 

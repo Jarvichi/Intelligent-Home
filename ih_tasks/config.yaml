@@ -1,5 +1,5 @@
 name: "Intelligent Home - Tasks"
-version: "0.20.0"
+version: "0.21.0"
 slug: ih_tasks
 image: "ghcr.io/jarvichi/{arch}-ih_tasks"
 description: "One list of tasks with clear stages (To do, Planning, Approved, Implementing, Verifying, Done, Closed with a reason). A worker writes the plan; only the owner approves it. Questions are a flag on the task, answers carry on the same task, and every change is kept in the task's history. Own database, token-protected local API, board page. Changes nothing outside itself unless the to-do list mirror is turned on."
@@ -19,10 +19,11 @@ homeassistant_api: true
 ports:
   8818/tcp: 8818
 ports_description:
-  8818/tcp: "Tasks API (bearer api_token or owner_token); /healthz is open"
+  8818/tcp: "Tasks API (bearer api_token, owner_token or the limited clara_token); /healthz is open"
 options:
   api_token: ""
   owner_token: ""
+  clara_token: ""
   mirror: "off"
   mirror_entity: ""
   mirror_minutes: 5
@@ -41,6 +42,7 @@ options:
 schema:
   api_token: password
   owner_token: password?
+  clara_token: password?
   mirror: list(off|dry|live)
   mirror_entity: str?
   mirror_minutes: int(1,120)

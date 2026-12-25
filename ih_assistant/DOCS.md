@@ -240,6 +240,10 @@ Tools: `recall` (`words`, `from`, `to`, `around`, `limit`), `promise_add` (`who`
 
 Privacy: not encrypted at rest (the same as the inbox file), included in the nightly snapshots and add-on backups. Forgetting deletes from the database at once; older snapshots and backups keep a copy until they age out, and the inbox file and the private chat note are not changed by it. Messages that look like a password, token or key are replaced by a marker. Message text is never logged.
 
+## Seeing jobs through (0.76.0)
+
+Options `tasks_url` and `tasks_token`. The token is the same text as `clara_token` in Intelligent Home - Tasks. Empty = off. Clara only: `job_raise`, `job_list`, `job_status`, `job_comment`, `job_remind`. She can ask for an approval (by raising a task) but cannot give one. A task she raised with no movement for 3 days gets one nudge, then nothing until it moves; live only, never in quiet hours.
+
 ## Special days (0.26.0)
 
 Uses the existing `dates` option. For the persona's own person (name or first-name match) the add-on queues a `self_prompt` event (`source: special_day`, not silent) with `prompt_id` `special_day_ahead` (3 days before), `special_day_morning` (the persona sends one personal greeting) or `special_day_after`. A `dates` line with kind `anniversary` (`MM-DD|Name|anniversary`) is an anniversary; every other kind is a birthday. Once per date, never in quiet hours. On the day `GET /persona/<key>/behaviour` returns `special_day: true` and one extra line in `prompt`.
