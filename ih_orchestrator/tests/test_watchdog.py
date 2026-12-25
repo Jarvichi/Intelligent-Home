@@ -110,6 +110,38 @@ class T(unittest.TestCase):
         self.assertEqual(len(self.f.restarted), 3)   # never more than 3 in the hour window while it keeps failing
         self.assertTrue(any('escalated' in r[0] for r in self.db.query('SELECT action FROM incidents')))
 
+    def test_broken_addon_says_escalated_once_per_outage(self):
+        self.started(); self.http['ok'] = False
+        self.run_cycles(180)                                   # three hours broken
+        self.assertEqual(sum('escalated' in n for n in self.notes), 1)
+        self.assertGreater(len(self.f.restarted), 3)           # restarts carry on each hour, and are still announced
+        self.assertEqual(sum('restarted (' in n and 'not ' not in n for n in self.notes), len(self.f.restarted))
+
+    def test_never_restart_and_failed_restart_said_once_per_outage(self):
+        self.started('ih_never'); self.http['ok'] = False
+        self.run_cycles(180)
+        self.assertEqual(len(self.notes), 1)
+        del self.notes[:]; self.cat.clear(); self.inst.clear(); self.started()
+        self.wd.restart = lambda s: (409, {'error': 'busy'})
+        self.run_cycles(180)
+        self.assertEqual(len(self.notes), 1)
+        self.assertIn('restart FAILED', self.notes[0])
+
+    def test_notice_comes_back_only_after_an_hour_of_health(self):
+        self.started('ih_never'); self.http['ok'] = False; self.run_cycles(3)
+        self.http['ok'] = True; self.run_cycles(5)             # a short recovery is the same outage
+        self.http['ok'] = False; self.run_cycles(20)
+        self.assertEqual(len(self.notes), 1)
+        self.http['ok'] = True; self.run_cycles(62)
+        self.http['ok'] = False; self.run_cycles(3)
+        self.assertEqual(len(self.notes), 2)
+
+    def test_notice_that_was_not_sent_is_tried_again(self):
+        sent = []
+        self.wd.notify = lambda text: sent.append(text) or False
+        self.started('ih_never'); self.http['ok'] = False; self.run_cycles(25)
+        self.assertEqual(len(sent), 3)
+
     def test_never_restart_list_gets_task_only(self):
         self.started('ih_never'); self.http['ok'] = False; self.run_cycles(3)
         self.assertEqual(self.f.restarted, [])

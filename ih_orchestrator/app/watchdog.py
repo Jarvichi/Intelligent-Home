@@ -20,6 +20,7 @@ DEFAULTS = {'watchdog_enabled': True, 'watchdog_mode': 'dry', 'watchdog_interval
             'watchdog_cooldown_minutes': 10, 'watchdog_max_restarts_per_hour': 3, 'watchdog_never_restart': [], 'watchdog_http_timeout': 5,
             'tasks_url': '', 'tasks_token': '', 'discord_bot_token': '', 'discord_channel_id': '',
             'media_probe_enabled': False, 'media_players': [], 'media_probe_clip': ''}
+OUTAGE_OVER_SECONDS = 3600   # an add-on that passed its checks this long has recovered: the next failure is announced again
 MIGRATIONS = [
     (1, 'CREATE TABLE incidents(id INTEGER PRIMARY KEY, at REAL NOT NULL, slug TEXT NOT NULL, name TEXT, probe TEXT, action TEXT, dry INTEGER, task INTEGER, excerpt TEXT)'),
     (2, 'CREATE TABLE restarts(id INTEGER PRIMARY KEY, at REAL NOT NULL, slug TEXT NOT NULL)'),
@@ -115,6 +116,7 @@ class Watchdog:
             raise ValueError('not an IH add-on')
         s = self.st(short)
         s['enabled'] = bool(enabled)
+        s.pop('told', None)
         self.save(short, s)
         self.health[short]['enabled'] = s['enabled']
 
@@ -167,6 +169,10 @@ class Watchdog:
             s['fails'] += 1
         elif state == 'OK':
             s['fails'] = 0               # UNKNOWN (Supervisor unreadable) neither counts nor resets
+            if s.get('told') and self.clock() - s.setdefault('ok_since', self.clock()) >= OUTAGE_OVER_SECONDS:
+                del s['told'], s['ok_since']
+        if state != 'OK':
+            s.pop('ok_since', None)
         row = {'slug': short, 'name': name, 'state': state, 'addon_state': astate, 'probe': text, 'checks': res['checks'], 'last_probe': self.clock(),
                'enabled': s.get('enabled', True), 'restarts_today': self.restarts_today(full), 'fails': s['fails'], 'last_action': s.get('last_action_text', '')}
         if state == 'FAIL' and s['fails'] >= opts['watchdog_failed_probes'] and s.get('enabled', True):
@@ -206,10 +212,19 @@ class Watchdog:
         self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
                         (now, full, name, text, action, 0 if live else 1, task, logs))
         row['action'] = action
-        if action == 'restarted' or action.startswith('restart FAILED') or 'escalated' in action:
+        if action == 'restarted':
             self.notify('Add-on watchdog: %s - %s (%s)' % (name, action, text))
+        elif action.startswith('restart FAILED'):
+            self.notify_once(s, 'failed', 'Add-on watchdog: %s - %s (%s)' % (name, action, text))
+        elif 'escalated' in action:
+            self.notify_once(s, 'limit', 'Add-on watchdog: %s - %s (%s)' % (name, action, text))
         elif action.startswith('not restarted'):
-            self.notify('Add-on watchdog: %s is failing and is on the never-restart list (%s). Task filed.' % (name, text))
+            self.notify_once(s, 'never', 'Add-on watchdog: %s is failing and is on the never-restart list (%s). Task filed.' % (name, text))
+
+    def notify_once(self, s, kind, message):
+        """One notice of this kind per outage (they used to repeat every cool-down with no end). A notice that was not sent is tried again."""
+        if kind not in s.get('told', []) and self.notify(message) is not False:
+            s['told'] = s.get('told', []) + [kind]
 
     def file_task(self, full, name, text, action, logs, s, live):
         tag = '' if live else '[DRY] '
@@ -304,6 +319,7 @@ class Tasks:
 
 def discord_notifier(get_opts):
     def notify(text):
+        """-> True when Discord accepted the message."""
         o = get_opts()
         if o['discord_bot_token'] and o['discord_channel_id']:
             try:
@@ -312,8 +328,10 @@ def discord_notifier(get_opts):
                                            headers={'Authorization': 'Bot ' + o['discord_bot_token'], 'Content-Type': 'application/json',
                                                     'User-Agent': 'DiscordBot (ih_orchestrator, 0.16)'})
                 urllib.request.urlopen(r, timeout=15).read()
+                return True
             except Exception:
                 pass
+        return False
     return notify
 
 
