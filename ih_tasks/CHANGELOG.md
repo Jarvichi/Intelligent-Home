@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.21.1] - 2026-12-25
+- Clara's daily limit for raising tasks is 7 (was 3). Plan approval is unchanged.
+
 ## [0.21.0] - 2026-12-25
 - Limited access for one assistant (task #762): new option `clara_token` (empty = off). With it Clara can only raise a task (3 a day, always recorded as raised by `clara`), list and read the tasks she raised, comment on them, and put a reminder on one that is still in To do. It cannot approve, answer, reject, move, edit, close, merge, relate or import, and other tasks look as if they do not exist.
 

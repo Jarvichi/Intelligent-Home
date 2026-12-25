@@ -8,7 +8,7 @@ import model as M
 
 NAME = 'clara'               # raised_by is always this, whatever the body says
 PREFIX = 'Clara: '           # her comments and reminder notes carry this
-DAILY_MAX = 3                # new tasks a day (UTC day)
+DAILY_MAX = 7                # new tasks a day (UTC day)
 MINE = re.compile(r'/mine/(\d{1,9})(?:/(comment|remind))?')
 SUMMARY = ('id', 'title', 'stage', 'stage_label', 'waiting_on', 'needs_input', 'blocked_by', 'priority', 'due', 'pr', 'created_at', 'closed_reason')
 DETAIL = SUMMARY + ('description', 'plan', 'closed_detail')

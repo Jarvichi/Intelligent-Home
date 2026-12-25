@@ -35,7 +35,7 @@ Rules the add-on enforces (a request that breaks one is refused):
 | Worker | The API with `api_token` | Create, write the plan, start, hand over to Verifying, ask, comment, close with a reason, attach results |
 | Check | The API with `api_token` and `"actor": "check"` | Finish Verifying with a result, or send it back with a reason |
 
-A fourth, much smaller caller is the assistant Clara, with `clara_token`: `GET /mine`, `POST /mine {title, description?, due?, priority?, labels?}`, `GET /mine/<n>`, `POST /mine/<n>/comment {text}`, `POST /mine/<n>/remind {date, note?}`. Only tasks she raised; 3 new tasks a day; a reminder only while the task is in To do (it closes the task until the date, then it returns at high priority). Every other request is refused, so she can ask for an approval (by raising a task) but never give one. A `clara_token` equal to another token is ignored.
+A fourth, much smaller caller is the assistant Clara, with `clara_token`: `GET /mine`, `POST /mine {title, description?, due?, priority?, labels?}`, `GET /mine/<n>`, `POST /mine/<n>/comment {text}`, `POST /mine/<n>/remind {date, note?}`. Only tasks she raised; 7 new tasks a day; a reminder only while the task is in To do (it closes the task until the date, then it returns at high priority). Every other request is refused, so she can ask for an approval (by raising a task) but never give one. A `clara_token` equal to another token is ignored.
 
 The `api_token` can never act as the owner. If both tokens are set to the same text, the owner token is ignored.
 
