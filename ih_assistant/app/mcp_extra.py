@@ -3,7 +3,7 @@
 handoff (to the Claude inbox), shop_add (Home Assistant shopping list), system_status (orchestrator health), phone_lookup (Clara only, public
 search), send_email (ih_email, per-person switch in the options), speak_aloud (a house speaker). Each keeps the limits the host script had.
 Mixed into mcp_toolbox.Toolbox; the tool declarations are EXTRA_TOOLS."""
-import datetime, json, re, urllib.error, urllib.parse, urllib.request
+import datetime, json, os, re, urllib.error, urllib.parse, urllib.request
 
 S = {'type': 'string'}
 
@@ -40,6 +40,7 @@ VOICE_CATALOG = [   # name, Piper voice id configured in ih_speaker, quality, wh
     ('yoru', 'yoru', 'medium', 'game-character style voice'),
 ]   # add a voice here once ih_speaker has its file and a voices entry
 SAMPLES_PER_HOUR = 4
+STYLE_DIALS = ('emoji_level', 'gif_level', 'humour_level', 'formality_level', 'verbosity_level', 'banter_level', 'funny_level', 'sarcastic_level', 'warm_level', 'blunt_level')   # not check-ins, reminders or voice
 SAMPLE_TEXT = 'Hi, this is how I would sound. Do you like this voice?'
 PERSON = {'clara': 'Andrew', 'rob': 'Rob', 'claire': 'Claire'}
 SPEAKERS = ('kitchen', 'bedroom', 'snug', 'dining_room')
@@ -75,6 +76,19 @@ EXTRA_TOOLS = [
      _obj({'voice': S}, ['voice'])),
     ('read_attachment', 'Read a file or screenshot the person sent (msg_id from the message, n = file number from 0). Images come back as pictures.',
      _obj({'msg_id': S, 'n': {'type': 'integer'}}, ['msg_id'])),
+    ('selfdone', 'Close a private prompt (call this last, once). prompt_id = the id in the prompt line. outcome = one short line with no private details, or "nothing needed".',
+     _obj({'prompt_id': S, 'action': {'type': 'string', 'enum': ['none', 'setting', 'memory', 'message', 'identity', 'other']}, 'outcome': S}, ['prompt_id'])),
+    ('suggestion_save', 'Record a film, album or game you suggested, or the answer to an earlier one, so it is never asked twice. date = release date.',
+     _obj({'kind': {'type': 'string', 'enum': ['film', 'album', 'game']}, 'title': S, 'creator': S, 'date': S, 'answer': {'type': 'string', 'enum': ['yes', 'no', 'later', 'liked', 'disliked']}}, ['kind', 'title'])),
+    ('taste_save', "Save what your person likes or dislikes under a short key such as film:sci-fi. verdict clear removes it.",
+     _obj({'key': S, 'verdict': {'type': 'string', 'enum': ['liked', 'disliked', 'clear']}}, ['key', 'verdict'])),
+    ('style_read', 'Your style settings (0 to 10).', _obj({})),
+    ('style_step', 'ONLY during a private prompt: move ONE style setting one step up or down.',
+     _obj({'setting': S, 'direction': {'type': 'string', 'enum': ['up', 'down']}}, ['setting', 'direction'])),
+    ('set_nickname', 'ONLY during a private prompt: change your own server nickname (at most 32 characters). At most one change a month.',
+     _obj({'nickname': S}, ['nickname'])),
+    ('set_picture', 'ONLY during a private prompt: change your profile picture to a file from the approved folder. Call with no file to list the files. At most one change a month.',
+     _obj({'file': S})),
 ]
 ALLOWED = {'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON)}
 
@@ -402,3 +416,57 @@ class ExtraTools:
         self.app.adb.write_doc('toolbox', 'voice_choice', doc)
         self.app.log('persona %s: voice set to %s' % (key, name))
         return 'saved: your voice notes and what you say on the house speakers now use %s' % name, False
+
+    # ---- private maintenance prompts (task #118): the persona's way to act on a prompt and close it ----
+    def _saved(self, key, route, a, fields, ok_text):
+        code, r = self.api('POST', '/persona/%s/%s' % (key, route), {f: a[f] for f in fields if a.get(f) not in (None, '')})
+        return self._out(code, r, ok_text)
+
+    def t_selfdone(self, key, a):
+        return self._saved(key, 'selfdone', a, ('prompt_id', 'action', 'outcome'), 'closed')
+
+    def t_suggestion_save(self, key, a):
+        return self._saved(key, 'asked', a, ('kind', 'title', 'creator', 'date', 'answer'), None)
+
+    def t_taste_save(self, key, a):
+        return self._saved(key, 'taste', a, ('key', 'verdict'), 'saved')
+
+    def t_style_read(self, key, a):
+        code, r = self.api('GET', '/persona/%s/levels' % key)
+        return self._out(code, r, json.dumps({n: v for n, v in ((r or {}).get('levels') or {}).items() if n in STYLE_DIALS}))
+
+    def t_style_step(self, key, a):
+        name, way = str(a.get('setting') or ''), a.get('direction')
+        if not self.app.self_open(key):
+            return 'refused: only during a private prompt', True
+        if name not in STYLE_DIALS or way not in ('up', 'down'):
+            return 'setting is one of %s; direction is up or down' % ', '.join(STYLE_DIALS), True
+        code, r = self.api('GET', '/persona/%s/levels' % key)
+        now = ((r or {}).get('levels') or {}).get(name)
+        if code != 200 or not isinstance(now, (int, float)):
+            return 'could not read your settings', True
+        if (way == 'up' and now >= 10) or (way == 'down' and now <= 0):
+            return '%s is already at %s' % (name, now), True
+        new = now + (1 if way == 'up' else -1)
+        code, r = self.api('POST', '/persona/%s/levels' % key, {name: new})
+        return self._out(code, r, '%s is now %s' % (name, new))
+
+    def t_set_nickname(self, key, a):
+        if not self.app.self_open(key):
+            return 'refused: only during a private prompt', True
+        nick = str(a.get('nickname') or '').strip()
+        if not nick:
+            return 'nickname is required', True
+        return self._saved(key, 'identity', {'nickname': nick}, ('nickname',), None)
+
+    def t_set_picture(self, key, a):
+        name = str(a.get('file') or '').strip()
+        if not name:
+            try:
+                files = sorted(f for f in os.listdir(os.environ.get('IHP_AVATARS', '/data/avatars')) if f.lower().endswith(('.png', '.jpg', '.jpeg')))
+            except OSError:
+                files = []
+            return ('approved pictures: ' + ', '.join(files) if files else 'there are no approved pictures, so keep the one you have'), False
+        if not self.app.self_open(key):
+            return 'refused: only during a private prompt', True
+        return self._saved(key, 'identity', {'avatar_file': name}, ('avatar_file',), None)
