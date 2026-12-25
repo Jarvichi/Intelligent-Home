@@ -4,6 +4,7 @@ Polls Bungie at most every destiny_poll_s (default 900) however often it is call
 import datetime, json, os, tempfile, urllib.request
 import data_client
 from zoneinfo import ZoneInfo
+import store
 
 NAME = "destiny"
 BASE = "https://www.bungie.net/Platform"
@@ -34,18 +35,11 @@ QUIET_MIN = 30
 
 
 def _write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    store.save(path, data)
 
 
 def _load(path, default):
-    try:
-        return json.load(open(path))
-    except (OSError, ValueError):
-        return default
+    return store.load(path, default)
 
 
 def _api(ctx, key, path):

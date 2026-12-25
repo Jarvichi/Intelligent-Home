@@ -4,6 +4,7 @@ the first player's assistant and one IH Tasks item (shows as a Kindle TO DO row)
 'Already alerted' lives in ih.db (ihlib KV) keyed by the expiry value + state: a restart never repeats, a new date re-arms."""
 import datetime
 import os
+import store
 
 WARN_HOURS = 12
 CHECK_EVERY_S = 900
@@ -43,8 +44,7 @@ def check(value, now=None):
 
 
 def _kv(data_dir):
-    from ihlib import db
-    return db.KV(db.open_db(os.path.join(data_dir, "ih.db")), "npsso")
+    return store.kv(data_dir, "npsso")
 
 
 def run(value, ctx, kv, notify, make_task, now=None):

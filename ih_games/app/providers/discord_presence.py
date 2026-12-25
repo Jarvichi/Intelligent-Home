@@ -4,6 +4,7 @@ Players opt in with `discord_user_id`; no id, no feed. current.now_playing is th
 import datetime, json, os
 
 from providers import steam_presence as S
+import store
 
 NAME = "discord_presence"
 MIN_MIN = 20
@@ -11,9 +12,8 @@ MIN_MIN = 20
 
 def _current(ctx, pkey):
     """The listener's file: (game or None, ok). A missing file means the listener has not seen the person yet: change nothing."""
-    try:
-        d = json.load(open(os.path.join(ctx.data_dir, "presence_%s.json" % pkey)))
-    except (OSError, ValueError):
+    d = store.load(os.path.join(ctx.data_dir, "presence_%s.json" % pkey))
+    if d is None:
         return None, False
     g = d.get("game")
     return (g if isinstance(g, str) and g else None), True

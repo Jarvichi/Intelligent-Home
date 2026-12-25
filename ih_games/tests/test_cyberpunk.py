@@ -3,6 +3,7 @@ progress hook, card stat, API route."""
 import collections, json, os, re, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 import card_stat  # noqa: E402
 import main  # noqa: E402
 from tools import ToolCtx, all_tools  # noqa: E402
@@ -255,7 +256,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual([(g["id"], g["done"], g["total"]) for g in d["groups"]],
                          [("base", 0, 226), ("phantom_liberty", 0, 51), ("patch", 0, 4)])
         self.assertFalse(any(q["done"] for g in d["groups"] for q in g["quests"]))
-        self.assertFalse(os.path.exists(C.state_path(self.tc, PLAYER)))
+        self.assertFalse(STORE.exists(C.state_path(self.tc, PLAYER)))
 
     def test_done_undone_roundtrip_by_id_and_name(self):
         self.assertTrue(self.run_cmd("done", MAIN_ID).startswith("Marked done: %s." % MAIN_NAME))
@@ -407,7 +408,7 @@ class ApiTests(unittest.TestCase):
         code, obj = self.mod.api("GET", "/library", {"player": PLAYER}, None)
         stat = next(g for g in obj["games"] if g["id"] == gid)["card_stat"]
         self.assertEqual((stat["kind"], stat["done"], stat["total"]), (card_stat.KIND_QUESTS, 1, TOTAL))
-        self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "cyberpunk", "state_%s.json" % PLAYER)))
+        self.assertTrue(STORE.exists(os.path.join(self.tmp.name, "cyberpunk", "state_%s.json" % PLAYER)))
 
     def test_ui_component_file_registers_the_same_name(self):
         path = os.path.join(os.path.dirname(C.QUESTS_FILE), "..", "ui", "games", C.UI_COMPONENT + ".js")

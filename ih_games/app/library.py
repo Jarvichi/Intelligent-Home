@@ -2,6 +2,7 @@
 Entry: id, title, platform, first_seen, last_seen, playtime_min (or None), source, tools[], hidden, manual, todo.
 Generic code: player keys, display names and titles all come from options or the user."""
 import datetime, json, os, re, tempfile, threading
+import store
 
 PLATFORM_BY_FEED = {"psn_trophies": "psn", "xbox_gamerscore": "xbox", "steam_presence": "steam", "discord_presence": "pc", "steam_achievements": "steam", "steam_library": "steam", "destiny": None, "psn_trophy_titles": "psn"}
 DESTINY_PLATFORM = {1: "xbox", 2: "psn", 3: "steam", 5: "stadia"}
@@ -57,12 +58,8 @@ class Library:
 
     # storage
     def _load(self):
-        try:
-            with open(self.path) as fh:
-                d = json.load(fh)
-            return d if isinstance(d.get("entries"), dict) else {"entries": {}}
-        except (OSError, ValueError, AttributeError):
-            return {"entries": {}}
+        d = store.load(self.path, {})
+        return d if isinstance(d, dict) and isinstance(d.get("entries"), dict) else {"entries": {}}
 
     def resolve_player(self, who):
         w = norm(who)
@@ -137,7 +134,7 @@ class Library:
             e["manual"], e["hidden"] = True, False
             if tools:
                 e["tools"] = sorted(set(e["tools"]) | {str(t) for t in tools})
-            _atomic(self.path, d)
+            store.save(self.path, d)
             return dict(e)
 
     def hide(self, player, ref, hidden=True):
@@ -151,7 +148,7 @@ class Library:
             if e is None:
                 return None
             e["hidden"] = bool(hidden)
-            _atomic(self.path, d)
+            store.save(self.path, d)
             return dict(e)
 
     def mark_todo(self, player, gid):
@@ -160,7 +157,7 @@ class Library:
             e = d["entries"].get(player, {}).get(gid)
             if e:
                 e["todo"] = True
-                _atomic(self.path, d)
+                store.save(self.path, d)
 
     def set_research(self, player, gid, task_id, next_recheck=None):
         """Record the IH Tasks task that researches this game (and when to look again)."""
@@ -173,7 +170,7 @@ class Library:
                 e["rechecks"] = int(e.get("rechecks") or 0)
                 if next_recheck:
                     e["next_recheck"] = str(next_recheck)
-                _atomic(self.path, d)
+                store.save(self.path, d)
 
     def bump_recheck(self, player, gid, next_recheck):
         with _LOCK:
@@ -182,7 +179,7 @@ class Library:
             if e:
                 e["rechecks"] = int(e.get("rechecks") or 0) + 1
                 e["next_recheck"] = str(next_recheck) if next_recheck else None
-                _atomic(self.path, d)
+                store.save(self.path, d)
 
     def research_entries(self):
         """(player, entry) for every game that has a research task."""
@@ -203,17 +200,14 @@ class Library:
                     e["task"] = None
                     cleared.append(e["title"])
             if cleared:
-                _atomic(self.path, d)
+                store.save(self.path, d)
         return sorted(cleared)
 
     def refresh(self):
         """Rebuild from the feeds in /data/feeds. Adds and updates, never removes or unhides."""
         now = self._now()
         fdir = os.path.join(self.dir, "feeds")
-        try:
-            names = sorted(os.listdir(fdir))
-        except OSError:
-            names = []
+        names = store.names(self.dir, "feeds")
         with _LOCK:
             d = self._load()
             for p in self.players:
@@ -225,13 +219,12 @@ class Library:
             self._clean_existing(d)
             for p in self.players:
                 self._psn_playtime(d, p["key"])
-            _atomic(self.path, d)
+            store.save(self.path, d)
 
     def _psn_playtime(self, d, pk):
         """Copy play time tracked from PSN play sessions into playtime_min. A play time reported by a platform is kept."""
         try:
-            with open(os.path.join(self.dir, PLAYTIME_FILE % pk)) as fh:
-                pt = json.load(fh)
+            pt = store.load(os.path.join(self.dir, PLAYTIME_FILE % pk), {})
             games = {norm(clean_title(g)): t for g, t in pt.get("games", {}).items()}
         except (OSError, ValueError, AttributeError):
             return
@@ -264,10 +257,8 @@ class Library:
             ents.pop(gid, None)
 
     def _from_feed(self, d, pk, src, path, now):
-        try:
-            with open(path) as fh:
-                f = json.load(fh)
-        except (OSError, ValueError):
+        f = store.load(path)
+        if f is None:
             return
         cur = f.get("current") or {}
         upd = f.get("updated") or _iso(now)

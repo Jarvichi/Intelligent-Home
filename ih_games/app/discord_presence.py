@@ -12,6 +12,7 @@ that into sessions and the now-playing state. Pure parts (extract_game, Presence
 import datetime, json, os, tempfile, threading
 
 import dgateway_base as G
+import store
 
 INTENT_GUILDS = 1 << 0
 INTENT_GUILD_PRESENCES = 1 << 8
@@ -53,11 +54,7 @@ class PresenceSession(G.Session):
 
 
 def _write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    with os.fdopen(fd, 'w') as f:
-        json.dump(data, f)
-    os.replace(tmp, path)
+    store.save(path, data)
 
 
 class Tracker:

@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 from providers import destiny as D  # noqa: E402
 
 UTC = datetime.timezone.utc
@@ -91,7 +92,7 @@ class Tests(unittest.TestCase):
             text = open(note).read()
             self.assertIn("Hunter: Power 500", text)
             self.assertTrue(text.startswith("hi\n"))
-            feed = json.load(open(os.path.join(d, "feeds", "destiny_p1.json")))
+            feed = STORE.load(os.path.join(d, "feeds", "destiny_p1.json"))
             resets = [e for e in feed["events"] if e["kind"] == "reset"]
             self.assertEqual(len(resets), 1)
             self.assertIn("18:00", resets[0]["text"])   # BST: 17:00 UTC

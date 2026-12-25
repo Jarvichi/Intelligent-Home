@@ -1,6 +1,7 @@
 """psn_trophy_titles provider, library import (no duplicates, no to-dos, hidden stays hidden), trophy text. No network."""
 import datetime, enum, json, os, sys, tempfile, types, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import store as STORE
 import library as L, played, trophies
 from providers import psn_trophy_titles as P
 
@@ -71,7 +72,7 @@ class Base(unittest.TestCase):
         else: sys.modules.pop("psnawp_api", None)
 
     def feed(self):
-        return json.load(open(os.path.join(self.d, "feeds", "psn_trophy_titles_player_a.json")))
+        return STORE.load(os.path.join(self.d, "feeds", "psn_trophy_titles_player_a.json"))
 
 
 class ProviderTest(Base):
@@ -92,7 +93,7 @@ class ProviderTest(Base):
     def test_no_credentials_does_nothing(self):
         P.run(Ctx(self.d, token=""), PLAYER)
         P.run(Ctx(self.d), {"key": "player_a"})
-        self.assertEqual(CALLS, []); self.assertFalse(os.path.exists(os.path.join(self.d, "feeds")))
+        self.assertEqual(CALLS, []); self.assertEqual(STORE.names(self.d, "feeds"), [])
 
     def test_failure_logs_type_only_and_retries_later(self):
         class Boom(FakeClient):
@@ -100,20 +101,20 @@ class ProviderTest(Base):
         sys.modules["psnawp_api"].PSNAWP = Boom
         c = Ctx(self.d); P.run(c, PLAYER)
         self.assertEqual(c.logs, ["psn_trophy_titles: lookup failed for player_a (RuntimeError)"])
-        self.assertFalse(os.path.exists(os.path.join(self.d, "feeds", "psn_trophy_titles_player_a.json")))
+        self.assertFalse(STORE.exists(os.path.join(self.d, "feeds", "psn_trophy_titles_player_a.json")))
         P.run(c, PLAYER); self.assertEqual(len(c.logs), 1)   # not retried straight away
 
     def test_failure_keeps_feed_and_remembers_last_good_refresh(self):
         P.run(Ctx(self.d), PLAYER)
         good = self.feed(); sp = os.path.join(self.d, "state_psn_trophy_titles_player_a.json")
-        ok_state = json.load(open(sp)); self.assertTrue(ok_state["ok"]); self.assertEqual(ok_state["last_ok"], ok_state["attempted_at"])
+        ok_state = STORE.load(sp); self.assertTrue(ok_state["ok"]); self.assertEqual(ok_state["last_ok"], ok_state["attempted_at"])
         class Boom(FakeClient):
             def me(self): raise RuntimeError("secret-token-xyz")
         sys.modules["psnawp_api"].PSNAWP = Boom
         old = (datetime.datetime.now().astimezone() - datetime.timedelta(hours=2)).isoformat(timespec="seconds")
-        ok_state["attempted_at"] = ok_state["last_ok"] = old; json.dump(ok_state, open(sp, "w"))
+        ok_state["attempted_at"] = ok_state["last_ok"] = old; STORE.save(sp, ok_state)
         P.run(Ctx(self.d), PLAYER)
-        st = json.load(open(sp))
+        st = STORE.load(sp)
         self.assertEqual((st["ok"], st["last_ok"], st["error"]), (False, old, "RuntimeError"))
         self.assertNotIn("secret", json.dumps(st))
         self.assertEqual(self.feed(), good)
@@ -141,8 +142,7 @@ class LibraryTest(Base):
     def test_bulk_games_create_no_todos(self):
         lib = self.lib()
         os.makedirs(os.path.join(self.d, "feeds"))
-        json.dump({"updated": "2026-11-10T10:00:00+00:00", "titles": [{"title": "Game %d" % i} for i in range(145)]},
-                  open(os.path.join(self.d, "feeds", "psn_trophy_titles_player_a.json"), "w"))
+        STORE.save(os.path.join(self.d, "feeds", "psn_trophy_titles_player_a.json"), {"updated": "2026-11-10T10:00:00+00:00", "titles": [{"title": "Game %d" % i} for i in range(145)]})
         lib.refresh()
         self.assertEqual(len(lib.list("player_a")), 145)
         self.assertEqual(lib.games_without_todo(), [])
@@ -153,7 +153,7 @@ class TextTest(Base):
         P.run(Ctx(self.d), PLAYER)
         events = [{"kind": "trophy_named", "game": "Cyberpunk 2077", "achievement": "Trophy %d" % i, "tier": "bronze",
                    "time": "2026-11-0%dT10:00:00" % i} for i in range(1, 8)]
-        json.dump({"events": events}, open(os.path.join(self.d, "feeds", "psn_trophy_names_player_a.json"), "w"))
+        STORE.save(os.path.join(self.d, "feeds", "psn_trophy_names_player_a.json"), {"events": events})
         entry = {"title": "Cyberpunk 2077", "platform": "psn"}
         pl = played.played(self.d, "player_a", entry)
         self.assertIn("Trophies: 12 bronze, 3 silver, 1 gold, 0 platinum, 34% complete", played.text(entry, pl))

@@ -6,6 +6,7 @@ achievement refresh never writes that file. Achievement counts come from the Ste
 game was seen running in Steam. Achievement names are never shown (spoilers)."""
 import json, os
 import library as L
+import store
 
 NAME = "dawn_of_war"
 TITLES = ("warhammer 40 000 dawn of war anniversary edition", "warhammer 40000 dawn of war anniversary edition",
@@ -45,11 +46,7 @@ def state_path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        with open(state_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(state_path(tc, player), {})
     if not isinstance(s, dict):
         s = {}
     if not isinstance(s.get("done"), dict):
@@ -59,11 +56,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def rows(tc, player):
@@ -84,8 +77,7 @@ def campaigns_progress(tc, player):
 def achievements(tc, player):
     """(unlocked, total) from the Steam provider state, or None when the game was never seen running."""
     try:
-        with open(os.path.join(tc.data_dir, "state_steam_achievements_%s.json" % player), encoding="utf-8") as f:
-            g = (json.load(f).get("games") or {}).get(APPID) or {}
+        g = (store.load(os.path.join(tc.data_dir, "state_steam_achievements_%s.json" % player), {}).get("games") or {}).get(APPID) or {}
     except (OSError, ValueError, AttributeError):
         return None
     known, schema = g.get("known"), g.get("schema")

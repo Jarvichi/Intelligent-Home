@@ -2,6 +2,7 @@
 import datetime, json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 from providers import steam_achievements as S  # noqa: E402
 
 TITLE = "Some Game"
@@ -39,8 +40,7 @@ class T(unittest.TestCase):
 
     def library(self, minutes):
         os.makedirs(os.path.join(self.d, "feeds"), exist_ok=True)
-        with open(os.path.join(self.d, "feeds", "steam_library_p.json"), "w") as f:
-            json.dump({"owned_games": [{"app_id": "1234", "playtime_min": minutes}]}, f)
+        STORE.save(os.path.join(self.d, "feeds", "steam_library_p.json"), {"owned_games": [{"app_id": "1234", "playtime_min": minutes}]})
 
     def poll(self, playing, unlocked, minutes, day=0):
         S._player_achievements = lambda *a: {k: 1 for k in unlocked}
@@ -48,8 +48,7 @@ class T(unittest.TestCase):
               now=self.t0 + datetime.timedelta(minutes=minutes, days=day))
 
     def events(self):
-        with open(os.path.join(self.d, "feeds", "steam_achievements_p.json")) as f:
-            return json.load(f)
+        return STORE.load(os.path.join(self.d, "feeds", "steam_achievements_p.json"))
 
     def left_events(self):
         return [e for e in self.events()["events"] if e["kind"] == "achievements_left"]

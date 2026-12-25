@@ -2,6 +2,7 @@
 import json, os, re, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import store
 ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text()); PEER='172.30.32.2'
 OPTIONS=Path(os.environ.get('IHG_OPTIONS','/data/options.json'))
 BYTES_PER_MB=1024*1024
@@ -34,7 +35,7 @@ def _artwork_record(gid):
   if record: return record
  except (OSError,ValueError,TypeError,AttributeError): pass
  try:
-  library=json.loads((DATA/'library.json').read_text())
+  library=store.peek(str(DATA/'library.json'),{})
   title=next((str(e.get('title') or '') for entries in library.get('entries',{}).values()
               for e in (entries.values() if isinstance(entries,dict) else [])
               if isinstance(e,dict) and e.get('id')==gid),'')

@@ -1,6 +1,6 @@
 """One-off backfill of PSN play time from the Home Assistant recorder database (opened read-only).
 Usage: python3 psn_backfill.py <recorder.db> <now-playing sensor entity> <out psn_playtime_<player>.json> <since YYYY-MM-DD> [--write]
-Prints the totals; writes the file only with --write. Totals count from the <since> date."""
+Prints the totals; stores them (in ih.db of the folder of <out>) only with --write. Totals count from the <since> date."""
 import sys, os, sqlite3, datetime
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from providers import psn_sessions as P

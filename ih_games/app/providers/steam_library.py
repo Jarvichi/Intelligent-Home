@@ -10,29 +10,18 @@ import tempfile
 
 import data_client
 from providers.steam_achievements import _api_json, _steam_id
+import store
 
 NAME = "steam_library"
 SYNC_SECONDS = 24 * 60 * 60
 
 
 def _atomic_write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    try:
-        with os.fdopen(fd, "w") as stream:
-            json.dump(data, stream, indent=2)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    store.save(path, data)
 
 
 def _load(path, default):
-    try:
-        with open(path) as stream:
-            return json.load(stream)
-    except (OSError, ValueError):
-        return default
+    return store.load(path, default)
 
 
 def _last_played(epoch):

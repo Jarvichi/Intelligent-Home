@@ -1,6 +1,7 @@
 """ih_games asks the ih_data hub first and falls back to its own fetch. Fake replies only."""
 import datetime, io, json, os, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
+import store as STORE
 import data_client
 from providers import destiny, psn_trophy_titles, steam_library
 
@@ -47,7 +48,7 @@ class T(unittest.TestCase):
         rows = [{'game': 'Alpha', 'app_id': '10', 'time': None, 'playtime_min': 5}]
         c = Ctx(ok({'owned_games': rows}))
         steam_library.run(c, {'key': 'pa'})
-        feed = json.load(open(os.path.join(c.data_dir, 'feeds', 'steam_library_pa.json')))
+        feed = STORE.load(os.path.join(c.data_dir, 'feeds', 'steam_library_pa.json'))
         self.assertEqual(feed['owned_games'], rows)
         self.assertTrue(any('via ih_data' in m for m in c.logs))
         self.assertEqual(len(c.reqs), 1)     # nothing went to Steam
@@ -56,7 +57,7 @@ class T(unittest.TestCase):
         c = Ctx(ok({}), {'steam_api_key': 'K'}, hub_down=True)
         steam_library.run(c, {'key': 'pa', 'steam_id': '7' * 17})
         self.assertTrue(any('owned-game lookup failed' in m for m in c.logs))     # it tried Steam itself
-        self.assertFalse(os.path.exists(os.path.join(c.data_dir, 'feeds', 'steam_library_pa.json')))
+        self.assertIsNone(STORE.load(os.path.join(c.data_dir, 'feeds', 'steam_library_pa.json')))
 
     def test_steam_library_off_without_key_or_hub(self):
         c = Ctx(ok({}), {'data_token': ''})
@@ -68,7 +69,7 @@ class T(unittest.TestCase):
         acts = [{'t': '2026-12-01T09:00:00Z', 'class': 'Hunter', 'mode': 4, 'name': 'Raid', 'kills': 1, 'deaths': 0, 'secs': 600}]
         c = Ctx(ok({'characters': chars, 'activities': acts}))
         destiny.run(c, {'key': 'pa', 'destiny_type': 3, 'destiny_id': '1'}, now=datetime.datetime(2026, 12, 2, tzinfo=datetime.timezone.utc))
-        feed = json.load(open(os.path.join(c.data_dir, 'feeds', 'destiny_pa.json')))
+        feed = STORE.load(os.path.join(c.data_dir, 'feeds', 'destiny_pa.json'))
         self.assertEqual(feed['current']['characters'], chars)
         self.assertEqual(len(c.reqs), 1)
 
@@ -76,19 +77,19 @@ class T(unittest.TestCase):
         c = Ctx(ok({}), hub_down=True)
         with self.assertRaises(RuntimeError):     # the job runner logs and retries next round; nothing is written
             destiny.run(c, {'key': 'pa', 'destiny_type': 3, 'destiny_id': '1'})
-        self.assertFalse(os.path.exists(os.path.join(c.data_dir, 'feeds', 'destiny_pa.json')))
+        self.assertIsNone(STORE.load(os.path.join(c.data_dir, 'feeds', 'destiny_pa.json')))
 
     def test_psn_titles_from_hub(self):
         titles = [{'title': 'G', 'platform': 'PS5', 'progress': 1, 'earned': {}, 'defined': {}, 'last_updated': None}]
         c = Ctx(ok({'titles': titles}))
         psn_trophy_titles.run(c, {'key': 'pa', 'psn_online_id': 'PsnName'})
-        feed = json.load(open(os.path.join(c.data_dir, 'feeds', 'psn_trophy_titles_pa.json')))
+        feed = STORE.load(os.path.join(c.data_dir, 'feeds', 'psn_trophy_titles_pa.json'))
         self.assertEqual(feed['titles'], titles)
 
     def test_psn_hub_down_no_token_records_failure(self):
         c = Ctx(ok({}), hub_down=True)
         psn_trophy_titles.run(c, {'key': 'pa', 'psn_online_id': 'PsnName'})
-        st = json.load(open(os.path.join(c.data_dir, 'state_psn_trophy_titles_pa.json')))
+        st = STORE.load(os.path.join(c.data_dir, 'state_psn_trophy_titles_pa.json'))
         self.assertFalse(st['ok'])
 
 

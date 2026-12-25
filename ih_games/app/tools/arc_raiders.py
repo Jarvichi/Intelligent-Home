@@ -3,6 +3,7 @@ folder given by the option arc_data_dir) and a per-player state file /data/arc/s
 (the game has no player API). Logic ported from the host helper arc.py."""
 import collections, glob, json, os
 import library as L
+import store
 
 NAME = "arc_raiders"
 TITLES = ("arc raiders", "arc raiders game")
@@ -55,10 +56,7 @@ def state_path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        s = _load_json(state_path(tc, player))
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(state_path(tc, player), {})
     for k, v in (("quests_done", []), ("hideout", {}), ("projects_done_phases", {}), ("inventory", {}), ("projects_active", [])):
         s.setdefault(k, v)
     return s
@@ -66,8 +64,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    json.dump(s, open(p, "w"), indent=1)
+    store.save(p, s)
 
 
 def compute(g, s):

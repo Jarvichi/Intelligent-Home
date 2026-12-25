@@ -1,6 +1,7 @@
 """Provider xbox_gamerscore: reads the Home Assistant Xbox sensors and writes a facts feed (gamerscore = achievements).
 Totals only: HA gives the gamerscore number and the game being played, not which achievement. Same feed contract as psn_trophies."""
 import datetime, json, os, tempfile
+import store
 
 NAME = "xbox_gamerscore"
 BIG_DELTA = 200   # one jump of this many points (or more) counts as a big moment
@@ -15,18 +16,11 @@ def _read(ctx, entity):
 
 
 def _atomic_write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    store.save(path, data)
 
 
 def _load(path, default):
-    try:
-        return json.load(open(path))
-    except (OSError, ValueError):
-        return default
+    return store.load(path, default)
 
 
 def run(ctx, player):

@@ -1,5 +1,6 @@
 import datetime, json, os, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 import discord_presence as D
 import dgateway_base as G
 from providers import discord_presence as P
@@ -53,15 +54,15 @@ class TrackerAndProviderTests(unittest.TestCase):
             self.assertFalse(tr.update("222", "Doom"))
             self.assertTrue(tr.update("111", "Doom"))
             self.assertFalse(tr.update("111", "Doom"))
-            f = json.load(open(os.path.join(d, "presence_p1.json")))
+            f = STORE.load(os.path.join(d, "presence_p1.json"))
             self.assertEqual((f["game"], f["since"]), ("Doom", T0.isoformat(timespec="seconds")))
-            self.assertEqual(os.listdir(d), ["presence_p1.json"])
+            self.assertFalse(os.path.exists(os.path.join(d, "presence_p1.json")))   # database only
 
     def run_provider(self, d, game, minute):
-        json.dump({"game": game}, open(os.path.join(d, "presence_p1.json"), "w"))
+        STORE.save(os.path.join(d, "presence_p1.json"), {"game": game})
         ctx = common.Ctx(dry=True, log=lambda m: None, data_dir=d, opts={})
         P.run(ctx, PLAYER, now=T0 + datetime.timedelta(minutes=minute))
-        return json.load(open(os.path.join(d, "feeds", "discord_presence_p1.json")))
+        return STORE.load(os.path.join(d, "feeds", "discord_presence_p1.json"))
 
     def test_long_session_becomes_an_event_short_one_does_not(self):
         with tempfile.TemporaryDirectory() as d:
@@ -79,7 +80,7 @@ class TrackerAndProviderTests(unittest.TestCase):
             ctx = common.Ctx(dry=True, log=lambda m: None, data_dir=d, opts={})
             P.run(ctx, {"key": "p1"}, now=T0)
             P.run(ctx, PLAYER, now=T0)
-            self.assertFalse(os.path.exists(os.path.join(d, "feeds")))
+            self.assertEqual(STORE.names(d, "feeds"), [])
 
     def test_start_needs_a_token_and_a_watched_player(self):
         with tempfile.TemporaryDirectory() as d:
