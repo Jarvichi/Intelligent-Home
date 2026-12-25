@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.1] - 2026-12-25
+- **Failures are logged the standard way** (`ihlib.log.report`): error type, short reason and what failed, with secret option values and the publish webhook removed. Repeats of the same failure are counted instead of filling the log. Request errors and calendar read failures now get a log line too.
+- Standard startup line. The version in the code matches the add-on version again.
+
 ## [0.14.0] - 2026-12-25
 - **Page brought to the IH UI standard**: top bar back to Intelligent Home, page heading with a tools menu (check cooking status, reload week, save as usual week), shared tabs, cards, buttons, fields, dialogs and filter bar. Recipes gained filters (cooking time, oven) and a sort by name or time.
 - The cooking card only shows while something is cooking; a mode chip shows only when cook control is off or test only. New and edit recipe open in a dialog. Start and stop use "tap again" instead of native dialogs. "Child message" is now "Food reminder".
