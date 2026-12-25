@@ -10,6 +10,7 @@ import re
 import tempfile
 import urllib.parse
 import urllib.request
+import store
 
 NAME = "steam_achievements"
 POLL_SECONDS = 300
@@ -18,23 +19,11 @@ MAX_GAMES = 50
 MAX_KNOWN_PER_GAME = 3000
 STEAM_ID_RE = re.compile(r"^\d{17}$")
 def _atomic_write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    try:
-        with os.fdopen(fd, "w") as stream:
-            json.dump(data, stream, indent=2)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    store.save(path, data)
 
 
 def _load(path, default):
-    try:
-        with open(path) as stream:
-            return json.load(stream)
-    except (OSError, ValueError):
-        return default
+    return store.load(path, default)
 
 
 def _api_json(ctx, interface, method, version, params):
@@ -333,18 +322,14 @@ def run(ctx, player, now=None):
             "big": False,
             "text": f"Unlocked {display_name} in {title or api_title or 'your Steam game'}",
         })
-        try:
-            with open(history_path, "a") as history:
-                history.write(json.dumps({
+        store.append(history_path, {
                     "id": event_id,
                     "app_id": appid_key,
                     "game": title or api_title,
                     "name": display_name,
                     "earned_at": _event_time(unlocktime, now_iso),
                     "recorded_at": now_iso,
-                }) + "\n")
-        except OSError:
-            pass
+                })
 
     updated_app = dict(app_state)
     updated_app.update({

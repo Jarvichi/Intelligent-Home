@@ -1,5 +1,6 @@
 import os, sys, tempfile, unittest, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
+import store as STORE
 from tools import ToolCtx, marathon
 
 
@@ -16,7 +17,7 @@ class T(unittest.TestCase):
 
     def test_summary_cached(self):
         tc = ToolCtx(tempfile.mkdtemp(), {})
-        json.dump({'earned': 3, 'total': 14}, open(marathon._path(tc, 'p'), 'w'))
+        STORE.save(marathon._path(tc, 'p'), {'earned': 3, 'total': 14})
         s = marathon.summary(tc, 'p')
         self.assertIn('3 of 14', s)
         self.assertIn('not tracked', s)

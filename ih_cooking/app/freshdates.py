@@ -2,6 +2,7 @@
 planned meals from today on, the date of the FIRST planned meal that uses it. The weekly plan is mon..sun -> meal name; the next 7 days are looked at.
 Pushed when it changes and at least every 12 h, TTL 36 h. stdlib only. Never logs values or the key."""
 import datetime, json, re, threading, time
+from ihlib import log as ihlog
 
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 NAME = 'fresh_dates'
@@ -80,7 +81,7 @@ class Publisher:
             self.log('fact cooking/%s set (%d items)' % (NAME, len(d)))
             return 'sent'
         except Exception as e:
-            self.log('fact cooking/%s not sent (%s), will retry' % (NAME, type(e).__name__))
+            ihlog.report(self.log, 'fact cooking/%s send (will retry)' % NAME, e, secrets=getattr(self.store, 'secrets', ()))
             return 'failed'
 
     def run(self, sleep=time.sleep):

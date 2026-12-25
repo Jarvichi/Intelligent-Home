@@ -1,6 +1,7 @@
 
 """Provider psn_trophies: reads HA sensors for PSN trophies and writes atomic facts feeds."""
 import datetime, json, os, tempfile
+import store
 
 NAME = "psn_trophies"
 TIERS = ("platinum", "gold", "silver", "bronze")
@@ -16,12 +17,8 @@ def _read_sensor(ctx, entity):
         return None
 
 def _atomic_write(filepath, data):
-    dir_name = os.path.dirname(filepath)
-    os.makedirs(dir_name, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=dir_name, text=True)
-    with os.fdopen(fd, 'w') as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp_path, filepath)
+    store.save(filepath, data)
+
 
 def run(ctx, player):
     pkey = player["key"]
@@ -32,21 +29,10 @@ def run(ctx, player):
     state_file = os.path.join(ctx.data_dir, f"state_{NAME}_{pkey}.json")
     feed_file = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{pkey}.json")
     
-    prev_state = {}
-    if os.path.exists(state_file):
-        try:
-            with open(state_file, "r") as f:
-                prev_state = json.load(f)
-        except Exception:
-            prev_state = {}
+    prev_state = store.load(state_file, {})
 
     feed_data = {"source": NAME, "player": pkey, "updated": "", "current": {}, "events": []}
-    if os.path.exists(feed_file):
-        try:
-            with open(feed_file, "r") as f:
-                feed_data = json.load(f)
-        except Exception:
-            pass
+    feed_data = store.load(feed_file, feed_data)
 
     cur_level_s = _read_sensor(ctx, f"sensor.{prefix}_trophy_level")
     cur_next_s = _read_sensor(ctx, f"sensor.{prefix}_next_level")

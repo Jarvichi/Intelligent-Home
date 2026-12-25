@@ -105,11 +105,11 @@ class Birthdays(unittest.TestCase):
 
 
 ROWS = [
-    {'id': 'car', 'name': 'Test car lease', 'kind': 'car lease', 'start': '2024-01-15', 'end': '2027-03-10', 'who': ['zed', 'claire'],
+    {'id': 'car', 'name': 'Test car lease', 'kind': 'car lease', 'start': '2024-01-15', 'end': '2027-03-10', 'who': ['zed', 'sam'],
      'monthly_payment': 200, 'balance_snapshot': {'as_of': '2026-10-20', 'amount': 1000}, 'payment_day': 28},
-    {'id': 'ins', 'name': 'Test insurance', 'kind': 'insurance', 'start': '2026-01-01', 'end': '2026-12-20', 'who': ['rob']},
-    {'id': 'old', 'name': 'Old thing', 'kind': 'other', 'start': '2025-01-01', 'end': '2026-11-01', 'who': ['claire']},
-    {'id': 'est', 'name': 'Loan', 'kind': 'loan', 'start': '2026-06-01', 'end': '2027-05-31', 'who': ['claire'], 'monthly_payment': 50.5},
+    {'id': 'ins', 'name': 'Test insurance', 'kind': 'insurance', 'start': '2026-01-01', 'end': '2026-12-20', 'who': ['robin']},
+    {'id': 'old', 'name': 'Old thing', 'kind': 'other', 'start': '2025-01-01', 'end': '2026-11-01', 'who': ['sam']},
+    {'id': 'est', 'name': 'Loan', 'kind': 'loan', 'start': '2026-06-01', 'end': '2027-05-31', 'who': ['sam'], 'monthly_payment': 50.5},
 ]
 
 
@@ -178,7 +178,7 @@ class Contracts(unittest.TestCase):
         c = Ctx(self.t.name, self.settings(remind=True, persona_map={'zed': 'clara'}), opts={'assistant_token': 'tok', 'assistant_url': 'http://x:1/'})
         C.run(c)
         urls = sorted(u for u, _, _ in c.posts)
-        self.assertEqual(urls, ['http://x:1/persona/claire/reply', 'http://x:1/persona/clara/reply', 'http://x:1/persona/rob/reply'])
+        self.assertEqual(urls, ['http://x:1/persona/clara/reply', 'http://x:1/persona/robin/reply', 'http://x:1/persona/sam/reply'])
         self.assertTrue(all(h == {'Authorization': 'Bearer tok'} for _, _, h in c.posts))
         self.assertEqual(sorted(self.state.load('sent')), ['car:6', 'ins:1'])
         c2 = Ctx(self.t.name, self.settings(remind=True), opts={'assistant_token': 'tok'})

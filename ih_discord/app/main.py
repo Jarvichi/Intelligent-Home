@@ -27,9 +27,9 @@ import busside
 import admin
 import identity
 import approvals
-import inbox_events
+import dbstore
 
-VERSION = '0.11.9'
+VERSION = '0.12.0'
 SOURCE = 'ih_discord'
 STOP_FILE = 'STOP_LIVE'   # kill switch: create /data/STOP_LIVE and every module's Discord writes go dry at once
 DEFAULT_INBOX_URL = 'http://172.30.32.1:8800'   # the orchestration inbox add-on (queue API) seen from an add-on
@@ -138,6 +138,10 @@ class Module:
         if self.discord is None:
             self.error = 'waiting for discord_token'
 
+    def store(self):
+        """The database (dbstore.py): opened, and the old files imported, on first use."""
+        return dbstore.get(self.data, core.log)
+
     def identity(self):
         if getattr(self, '_identity', None) is None:
             o = self.opts
@@ -148,8 +152,9 @@ class Module:
     def approvals(self):
         if getattr(self, '_approvals', None) is None:
             o = self.opts
-            self._approvals = approvals.Approvals(o.get('token'), (o.get('extra_channels') or {}).get('approvals', ''), os.path.join(self.data, 'approvals_open.json'),
-                                                  lambda: bool(o.get('approvals_live')) and not os.path.exists(os.path.join(self.data, STOP_FILE)))
+            self._approvals = approvals.Approvals(o.get('token'), (o.get('extra_channels') or {}).get('approvals', ''), self.store().table('approvals'),
+                                                  lambda: bool(o.get('approvals_live')) and not os.path.exists(os.path.join(self.data, STOP_FILE)),
+                                                  blocked=self.store().approvals_blocked)
         return self._approvals
 
     def bus_live(self, name):
@@ -179,8 +184,8 @@ class Module:
         import copy
         self.tdiscord = copy.copy(self.discord)   # the transport's own Discord object: its writes are gated by bus_live / notice_live, not by a flag on it
         self.tdiscord.dry = False
-        self.journal = J.Journal(os.path.join(self.data, 'journal.jsonl'))
-        self.cursors = J.Cursors(os.path.join(self.data, 'cursor.json'))
+        self.journal = J.Journal(self.store().db)
+        self.cursors = J.Cursors(self.store().db)
         flag = os.path.join(self.data, CURSOR_TO_NOW)
         if os.path.exists(flag):
             self.cursors.reset()
@@ -216,7 +221,7 @@ class Module:
         o = self.opts
         if not o.get('inbox_user_id') or self.tdiscord is None or not (o.get('inbox_token') or not o.get('inbox_live')):
             return None
-        self.inbox = inbox_events.InboxEvents(o['inbox_url'], o.get('inbox_token'), o.get('inbox_live'), self.data, core.log)
+        self.inbox = dbstore.InboxEvents(self.store(), o['inbox_url'], o.get('inbox_token'), o.get('inbox_live'), self.data, core.log)
         return self.inbox
 
     def inbox_get(self, path):
@@ -337,7 +342,7 @@ class Module:
                 'kill_switch': os.path.exists(os.path.join(self.data, STOP_FILE)), 'uptime_s': int(now - self.started),
                 'token_present': bool(self.opts['token']), 'ingest_configured': bool(self.opts['ingest_token']),
                 'deprecated_options_ignored': list(self.opts.get('deprecated_set') or []),
-                'error': self.error, 'healthy': self.healthy(),
+                'error': self.error, 'healthy': self.healthy(), 'db': self.store().status(),
                 'poller': {'alive': any(t.name == 'router' and t.is_alive() for t in self.threads),
                            'last_tick_s': None if 'router' not in self.beats else int(now - self.beats['router']),
                            'errors': self.errors['router'], 'last_error': self.err_last.get('router')},
@@ -419,6 +424,7 @@ def main():
     sys.stdout = sys.stderr = Out(lg)
     opts = load_options()
     mod = Module(opts, ring=ring)
+    threading.Thread(target=mod.store().upkeep_forever, daemon=True, name='db-upkeep').start()
     started = mod.start()
     try:
         mod.start_scheduler()

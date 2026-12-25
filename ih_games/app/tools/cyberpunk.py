@@ -9,6 +9,7 @@ Each quest has one state, worked out from the ticks:
   available  everything else, including every quest marked requires_unknown (never hidden on guesswork)."""
 import json, os
 import library as L
+import store
 
 NAME = "cyberpunk"
 TITLES = ("cyberpunk 2077", "cyberpunk 2077 ultimate edition", "cyberpunk 2077 phantom liberty")
@@ -101,11 +102,7 @@ def state_path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        with open(state_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(state_path(tc, player), {})
     if not isinstance(s, dict):
         s = {}
     if not isinstance(s.get(STATE_KEY), list):
@@ -115,11 +112,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def done_ids(tc, player):

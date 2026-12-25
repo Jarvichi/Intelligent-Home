@@ -2,7 +2,8 @@
 A provider answers one request at a time for the router (ailayer.Layer), in the same process. Behaviour is the same as the old agent add-ons:
 text is scrubbed before it leaves the house, the request context is never sent, the key is only put in the request header (or URL for SerpApi)
 and is never logged, returned or put in /status, and the daily cap and the paid-call cap are counted BEFORE the outside call is made.
-Counters live in <data>/providers/<name>/ (usage.json, paid.json). A file STOP in that folder stops that one provider."""
+Counters and caches live in the add-on's ih.db (namespace provider/<name>). A file STOP in <data>/providers/<name>/ stops that one provider."""
+import aistore
 import json, os, re, threading, time, urllib.request
 
 CAPS_QA = ['general_qa', 'summarize']
@@ -136,25 +137,46 @@ class Provider:
         except OSError:
             pass
 
-    # ---- counters (files) ----
+    # ---- counters and caches (in ih.db; secrets such as token.json stay files) ----
+    FILE_ONLY = ('token.json',)
+
     def _p(self, n):
         return os.path.join(self.data, n)
 
+    def _store(self):
+        """self.data is <root>/providers/<name>; a folder used on its own (tests) holds its own database."""
+        folder = os.path.abspath(self.data)
+        parent = os.path.dirname(folder)
+        root = os.path.dirname(parent) if os.path.basename(parent) == aistore.FOLDER_PROVIDERS else folder
+        return aistore.get(root, self.log)
+
+    def _kv(self):
+        return self._store().kv(aistore.provider_namespace(os.path.basename(os.path.abspath(self.data))))
+
     def _read(self, n):
         try:
-            with open(self._p(n)) as f:
-                d = json.load(f)
+            if n in self.FILE_ONLY:
+                with open(self._p(n)) as f:
+                    d = json.load(f)
+            else:
+                d = self._kv().load(n)
             return d if isinstance(d, dict) else {}
-        except (OSError, ValueError):
+        except Exception:
             return {}
 
     def _write(self, n, d):
+        """-> True when stored."""
         try:
-            with open(self._p(n) + '.tmp', 'w') as f:
-                json.dump(d, f)
-            os.replace(self._p(n) + '.tmp', self._p(n))
-        except OSError:
+            if n in self.FILE_ONLY:
+                with open(self._p(n) + '.tmp', 'w') as f:
+                    json.dump(d, f)
+                os.replace(self._p(n) + '.tmp', self._p(n))
+            else:
+                self._kv().save(n, d)
+            return True
+        except Exception:
             self.log('write %s failed' % n)
+            return False
 
     def used_today(self):
         return int(self._read('usage.json').get(self.today(), 0))
@@ -173,10 +195,9 @@ class Provider:
         """Call under self.lock. Free calls always pass. Paid calls need spend_cap > 0 and fewer paid calls today than spend_cap; passing counts the call."""
         if self.is_free():
             return True
-        if self.paid_today() >= self.opts.get('spend_cap', 0):
-            return False
-        self._write('paid.json', {self.today(): self.paid_today() + 1})
-        return True
+        if self._store().degraded or self.paid_today() >= self.opts.get('spend_cap', 0):
+            return False                # degraded: today's paid count is unknown, so no paid calls
+        return self._write('paid.json', {self.today(): self.paid_today() + 1})     # not counted = not allowed
 
     def stopped(self):
         return os.path.exists(self._p('STOP'))

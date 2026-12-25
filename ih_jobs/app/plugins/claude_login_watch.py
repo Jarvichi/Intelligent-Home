@@ -1,5 +1,5 @@
 """claude_login_watch: Discord DM when the Claude login on the Home Assistant terminal is lost or about to expire.
-An add-on cannot run `claude` or read the terminal's login, so a tiny host script (claude_scripts/login_watch/login_watch.py, tmux `loginwatch`) runs
+An add-on cannot run `claude` or read the terminal's login, so a tiny host script (host_scripts/login_watch/login_watch.py, tmux `loginwatch`) runs
 `claude auth status` every 5 minutes (it reads the stored login, no model call, no tokens) and writes the answer to a file on /share. This plugin reads that file.
 Settings (JSON in plugins[].settings); defaults in brackets:
   user_id, token_option        Discord user id to DM; add-on option holding the bot token [discord_token]

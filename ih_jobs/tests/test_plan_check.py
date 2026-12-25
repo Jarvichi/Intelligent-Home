@@ -9,7 +9,7 @@ PLAN = """---
 title: x
 ---
 # Plan: x
-**Agent:** gemini (via `claude_scripts/ai_mailbox`, job `20261115-010035`), reviewed by Claude on 2026-11-15.
+**Agent:** gemini (via `host_scripts/ai_mailbox`, job `20261115-010035`), reviewed by Claude on 2026-11-15.
 
 ## Claude's review and the plan we will follow
 **NOT REVIEWED YET.** Saved unread.

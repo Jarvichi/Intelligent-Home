@@ -1,8 +1,9 @@
 """Lost Ark and Nosgoth: one note when Steam has a newer official post."""
-import datetime, json, os, sys, tempfile, unittest
+import datetime, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import orchestrator  # noqa: E402
+import store  # noqa: E402
 from providers import steam_library as L  # noqa: E402
 
 OWNED = [{"game": "Lost Ark", "app_id": "11"}, {"game": "Some Other Game", "app_id": "22"}]
@@ -37,10 +38,7 @@ class T(unittest.TestCase):
 
     def events(self):
         path = os.path.join(self.d, "feeds", "steam_news_p.json")
-        if not os.path.exists(path):
-            return []
-        with open(path) as f:
-            return json.load(f)["events"]
+        return store.load(path, {}).get("events", [])
 
     def test_baseline_then_one_note_per_new_post(self):
         self.check()

@@ -34,8 +34,7 @@ class T(unittest.TestCase):
         r = rec(agents=[{'agent': 'gemini', 'test': 80, 'scored': 8, 'answer': 'SECRET TEXT', 'question': 'q'}])
         r['answers'] = 'SECRET TEXT'
         trust_store.ingest(self.d, r)
-        with open(os.path.join(self.d, trust_store.FILE)) as f:
-            self.assertNotIn('SECRET', f.read())
+        self.assertNotIn('SECRET', json.dumps(trust_store.history(self.d)))
 
     def test_dry_never_replaces_real(self):
         trust_store.ingest(self.d, rec(dry=False))

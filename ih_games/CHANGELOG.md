@@ -3,6 +3,13 @@
 ## [0.35.0] - 2026-12-25
 - Steam update notes for Lost Ark and Nosgoth (task #746): at the daily library sync, a newer official Steam post gives one "New Steam update post" note. The first check is silent. Nosgoth is closed, so it is unlikely to post.
 
+## [0.34.0] - 2026-12-25
+- Stored state moves to one database, `/data/ih.db`: game library, sent messages, outbox and acks, presence, provider state and feeds, PSN play time, trophy and achievement history, and the game checklists. The old files are imported on the first start and moved to `/data/trash` (kept 30 days). Images, caches (trophy lists, Destiny cache) and notes stay files.
+- The PlayStation token is no longer kept in the database: it is read from Home Assistant when needed, and only its fingerprint and expiry date are stored. An older stored copy is removed.
+- A snapshot is taken in `/data/backup` once a day (3 kept) and checked. `/status` has a new `db` block.
+- If the database cannot be opened, or the message log or library cannot be imported, the jobs that need it stop with an error. They do not start again from empty, so messages are not repeated.
+- Going back to 0.33.0: that version does not read the database. Move the files from `/data/trash` back to their old places first.
+
 ## [0.33.0] - 2026-12-24
 - Achievements-left note for every Steam game (task #746), no per-game code. When a game leaves "now playing" after a session of at least 30 minutes, the Steam provider adds one `achievements_left` event: "N of M achievements left" with up to 3 easiest names (highest global unlock rate, read from Steam without a key; hidden ones only counted) plus hours played (Steam library play time plus this session). Games with no achievements get an hours-only note. At most one note per game per day. Replaces the Sam & Max 103 only rule. Delivery is unchanged (orchestrator: quiet hours, daily limits, dry-run default). Not in this version: Steam update notes for Lost Ark and Nosgoth, and the Drawful 2 game-night line.
 

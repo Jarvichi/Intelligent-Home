@@ -41,7 +41,7 @@ class TestFleetNumber(unittest.TestCase):
 class TestStore(Base):
     def test_set_get_clear_and_persist(self):
         j = self.make()
-        self.assertEqual(j.set_override('OP-12345', 'single', by='andrew'), (True, 'Saved 12345 as single'))
+        self.assertEqual(j.set_override('OP-12345', 'single', by='alex'), (True, 'Saved 12345 as single'))
         self.assertEqual(j.override('OP-12345'), 'single')
         self.assertEqual(j.override('12345'), 'single')
         j.set_override('12345', 'DOUBLE')

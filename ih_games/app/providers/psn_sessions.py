@@ -11,6 +11,7 @@ so the orchestrator can tell the assistant when it ends (quiet hours, daily limi
 That feed has no "current" key, so it never counts as "is playing".
 Library.refresh() copies the totals into playtime_min, but never over a play time reported by a platform."""
 import datetime, json, os, tempfile
+import store
 
 NAME = "psn_sessions"
 SESSION_MIN_MIN = 5       # shorter sessions are dropped (a title can flash up for a minute or two)
@@ -25,20 +26,12 @@ NO_TITLE_STATE = "unknown"
 
 
 def _write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    store.save(path, data)
 
 
 def _load(path, default):
-    try:
-        with open(path) as fh:
-            d = json.load(fh)
-        return d if isinstance(d, dict) else default
-    except (OSError, ValueError):
-        return default
+    d = store.load(path, default)
+    return d if isinstance(d, dict) else default
 
 
 def _mins(a, b):

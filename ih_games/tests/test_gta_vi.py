@@ -2,6 +2,7 @@
 import os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 import card_stat  # noqa: E402
 from tools import ToolCtx, all_tools  # noqa: E402
 from tools import gta_vi as G  # noqa: E402
@@ -50,7 +51,7 @@ class T(unittest.TestCase):
         tc2 = ToolCtx(self.tc.data_dir, {})
         self.assertEqual(G.progress(tc2, P)["done"], 1)
         self.assertEqual(G.progress(tc2, "player_b")["done"], 0)
-        self.assertTrue(os.path.exists(os.path.join(self.tc.data_dir, "gta_vi", "state_player_a.json")))
+        self.assertTrue(STORE.exists(os.path.join(self.tc.data_dir, "gta_vi", "state_player_a.json")))
 
     def test_broken_state_file(self):
         p = G.state_path(self.tc, P)

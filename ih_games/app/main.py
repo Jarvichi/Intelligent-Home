@@ -10,6 +10,7 @@ from ihlib import trace
 import discord_presence as discord_presence_listener, schedule_client, orchestrator, npsso_expiry, npsso_sync, sensors as sensors_mod, library as library_mod, played, trophies as trophies_mod, card_stat, todos, tools as tools_mod, artwork
 from jobs import common
 from providers import psn_trophies, psn_trophy_names, psn_trophy_titles, psn_sessions, xbox_gamerscore, destiny, steam_presence, steam_achievements, steam_library, discord_presence
+import store
 
 VERSION = "0.35.0"
 DEFAULT_INGEST_URL = "http://172.30.32.1:8790"
@@ -396,31 +397,15 @@ class Module:
     def outbox_pending(self, limit=20):
         """Unacknowledged messages, oldest first. The sender on the host delivers them and then acks."""
         acked = self._acked()
-        out = []
-        try:
-            for line in open(os.path.join(self.data, "outbox.jsonl")):
-                try:
-                    m = json.loads(line)
-                except ValueError:
-                    continue
-                if m.get("id") not in acked:
-                    out.append(m)
-        except OSError:
-            pass
-        return out[:limit]
+        return [m for m in store.rows(os.path.join(self.data, "outbox.jsonl")) if m.get("id") not in acked][:limit]
 
     def _acked(self):
-        try:
-            return set(json.load(open(os.path.join(self.data, "outbox_acked.json"))))
-        except (OSError, ValueError):
-            return set()
+        return set(store.load(os.path.join(self.data, "outbox_acked.json"), []))
 
     def ack(self, mid):
         acked = self._acked()
         acked.add(mid)
-        tmp = os.path.join(self.data, "outbox_acked.json.tmp")
-        json.dump(sorted(acked)[-1000:], open(tmp, "w"))
-        os.replace(tmp, os.path.join(self.data, "outbox_acked.json"))
+        store.save(os.path.join(self.data, "outbox_acked.json"), sorted(acked)[-1000:])
 
     def authorised(self, header):
         t = self.opts.get("outbox_token", "")
@@ -437,6 +422,7 @@ class Module:
         def loop():
             while True:
                 time.sleep(tick)
+                self.maintain()
                 if time.time() - sync_last[0] >= npsso_sync.SYNC_EVERY_S:
                     sync_last[0] = time.time()
                     self.npsso_sync()
@@ -454,25 +440,29 @@ class Module:
         return t
 
     def feeds(self):
-        """Per feed file: when it was last written and how many events it holds (no content)."""
+        """Per feed: when it was last written and how many events it holds (no content)."""
         out = {}
-        d = os.path.join(self.data, "feeds")
         try:
-            for fn in sorted(os.listdir(d)):
-                try:
-                    f = json.load(open(os.path.join(d, fn)))
-                    out[fn[:-5]] = {"updated": f.get("updated"), "events": len(f.get("events", []))}
-                except (OSError, ValueError):
-                    out[fn[:-5]] = {"updated": None, "events": 0}
-        except OSError:
-            pass
+            for fn in store.names(self.data, "feeds"):
+                f = store.load(os.path.join(self.data, "feeds", fn), {})
+                out[fn[:-5]] = {"updated": f.get("updated"), "events": len(f.get("events", []))}
+        except Exception:
+            pass   # the db block in /status says what is wrong
         return out
 
     def messages_sent(self):
         try:
-            return sum(1 for l in open(os.path.join(self.data, "messages.jsonl")) if '"sent": true' in l)
-        except OSError:
+            return sum(1 for m in store.rows(os.path.join(self.data, "messages.jsonl")) if m.get("sent") is True)
+        except Exception:
             return 0
+
+    def maintain(self):
+        """Daily snapshot and trash purge. Never raises."""
+        try:
+            if store.maintain(self.data):
+                self.log("database snapshot made")
+        except Exception as ex:
+            self.log("database maintenance failed (%s)" % type(ex).__name__)
 
     def healthy(self):
         return True
@@ -489,6 +479,7 @@ class Module:
             "npsso_expires_in_h": npsso_expiry.hours_left(self.opts.get("psn_npsso_expires")),
             "messages_sent": self.messages_sent(),
             "feeds": self.feeds(),
+            "db": store.status(self.data),
             "scheduler": {"enabled": bool(self.opts.get("enable_scheduler")), "active": self.sched is not None,
                           "reason": self.sched_reason if self.sched is None and self.opts.get("enable_scheduler") else "",
                           "rejected": self.sched.rejected if self.sched else 0},
@@ -615,6 +606,8 @@ def main():
     lg.addHandler(sh)
     
     mod = Module(load_options(), log=lg.info)
+    db_state = store.status(mod.data)   # opens the database and imports the old files before any job runs
+    lg.info("database: %s" % ("DEGRADED (%s)" % db_state["error"] if db_state["degraded"] else "ok, %d import error(s)" % len(db_state["import_errors"])))
     try:
         mod.start_scheduler()
     except Exception as e:

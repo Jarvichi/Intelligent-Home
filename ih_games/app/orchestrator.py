@@ -2,6 +2,7 @@
 """Orchestrator: reads feeds, decides messages, respects quiet hours, and emits HA events."""
 import datetime, json, os, random, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
+import store
 
 TEMPLATES = {
     "congrats": [
@@ -132,15 +133,7 @@ def run(ctx, now=None):
     feeds_dir = os.path.join(data_dir, "feeds")
     msg_log_path = os.path.join(data_dir, "messages.jsonl")
 
-    sent_messages = []
-    if os.path.exists(msg_log_path):
-        with open(msg_log_path, "r") as f:
-            for line in f:
-                if line.strip():
-                    try:
-                        sent_messages.append(json.loads(line))
-                    except Exception:
-                        pass
+    sent_messages = store.rows(msg_log_path)
 
     for p in opts.get("players", []):
         pkey = p["key"]
@@ -161,17 +154,15 @@ def run(ctx, now=None):
         events_to_process = []
         is_playing = False
         
-        if os.path.exists(feeds_dir):
-            for fn in os.listdir(feeds_dir):
-                if fn.endswith(f"_{pkey}.json"):
-                    try:
-                        with open(os.path.join(feeds_dir, fn), "r") as f:
-                            fdata = json.load(f)
-                            if fdata.get("current", {}).get("now_playing"):
-                                is_playing = True
-                            events_to_process.extend(fdata.get("events", []))
-                    except Exception:
-                        pass
+        for fn in store.names(data_dir, "feeds"):
+            if fn.endswith(f"_{pkey}.json"):
+                try:
+                    fdata = store.load(os.path.join(feeds_dir, fn), {})
+                    if fdata.get("current", {}).get("now_playing"):
+                        is_playing = True
+                    events_to_process.extend(fdata.get("events", []))
+                except (AttributeError, TypeError):
+                    pass
 
         # Named trophy events replace aggregate sensor events for the same
         # tier/game, preventing duplicate announcements when PSN details exist.
@@ -286,8 +277,7 @@ def run(ctx, now=None):
             "event_time": valid_events[-1]["time"]
         }
 
-        with open(msg_log_path, "a") as f:
-            f.write(json.dumps(log_entry) + "\n")
+        store.append(msg_log_path, log_entry)
         a_url = str(opts.get("assistant_url") or "").strip()
         via_event = False
         if a_url and sent_ok and ctx.dry:
@@ -304,7 +294,6 @@ def run(ctx, now=None):
             payload = {"type": "game_session", "source": "ih_games", "facts": {k: _flat(v) for k, v in facts.items()}, "suggested_text": msg_text[:1000]}
             via_event = send_event(ctx, a_url, str(opts.get("assistant_token") or ""), speaker, payload)
         if sent_ok and not ctx.dry and not via_event:   # outbox: a sender on the host collects these (GET /outbox, POST /ack) and delivers them
-            with open(os.path.join(data_dir, "outbox.jsonl"), "a") as f:
-                f.write(json.dumps(dict(msg_payload, id=f"{pkey}-{valid_events[-1]['time']}", time=now_iso)) + "\n")
+            store.append(os.path.join(data_dir, "outbox.jsonl"), dict(msg_payload, id=f"{pkey}-{valid_events[-1]['time']}", time=now_iso))
 
 

@@ -5,6 +5,7 @@ player in /data/xcom2/state_<player>.json (updates do not reset it). Play time a
 library (Steam feed) when it covers the player; nothing else is automatic."""
 import json, os
 import library as L
+import store
 
 NAME = "xcom2"
 TITLES = ("xcom 2", "xcom2", "xcom 2 collection", "xcom 2 war of the chosen", "xcom 2 digital deluxe")
@@ -42,11 +43,7 @@ def _path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        with open(_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(_path(tc, player), {})
     if not isinstance(s, dict):
         s = {}
     for k in ("counts", "targets"):
@@ -57,11 +54,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = _path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def _int(v):

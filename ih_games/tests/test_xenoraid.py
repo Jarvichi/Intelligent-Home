@@ -2,6 +2,7 @@
 import json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 from tools import ToolCtx, all_tools  # noqa: E402
 from tools import xenoraid as X  # noqa: E402
 
@@ -15,8 +16,7 @@ class T(unittest.TestCase):
 
     def _steam(self, known):
         schema = {"A1": {"display_name": "First", "hidden": False}, "A2": {"display_name": "Secret One", "hidden": True}}
-        with open(os.path.join(self.d, "state_steam_achievements_%s.json" % P), "w") as f:
-            json.dump({"games": {"460220": {"known": known, "schema": schema}}}, f)
+        STORE.save(os.path.join(self.d, "state_steam_achievements_%s.json" % P), {"games": {"460220": {"known": known, "schema": schema}}})
 
     def test_matches(self):
         self.assertTrue(X.matches({"title": "Xenoraid"}))

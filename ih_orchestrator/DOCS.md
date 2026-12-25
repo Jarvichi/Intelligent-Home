@@ -63,6 +63,10 @@ Replaces the separate watchdog add-on (task #236). It watches only the installed
 
 The Health tab shows content-free outcome progress for IH Assistant direct messages: idle, waiting, catching up, stalled, disabled, or unknown. It distinguishes a live service heartbeat from completed replies. Stale or inconsistent data is shown as unknown. The monitor does not send, replay, restart, or notify. Its durable checkpoint is stored under `/data` and is included in normal add-on backups.
 
+## Stored state
+
+Status snapshot, facts, consumer progress, schedule state, traces and usage counts are in `/data/ih.db`; snapshots are in `/data/backup`. The settings hub stays in `/data/hub.json` because it holds passwords, which never go into the database. `/status` `db` shows `degraded`, `restore_check` and `import_errors`. If `degraded` is true, stop the add-on and restore a snapshot to `/data/ih.db`. An older add-on version does not read the database: before a downgrade, move the old files from `/data/trash` back to `/data`.
+
 ## Troubleshooting
 
 - **Other add-ons do not appear.** They must push with the same `ingest_token`; check their `ingest_url`.
@@ -102,13 +106,13 @@ An IH add-on may add `ui_contribution` to its existing authenticated `POST /inge
 Each add-on card shows "Prebuilt image: yes (tag X)" or "no (built on the Pi)". Every add-on of the repository is published with a prebuilt image, so this is "yes"; it says the published repo offers a ready image, not that this install has pulled it. The tag is the catalogue version.
 
 ### Request traces (0.10.0)
-The manager accepts metadata-only trace batches at `POST /trace`, authenticated with the existing `ingest_token`. The Discord AI Bot submits one trace for each accepted request: bot intake, AI Layer call, AI Layer/provider spans, and Discord transport reply. The trace API rejects free-form message fields and stores only bounded identifiers, component/operation names, status/reason codes, timings and parent relationships. Traces remain on the Orchestrator's `/data`, expire after 7 days, and are capped at 5,000 spans. They are written to disk in batches, at most every 30 seconds and when the add-on stops (0.19.1). The ingress manager exposes recent traces at `/api/traces` and individual timelines at `/api/trace/<trace_id>`.
+The manager accepts metadata-only trace batches at `POST /trace`, authenticated with the existing `ingest_token`. The Discord AI Bot submits one trace for each accepted request: bot intake, AI Layer call, AI Layer/provider spans, and Discord transport reply. The trace API rejects free-form message fields and stores only bounded identifiers, component/operation names, status/reason codes, timings and parent relationships. Traces remain on the Orchestrator's `/data`, expire after 7 days, and are capped at 5,000 spans. They are written to disk in batches, at most every 5 minutes and when the add-on stops (0.19.2). The ingress manager exposes recent traces at `/api/traces` and individual timelines at `/api/trace/<trace_id>`.
 
 ### Usage (0.8.0)
 
 The **Usage** disclosure on the Health tab and the line "Used: N today (M failed), last HH:MM" on each Add-ons card show which add-ons are really being used. The background refresher reads the recent log of each installed add-on every 5 minutes and counts invocation lines (`request id=` for `ih_ai_layer`, `ask id=` for the AI providers, `invoke id=` for jobs, games, cooking, discord and the orchestrator itself, and any line with `ok=True` / `ok=False` for other add-ons). The formats are in the table `USAGE_FORMATS` in `app/manager.py`; add a row for a new one.
 
-- Only counts and times are stored or shown, never log text. Counts are kept per day (14 days) in `/data/usage.json`, so they survive log rotation and restarts; a line is never counted twice.
+- Only counts and times are stored or shown, never log text. Counts are kept per day (14 days) in `/data/ih.db`, so they survive log rotation and restarts; a line is never counted twice.
 - Logs hold only a limited tail, so counts start when this version first ran. Log lines have a time but no date; a quiet spell longer than a day can date very old lines a day late.
 - "Not used in 7 days" is highlighted in the Usage disclosure: those add-ons are candidates to stop or remove.
 

@@ -258,7 +258,7 @@ Uses the existing `dates` option. For the persona's own person (name or first-na
 
 In season `GET /persona/<key>/behaviour` adds one line to `prompt`, for every persona, asking for a light festive touch in its own voice, within its emoji and GIF limits, and never in anything serious or urgent. It reaches every reply, check-in and prompt that a model writes. Fixed texts that are sent without a model (`checkin_texts` with `checkin_send`, bedtime texts, the usage auto-reply, the holding reply, Hearth's spoken lines) are unchanged, and so is Hearth's model-written door welcome. `seasonal: false` turns it off.
 
-Profile pictures follow the same dates. Per persona, `avatar_normal` is the everyday picture (a file in `/data/avatars`, or `none` to clear it) and `avatar_seasons` lists `Season=file` entries such as `Christmas=hearth-xmas.jpg`. At start-up and then hourly the add-on compares the wanted picture with the last one it set and calls Discord only if they differ. A persona with neither option is left alone. `seasonal_avatars: false` turns it off.
+Profile pictures follow the same dates. Per persona, `avatar_normal` is the everyday picture (a file in `/data/avatars`, or `none` to clear it) and `avatar_seasons` lists `Season=file` entries such as `Christmas=hearth-xmas.jpg`. At start-up and then hourly the add-on compares the wanted picture with the last one it set and calls Discord only if they differ. A persona with neither option uses the bundled pictures if it is clara, rob, claire or hearth (for hearth_* personas, one bot and one of them sets it); any other persona is left alone. `seasonal_avatars: false` turns it off.
 
 ### New releases and tastes (0.27.0)
 

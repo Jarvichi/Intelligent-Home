@@ -7,6 +7,7 @@ DRY by default: in dry mode every write (HA service, HA state, Discord, voice, o
 LIVE needs cook_mode=live AND the guard (see Engine.guard): it refuses while another controller's heartbeat is fresh."""
 import copy, datetime, hashlib, json, os, re, threading, time, urllib.request, urllib.error
 from ihlib.ha import HA   # shared library: shipped as app/ihlib
+from ihlib import log as ihlog
 
 LIVE_PHRASE = 'I-AM-THE-ONLY-COOK-CONTROLLER'
 RK = 'ro' + 'b_'          # recipe keys written by the older host scripts (<RK>minutes, <RK>note, <RK>nudges)
@@ -160,6 +161,7 @@ class Engine:
         self.ha, self.discord = ha, discord
         self.now, self.ts, self._sleep = now, ts, sleep
         self._log = log or (lambda m: None)
+        self.secrets = ihlog.secret_values(cfg)   # Store.make_engine widens this to every secret option
         self.spawn = spawn or (lambda f: threading.Thread(target=f, daemon=True).start())
         self.lock = threading.RLock()
         self.start_lock = threading.RLock()
@@ -450,7 +452,7 @@ class Engine:
 
     def _safe(self, fn):
         try: fn()
-        except Exception as e: self.log('oven action error ' + type(e).__name__)
+        except Exception as e: ihlog.report(self.log, 'oven action', e, secrets=self.secrets)
 
     def oven_on(self):
         try: return str(self.state(self.OVEN_POWER).get('state', '')).endswith('.On')
@@ -530,10 +532,10 @@ class Engine:
                     self._fact_sig = sig
                     self.log('fact %s %s' % (self.FACT_NAME, 'set' if sig else 'cleared'))
                 except Exception as e:
-                    self.log('fact %s not sent (%s), will retry' % (self.FACT_NAME, type(e).__name__))
+                    ihlog.report(self.log, 'fact %s send (will retry)' % self.FACT_NAME, e, secrets=self.secrets)
             self.spawn(push)
         except Exception as e:
-            self.log('fact sync error (%s)' % type(e).__name__)
+            ihlog.report(self.log, 'fact sync', e, secrets=self.secrets)
 
     def tick(self):
         # Serialize controller decisions and effects with display actions and stop.
@@ -689,7 +691,7 @@ class Engine:
                 try:
                     if not self.tick(): break
                 except Exception as e:
-                    self.log('tick error %s %s' % (type(e).__name__, str(e)[:120]))
+                    ihlog.report(self.log, 'tick', e, secrets=self.secrets)
                 for _ in range(50):
                     if self.stop_flag.is_set(): break
                     time.sleep(0.1)

@@ -4,6 +4,7 @@ the public game guides; if the game changes, edit the table. The picked evidence
 /data/phasmophobia/state_<player>.json until you clear it."""
 import json, os
 import library as L
+import store
 
 NAME = "phasmophobia"
 TITLES = ("phasmophobia",)
@@ -94,11 +95,7 @@ def state_path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        with open(state_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(state_path(tc, player), {})
     if not isinstance(s, dict):
         s = {}
     for k in ("found", "out"):
@@ -108,11 +105,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"found": s["found"], "out": s["out"]}, f)
-    os.replace(tmp, p)
+    store.save(p, {"found": s["found"], "out": s["out"]})
 
 
 def _names(keys):

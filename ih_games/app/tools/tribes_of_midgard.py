@@ -10,6 +10,7 @@ import urllib.request
 
 import library as L
 from providers.steam_achievements import _api_json, _steam_id
+import store
 
 NAME = "tribes_of_midgard"
 TITLES = ("tribes of midgard",)
@@ -29,21 +30,13 @@ def _path(tc, player):
 
 
 def _load(tc, player):
-    try:
-        with open(_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-        return s if isinstance(s, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    s = store.load(_path(tc, player), {})
+    return s if isinstance(s, dict) else {}
 
 
 def _save(tc, player, s):
     p = _path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 class _Ctx:
