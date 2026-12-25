@@ -9,7 +9,7 @@ import insights as I
 import roomtemp as RT
 import valve_room as V
 
-VERSION = '0.6.0'
+VERSION = '0.6.2'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
     (2, 'CREATE TABLE room_temp(room TEXT NOT NULL, at TEXT NOT NULL, temp REAL, source TEXT, target REAL, error REAL, would_set REAL, PRIMARY KEY(room,at))'),
@@ -19,6 +19,10 @@ MIGRATIONS = [
 
 def utcnow():
     return datetime.now(timezone.utc)
+
+
+def _at(iso):
+    return datetime.fromisoformat(iso)
 
 
 class Engine:
@@ -72,8 +76,13 @@ class Engine:
     def learn(self, room, samples):
         new = 0
         for r in I.warmup_runs(samples):
-            cur = self.db.con.execute('SELECT 1 FROM runs WHERE room=? AND start=?', (room, r['start'])).fetchone()
-            if not cur:
+            old = dict(self.db.query('SELECT start,minutes FROM runs WHERE room=?', (room,)))
+            if r['start'] in old:
+                if r['minutes'] > old[r['start']]:   # it was still running when first stored
+                    self.db.execute('UPDATE runs SET minutes=?,rise=?,min_per_deg=? WHERE room=? AND start=?',
+                                    (r['minutes'], r['rise'], r['min_per_deg'], room, r['start']))
+            # a start inside a stored run is the same run cut off by the history window
+            elif not any(_at(s) < _at(r['start']) < _at(s) + timedelta(minutes=m) for s, m in old.items()):
                 self.db.execute('INSERT INTO runs(room,start,minutes,rise,min_per_deg) VALUES(?,?,?,?,?)',
                                 (room, r['start'], r['minutes'], r['rise'], r['min_per_deg']))
                 new += 1
@@ -155,6 +164,21 @@ class Engine:
         return out
 
     # ---- valve warm, room cold (history reads only; events kept in our own database) ----
+    def keep_event(self, room, e):
+        """Store one event as one row: rows that overlap it are the same stretch seen earlier, so the earliest start wins.
+        -> the start it is stored under."""
+        start, end = e['start'], _at(e['start']) + timedelta(minutes=e['minutes'])
+        same = [r for r in self.db.query('SELECT start,minutes,gap,boiler_min FROM valve_events WHERE room=? ORDER BY start', (room,))
+                if _at(r[0]) < end and _at(e['start']) < _at(r[0]) + timedelta(minutes=r[1])]
+        gap, boiler = e['gap'], e['boiler_min']
+        if same and _at(same[0][0]) < _at(start):
+            start, gap, boiler = same[0][0], max(gap, same[0][2]), max(boiler, same[0][3])
+        for r in same:
+            self.db.execute('DELETE FROM valve_events WHERE room=? AND start=?', (room, r[0]))
+        self.db.execute('INSERT OR REPLACE INTO valve_events(room,start,minutes,valve,room_temp,target,gap,boiler_min,ongoing) VALUES(?,?,?,?,?,?,?,?,?)',
+                        (room, start, round((end - _at(start)).total_seconds() / 60), e['valve'], e['room'], e['target'], gap, boiler, 1 if e['ongoing'] else 0))
+        return start
+
     def valve_vs_room(self, now):
         checks = [c for c in (self.opts.get('valve_checks') or []) if c.get('name') and c.get('climate') and c.get('room_sensor')]
         gap, mins = float(self.opts.get('valve_gap_c', 1.0)), int(self.opts.get('valve_gap_min', 30))
@@ -168,9 +192,9 @@ class Engine:
             except Exception as e:
                 self.log('valve check failed for %s (%s)' % (c['name'], type(e).__name__))
                 continue
+            self.db.execute('UPDATE valve_events SET ongoing=0 WHERE room=?', (c['name'],))
             for e in ev:
-                self.db.execute('INSERT OR REPLACE INTO valve_events(room,start,minutes,valve,room_temp,target,gap,boiler_min,ongoing) VALUES(?,?,?,?,?,?,?,?,?)',
-                                (c['name'], e['start'], e['minutes'], e['valve'], e['room'], e['target'], e['gap'], e['boiler_min'], 1 if e['ongoing'] else 0))
+                self.keep_event(c['name'], e)
             n = self.db.query('SELECT COUNT(*) FROM valve_events WHERE room=?', (c['name'],))[0][0]
             out.append({'name': c['name'], 'events_total': n, 'events_window': len(ev)})
         rows = self.db.query('SELECT room,start,minutes,valve,room_temp,target,gap,boiler_min,ongoing FROM valve_events ORDER BY start DESC LIMIT 100')
