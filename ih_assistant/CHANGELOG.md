@@ -3,6 +3,9 @@
 ## [0.73.1] - 2026-12-24
 - Fix: `self_prompt` events (special days and private maintenance prompts) reached the persona on the work queue without their text, only "#N self_prompt". The prompt id and text are now passed on. Test in `tests/test_persona_work.py`.
 
+## [0.73.0] - 2026-12-24
+- Seasonal profile pictures (task 739). Each persona's Discord picture follows the season by itself, using the dates in `app/seasons.py` (Christmas to 1 Jan, Halloween). New per-persona options `avatar_normal` (a file name, or `none` to clear the picture; empty = this persona is not managed) and `avatar_seasons` (list of `Season=file`, e.g. `Christmas=hearth-xmas.jpg`); new option `seasonal_avatars` (default true, false = off). The check runs at start-up and then hourly on local data; Discord is called only when the wanted picture differs from the last one set, so a missed day is caught up and a repeat does nothing. Live personas only. The pictures are bundled in the image (`app/avatars`) and copied to `/data/avatars` at start. Nothing is sent to any chat. Tests in `tests/test_seasonal_avatars.py`.
+
 ## [0.72.0] - 2026-12-24
 - Clara, Rob and Claire can reply inside an existing thread or forum post in the two shared channels. New chat tools `thread_read(title | thread_id)` (opening message and the last 20 replies) and `thread_reply(title | thread_id, text)`; routes `GET /persona/<key>/thread_read` and `POST /persona/<key>/thread_reply`. A target is used only when it is a public thread whose parent is `assistants_channel_id` or `assistants_forum_id`; anything else is refused. Replies are dry unless the persona is live (a dry reply does not look the target up). Private chat content must not go into them. Reading the text of other people's messages needs the Message Content intent on each assistant's bot. Tests in `tests/test_thread_reply.py`.
 

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var state = { labels: [], flash: '', board: null, meta: null, open: null, merging: false, picked: {}, keep: null, dups: null };
+  var state = { labels: [], flash: '', board: null, meta: null, open: null, merging: false, verifying: false, picked: {}, keep: null, dups: null };
   var hiddenColumns = [];
   try { var savedColumns = JSON.parse(localStorage.getItem('ih-tasks-hidden-columns') || '[]'); if (Array.isArray(savedColumns)) hiddenColumns = savedColumns.filter(function (x) { return typeof x === 'string'; }); } catch (_) {}
 
@@ -82,7 +82,7 @@
     if (t.remind_at) sub.push('Reminder on ' + t.remind_at);
     if (t.stage === 'closed' && t.closed_reason) sub.push(closeLabel(t.closed_reason) + (t.duplicate_of ? ' of #' + t.duplicate_of : ''));
     var body = [el('b', { text: '#' + t.id }), t.title, sub.length ? el('small', { text: sub.join(' · ') }) : null, flags.length ? el('span', { 'class': 't-flags' }, flags) : null, labelChips(t)];
-    if (state.merging && isOpen(t)) {
+    if ((state.merging && isOpen(t)) || (state.verifying && t.stage === 'verifying')) {
       /* merge mode: the whole card is the tap target of its checkbox */
       var box = el('input', { type: 'checkbox', 'aria-label': 'Select task ' + t.id + ': ' + t.title, checked: !!state.picked[t.id], on: { change: function () {
         if (box.checked) state.picked[t.id] = true; else delete state.picked[t.id];
@@ -204,14 +204,15 @@
   var barKeep = { id: null };
   function pickedTasks() {
     var out = [];
-    if (state.board) state.board.columns.forEach(function (c) { c.tasks.forEach(function (t) { if (state.picked[t.id] && isOpen(t)) out.push(t); }); });
+    if (state.board) state.board.columns.forEach(function (c) { c.tasks.forEach(function (t) { if (state.picked[t.id] && (state.verifying ? t.stage === 'verifying' : isOpen(t))) out.push(t); }); });
     return out;
   }
   function renderMergeBar() {
     var bar = $('merge-bar'); clear(bar);
-    bar.hidden = !state.merging || !!state.open;
+    bar.hidden = !(state.merging || state.verifying) || !!state.open;
     document.body.classList.toggle('t-merging', !bar.hidden);
     if (bar.hidden) return;
+    if (state.verifying) { renderVerifyBar(bar); return; }
     var tasks = pickedTasks(), msg = msgLine();
     var cancel = el('button', { 'class': 't-button', type: 'button', text: 'Cancel', on: { click: function () { setMerging(false); } } });
     if (tasks.length < 2) {
@@ -224,7 +225,50 @@
     }, msg), cancel]));
     bar.appendChild(msg);
   }
+  /* ---- bulk verify (owner only): tick Verifying tasks, confirm once, each goes to Done through the same move as the single button ---- */
+  function verifyingTasks() {
+    var out = [];
+    if (state.board) state.board.columns.forEach(function (c) { c.tasks.forEach(function (t) { if (t.stage === 'verifying') out.push(t); }); });
+    return out;
+  }
+  function renderVerifyBar(bar) {
+    var tasks = pickedTasks(), msg = msgLine(), all = verifyingTasks();
+    var cancel = el('button', { 'class': 't-button', type: 'button', text: 'Cancel', on: { click: function () { setVerifying(false); } } });
+    var allBtn = el('button', { 'class': 't-button', type: 'button', text: 'Select all in Verifying (' + all.length + ')', on: { click: function () {
+      all.forEach(function (t) { state.picked[t.id] = true; }); renderBoard(); renderMergeBar();
+    } } });
+    if (!tasks.length) {
+      bar.appendChild(el('div', { 'class': 't-mergebar-row' }, [el('p', { 'class': 't-mergebar-text', text: all.length ? 'Tick the Verifying tasks you have checked.' : 'No tasks are in Verifying.' }), all.length ? allBtn : null, cancel]));
+      return;
+    }
+    var ids = tasks.map(function (t) { return '#' + t.id; }).join(', ');
+    var label = 'Mark ' + tasks.length + (tasks.length === 1 ? ' task' : ' tasks') + ' done';
+    var go = confirmButton(label, 'primary', function () {
+      var failed = [], finished = 0;
+      go.disabled = true; msg.textContent = 'Working…';
+      tasks.reduce(function (p, t) {
+        return p.then(function () { return api('POST', '/tasks/' + t.id + '/move', { to: 'done' }).then(function () { finished++; }, function (e) { failed.push('#' + t.id + ' (' + e.message + ')'); }); });
+      }, Promise.resolve()).then(function () {
+        var text = finished + ' of ' + tasks.length + ' marked done.' + (failed.length ? ' Not finished: ' + failed.join('; ') : '');
+        state.picked = {};
+        if (failed.length) { $('tools-msg').textContent = text; msg.textContent = text; loadBoard().then(function () { renderMergeBar(); }); }
+        else { setVerifying(false); $('tools-msg').textContent = text; loadBoard(); }
+      });
+    });
+    bar.appendChild(el('p', { 'class': 't-mergebar-text', text: label + ': ' + ids + '. Only do this once you have checked the results yourself.' }));
+    bar.appendChild(el('div', { 'class': 't-mergebar-row' }, [go, allBtn, cancel]));
+    bar.appendChild(msg);
+  }
+  function setVerifying(on) {
+    if (on && state.merging) setMerging(false);
+    state.verifying = on; state.picked = {};
+    $('verify-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
+    $('verify-toggle').textContent = on ? 'Stop bulk verify' : 'Bulk verify';
+    if (on) $('tools-msg').textContent = '';
+    renderBoard(); renderMergeBar();
+  }
   function setMerging(on) {
+    if (on && state.verifying) setVerifying(false);
     state.merging = on; state.picked = {}; barKeep.id = null;
     $('merge-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('merge-toggle').textContent = on ? 'Stop merging' : 'Merge';
@@ -738,6 +782,7 @@
   $('columns-reset').addEventListener('click', function () { hiddenColumns = []; saveColumns(); renderBoard(); });
   $('back').addEventListener('click', closeTask);
   $('merge-toggle').addEventListener('click', function () { closeTools(false); setMerging(!state.merging); });
+  $('verify-toggle').addEventListener('click', function () { closeTools(false); setVerifying(!state.verifying); });
   $('dup-toggle').addEventListener('click', function () { closeTools(false); if (state.dups) { state.dups = null; renderDups(); } else { $('tools-msg').textContent = ''; loadDups(); } });
   ['f-search', 'f-stage', 'f-waiting', 'f-label'].forEach(function (id) { $(id).addEventListener('input', renderBoard); });
   $('f-clear').addEventListener('click', function () { $('f-search').value = ''; $('f-stage').value = ''; $('f-waiting').value = ''; $('f-label').value = ''; renderBoard(); });

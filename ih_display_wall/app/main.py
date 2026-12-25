@@ -88,6 +88,11 @@ def make_handler(store,ingress=False,peer=PEER,profile=None,render_data=None,ale
                     if path.endswith('status'):return self.reply(200,{'ok':True,'missing':wall_card.missing(value),'rules':len(value['rules_text'])+len(value['rules_class']),'people':len(value['people']),'bytes':len(wall_card.build(value,version).encode('utf-8'))})
                     return self.reply(200,wall_card.build(value,version).encode('utf-8'),'text/javascript')
                 return self.reply(404,{'error':'Not found.'})
+            if method=='GET' and path=='/api/rows':
+                if not profile:return self.reply(503,{'error':'Rows unavailable.'})
+                tasks=profile.message_tasks();alerts=profile.alerts()
+                if tasks is None and alerts is None:return self.reply(503,{'error':'Rows unavailable.'})
+                return self.reply(200,{'tasks':tasks,'alerts':alerts})
             if method=='GET' and path=='/api/profile':return self.reply(200,profile.read() if profile else {'state':'not_configured'})
             if method=='GET' and path=='/api/diagnostics':
                 if not profile or not render_data:return self.reply(503,{'error':'Renderer unavailable.'})

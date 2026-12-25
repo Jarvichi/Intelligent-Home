@@ -37,6 +37,7 @@ options:
   discord_push: true
   usage_autoreply: true
   seasonal: true
+  seasonal_avatars: true
   speaker_url: ""
   speaker_token: ""
   ai_layer_url: ""
@@ -92,6 +93,7 @@ schema:
   discord_push: bool?
   usage_autoreply: bool?
   seasonal: bool?
+  seasonal_avatars: bool?
   usage_sensor_session: str?
   usage_sensor_extra_enabled: str?
   usage_sensor_extra: str?
@@ -195,6 +197,9 @@ schema:
       sender_label: str?
       user_id: str?
       bot_token: password?
+      avatar_normal: str?
+      avatar_seasons:
+        - str?
       household: bool?
       household_users:
         - str?

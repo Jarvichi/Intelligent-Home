@@ -48,7 +48,7 @@ import model as M
 from ihlib import log as ihlog
 from store import TaskStore
 
-VERSION = '0.19.0'
+VERSION = '0.20.0'
 SECRETS = []     # secret option values, set in main(); scrubbed from every failure line
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))

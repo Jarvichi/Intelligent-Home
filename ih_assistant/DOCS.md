@@ -30,6 +30,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `facts_key` | No | Setting `facts_key`. |
 | `giphy_api_key` | No | GIPHY key. With it, a reply that carries `gif` search words also sends one PG GIF picture (attached, not a link), if the persona's gif level allows and none went out in the last `gif_gap_minutes`. Half the time a fitting picture from the cache is reused (70% when one marked good fits). The person rates a sent GIF with a thumbs up / heart (good) or thumbs down / cross (bad) reaction, or by replying "use again" / "never again" within 30 minutes; a bad GIF is never sent again. Manual: `POST /gif/<id>/verdict` with `{"verdict": "good"|"bad"|"clear"}` and `GET /gif/ratings` (bearer token). |
 | `gif_gap_minutes` | No | Minimum minutes between two GIFs in one chat. Default 10. |
+| `seasonal_avatars` | No | Default true. Each live persona with `avatar_normal` or `avatar_seasons` set gets its Discord picture changed by itself when a season starts or ends (see Seasons). false = off. |
 | `seasonal` | No | Default true. The assistants get into the season by themselves (see Seasons). false = off. |
 | `usage_autoreply` | No | Default true. When a person's message stays unanswered for 60 seconds while Claude usage is out, the persona's bot posts one automatic message (see Usage auto-reply). false = off. |
 | `usage_sensor_extra_enabled` | No | Sensor that says `True` when extra usage credits are on. Default `sensor.claude_usage_andrew_pro_extra_usage_enabled`. | <!-- privacy-scan: ignore LOCAL_TERM -->
@@ -235,6 +236,8 @@ Uses the existing `dates` option. For the persona's own person (name or first-na
 | Christmas | 1 December to 1 January |
 
 In season `GET /persona/<key>/behaviour` adds one line to `prompt`, for every persona, asking for a light festive touch in its own voice, within its emoji and GIF limits, and never in anything serious or urgent. It reaches every reply, check-in and prompt that a model writes. Fixed texts that are sent without a model (`checkin_texts` with `checkin_send`, bedtime texts, the usage auto-reply, the holding reply, Hearth's spoken lines) are unchanged, and so is Hearth's model-written door welcome. `seasonal: false` turns it off.
+
+Profile pictures follow the same dates. Per persona, `avatar_normal` is the everyday picture (a file in `/data/avatars`, or `none` to clear it) and `avatar_seasons` lists `Season=file` entries such as `Christmas=hearth-xmas.jpg`. At start-up and then hourly the add-on compares the wanted picture with the last one it set and calls Discord only if they differ. A persona with neither option is left alone. `seasonal_avatars: false` turns it off.
 
 ### New releases and tastes (0.27.0)
 
