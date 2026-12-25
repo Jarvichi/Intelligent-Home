@@ -340,7 +340,7 @@ class Feature:
             items = self.shop.items()
             done, unsure, missing = S.match_got(items, gm.group(2))
             for i in done:
-                self.c.ha.call('todo', 'update_item', {'entity_id': self.shop.list, 'item': i, 'status': 'completed'})
+                self.shop.complete(i)   # by uid: by name an already-ticked twin could be picked
             return S.got_reply(items, done, unsure, missing), None
         if self.cfg.get('health_url') and HEALTH_RE.fullmatch(tl):
             return health_reply(self.cfg, self.health_fetch), None
