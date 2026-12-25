@@ -3,15 +3,16 @@ A bus module may ask the transport to create / move / re-topic / delete Discord 
   - rights come from the module row in the transport options (all OFF by default): can_create_channels, allowed_parent_categories, name_pattern,
     max_channels, max_creates_per_hour, permission_template, can_delete, category_ops. A module can never set raw permissions: it names one template
     and the transport applies it (private to the listed users and the bot; everyone else hidden).
-  - only channels this module CREATED can be moved, re-topiced or deleted (/data/created_channels.json: key, id, owner, created, category, name).
+  - only channels this module CREATED can be moved, re-topiced or deleted (/data/ih.db: key, id, owner, created, category, name).
   - quotas: live channels and creates per hour. Hitting a limit 3 times in an hour writes /data/ADMIN_LOCK_<module> (the admin ops stay off until the file is deleted).
   - kill switches: /data/STOP_ADMIN (all modules) and /data/STOP_ADMIN_<module>. They stop only the admin ops.
   - dry-run (module dry, shadow, transport dry or not in live_modules): nothing is created, the answer has code `dry` and a fake id.
-  - /data/audit.jsonl (written by busside) holds time, module, op, channel KEY, discord id, code. Never text, topics or tokens.
+  - the audit table of /data/ih.db (written by busside) holds time, module, op, channel KEY, discord id, code. Never text, topics or tokens.
   - reconcile at start (and every 6 h): created channels missing in Discord are marked dead (the owner gets one `channel_gone` event on the key `_admin`);
     channels in the managed categories that match a name pattern but are not in the state file are listed on /status as orphans (names and ids only)."""
 import json, os, re, time, threading
 import bus_client as B
+import dbstore
 
 DEFAULT_PATTERN = r'[a-z0-9-]{1,40}'
 SUFFIX_RE = re.compile(r'^[a-z0-9-]{1,40}$')
@@ -26,25 +27,6 @@ RECONCILE_RETRY = 120
 CATEGORY_LIMIT = 50          # Discord: channels per category
 SERVER_LIMIT = 500           # Discord: channels per server
 MAX_CATEGORIES_PER_MODULE = 5
-
-
-def _load(path, default):
-    try:
-        with open(path) as f:
-            x = json.load(f)
-        return x if isinstance(x, type(default)) else default
-    except (OSError, ValueError):
-        return default
-
-
-def _save(path, obj):
-    try:
-        tmp = path + '.tmp'
-        with open(tmp, 'w') as f:
-            json.dump(obj, f)
-        os.replace(tmp, path)
-    except OSError:
-        pass
 
 
 def _int(v, default, lo, hi):
@@ -127,11 +109,11 @@ class Admin:
         self.t = transport
         self.categories = dict(categories or {})   # category key -> category id (transport options)
         self.templates = dict(templates or {})     # template name -> [user ids]
-        self.path = os.path.join(transport.data, 'created_channels.json')
-        self.state_path = os.path.join(transport.data, 'admin_state.json')
-        self.created = _load(self.path, {})        # key -> {id, owner, created, category, name, type, guild, dead?}
+        self.table = transport.store.table('created')
+        self.state = transport.store.kv(dbstore.ADMIN_NS)
+        self.created = self.table.load()           # key -> {id, owner, created, category, name, type, guild, dead?}
         self.created = {k: v for k, v in self.created.items() if isinstance(v, dict) and v.get('id') and v.get('owner')}
-        st = _load(self.state_path, {})
+        st = self.state.load(dbstore.ADMIN_NAME)
         self.creates = {m: [float(x) for x in v] for m, v in (st.get('creates') or {}).items() if isinstance(v, list)}
         self.hits = {m: [float(x) for x in v] for m, v in (st.get('hits') or {}).items() if isinstance(v, list)}
         self.lock = threading.RLock()
@@ -148,8 +130,11 @@ class Admin:
                 self._register(k, e)
 
     def _save(self):
-        _save(self.path, self.created)
-        _save(self.state_path, {'creates': self.creates, 'hits': self.hits})
+        self.table.save(self.created)
+        try:
+            self.state.save(dbstore.ADMIN_NAME, {'creates': self.creates, 'hits': self.hits})
+        except Exception as e:
+            self.t.log('admin: state not stored (%s)' % type(e).__name__)
 
     def _register(self, key, e):
         if e.get('type', 'channel') == 'category':
@@ -191,6 +176,8 @@ class Admin:
         return {k: e for k, e in self.created.items() if e['owner'] == module and e.get('type', 'channel') == typ and not (live_only and e.get('dead'))}
 
     def stop_reason(self, module):
+        if self.t.store.admin_blocked():
+            return 'DB_UNAVAILABLE'
         d = self.t.data
         for f in ('STOP_ADMIN', 'STOP_ADMIN_' + module, 'ADMIN_LOCK_' + module):
             if os.path.exists(os.path.join(d, f)):

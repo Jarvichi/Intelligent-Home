@@ -10,6 +10,7 @@ import bus_client as B
 from ihlib import trace
 import admin as A
 import bus_crypto as C
+import dbstore
 
 DEFAULT_OPS = ('post', 'reply', 'react', 'unreact', 'edit', 'delete', 'typing', 'watch', 'unwatch')
 MAX_TEXT = 1900
@@ -65,25 +66,6 @@ def parse_modules(raw, reserved=()):
     return out
 
 
-def _load(path, default):
-    try:
-        with open(path) as f:
-            x = json.load(f)
-        return x if isinstance(x, type(default)) else default
-    except (OSError, ValueError):
-        return default
-
-
-def _save(path, obj):
-    try:
-        tmp = path + '.tmp'
-        with open(tmp, 'w') as f:
-            json.dump(obj, f)
-        os.replace(tmp, path)
-    except OSError:
-        pass
-
-
 class BusTransport:
     def __init__(self, bus, router, discord, grants, channels, data, journal=None, clock=time.time, log=print, is_live=None,
                  offline_notice=False, notice_live=None, max_age_s=600, threaded=False, categories=None, templates=None, log_payloads=False):
@@ -95,11 +77,14 @@ class BusTransport:
         self.log_payloads = bool(log_payloads)
         self.notice_live = notice_live or (lambda: False)
         self.lock = threading.RLock()
-        self.guard = B.ReplayGuard(os.path.join(data, 'bus_replay.log'), clock=clock)
-        st = _load(os.path.join(data, 'bus_state.json'), {})
-        self.own = _load(os.path.join(data, 'ownership.json'), {})          # message id -> {module, tag, ck, t}
-        self.results = collections.OrderedDict(sorted(_load(os.path.join(data, 'bus_ops.json'), {}).items(), key=lambda kv: kv[1].get('t', 0)))
-        self.watches = _load(os.path.join(data, 'watches.json'), {})        # "ck|msg" -> {...}
+        self.store = dbstore.get(data, log)
+        self.guard = dbstore.ReplayGuard(self.store.db, clock=clock)
+        self.own_table, self.watch_table = self.store.table('ownership'), self.store.table('watches')
+        self.ops_table, self.state_kv = self.store.table('bus_ops'), self.store.kv(dbstore.BUS_NS)
+        st = self.state_kv.load('state')
+        self.own = self.own_table.load()             # message id -> {module, tag, ck, t}
+        self.results = collections.OrderedDict(sorted(self.ops_table.load().items(), key=lambda kv: kv[1].get('t', 0)))
+        self.watches = self.watch_table.load()       # "ck|msg" -> {...}
         self.last_acked = dict(st.get('last_acked') or {})
         self.mods = {n: {'last_hb': None, 'version': '', 'boot_id': '', 'granted': [], 'denied': [], 'offline_notice': True} for n in grants}
         self.pending = collections.OrderedDict()      # (module, id) -> {body, ck, sent, attempt, t}
@@ -112,7 +97,6 @@ class BusTransport:
         self.last_hb_pub = 0
         self.q, self.cv = collections.deque(), threading.Condition()
         self.started = False
-        self.audit_path = os.path.join(data, 'audit.jsonl')
         self.admin = A.Admin(self, categories, templates)   # S6 channel administration (all rights off unless granted)
         self.admin.attach()
 
@@ -167,18 +151,17 @@ class BusTransport:
             return False
 
     def _audit(self, module, op, ck, discord_id, code):
-        try:
-            with open(self.audit_path, 'a') as f:   # no text, no topic text, no tokens
-                f.write(json.dumps({'t': int(self.clock()), 'module': module, 'op': op, 'channel_key': ck, 'discord_id': discord_id, 'code': code}) + '\n')
-        except OSError:
-            pass
+        self.store.add_audit(self.clock(), module, op, ck, discord_id, code)
 
     def _save_state(self):
-        _save(os.path.join(self.data, 'ownership.json'), self.own)
-        _save(os.path.join(self.data, 'watches.json'), self.watches)
+        self.own_table.save(self.own)
+        self.watch_table.save(self.watches)
 
     def _save_state_small(self):
-        _save(os.path.join(self.data, 'bus_state.json'), {'last_acked': self.last_acked})
+        try:
+            self.state_kv.save('state', {'last_acked': self.last_acked})
+        except Exception as e:
+            self.log('bus: state not stored (%s)' % type(e).__name__)
 
     # ---- hello ----
     def _on_hello(self, topic, raw):
@@ -393,7 +376,7 @@ class BusTransport:
             self.results.pop(k, None)
         while len(self.results) > 1000:
             self.results.popitem(last=False)
-        _save(os.path.join(self.data, 'bus_ops.json'), dict(self.results))
+        self.ops_table.save(self.results)
 
     def _fail(self, code, detail=''):
         r = {'ok': False, 'code': code}
