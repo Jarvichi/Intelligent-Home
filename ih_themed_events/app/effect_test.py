@@ -34,7 +34,7 @@ def prepare(raw):
             raise M.RuleError('bad', 'Choose a local sound before testing.')
         if not sound.startswith('media-source://') and ('/' in sound or not event['sounds_folder']):
             raise M.RuleError('bad', 'Choose a local sound before testing.')
-    script = G.built_effect_script(event, effect)
+    script = G.built_effect_script(event, effect, pick=False)
     if script is None:
         raise M.RuleError('bad', 'Choose the lights, speakers and sound needed by this effect.')
     # The compiled script is built by the add-on, never accepted from the browser.

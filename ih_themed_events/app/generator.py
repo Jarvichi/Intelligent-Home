@@ -231,8 +231,20 @@ def effect_sound_script(ev):
                          {'action': 'input_boolean.turn_off', 'target': {'entity_id': i['busy']}}]}
 
 
-def built_effect_script(ev, effect):
-    """Compile explicitly built steps; legacy effects remain untouched."""
+def _sound_action(ev, data, pick):
+    """Play on the speaker chosen in the event's effect speaker list: Random is one room other than the kitchen, Off is silent."""
+    play = {'action': 'media_player.play_media', 'target': {'entity_id': ev['speakers']}, 'data': data}
+    if not pick or 'input_select' not in helpers(ev):
+        return play
+    select = ids(ev)['speaker_pick']
+    rooms = [m for m in ev['speakers'] if not m.endswith('kitchen_2')] or ev['speakers']
+    names = ', '.join("'%s': '%s'" % (_speaker_name(m), m) for m in rooms)
+    play['target'] = {'entity_id': "{{ {%s}.get(states('%s'), %s | random) }}" % (names, select, _py(rooms))}
+    return {'if': [{'condition': 'template', 'value_template': "{{ not is_state('%s', 'Off') }}" % select}], 'then': [play]}
+
+
+def built_effect_script(ev, effect, pick=True):
+    """Compile explicitly built steps; legacy effects remain untouched. pick=False plays on every speaker (the test button)."""
     if not effect.get('steps'):
         return None
     defaults = ev['lights'] or ([ev['light_group']] if ev['light_group'] else [])
@@ -261,7 +273,7 @@ def built_effect_script(ev, effect):
             sound = effect['sound']
             if not sound.startswith('media-source://'):
                 sound = 'media-source://media_source' + ev['sounds_folder'][len('/media'):] + '/' + sound
-            actions.append({'action': 'media_player.play_media', 'target': {'entity_id': ev['speakers']}, 'data': {'media_content_type': 'music', 'media_content_id': sound}})
+            actions.append(_sound_action(ev, {'media_content_type': 'music', 'media_content_id': sound}, pick))
     seq.append({'repeat': {'count': effect.get('repeat', 1), 'sequence': actions}})
     if needs_lights and effect.get('restore', True):
         seq.append({'action': 'scene.turn_on', 'target': {'entity_id': 'scene.' + scene}})
