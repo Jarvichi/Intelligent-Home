@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.9] - 2026-12-24
+- Fix: a reaction already passed to a module is no longer passed on again after the add-on restarts while the reaction watch is still running (up to an hour). The `VERSION` constant (it said 0.11.3) now matches the add-on version.
+
 ## [0.11.8] - 2026-12-22
 - Hard cutover (task 738): the add-on no longer passes Andrew's DMs and reactions in the Hearth chat to the Claude inbox. The ih_assistant `hearth_*` chats answer Hearth's DMs now. The DM code (`step_dm`, `dm_line`) is deleted, not switched off. #claude channel reactions are unchanged.
 

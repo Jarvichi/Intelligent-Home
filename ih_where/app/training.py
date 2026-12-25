@@ -465,9 +465,12 @@ class Training:
         return bool(self.o['boards'] and self.o['devices'])
 
     def purge(self):
+        """Delete signal and cue rows older than training_keep_days. Signal under a room label is kept for as long as the
+        label exists: the model is rebuilt from these rows, so without them the label trains nothing."""
         cut = self.clock() - self.o['keep_days'] * 86400
         with self.db.tx() as con:
-            con.execute('DELETE FROM rssi WHERE ts < ?', (cut,))
+            con.execute('DELETE FROM rssi WHERE ts < ? AND NOT EXISTS (SELECT 1 FROM label WHERE label.room NOT IN (?, ?) '
+                        'AND label.ts BETWEEN rssi.ts - ? AND rssi.ts)', (cut,) + SPECIAL + (STRETCH_S,))
             con.execute('DELETE FROM cue WHERE ts < ?', (cut,))
 
     def import_legacy(self, path, force=False):

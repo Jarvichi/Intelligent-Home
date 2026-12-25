@@ -15,7 +15,7 @@ DEFAULTS = {'mode': 'dry', 'interval_seconds': 60, 'failed_probes': 3, 'cooldown
             'never_restart': [], 'media_players': [], 'media_probe_enabled': True, 'media_probe_clip': '', 'tasks_url': '', 'tasks_token': '',
             'discord_bot_token': '', 'discord_channel_id': '', 'claude_channel_id': '', 'claude_unanswered_minutes': 5, 'claude_dm_chats': [],
             'dm_bots': []}
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 STATE = {'last_cycle': 0, 'error': ''}
 
 
@@ -102,14 +102,22 @@ def health_handler():
 START = time.time()
 
 
+def run_checks(wd):
+    """Run each check on its own, so one that raises does not stop the others. -> last error type or ''."""
+    error = ''
+    for check in (wd.cycle, wd.media_cycle, wd.discord_check):
+        try:
+            check()
+        except Exception as e:
+            error = type(e).__name__
+            wd.fail_log('watchdog cycle', e)
+    return error
+
+
 def loop(d, wd, get_opts):
     last_prune = 0
     while True:
-        try:
-            wd.cycle(); wd.media_cycle(); wd.discord_check(); STATE['error'] = ''
-        except Exception as e:
-            STATE['error'] = type(e).__name__
-            wd.fail_log('watchdog cycle', e)
+        STATE['error'] = run_checks(wd)
         STATE['last_cycle'] = time.time()
         if time.time() - last_prune > 86400:
             d.execute('DELETE FROM incidents WHERE at<?', (time.time() - 30 * 86400,)); d.execute('DELETE FROM restarts WHERE at<?', (time.time() - 3 * 86400,)); last_prune = time.time()

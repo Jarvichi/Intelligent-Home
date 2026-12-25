@@ -593,7 +593,9 @@ class BusTransport:
                     self._send_in(w['module'], w['ck'], {'type': 'reaction', 'id': pid, 'msg_id': w['msg'], 'channel_key': w['ck'], 'emoji': em,
                                                          'user_id': uid, 'added': added, 'tag': w.get('tag', '')}, pid)
                     self.stats['reactions'] += 1
-                w['seen'][em] = sorted(cur)
+                if cur != prev:
+                    w['seen'][em] = sorted(cur)
+                    self._save_state()   # or a restart delivers the same reaction again
 
     # ---- status ----
     def status(self):

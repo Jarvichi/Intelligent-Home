@@ -66,15 +66,17 @@ def compute(rows, today=None):
     if rows:
         out['last'] = dict(rows[-1], ppl=round(rows[-1]['cost_gbp'] / rows[-1]['litres'] * 100, 1))
         out['avg_ppl'] = round(sum(r['cost_gbp'] for r in rows) / sum(r['litres'] for r in rows) * 100, 1)
-    # a full fill-up with an odometer, back to the previous full fill-up with an odometer: the litres added are the litres burnt
-    prev, mpg, ppm = None, [], []
+    # between two full fill-ups with an odometer, every litre added since the first (partial fills too) is what was burnt
+    prev, mpg, ppm, litres, cost = None, [], [], 0, 0
     for r in rows:
+        litres += r['litres']
+        cost += r['cost_gbp']
         if r['odometer'] is not None and r['full']:
             if prev is not None and r['odometer'] > prev['odometer']:
                 miles = r['odometer'] - prev['odometer']
-                mpg.append(miles / (r['litres'] / GAL))
-                ppm.append(r['cost_gbp'] * 100 / miles)
-            prev = r
+                mpg.append(miles / (litres / GAL))
+                ppm.append(cost * 100 / miles)
+            prev, litres, cost = r, 0, 0
     if mpg:
         out['mpg'] = round(sum(mpg[-MPG_SAMPLES:]) / len(mpg[-MPG_SAMPLES:]), 1)
         out['ppm'] = round(sum(ppm[-MPG_SAMPLES:]) / len(ppm[-MPG_SAMPLES:]), 1)

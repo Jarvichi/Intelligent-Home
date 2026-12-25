@@ -9,8 +9,9 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.8.0"
-CAP_WORDS = ("cap", "quota", "limit", "budget", "spend", "429", "exhausted")
+VERSION = "0.8.1"
+# Whole words only ("cap" is not in "capability"); "_" and digits next to a word do not hide it ("spend_cap").
+CAP_WORDS = re.compile(r"(?<![a-z])(caps?|capped|quotas?|limits?|limited|budgets?|spend|429|exhausted)(?![a-z])")
 PORT = int(os.environ.get("PC_PORT", "8816"))
 UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
 INGRESS_PEER = os.environ.get("PC_UI_PEER", "172.30.32.2")  # Supervisor ingress gateway ('' = allow all, tests only)
@@ -191,8 +192,7 @@ def note_call():
 
 
 def is_cap_error(text):
-    t = str(text).lower()
-    return any(w in t for w in CAP_WORDS)
+    return bool(CAP_WORDS.search(str(text).lower()))
 
 
 def _counts(since):

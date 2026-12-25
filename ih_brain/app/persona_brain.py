@@ -5,12 +5,14 @@ The assistants used to call the full house-brain MCP through a host script. This
 prefix listed in the option persona_brain_exclude (for example another person's private note). Never writes: a persona leaves a note
 through the assistant add-on's inbox_add route, which has its own limits."""
 
+import posixpath
+
 READ_MAX = 24000
 SEARCH_MAX = 8
 
 
 def _excluded(path, prefixes):
-    p = str(path or '').lstrip('/')
+    p = posixpath.normpath(str(path or '').strip().lstrip('/'))   # the same spelling the brain itself reads
     return any(p.startswith(x) for x in prefixes if x)
 
 

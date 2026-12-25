@@ -160,6 +160,9 @@ def leaks(t):
 _NOT_NAMES = set('January February March April May June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec Mon Tue Wed Thu Fri Sat Sun'.split())
 
 
+PRIVATE_RE = re.compile(r'''(?mi)^share:\s*["']?false["']?\s*$''')   # same reading as the page's "private" mark
+
+
 def detect_names(brain_dir, limit=600):
     """Capitalised words that look like names or places, for the Names page: words that never appear in lower case
     anywhere in the shareable notes (so not ordinary words), outside code and links. Sorted by how many notes use them.
@@ -174,9 +177,9 @@ def detect_names(brain_dir, limit=600):
             p = os.path.join(root, f); rel = os.path.relpath(p, brain_dir)
             if rel.startswith(SKIP_DIRS) or os.path.islink(p):
                 continue
-            raw = open(p, encoding='utf-8', errors='replace').read()
+            raw = open(p, encoding='utf-8', errors='replace').read().replace('\r\n', '\n')
             m = re.match(r'---\n(.*?)\n---\n', raw, re.S)
-            if m and re.search(r'(?m)^share:\s*false\s*$', m.group(1)):
+            if m and PRIVATE_RE.search(m.group(1)):
                 continue
             body = re.sub(r'```.*?```|`[^`\n]*`|https?://\S+|\[\[[^\]]*\]\]', ' ', raw[m.end():] if m else raw, flags=re.S)
             lower.update(re.findall(r'\b[a-z]{3,}\b', body))
@@ -204,7 +207,7 @@ def relaxed_notes(brain_dir):
                 if rel.startswith(SKIP_DIRS) or os.path.islink(p):
                     continue
                 m = re.match(r'---\n(.*?)\n---\n', open(p, encoding='utf-8', errors='replace').read(), re.S)
-                if m and re.search(r'(?m)^scrub:\s*relaxed\s*$', m.group(1)) and not re.search(r'(?m)^share:\s*false\s*$', m.group(1)):
+                if m and re.search(r'(?m)^scrub:\s*relaxed\s*$', m.group(1)) and not PRIVATE_RE.search(m.group(1)):
                     res.append(rel)
     return sorted(res)
 
@@ -220,10 +223,10 @@ def select_notes(brain_dir):
             p = os.path.join(root, f); rel = os.path.relpath(p, brain_dir)
             if rel.startswith(SKIP_DIRS) or os.path.islink(p):
                 continue
-            raw = open(p, encoding='utf-8', errors='replace').read()
+            raw = open(p, encoding='utf-8', errors='replace').read().replace('\r\n', '\n')
             m = re.match(r'---\n(.*?)\n---\n', raw, re.S)
             fm = m.group(1) if m else ''
-            if re.search(r'(?m)^share:\s*false\s*$', fm):
+            if PRIVATE_RE.search(fm):
                 continue
             s = scrub(raw, bool(re.search(r'(?m)^scrub:\s*relaxed\s*$', fm)))
             if leaks(s):
@@ -321,14 +324,15 @@ class Pocket:
                     res['error'] = 'bulk put failed'; return res
             if prev is None:   # first run: delete stale keys already in KV
                 old = [k['name'] for k in self._cf('GET', '%s/%s/keys?prefix=note:&limit=1000' % (kv, ns))['result'] if k['name'] not in notes]
-            if old:
-                self._cf('DELETE', '%s/%s/bulk' % (kv, ns), json.dumps(old))
+            if old and not self._cf('DELETE', '%s/%s/bulk' % (kv, ns), json.dumps(old)).get('success'):
+                res['error'] = 'bulk delete failed'; return res   # hashes not saved, so the next sync tries again
             res['removed'] = len(old)
         elif old:
             acc = self._cf('GET', '/accounts')['result'][0]['id']
             kv = '/accounts/%s/storage/kv/namespaces' % acc
             ns = [n for n in self._cf('GET', kv)['result'] if n['title'] == 'pocket-brain'][0]['id']
-            self._cf('DELETE', '%s/%s/bulk' % (kv, ns), json.dumps(old))
+            if not self._cf('DELETE', '%s/%s/bulk' % (kv, ns), json.dumps(old)).get('success'):
+                res['error'] = 'bulk delete failed'; return res
         os.makedirs(self.data_dir, exist_ok=True)
         json.dump(cur, open(self._hashes_path(), 'w'))
         res['sent'] = True

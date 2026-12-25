@@ -23,6 +23,7 @@ import persona_prompt
 import caldav as caldavmod
 import dates as datesmod
 import seasons
+import seasonal_avatars
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -35,7 +36,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.72.0'
+VERSION = '0.73.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -53,6 +54,7 @@ NAME_CHANGES_PER_HOUR = 2
 NAME_WINDOW_S = 3600
 AVATAR_MAX = 1024 * 1024
 BAD_NAME = ('discord', '@', '#', ':', '```')
+AVATAR_CHECK_S = 3600
 AVATAR_FILE_RE = re.compile(r'^[A-Za-z0-9_.-]{1,80}\.(png|jpe?g)$', re.I)   # 0.25.0: a picture in the approved folder (IHP_AVATARS, default /data/avatars)
 TEXT_MAX = 4000
 TELL_MAX = 2000
@@ -334,6 +336,7 @@ def load_options(path):
             'sender_label': p.get('sender_label') if isinstance(p.get('sender_label'), str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,47}', p['sender_label']) else 'unknown',
             'checkin_days': days(p.get('checkin_days')), 'closed_dates': [d.strip() for d in (p.get('closed_dates') or []) if isinstance(d, str) and DATE_RE.match(d.strip())] if isinstance(p.get('closed_dates'), list) else [],
             'checkin_texts': texts, 'checkin_send': p.get('checkin_send') is True,
+            'avatar_normal': seasonal_avatars.parse_normal(p.get('avatar_normal')), 'avatar_seasons': seasonal_avatars.parse_seasons(p.get('avatar_seasons')),
             'usage_text': utext(p.get('usage_text')), 'usage_text_notime': utext(p.get('usage_text_notime')),
             'usage_texts': utexts(p.get('usage_texts')), 'usage_texts_notime': utexts(p.get('usage_texts_notime')),
             'checkin_target': planner.target_option(p.get('checkin_target')), 'adaptive_mode': p.get('adaptive_mode') if p.get('adaptive_mode') in ('shadow', 'live') else 'off',
@@ -363,7 +366,7 @@ def load_options(path):
     for uk, ak in (('usage_sensor_session', 'session'), ('usage_sensor_week', 'week'), ('usage_sensor_session_reset', 'session_reset'), ('usage_sensor_week_reset', 'week_reset'), ('usage_sensor_extra_enabled', 'extra_enabled'), ('usage_sensor_extra', 'extra_pct')):
         if isinstance(o.get(uk), str) and ENTITY_RE.match(o[uk].strip()):
             USAGE_SENSORS[ak] = o[uk].strip()
-    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -436,6 +439,7 @@ class Assistant:
             self.stores[k].ensure_reply_progress()
             if p['bot_token'] and p['user_id']:
                 self.discord[k] = Discord(p['bot_token'], opener, sleep)
+        self.avatar_at = {}
         self.init_push()
         self.hearth = self.make_hearth()
         self.inbox = None
@@ -603,6 +607,35 @@ class Assistant:
         (a chatty day used to block every check-in)."""
         o = self.stores[key].state().get('out', {})
         return int(o.get('checkin', 0)) if o.get('day') == self._day() else 0
+
+    def tick_avatar(self, key):
+        """Task 739: make the persona's Discord picture match the season. Local check at most once an hour; Discord is called only when the wanted
+        picture differs from the last one set here (so a missed day is caught up, and a repeat does nothing). A failed call is retried an hour later."""
+        if not self.opts.get('seasonal_avatars', True) or key not in self.discord or not self.is_live(key):
+            return
+        c, st, now = self.cfg[key], self.stores[key], self.clock()
+        if now - self.avatar_at.get(key, 0) < AVATAR_CHECK_S:
+            return
+        self.avatar_at[key] = now
+        want = seasonal_avatars.wanted(c.get('avatar_normal', ''), c.get('avatar_seasons') or {}, seasons.current(self.now().date()))
+        if not want or st.state().get('avatar_applied') == want:
+            return
+        patch = {'avatar': None}
+        if want != seasonal_avatars.CLEAR:
+            raw, why = self.approved_avatar(want)
+            if raw is None or len(raw) > AVATAR_MAX:
+                self.log('persona %s: seasonal avatar %s not used (%s)' % (key, want, why or 'too big'))
+                return
+            mime = 'image/png' if raw[:8] == b'\x89PNG\r\n\x1a\n' else 'image/jpeg'
+            patch['avatar'] = 'data:%s;base64,%s' % (mime, base64.b64encode(raw).decode())
+        try:
+            self.discord[key].call('PATCH', '/users/@me', patch)
+        except DiscordError as e:
+            self.log('persona %s: seasonal avatar failed (%s), retry in an hour' % (key, e))
+            return
+        st.update_state(lambda s: s.__setitem__('avatar_applied', want))
+        st.log_outbox({'kind': 'identity', 'mode': 'live', 'changed': ['avatar (season)'], 'private_prompt': False})
+        self.log('persona %s: seasonal avatar set (%s)' % (key, want))
 
     def tick_dates(self, key):
         """0.13.0: hand the persona a reminder_due event for birthdays and other dates, once per day, between dates_at and dates_latest.
@@ -2392,6 +2425,10 @@ class Assistant:
             self.tick_usage(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: usage auto-reply' % key, e)
+        try:
+            self.tick_avatar(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: seasonal avatar' % key, e)
         try:
             self.tick_dates(key)
         except Exception as e:

@@ -2,6 +2,7 @@
 Line format:  - HH:MM (author) [kind] text -> [[topic]] ^id   (+ a status suffix once it is not current any more)
 Old lines are never edited or deleted: a line only gets a status suffix ([superseded by ^id], [cancelled: why], [done]).
 Private entries never come here (ih_assistant keeps them in its own database). Stdlib only."""
+import functools
 import hashlib
 import re
 from datetime import date as _date, datetime, timedelta
@@ -24,6 +25,15 @@ DEFAULT_PAST, DEFAULT_AHEAD = 7, 14
 
 class DiaryError(ValueError):
     pass
+
+
+def _locked(fn):
+    """One diary change at a time: the day note, hub and topic notes are read, changed and written back."""
+    @functools.wraps(fn)
+    def inner(brain, *args, **kwargs):
+        with brain.lock:
+            return fn(brain, *args, **kwargs)
+    return inner
 
 
 def _day_path(day):
@@ -181,6 +191,7 @@ def _mutate_line(brain, lid, suffix, author, summary, day=None):
     return where
 
 
+@_locked
 def add(brain, body, now=None):
     """Append one line. body: text, kind, topic, date (YYYY-MM-DD, default today), time (HH:MM, default now), author, replaces (an id)."""
     if body.get('private'):
@@ -242,6 +253,7 @@ def add(brain, body, now=None):
     return {'ok': True, 'id': lid, 'date': day, 'path': p, 'topic': link or None, 'created_day': created}
 
 
+@_locked
 def mark(brain, body):
     """cancel or done: body: id, status (cancelled|done), reason (for cancelled), author."""
     lid = str(body.get('id') or '').strip().lstrip('^')
