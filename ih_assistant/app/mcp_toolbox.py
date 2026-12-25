@@ -10,6 +10,7 @@ checks (dry mode, stale holds, calendar writes, caps) stay exactly as they were.
 """
 import hashlib, hmac, json, urllib.error, urllib.parse, urllib.request
 
+import chatmemory
 import journal
 import mcp_extra
 
@@ -89,9 +90,18 @@ TOOLS = [
      _obj({'text': S, 'kind': {'type': 'string', 'enum': list(journal.KINDS)}}, ['text'])),
     ('journal_read', 'Read back your own journal, newest first. kind filters; limit defaults to 20; before = an entry id, for older entries.',
      _obj({'kind': {'type': 'string', 'enum': list(journal.KINDS)}, 'limit': {'type': 'integer'}, 'before': {'type': 'integer'}})),
+    ('recall', "Search everything said in your private chat with your person, by words and/or dates (from, to = YYYY-MM-DD). Use it BEFORE you ask them something they may already have told you. around=<message number> shows the messages next to one.",
+     _obj({'words': S, 'from': S, 'to': S, 'around': {'type': 'integer'}, 'limit': {'type': 'integer'}})),
+    ('promise_add', "Put a promise or an awaited answer on your list: who owes it (them = your person, me = you, other = someone else), what, and by = a date if there is one. Open ones are shown to you every turn.",
+     _obj({'who': {'type': 'string', 'enum': list(chatmemory.WHO)}, 'what': S, 'by': S}, ['who', 'what'])),
+    ('promise_done', 'Close an entry on your promise list when it is kept, answered or dropped. note = how it ended.',
+     _obj({'number': {'type': 'integer'}, 'note': S}, ['number'])),
+    ('forget_memory', "Delete messages or promise-list entries for good, by number (find them with recall). Only when your person asks you to forget something.",
+     _obj({'messages': {'type': 'array', 'items': {'type': 'integer'}}, 'promises': {'type': 'array', 'items': {'type': 'integer'}}})),
 ]
 SHARED_TOOLS = ('send_card', 'send_poll', 'start_thread', 'forum_post', 'thread_read', 'thread_reply')
-ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), heart_rate={'clara'}, **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
+ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), heart_rate={'clara'}, recall=set(chatmemory.MEMORY_PERSONAS), promise_add=set(chatmemory.MEMORY_PERSONAS),
+               promise_done=set(chatmemory.MEMORY_PERSONAS), forget_memory=set(chatmemory.MEMORY_PERSONAS), **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
 TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 
 
@@ -289,6 +299,18 @@ class Toolbox(mcp_extra.ExtraTools):
             out.append('Older entries: journal_read with before=%d.' % older)
         return '\n\n'.join(out) or 'Your journal has no entries yet.', False
 
+    def t_recall(self, key, a):
+        return self.app.memory(key, 'recall', a)
+
+    def t_promise_add(self, key, a):
+        return self.app.memory(key, 'promise_add', a)
+
+    def t_promise_done(self, key, a):
+        return self.app.memory(key, 'promise_done', a)
+
+    def t_forget_memory(self, key, a):
+        return self.app.memory(key, 'forget', a)
+
     def t_calendar_list(self, key, a):
         path = '/persona/%s/calendar?days=%d' % (key, int(a.get('days') or 14)) + ('&start=' + urllib.parse.quote(str(a['start'])) if a.get('start') else '')
         return self._out(*self.api('GET', path))
@@ -403,5 +425,7 @@ class Toolbox(mcp_extra.ExtraTools):
                 break
             self.app.sleep(3) if hasattr(self.app, 'sleep') else None
         ok = res.get('status') in ('spoken', 'dry', 'sent')
+        if res.get('status') == 'sent' and label == 'voice note':
+            self.app.remember_chat(key, 'me', '(voice note) ' + text)
         self.app.log('persona %s: %s %s (%d chars, voice %s, delivery %s)' % (key, label, res.get('status'), len(text), res.get('voice'), res.get('delivery')))
         return json.dumps({k: res.get(k) for k in ('status', 'reason', 'voice', 'delivery', 'detail') if k in res}), not ok
