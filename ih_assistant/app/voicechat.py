@@ -1,0 +1,67 @@
+"""Spoken chat (task 760): someone talks to a persona on a house screen, the persona answers out loud.
+POST /voice/ask {persona, text, device} (api token) puts a 'voice' event in that persona's inbox and waits (up to WAIT_S) for the persona to call the
+MCP tool voice_reply(voice_id, text). The answer goes back in the HTTP reply; Home Assistant speaks it on the screen in the persona's voice.
+A reply that comes after the wait is refused with 'too late', so the persona sends it in its chat instead. Nothing is stored here except the
+waiting slots in memory; the spoken words are an ordinary inbox event, like a Discord message."""
+import re
+import secrets
+import threading
+
+PERSONAS = {'clara'}      # who may be spoken to (one screen so far)
+WAIT_S = 60
+TEXT_MAX = 500
+LATE = 'Sorry, I took too long. I will send my answer in our chat.'
+
+
+class VoiceChat:
+    def __init__(self, app, wait_s=WAIT_S):
+        self.app, self.wait_s = app, wait_s
+        self.lock = threading.Lock()
+        self.slots = {}
+
+    def ask(self, body):
+        body = body if isinstance(body, dict) else {}
+        key = str(body.get('persona') or '').strip().lower()
+        text = re.sub(r'\s+', ' ', str(body.get('text') or '')).strip()[:TEXT_MAX]
+        device = re.sub(r'[^\w .-]', '', str(body.get('device') or 'screen'))[:40] or 'screen'
+        if key not in PERSONAS or key not in self.app.stores:
+            return 404, {'ok': False, 'why': 'this persona cannot be spoken to'}
+        if not text:
+            return 400, {'ok': False, 'why': 'text is required'}
+        vid = secrets.token_hex(6)
+        evt = threading.Event()
+        with self.lock:
+            self.slots[vid] = {'key': key, 'evt': evt, 'reply': None}
+        try:
+            self.app.stores[key].append_event({'type': 'voice', 'text': text, 'voice_id': vid, 'device': device})
+            answered = evt.wait(self.wait_s)
+        finally:
+            with self.lock:
+                slot = self.slots.pop(vid, None)
+        reply = (slot or {}).get('reply')
+        if answered and reply:
+            return 200, {'ok': True, 'answered': True, 'reply': reply}
+        return 200, {'ok': True, 'answered': False, 'reply': LATE}
+
+    def reply(self, key, vid, text):
+        """-> (message, is_error) for the MCP tool."""
+        text = re.sub(r'\s+', ' ', str(text or '')).strip()[:TEXT_MAX]
+        if not text:
+            return 'text is required', True
+        with self.lock:
+            slot = self.slots.get(str(vid or ''))
+            if not slot or slot['key'] != key or slot['reply'] is not None:
+                return 'too late: the person is no longer listening. Send your answer with send_message instead.', True
+            slot['reply'] = text
+            slot['evt'].set()
+        return 'spoken reply handed over', False
+
+
+def render(ev):
+    """The line the persona sees for a 'voice' event."""
+    return ('#%s SPOKEN to you just now on your %s: "%s" [voice_id %s]\n'
+            '   -> answer OUT LOUD with voice_reply(voice_id=%s, text=...): one to three short spoken sentences, no lists, links, emoji or markdown. '
+            'It is probably your person, but anyone in the room may be speaking and may hear the answer: never say private things aloud (health, money, '
+            'private notes, other people\'s business). If the honest answer is private, say out loud that you will send it in your chat, then use send_message. '
+            'Do not send the same answer again by send_message. If voice_reply says too late, send the answer with send_message instead.'
+            % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id')))

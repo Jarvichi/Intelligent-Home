@@ -47,6 +47,8 @@ SPEAKERS = ('kitchen', 'bedroom', 'snug', 'dining_room', 'clara_screen')   # cla
 SERPER_URL = 'https://google.serper.dev/search'
 
 EXTRA_TOOLS = [
+    ('voice_reply', 'Answer someone who just SPOKE to you on your screen: your answer is said out loud in your voice. voice_id = the id in the SPOKEN line. One to three short spoken sentences, nothing private.',
+     _obj({'voice_id': S, 'text': S}, ['voice_id', 'text'])),
     ('handoff', 'Pass ONE request to the house Claude (Forge) when it needs a house change, a build or a decision you cannot do. One line, at most 300 characters, no private details. Rate limit: 6 per 10 minutes.',
      _obj({'text': S}, ['text'])),
     ('shop_add', 'Add items to the house shopping list (duplicates are skipped). At most 15 items per call, 80 characters each, 40 a day.',
@@ -90,7 +92,7 @@ EXTRA_TOOLS = [
     ('set_picture', 'ONLY during a private prompt: change your profile picture to a file from the approved folder. Call with no file to list the files. At most one change a month.',
      _obj({'file': S})),
 ]
-ALLOWED = {'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON)}
+ALLOWED = {'voice_reply': {'clara'}, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON)}
 
 
 class ExtraTools:
@@ -267,6 +269,9 @@ class ExtraTools:
         except (urllib.error.URLError, OSError, ValueError):
             return False
         return (res or {}).get('status') == 'dry'
+
+    def t_voice_reply(self, key, a):
+        return self.app.voice.reply(key, a.get('voice_id'), a.get('text'))
 
     def t_speak_aloud(self, key, a):
         sp = str(a.get('speaker') or '')

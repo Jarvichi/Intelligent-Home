@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.75.1] - 2026-12-25
+- Spoken chat (task 760): `POST /voice/ask {persona, text, device}` (api token) puts a `voice` event in the persona's inbox and waits up to 60 s for the new MCP tool `voice_reply(voice_id, text)`; the answer comes back in the HTTP reply so Home Assistant can speak it on the screen. A late answer is refused and the persona is told to use its chat instead; the caller then gets a short "I will send it in our chat" line. Clara only for now. The persona is told that anyone in the room may hear the answer, so nothing private is said aloud. Waiting slots live in memory only. Tested with fakes (answer, timeout and late reply, wrong persona, one answer only, rendering); not tested end to end.
+
 ## [0.75.0] - 2026-12-25
 - Joined-up memory for Clara (task 759). Every message of her private chat, in and out, is now kept in the add-on database with full-text search (schema 5: tables `chat`, `chat_fts`, `promises`). New tools `recall` (words and/or dates), `promise_add`, `promise_done` and `forget_memory`. Open promises and awaited answers are added to every turn. Clara only; no HTTP route; message text is never logged; secret-looking messages are not kept. On first start the messages still in the inbox file are copied in (her earlier replies were never stored, so memory of them starts now).
 

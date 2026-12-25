@@ -18,6 +18,7 @@ import planner
 import levels
 import tuning
 import persona_work
+import voicechat
 import mcp_toolbox
 import persona_prompt
 import caldav as caldavmod
@@ -38,7 +39,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.75.0'
+VERSION = '0.75.1'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -431,6 +432,7 @@ class Assistant:
             doc_set = staticmethod(lambda name, doc, a=self.adb: a.write_doc('tuning', name, doc))
         self.tuning = tuning.Tuning(_TuningStore, self.clock, self.rng)
         self.work = persona_work.Work(self)
+        self.voice = voicechat.VoiceChat(self)
         self.cfg, self.stores, self.discord = {}, {}, {}
         for p in opts['personas']:
             k = p['key']
@@ -3992,6 +3994,13 @@ def make_handler(app):
                 return self._send(401, {'ok': False, 'why': 'bearer token required'})
             if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
                 return self._send(503, {'ok': False, 'why': 'STOP file present'})
+            if method == 'POST' and parts == ['voice', 'ask']:   # task 760: spoken chat from a house screen; waits for the persona's voice_reply
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    vb = json.loads(self.rfile.read(n) or b'{}') if n <= 8192 else {}
+                except ValueError:
+                    vb = {}
+                return self._send(*app.voice.ask(vb))
             if method == 'GET' and parts == ['status']:
                 return self._send(200, app.status())
             if method == 'GET' and parts == ['hearth', 'preview']:
