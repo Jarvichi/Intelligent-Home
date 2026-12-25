@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.2] - 2026-12-24
+- Fix: adding a meal shop of more than about 15 items hit Cooking's 60 requests a minute limit, leaving a part-filled list, no meal ledger and the 2-hour shopping freeze. Apply now asks Cooking a fixed number of times. A plan change during the adds is now noticed after them (the ledger is still not written).
+
 ## [0.2.1] - 2026-12-10
 - Add icon, logo and `options.example.json` (clean-install check). No code change.
 

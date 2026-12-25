@@ -94,11 +94,12 @@ class MealShopping:
         if _fingerprint(state) != revision: raise MealError('Plan or list changed; review again')
         stable_plan=_plan_key(state)
         added=0
+        # Cooking allows 60 requests a minute, so only the list is re-read for each item;
+        # the plan is checked once, after the adds and before the ledger is written.
         for name in preview['add']:
-            current=self._snapshot(groups,include_completed)
-            if _plan_key(current) != stable_plan:
-                return {'ok':False,'added':added,'uncertain':False,'ledger_recorded':False,'reason':'plan_changed'}
-            if _item_key(name) in {_item_key(row['summary']) for row in current['items']}:
+            current=self.shopping.items()
+            rows=current['open'] + (current['completed'] if include_completed else [])
+            if _item_key(name) in {_item_key(row['summary']) for row in rows}:
                 continue
             try:
                 self.shopping.add(name)

@@ -100,5 +100,29 @@ class MealPreviewTests(unittest.TestCase):
         self.assertEqual((result['reason'],result['added']),('plan_changed',1))
         self.assertFalse(any(call[3] for call in self.c.calls))
 
+    def test_weekly_shop_apply_fits_cooking_rate_limit(self):
+        """Cooking answers 429 after 60 requests in a minute (rate_per_min)."""
+        items=['Item %02d'%i for i in range(40)]
+        cooking=self.c
+        used=[0]
+        def limited(call):
+            def wrapper(*args):
+                used[0]+=1
+                if used[0]>60: raise RuntimeError('429 rate limit')
+                return call(*args)
+            return wrapper
+        def merge(picks,groups,have,commit):
+            cooking.calls.append((picks,groups,have,commit))
+            return {'add':[x for x in items if x not in have],'skipped':[],'ledger_written':commit}
+        cooking.merge=merge
+        preview=self.m.preview([],False)
+        used[0]=0
+        for name in ('supports_verified_ledger','plan','recipes','staples','merge'):
+            setattr(cooking,name,limited(getattr(cooking,name)))
+        result=self.m.apply([],False,preview['revision'])
+        self.assertEqual((result['ok'],result['added'],result['ledger_recorded']),(True,40,True))
+        self.assertEqual(self.s.added,items)
+        self.assertLessEqual(used[0],20)
+
 
 if __name__=='__main__':unittest.main()
