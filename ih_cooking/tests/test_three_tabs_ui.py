@@ -42,6 +42,19 @@ class ThreeTabsUi(unittest.TestCase):
         for label in ('Leftovers', 'Takeaway', 'Eating out', 'Freestyle', 'Clear day'):
             self.assertIn(label, self.js['meal-plan.js'] + self.html)
 
+    def test_ui_standard(self):
+        for part in ('<ih-nav', 'ih-page-heading', 'ih-tools-menu', 'ih-filter-panel'):
+            self.assertIn(part, self.html)
+        self.assertNotIn('<style', self.html)
+        script = (UI / 'ui.js').read_text() + ''.join(self.js.values())
+        self.assertNotIn('confirm(', script)
+        self.assertNotIn('alert(', script)
+
+    def test_every_referenced_asset_is_served(self):
+        main = (UI.parent / 'main.py').read_text()
+        for ref in re.findall(r'(?:href|src)="([a-z-]+\.(?:css|js))"', self.html):
+            self.assertIn("'/%s'" % ref, main, ref)
+
 
 if __name__ == '__main__':
     unittest.main()
