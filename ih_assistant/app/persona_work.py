@@ -74,6 +74,8 @@ class Work:
                 out += ('\n   -> write ONE short message in your own voice from these facts (the suggested text is the gist) and send it WITHOUT reply_to. '
                         'KEEP EVERY CONCRETE DETAIL (what, when, where, numbers, links).')
             return out
+        if t == 'self_prompt':
+            return '#%s self_prompt %s: %s' % (i, ev.get('prompt_id', ''), ev.get('text') or '')
         if t == 'from_persona':
             return '#%s from persona %s: %s' % (i, ev.get('from'), ev.get('text'))
         return '#%s %s %s' % (i, t, ev.get('slot', ''))
