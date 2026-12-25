@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.2] - 2026-12-25
+- Oven "set temperature" recipe steps: success now needs the oven cavity to head for the new temperature, not just the command being accepted.
+- If it does not within 2 minutes, the oven is stopped and restarted at the new temperature, after a warning not to touch the dial. Not yet tried on a real oven.
+
 ## [0.14.0] - 2026-12-25
 - **Page brought to the IH UI standard**: top bar back to Intelligent Home, page heading with a tools menu (check cooking status, reload week, save as usual week), shared tabs, cards, buttons, fields, dialogs and filter bar. Recipes gained filters (cooking time, oven) and a sort by name or time.
 - The cooking card only shows while something is cooking; a mode chip shows only when cook control is off or test only. New and edit recipe open in a dialog. Start and stop use "tap again" instead of native dialogs. "Child message" is now "Food reminder".
