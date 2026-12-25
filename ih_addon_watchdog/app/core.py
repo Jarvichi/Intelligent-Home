@@ -406,6 +406,49 @@ class Watchdog:
         return top['age'], top['where'], out
 
     # ---- media probe (live mode only, once per 30 min) ----
+    def _play(self, ent):
+        """A probe that raises (HTTP error, timeout) is a failed probe."""
+        try:
+            return self.media.play_probe(ent)
+        except Exception as e:
+            self.fail_log('media probe of %s' % ent, e)
+            return False
+
+    def _media_failed(self, ent, k):
+        """One failed probe. Reloads back off (1 h, doubling, at most 24 h apart) until a probe works first time.
+        One incident and message per failure, at most one a day per player; an open task is reused."""
+        now = self.clock()
+        ok2, res = False, 'failed; reload backing off'
+        if now >= k.get('reload_at', 0):
+            k['reload_gap'] = min(k.get('reload_gap', 1800) * 2, 86400)
+            k['reload_at'] = now + k['reload_gap']
+            try:
+                self.media.reload_entry(ent)
+            except Exception as e:
+                self.fail_log('reload of %s' % ent, e)
+            ok2 = self._play(ent)
+            res = 'failed; reloaded the config entry; retry %s' % ('ok' if ok2 else 'failed')
+            if not k.get('down') and now - k.get('alerted', 0) >= 86400:
+                k['alerted'] = now
+                self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
+                                (now, 'media.' + ent, ent, 'did not reach playing within 10 s', res, 0, None, ''))
+                self.notify('Add-on watchdog: %s did not play the silent clip; %s.' % (ent, res))
+        k['down'] = not ok2
+        if ok2:
+            k.pop('filed', None)
+        elif not k.get('filed'):
+            try:
+                if k.get('task') and self.tasks.is_open(k['task']):
+                    if now - k.get('commented', 0) >= 86400:
+                        self.tasks.comment(k['task'], 'Again: the silent-clip probe fails after a reload.')
+                        k['commented'] = now
+                else:
+                    k['task'] = self.tasks.add('Media player %s does not play after a reload' % ent, 'The silent-clip probe failed twice, even after reloading its config entry.')
+                k['filed'] = True
+            except Exception as e:
+                self.fail_log('file task for %s' % ent, e)
+        return res
+
     def media_cycle(self):
         o = self.opts()
         if o['mode'] != 'live' or not o['media_probe_enabled']:
@@ -418,18 +461,13 @@ class Watchdog:
             if self.media.busy(ent):      # someone is listening: never interrupt, look again next cycle
                 continue
             k['last'] = self.clock()
-            ok = self.media.play_probe(ent)
-            res = 'ok' if ok else 'failed'
-            if not ok:
-                self.media.reload_entry(ent)
-                ok2 = self.media.play_probe(ent)
-                res = 'failed; reloaded the config entry; retry %s' % ('ok' if ok2 else 'failed')
-                self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
-                                (self.clock(), 'media.' + ent, ent, 'did not reach playing within 10 s', res, 0, None, ''))
-                self.notify('Add-on watchdog: %s did not play the silent clip; %s.' % (ent, res))
-                if not ok2:
-                    n = self.tasks.add('Media player %s does not play after a reload' % ent, 'The silent-clip probe failed twice, even after reloading its config entry.')
-                    k['task'] = n
+            self.kv.save('media.' + ent, k)   # saved first: an error below must not repeat every cycle
+            if self._play(ent):
+                res = 'ok'
+                for key in ('down', 'filed', 'reload_at', 'reload_gap'):
+                    k.pop(key, None)
+            else:
+                res = self._media_failed(ent, k)
             self.kv.save('media.' + ent, k)
             out.append((ent, res))
         return out
