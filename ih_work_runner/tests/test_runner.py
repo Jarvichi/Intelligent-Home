@@ -39,7 +39,7 @@ class Runner(unittest.TestCase):
         run = lambda args, **kw: (calls.append((args, kw["cwd"])), SimpleNamespace(returncode=0))[1]
         self.assertIn("dry", R.run_pass(opts(), self.d, run)); self.assertEqual(calls[-1][0][-1], "--once")
         self.touch("LIVE")
-        self.assertIn("live", R.run_pass(opts(mode="live"), self.d, run)); self.assertEqual(calls[-1][0][-1], "--live")
+        self.assertIn("live", R.run_pass(opts(mode="live"), self.d, run)); self.assertEqual(calls[-1][0][-2:], ["--live", "--once"])   # one job per pass, so stop and mode are checked between jobs
         self.assertEqual(calls[-1][1], self.d)
 
     def test_env_carries_tokens_only_in_memory(self):
