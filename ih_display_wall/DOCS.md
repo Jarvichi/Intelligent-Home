@@ -82,8 +82,9 @@ The listener is unauthenticated, like the legacy client, and can expose househol
 The admin page has a **Wall card config** box. It holds one JSON document, stored privately in this add-on (not in the repository):
 
 - `rules_text` and `rules_class`: element id to `{"e": entity or null, "b": JavaScript body}`.
-- `todo_js` and `urgent_js`: the task and alert scripts the card runs.
 - `people`: `[{"name", "entity"}]` presence switches. `rooms`: up to 10 room names for the room temperature tiles.
 - `actions`: entity ids for the tap actions (`warning_dismissed`, `msg_prefix`, `dishwasher`, `wheel`).
+
+The card takes its to-do rows and warnings from this add-on, so set `displays_url` and `displays_token`, and set up tasks and alerts in IH Displays. It reads them every 10 seconds through Home Assistant ingress, so the dashboard user must be an administrator and the add-on must be running. A row has a tap button only when IH Displays marks it as a message (under `msg_prefix`), the dishwasher or the wheel. Older configs may still hold `todo_js` and `urgent_js`; they are ignored.
 
 Import a file or edit the JSON and press Save; invalid shapes are refused. **Check** lists rule ids the card expects but the config lacks. **Open generated card** shows the generated module. The config contains code that runs in the admin's browser, so only import files you trust. Deploying the card to Home Assistant is not part of this version.
