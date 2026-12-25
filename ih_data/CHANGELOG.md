@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.30.2] - 2026-12-24
+- `costs`: late previous-day figures are stored under the day the sensor reports, so they no longer overwrite yesterday's total with an older one.
+- `showtimes`: with `date`, a cached listing's "Today" / "Tomorrow" are read from the day it was fetched, not the day of the request.
+
 ## [0.30.1] - 2026-12-22
 - Privacy clean-up (task #629): household first names and an old helper name removed from the changelog, a code comment and test fixtures (placeholder client names, shorter dummy id). Comments, docs and tests only; no behaviour change.
 

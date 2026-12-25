@@ -69,9 +69,21 @@ class Costs:
     def day(self, now):
         return datetime.fromtimestamp(now, self.tz).strftime('%Y-%m-%d')
 
+    def period(self, st):
+        """The local day a previous-day sensor reports (its charges or last_reset start), or None when it does not say."""
+        a = st.get('attributes') or {}
+        ch = a.get('charges')
+        start = ch[0].get('start') if isinstance(ch, list) and ch and isinstance(ch[0], dict) else None
+        try:
+            d = datetime.fromisoformat(str(start or a.get('last_reset')).replace('Z', '+00:00'))
+        except ValueError:
+            return None
+        return (d.astimezone(self.tz) if d.tzinfo else d).strftime('%Y-%m-%d')
+
     def read(self, states):
-        """List of HA state dicts -> {'today': {...}, 'yesterday': {...}} of floats or None."""
-        groups = {'elec_now': [], 'elec_prev': [], 'gas_now': [], 'gas_prev': []}
+        """List of HA state dicts -> {'today': {...}, 'previous': {day or None: {...}}} of floats or None."""
+        groups = {'elec_now': [], 'gas_now': []}
+        prev = {}
         one = {}
         for st in states if isinstance(states, list) else []:
             eid = st.get('entity_id') if isinstance(st, dict) else None
@@ -79,7 +91,10 @@ class Costs:
                 continue
             for key, rx in (('elec_now', ELEC_NOW), ('elec_prev', ELEC_PREV), ('gas_now', GAS_NOW), ('gas_prev', GAS_PREV)):
                 if rx.match(eid):
-                    groups[key].append(_num(st))
+                    if key in groups:
+                        groups[key].append(_num(st))
+                    else:
+                        prev.setdefault(self.period(st), {}).setdefault(key[:-5], []).append(_num(st))
             if eid in TRACKERS:
                 one[TRACKERS[eid]] = _num(st)
         today = {'elec': _sum(groups['elec_now']), 'gas': _sum(groups['gas_now'])}
@@ -89,12 +104,14 @@ class Costs:
             today['gas'] = one.get('gas_tracker')
         for k in ('heating', 'elec_week', 'elec_month', 'gas_week', 'gas_month'):
             today[k] = one.get(k)
-        return {'today': today, 'yesterday': {'elec': _sum(groups['elec_prev']), 'gas': _sum(groups['gas_prev'])}}
+        return {'today': today, 'previous': {d: {f: _sum(x) for f, x in v.items()} for d, v in prev.items()}}
 
     def store(self, vals, now):
-        """Upsert today's row and (final values) yesterday's. None never overwrites a value already stored."""
+        """Upsert today's row and the final values of the previous-day sensors, each on the day it reports (yesterday if it does not say).
+        None never overwrites a value already stored."""
         today = datetime.fromtimestamp(now, self.tz)
-        rows = [(today.strftime('%Y-%m-%d'), vals['today']), ((today - timedelta(days=1)).strftime('%Y-%m-%d'), vals['yesterday'])]
+        yesterday = (today - timedelta(days=1)).strftime('%Y-%m-%d')
+        rows = [(today.strftime('%Y-%m-%d'), vals['today'])] + [(d or yesterday, v) for d, v in vals['previous'].items()]
         with self.db.tx() as con:
             for day, v in rows:
                 if all(v.get(c) is None for c in COLS):

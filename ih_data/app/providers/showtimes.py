@@ -157,7 +157,7 @@ def get(sh, params, now):
         raise LookupError('showtimes not set up')
     rows, at, stale = sh.listing(film, cinema, now)
     if date:
-        today = sh.local_date(now)
+        today = sh.local_date(at)      # 'Today' in the listing means the day it was fetched
         keep = []
         for r in rows:
             lab = r['day'].lower()
