@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.58.1] - 2026-12-25
+- `battery_watch`: car sensors are no longer treated as gadget batteries (no forecast, no "change it by" DM). New setting `skip_platforms`, default `cardata`, `bmw_connected_drive`, `polestar_api`.
+
 ## [0.58.0] - 2026-12-25
 - `car_log`: log charges and costs for more than one car. New optional setting `cars` (one entry per extra car) with its own history, its own sensor and its own `friendly_name` and `battery_kwh`. With no `cars` setting nothing changes. Tests in `tests/test_car_multi.py`.
 
