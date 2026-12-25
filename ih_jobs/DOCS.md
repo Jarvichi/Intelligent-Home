@@ -405,6 +405,9 @@ Every hour (`minutes`, 60). For each supplier free electricity session or Happy 
 Message: `Free power, Sun 1 Nov 12:00-14:00: 3.1 kWh, worth GBP 0.98 (1.9 kWh more than usual). Winter total so far: GBP 0.98.` (with the pound sign and a lightning symbol). Settings: `events_free_entity`, `events_happy_entity`, `consumption_entity`, `meter_entity`, `rates_entities`, `baseline_entity`, `channel` (alerts), `token_option`, `season_start`, `season_end`, `settle_h`, `give_up_days`, `min_extra_kwh` (0.05).
 Dry (`live: false`): reads only, logs `session N recorded ...` and `[DRY] would post ...`, posts nothing; keeps its own `ledger_dry` so going live still posts each session once. The facts store is not written (needs a new key); totals live in `/data/free_power_value/ledger.json`.
 
+##### Plugin `car_log`: a second car (0.58.0)
+Add `cars` to the settings. The flat settings stay the first car. An extra car takes no entity ids from the first one, so give it all of them: `{"id": "second", "soc_entity": "...", "plug_entity": "...", "plug_value": "CONNECTED", "target_entity": "...", "rate_entity": "...", "battery_kwh": 79, "publish_entity": "sensor.second_charging_history", "friendly_name": "Second car charging history"}`.
+
 ##### Plugin `car_log` publish_entity (0.14.0)
 `publish_entity` now also writes unit GBP, icon and friendly name, so it can replace the old command_line sensor (set it to that sensor's entity id). Same attributes as before: rows, last, n, month_label, week.
 
