@@ -1,70 +1,97 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Recipes · Intelligent Home</title><link rel="stylesheet" href="ih-ui.css"><script defer src="ih-ui.js"></script>
-<link rel="stylesheet" href="ih-patterns.css">
-<style>
-:root{--bg:var(--ih-bg);--card:var(--ih-surface);--ink:var(--ih-text);--muted:var(--ih-muted);--line:var(--ih-line);--accent:var(--ih-link);--ok:var(--ih-ok);--bad:var(--ih-danger)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--ih-font)}main{max-width:960px;margin:0 auto;padding:clamp(12px,3vw,24px)}.card{background:var(--card);border:1px solid var(--line);border-radius:var(--ih-radius-panel);padding:16px;margin-bottom:12px;box-shadow:var(--ih-shadow)}input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);padding:10px 12px;width:100%}input.s{border-radius:999px}textarea{min-height:90px}label{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:var(--muted);display:block;margin:10px 0 3px}button{font:inherit;font-weight:500;border:1px solid var(--input);background:var(--background);color:var(--foreground);border-radius:calc(var(--radius) - 2px);padding:9px 16px;cursor:pointer;min-height:44px;box-shadow:var(--ih-shadow)}button:hover:not(:disabled){background:var(--accent);color:var(--accent-foreground)}button.p{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}button.p:hover:not(:disabled){opacity:.9;background:var(--primary);color:var(--primary-foreground)}.item{display:flex;justify-content:space-between;gap:8px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}.item:last-child{border:0}.item{width:100%;text-align:left;background:transparent;border-radius:0;align-items:start}.item span{overflow-wrap:anywhere}.m{white-space:normal!important}h1{margin:4px 0;font-size:clamp(27px,4vw,36px)}header{margin-bottom:16px}.m{color:var(--muted);font-size:.85rem;white-space:nowrap}.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:110px}.st{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}.st b{min-width:62px;color:var(--accent)}#msg{min-height:1.3em;font-size:.9rem}.err{color:var(--bad)}.good{color:var(--ok)}h2{font-size:1.2rem;margin:0 0 6px}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.step-editor{margin:var(--ih-space-4,16px) 0;padding:var(--ih-space-4,16px);border:1px solid var(--ih-line);border-radius:var(--ih-radius-control);min-width:0}.step-meta{display:grid;align-items:end;grid-template-columns:140px minmax(0,1fr);gap:12px}.step-meta>div{min-width:0}@media(max-width:520px){.step-meta{grid-template-columns:105px minmax(0,1fr);gap:8px}}.step-editor legend{font-weight:600;padding:0 6px}.step-editor textarea{min-height:80px}.step-editor .step-remove{margin-top:12px}.field-hint{font-size:13px;color:var(--ih-muted);margin:4px 0 12px}input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 40%,transparent)}label{font-size:13px;text-transform:none;letter-spacing:normal}button:disabled{opacity:.55;cursor:default}.plan-tabs{display:flex;gap:8px;margin:16px 0}.plan-tabs button{flex:1}.plan-tabs button[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}.shop-list{margin:8px 0;padding-left:20px}.shop-list li{overflow-wrap:anywhere;margin:2px 0}.plan-days{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:760px){.plan-days{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}.day{display:grid;gap:4px;align-content:start;text-align:left;min-height:96px;padding:12px 14px;border:1px solid var(--ih-line);border-radius:12px;background:var(--bg);box-shadow:none}.day:disabled{opacity:1;cursor:default}.day .dn{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.day .mn{font-size:17px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.day .tag{font-size:12px;color:var(--muted)}.day.none .mn{color:var(--muted);font-weight:400}.day.other .mn{font-weight:500}.next{margin-left:auto;align-self:center;color:var(--ink);font-weight:500;text-decoration:none;cursor:pointer}dialog#picker{border:1px solid var(--ih-line);border-radius:14px;padding:18px;background:var(--card);color:var(--ink);width:min(440px,calc(100vw - 24px));max-height:86vh}dialog#picker::backdrop{background:#0006}.picker-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.chips button{border-radius:99px}.tiles{display:grid;gap:8px;max-height:46vh;overflow:auto;margin-top:10px}.tile{text-align:left;display:block;border-radius:10px}.tile small{display:block;color:var(--muted)}.staples-box{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.staples-box label{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:1px solid var(--ih-line);border-radius:var(--ih-radius-control)}.staples-box input{width:20px;height:20px;flex:none}.plan-days select{font:inherit;width:100%;min-height:44px;padding:9px;border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);background:var(--background);color:var(--foreground)}</style></head><body><main>
-<header><p class="ih-kicker">Intelligent Home</p><h1>Cooking</h1><p class="m">Plan the week, keep your recipes, then shop.</p></header><section class="card" aria-label="Cooking status"><h2>Cooking session</h2><p id="session" role="status">Checking cooking status…</p><button id="session-refresh" type="button">Check again</button></section><nav class="plan-tabs" role="tablist" aria-label="Cooking sections"><button id="tab-plan" role="tab" type="button" aria-pressed="true" aria-selected="true">Plan</button><button id="tab-recipes" role="tab" type="button" aria-pressed="false" aria-selected="false">Recipes</button><button id="tab-shop" role="tab" type="button" aria-pressed="false" aria-selected="false">Shopping</button></nav><section id="plan-panel" class="card"><h2>This week</h2><p class="m">Tap a day to choose its meal.</p><p id="plan-message" class="m" role="status" aria-live="polite"></p><form id="plan-form"><div id="plan-days" class="plan-days"></div><div class="bar"><button id="plan-save" class="p" type="submit" hidden>Save week</button><button id="plan-reload" type="button">Reload week</button><button id="plan-usual" type="button" hidden>Fill usual week</button><button id="plan-set-usual" type="button" hidden>Save as usual week</button><a id="plan-next" class="next" href="#shopping" role="button">Next: shopping &rarr;</a></div></form></section><dialog id="picker" aria-labelledby="picker-title"><div class="picker-head"><h2 id="picker-title">Day</h2><button id="picker-close" type="button">Close</button></div><div id="picker-chips" class="chips"></div><label for="picker-q">Find a recipe</label><input type="search" id="picker-q" placeholder="Find a recipe..." autocomplete="off"><div id="picker-tiles" class="tiles"></div></dialog><section id="shop-panel" class="card" hidden><h2>Weekly staples</h2><p class="m">Switch a group on to include it in the weekly shop.</p><p id="staples-message" class="m" role="status" aria-live="polite"></p><div id="staples-box" class="staples-box"></div><h2 style="margin-top:20px">Shopping list</h2><p class="m">Adds the planned meals and the switched-on staples to the shopping list. Items already on the list are skipped.</p><p id="shop-message" class="m" role="status" aria-live="polite"></p><ul id="shop-list" class="shop-list"></ul><div class="bar"><button id="shop-preview" type="button">Preview list</button><button id="shop-apply" class="p" type="button" hidden>Add to shopping list</button></div></section><p id="feedback" role="status" hidden></p><p id="notes-status" class="m" role="status" aria-live="polite" hidden>Checking recipe notes…</p><div id="list" hidden><div class="card"><div class="row" style="align-items:center"><div style="flex:4"><label for="q">Search recipes</label><input type="search" class="s" id="q" placeholder="Find a recipe..." autocomplete="off"></div><div style="flex:0 0 auto;min-width:0"><button class="p" id="new">New recipe</button></div></div><p id="recipe-count" role="status"></p><div id="items" style="margin-top:8px">Loading recipes…</div></div></div>
-<div id="view" hidden></div>
-</main>
-<script>
-const RK='ro'+'b_';
-const $=s=>document.querySelector(s);let ALL=[],CUR=null,STEP_DRAFT=[];
-const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function api(p,o){const r=await fetch(p,o);const j=await r.json();if(!r.ok)throw j;return j}
-async function init(){try{ALL=await api('api/recipes');draw()}catch(e){$('#items').textContent='Recipes unavailable. Reload to retry.';$('#feedback').textContent=e.error||'Could not load recipes.'}}
-async function session(){try{const j=await api('api/cook');$('#session').textContent=(j.running?'Running: '+(j.title||'Cooking')+' · serving '+(j.eat||'time unavailable')+' · '+j.done+' of '+j.steps+' steps complete':'No cooking session running')+' · mode: '+(j.mode||'unknown')+' · checked '+new Date().toLocaleTimeString()}catch(e){$('#session').textContent='Cooking status unavailable. Try checking again.'}}
-$('#session-refresh').onclick=session;
-function draw(){const q=$('#q').value.toLowerCase();const matches=ALL.filter(r=>r.title.toLowerCase().includes(q)).sort((a,b)=>a.title.localeCompare(b.title));$('#recipe-count').textContent=matches.length+' of '+ALL.length+' recipes';$('#items').innerHTML=matches
- .map(r=>`<button type="button" class="item" data-id="${esc(r.id)}"><span>${esc(r.title)}</span><span class="m">${r.minutes} min${r.serves?' · serves '+r.serves:''}${r.oven?' · '+esc(r.oven)+'C':''}</span></button>`).join('')||(ALL.length?'<p class="m">No recipes match. Clear search to see all recipes.</p>':'<p class="m">No recipes yet. Create your first recipe.</p>')}
-$('#q').oninput=draw;$('#new').onclick=()=>{CUR={title:'',oven:null,serves:'',steps:[],prep:[],shopping:[],_new:true};$('#list').hidden=true;$('#view').hidden=false;edit()};$('#items').onclick=e=>{const i=e.target.closest('.item');if(i)open(i.dataset.id)};
-async function open(id){try{CUR=await api('api/recipes/'+encodeURIComponent(id));CUR._id=id;show();$('#back').focus()}catch(e){$('#feedback').textContent=e.error||'Could not open this recipe.'}}
-function show(){const r=CUR,st=[...(r.steps||[])].sort((a,b)=>b.before-a.before);
- $('#list').hidden=true;$('#view').hidden=false;$('#view').innerHTML=`<div class="card"><button id="back">&larr; All recipes</button>
- <h2 style="margin-top:12px">${esc(r.title||r.name)}</h2><div class="m">${r.oven?'Oven '+r.oven+'C · ':''}${r.serves?'Serves '+r.serves+' · ':''}Child messaged ${r[RK+'minutes']??15} min before</div>
- <h3>Step timeline · before serving</h3>${st.map(s=>`<div class="st"><b>${s.before} min</b><span>${esc(s.text)}</span></div>`).join('')}
- <h3>Equipment</h3>${(r.equipment||[]).map(p=>'<div>- '+esc(p)+'</div>').join('')||'<div class="m">none</div>'}
- <h3>Child message note</h3><p>${esc(r[RK+'note']||'Standard message')}</p>
- <h3>Prep</h3>${(r.prep||[]).map(p=>'<div>- '+esc(p)+'</div>').join('')||'<div class="m">none</div>'}
- <h3>Shopping</h3>${(r.shopping||[]).map(p=>'<div>- '+esc(p)+'</div>').join('')||'<div class="m">none</div>'}
- <div class="bar"><button id="ed">Edit</button><button class="p" id="cook">Cook this now</button></div><div id="msg" role="status" aria-live="polite"></div></div>`;
- $('#back').onclick=()=>{$('#view').hidden=true;$('#list').hidden=false};$('#ed').onclick=edit;$('#cook').onclick=cook}
-const lines=a=>(a||[]).join('\n'),unl=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
-function edit(){const r=CUR;STEP_DRAFT=(r.steps||[]).map((s,i)=>({...s,...(r._new?{}:{_original_index:i,_original_text:s.text})}));if(!STEP_DRAFT.length)STEP_DRAFT=[{before:0,text:'',short:''}];$('#view').innerHTML=`<div class="card"><h2>${r._new?'New recipe':'Edit: '+esc(r.title||r.name)}</h2>
- <label for="e_title">Title</label><input id="e_title" maxlength="120" value="${esc(r.title||r.name)}">
- <div class="row"><div><label for="e_oven">Oven (C)</label><input id="e_oven" type="number" value="${r.oven||''}"></div><div><label for="e_serves">Serves</label><input id="e_serves" value="${r.serves||''}"></div><div><label for="e_kid">Child message (min before)</label><input id="e_kid" type="number" value="${r[RK+'minutes']??15}"></div></div>
- <label for="e_note">Child message note</label><textarea id="e_note" maxlength="1000">${esc(r[RK+'note']||'')}</textarea><p class="field-hint">Included with the food reminder. Leave blank for the standard message.</p>
- <h3>Step timeline</h3><p class="field-hint">Set minutes before serving, the full instruction and an optional short display label. Existing step settings are kept when you edit the wording.</p><div id="step-fields"></div><button id="add-step" type="button">Add step</button>
- <label for="e_equipment">Equipment (one item per line)</label><textarea id="e_equipment">${esc(lines(r.equipment))}</textarea>
- <label for="e_prep">Prep (one per line)</label><textarea id="e_prep">${esc(lines(r.prep))}</textarea>
- <label for="e_shop">Shopping (one per line)</label><textarea id="e_shop">${esc(lines(r.shopping))}</textarea>
- <div class="bar"><button class="p" id="sv">Save</button><button id="cx">Cancel</button></div><div id="msg" role="status" aria-live="polite"></div></div>`;
- $('#cx').onclick=()=>{if(CUR._new){$('#view').hidden=true;$('#list').hidden=false}else show()};$('#sv').onclick=save;drawStepFields();$('#add-step').onclick=()=>{captureSteps();STEP_DRAFT.push({before:0,text:'',short:''});drawStepFields();$('#step-fields').lastElementChild.querySelector('textarea').focus()}}
-function captureSteps(){document.querySelectorAll('.step-editor').forEach((row,i)=>{const time=row.querySelector('[data-step-time]').value.trim();Object.assign(STEP_DRAFT[i],{before:time===''?NaN:Number(time),text:row.querySelector('[data-step-text]').value.trim(),short:row.querySelector('[data-step-short]').value.trim()})})}
-function drawStepFields(){$('#step-fields').innerHTML=STEP_DRAFT.map((step,i)=>`<fieldset class="step-editor"><legend>Step ${i+1}</legend><div class="step-meta"><div><label for="step-time-${i}">Minutes before serving</label><input id="step-time-${i}" data-step-time type="number" min="0" max="600" step="1" value="${Number.isFinite(step.before)?step.before:''}"></div><div><label for="step-short-${i}">Short display label</label><input id="step-short-${i}" data-step-short maxlength="34" value="${esc(step.short||'')}"></div></div><p class="field-hint">Label: up to 34 characters. Blank uses the beginning of the instruction.</p><label for="step-text-${i}">Instruction</label><textarea id="step-text-${i}" data-step-text maxlength="600">${esc(step.text)}</textarea><button type="button" class="step-remove" data-remove-step="${i}" ${STEP_DRAFT.length===1?'disabled':''}>Remove step ${i+1}</button></fieldset>`).join('');$('#step-fields').onclick=e=>{const b=e.target.closest('[data-remove-step]');if(!b)return;captureSteps();STEP_DRAFT.splice(Number(b.dataset.removeStep),1);drawStepFields()}}
-async function save(){const num=v=>v===''?null:Number(v);
- if(!$('#e_title').value.trim())return msg('Enter a recipe title.','err');
- captureSteps();const steps=STEP_DRAFT.map(step=>{const out={before:step.before,text:step.text,short:step.short||''};if(Number.isInteger(step._original_index)){out._original_index=step._original_index;out._original_text=step._original_text}else out._new_step=true;return out});
- if(!steps.length||steps.some(s=>!Number.isInteger(s.before)||s.before<0||s.before>600||!s.text))return msg('Each step needs an instruction and whole minutes from 0 to 600.','err');
- const d={title:$('#e_title').value.trim(),oven:num($('#e_oven').value),serves:(v=>/^\d+$/.test(v)?Number(v):v)($('#e_serves').value.trim()),[RK+'minutes']:num($('#e_kid').value)??15,steps,equipment:unl($('#e_equipment').value),[RK+'note']:$('#e_note').value.trim(),prep:unl($('#e_prep').value),shopping:unl($('#e_shop').value)};
- if(!CUR._new&&CUR._revision)d._revision=CUR._revision;
- const saveButton=$('#sv');saveButton.disabled=true;saveButton.textContent='Saving…';
- try{if(CUR._new){const c=await api('api/recipes',{method:'POST',body:JSON.stringify(d)});CUR=await api('api/recipes/'+c.created);CUR._id=c.created;ALL=await api('api/recipes');draw();show();publication();return msg('Created','good')}
-  const savedId=CUR._id;await api('api/recipes/'+savedId,{method:'PUT',body:JSON.stringify(d)});CUR=await api('api/recipes/'+savedId);CUR._id=savedId;ALL=await api('api/recipes');draw();show();msg('Saved (backup kept)','good');publication()}
- catch(e){msg((e.errors||[e.error||'failed']).join('; '),'err')}finally{if(saveButton.isConnected){saveButton.disabled=false;saveButton.textContent='Save'}}}
-function msg(t,c){const m=$('#msg');if(m){m.textContent=t;m.className=c||''}}
-function cook(){$('#msg').innerHTML=`<div class="row" style="align-items:end;margin-top:8px"><div><label for="eat">Eat time</label><input id="eat" type="time" value="18:30"></div><div><button class="p" id="go">Start cooking mode</button></div></div>
- <div class="m">Starts spoken steps on the kitchen HomePod and the wall display cooking screen.</div>`;
- $('#go').onclick=async()=>{if(!confirm('Start cooking mode for '+(CUR.title||CUR.name)+' at '+$('#eat').value+'?'))return;
-  const live=true;
-  try{const j=await api('api/cook',{method:'POST',body:JSON.stringify({name:CUR._id,eat:$('#eat').value})});
-   const sl=(j.steps||[]).map(x=>'<div class="st"><b>'+esc(x.at||x.time||'')+'</b><span>'+esc(x.text||x.short||JSON.stringify(x))+'</span></div>').join('');
-   $('#msg').className='good';$('#msg').innerHTML=esc(j.dry_run?'Shadow mode (nothing is sent): '+j.would_run:'Started: '+j.result)+sl+'<div class="bar"><button id="stat">Cook status</button><button id="stop">Stop cooking</button></div><pre id="cs" class="m" style="white-space:pre-wrap"></pre>';
-   $('#stat').onclick=async()=>{try{$('#cs').textContent='Refreshing session status…';await session();$('#cs').textContent=$('#session').textContent}catch(e){msg('status failed','err')}};
-   $('#stop').onclick=async()=>{if(!confirm('Stop cooking mode?'))return;try{await api('api/cook/stop',{method:'POST',body:'{}'});$('#cs').textContent='Stop requested';await session()}catch(e){msg('stop failed','err')}}}
-  catch(e){msg((e.errors||['failed']).join('; '),'err')}}}
-async function publication(){try{const state=await api('api/publication');$('#notes-status').textContent=state.state==='paused'?'Recipe notes: automatic publishing is paused.':state.state==='setup'?'Recipe notes: publishing needs setup.':state.state==='review'?'Recipe notes: manual changes need review.':state.state==='error'?'Recipe notes: sync was not completed.':state.state==='ok'?'Recipe notes: up to date.':'Recipe notes: publishing is ready.';}catch(e){$('#notes-status').textContent='Recipe notes: status unavailable.'}}
-init();session();publication();
-</script><script src="meal-plan.js"></script><script src="shopping.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Cooking</title>
+  <link rel="stylesheet" href="ih-ui.css">
+  <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Cooking"></ih-nav>
+  <ih-app>
+    <main>
+      <ih-page-heading heading="Cooking" description="Plan the week, keep your recipes, then shop.">
+        <span slot="status"><ih-chip id="mode-chip" variant="mode" mode="live" normal="live" hidden></ih-chip></span>
+        <ih-tools-menu slot="tools" id="tools"></ih-tools-menu>
+      </ih-page-heading>
+
+      <ih-card id="session-card" hidden><h2>Cooking now</h2><p id="session" role="status"></p></ih-card>
+      <ih-error id="session-error" heading="Cooking status unavailable" message="The page could not ask the add-on whether something is cooking." retry="Check again" hidden></ih-error>
+
+      <div id="tabs" role="tablist" aria-label="Cooking sections">
+        <button id="tab-plan" role="tab" type="button" aria-selected="true" aria-controls="plan-panel">Plan</button>
+        <button id="tab-recipes" role="tab" type="button" aria-selected="false" aria-controls="recipes-panel">Recipes</button>
+        <button id="tab-shop" role="tab" type="button" aria-selected="false" aria-controls="shop-panel">Shopping</button>
+      </div>
+
+      <section id="plan-panel" role="tabpanel" aria-labelledby="tab-plan">
+        <h2>This week</h2>
+        <p class="ih-metadata">Tap a day to choose its meal.</p>
+        <p id="plan-message" class="ck-msg" role="status" aria-live="polite"></p>
+        <ih-error id="plan-error" heading="Could not load the meal plan" message="Nothing has been changed." retry="Try again" hidden></ih-error>
+        <form id="plan-form">
+          <div id="plan-days" class="ck-days"></div>
+          <div class="ck-bar">
+            <button id="plan-save" class="btn" type="submit" hidden>Save week</button>
+            <button id="plan-usual" class="btn btn-outline" type="button" hidden>Fill usual week</button>
+            <button id="plan-next" class="btn btn-ghost ck-end" type="button">Next: shopping &rarr;</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="recipes-panel" role="tabpanel" aria-labelledby="tab-recipes" hidden>
+        <div id="list">
+          <div class="ck-bar"><button id="new" class="btn" type="button" aria-haspopup="dialog">+ New recipe</button></div>
+          <ih-filter-panel id="recipe-filter" search-label="Search recipes" fields='[{"key":"time","label":"Cooking time","options":[{"value":"30","label":"Up to 30 min"},{"value":"60","label":"Up to 60 min"},{"value":"long","label":"Over 60 min"}]},{"key":"oven","label":"Oven","options":[{"value":"yes","label":"Uses the oven"},{"value":"no","label":"No oven"}]}]'></ih-filter-panel>
+          <div id="list-head" class="ihc-listhead" hidden>
+            <p id="recipe-count" class="ihc-table-total" role="status"></p>
+            <div class="ihc-sortbar"><select id="recipe-sort" class="ihc-sort-select" aria-label="Sort by"><option value="title">Name</option><option value="minutes">Cooking time</option></select></div>
+          </div>
+          <ih-loading id="list-loading" message="Loading recipes…"></ih-loading>
+          <ih-error id="list-error" heading="Recipes unavailable" message="Could not load recipes." retry="Try again" hidden></ih-error>
+          <ih-empty id="list-empty" heading="No recipes" message="" hidden></ih-empty>
+          <div id="items" class="ck-list"></div>
+        </div>
+        <div id="view" hidden></div>
+        <p id="feedback" class="ck-msg err" role="alert" hidden></p>
+        <p id="notes-status" class="ih-metadata" role="status" aria-live="polite">Checking recipe notes…</p>
+      </section>
+
+      <section id="shop-panel" role="tabpanel" aria-labelledby="tab-shop" hidden>
+        <ih-card heading="Weekly staples" description="Switch a group on to include it in the weekly shop.">
+          <p id="staples-message" class="ck-msg" role="status" aria-live="polite"></p>
+          <div id="staples-box" class="ck-staples"></div>
+        </ih-card>
+        <ih-card heading="Shopping list" description="Adds the planned meals and the switched-on staples to the shopping list. Items already on the list are skipped.">
+          <p id="shop-message" class="ck-msg" role="status" aria-live="polite"></p>
+          <ul id="shop-list" class="ck-items"></ul>
+          <div class="ck-bar"><button id="shop-preview" class="btn btn-outline" type="button">Preview list</button><button id="shop-apply" class="btn" type="button" hidden>Add to shopping list</button></div>
+        </ih-card>
+      </section>
+    </main>
+  </ih-app>
+
+  <ih-dialog id="picker" heading="Day">
+    <div id="picker-chips" class="ck-bar"></div>
+    <ih-field><label for="picker-q">Find a recipe</label><input type="search" id="picker-q" autocomplete="off"></ih-field>
+    <div id="picker-tiles" class="ck-tiles"></div>
+    <button id="picker-close" class="btn btn-outline" type="button" slot="actions" data-close="cancel">Close</button>
+  </ih-dialog>
+
+  <ih-dialog id="editor" heading="Recipe">
+    <div id="editor-body"></div>
+    <button id="cx" class="btn btn-outline" type="button" slot="actions">Cancel</button>
+    <button id="sv" class="btn" type="button" slot="actions">Save</button>
+  </ih-dialog>
+
+  <script src="ih-ui.js"></script>
+  <script src="ih-elements.js"></script>
+  <script src="ui.js"></script>
+  <script src="meal-plan.js"></script>
+  <script src="shopping.js"></script>
+</body>
+</html>

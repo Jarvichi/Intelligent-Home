@@ -14,8 +14,8 @@
       for(const name of r.add){const li=document.createElement('li');li.textContent=name;list.append(li);}
       const skipped=(r.skipped||[]).length;
       if(!r.add.length){msg.textContent='Nothing to add'+(skipped?': '+skipped+' items are already on the list.':'.');revision=null;return;}
-      msg.textContent=r.add.length+' to add'+(skipped?', '+skipped+' already on the list':'')+'.'+(r.live?'':' Dry run: nothing will be added.')+(r.frozen?' '+r.frozen_reason:'');
-      ap.hidden=!!r.frozen;ap.textContent=r.live?'Add to shopping list':'Dry run: add to shopping list';
+      msg.textContent=r.add.length+' to add'+(skipped?', '+skipped+' already on the list':'')+'.'+(r.live?'':' Test mode: nothing will be added.')+(r.frozen?' '+r.frozen_reason:'');
+      ap.hidden=!!r.frozen;ap.textContent=r.live?'Add to shopping list':'Test: add to shopping list';
     }catch(e){clear();msg.textContent=text(e);}
     finally{pv.disabled=false;}
   });

@@ -1,11 +1,10 @@
-/* Cooking tabs (Plan / Recipes / Shopping) and the week plan: day cards with a picker. Writes stay off unless the add-on reports the plan as editable. */
+/* The week plan (day cards with a picker), the weekly staples switches and loading each tab's data. Writes stay off unless the add-on reports the plan as editable. */
 'use strict';
 (() => {
   const $=s=>document.querySelector(s), days=[['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
   const OTHERS=['Leftovers','Takeaway','Eating out','Freestyle'];
   let loaded=false,revision=null,usual=null,usualRevision=null,editable=false,recipes=[],week={},current='',pickDay='';
-  let recipeListHidden=false,recipeViewHidden=true;
-  const panel=$('#plan-panel'),shopPanel=$('#shop-panel'),message=$('#plan-message'),daysBox=$('#plan-days'),save=$('#plan-save');
+  const message=$('#plan-message'),daysBox=$('#plan-days'),save=$('#plan-save');
   const picker=$('#picker'),pickQ=$('#picker-q'),pickTiles=$('#picker-tiles');
   async function request(path,opts){const response=await fetch(path,opts);const body=await response.json();if(!response.ok)throw body;return body;}
   function titleOf(value){
@@ -18,7 +17,7 @@
     for(const [day,label] of days){
       const value=week[day]||'',name=titleOf(value),other=OTHERS.includes(value);
       const b=document.createElement('button');b.type='button';b.dataset.day=day;b.disabled=!editable;
-      b.className='day'+(!name?' none':other?' other':'');
+      b.className='card ck-day'+(!name?' none':other?' other':'');
       const dn=document.createElement('span');dn.className='dn';dn.textContent=label;
       const mn=document.createElement('span');mn.className='mn';mn.textContent=name||'Not planned';
       const tag=document.createElement('span');tag.className='tag';
@@ -30,24 +29,22 @@
     const f=pickQ.value.toLowerCase();pickTiles.replaceChildren();
     for(const r of recipes){
       if(!r||typeof r.id!=='string'||typeof r.title!=='string'||!r.title.toLowerCase().includes(f))continue;
-      const t=document.createElement('button');t.type='button';t.className='tile';
+      const t=document.createElement('button');t.type='button';t.className='btn btn-outline ck-row';
       const b=document.createElement('b');b.textContent=r.title;const s=document.createElement('small');
       s.textContent=(r.minutes?r.minutes+' min':'')+(r.serves?(r.minutes?' · ':'')+'serves '+r.serves:'');
       t.append(b,s);t.addEventListener('click',()=>choose(r.id));pickTiles.append(t);
     }
-    if(!pickTiles.children.length){const p=document.createElement('p');p.className='m';p.textContent='No recipe found.';pickTiles.append(p);}
+    if(!pickTiles.children.length){const p=document.createElement('p');p.className='ih-metadata';p.textContent='No recipe found.';pickTiles.append(p);}
   }
   function openPicker(day,label){
-    if(!editable)return;pickDay=day;$('#picker-title').textContent=label;pickQ.value='';drawTiles();
-    if(typeof picker.showModal==='function')picker.showModal();else picker.setAttribute('open','');
+    if(!editable)return;pickDay=day;$('#picker .ihc-dialog-title').textContent=label;pickQ.value='';drawTiles();picker.show();
   }
-  function closePicker(){if(typeof picker.close==='function')picker.close();else picker.removeAttribute('open');}
-  function choose(value){week[pickDay]=value;closePicker();drawDays();message.textContent='Changed. Save the week to keep it.';}
+  function choose(value){week[pickDay]=value;picker.close('chosen');drawDays();const again=daysBox.querySelector('[data-day="'+pickDay+'"]');if(again)again.focus();message.textContent='Changed. Save the week to keep it.';}
   const chips=$('#picker-chips');
-  for(const o of OTHERS.concat([''])){const c=document.createElement('button');c.type='button';c.textContent=o||'Clear day';c.addEventListener('click',()=>choose(o));chips.append(c);}
-  pickQ.addEventListener('input',drawTiles);$('#picker-close').addEventListener('click',closePicker);
+  for(const o of OTHERS.concat([''])){const c=document.createElement('button');c.type='button';c.className='btn btn-outline';c.textContent=o||'Clear day';c.addEventListener('click',()=>choose(o));chips.append(c);}
+  pickQ.addEventListener('input',drawTiles);
   async function load(){
-    message.textContent='Loading the week…';daysBox.replaceChildren();save.hidden=true;revision=null;
+    message.textContent='Loading the week…';$('#plan-error').hidden=true;daysBox.replaceChildren();save.hidden=true;revision=null;
     try{
       const [view,list,preset]=await Promise.all([request('api/plan'),request('api/recipes'),request('api/usual-week')]);
       usual=preset.plan;usualRevision=preset.revision;
@@ -55,8 +52,8 @@
       recipes=list;editable=view.editable===true;revision=view.revision;week={};
       for(const [day] of days)week[day]=String(view.plan[day]||'');
       drawDays();
-      save.hidden=!editable;$('#plan-usual').hidden=!editable||!usual;$('#plan-set-usual').hidden=!editable;message.textContent=editable?'':'The current week is managed on the Lifestyle dashboard until the handover is complete.';loaded=true;
-    }catch(e){message.textContent='Could not load the meal plan. Try again.';loaded=false;}
+      save.hidden=!editable;$('#plan-usual').hidden=!editable||!usual;tools();message.textContent=editable?'':'The current week is managed on the Lifestyle dashboard until the handover is complete.';loaded=true;
+    }catch(e){message.textContent='';$('#plan-error').hidden=false;loaded=false;editable=false;tools();}
   }
   let staplesRevision=null;const staplesBox=$('#staples-box'),staplesMsg=$('#staples-message');
   async function loadStaples(){
@@ -64,29 +61,35 @@
     try{
       const view=await request('api/staples');if(!view||!view.groups)throw Error('invalid response');
       staplesRevision=view.revision;staplesBox.replaceChildren();
+      if(!Object.keys(view.groups).length)staplesMsg.textContent='No staple groups yet.';
       for(const [id,g] of Object.entries(view.groups)){
-        const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=g.on===true;box.dataset.group=id;box.setAttribute('role','switch');
-        box.addEventListener('change',async()=>{box.disabled=true;try{const r=await request('api/staples/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:id,on:box.checked,revision:staplesRevision})});staplesRevision=r.revision;box.checked=r.groups[id].on===true;staplesMsg.textContent='Saved.';}catch(e){staplesMsg.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the switch.');loadStaples();}finally{box.disabled=false;}});
-        label.append(box,document.createTextNode(g.name+' ('+g.items+')'));staplesBox.append(label);
+        const row=document.createElement('button'),name=document.createElement('span'),knob=document.createElement('span');
+        row.type='button';row.className='btn btn-outline ck-staple';row.dataset.group=id;row.setAttribute('role','switch');
+        name.textContent=g.name+' ('+g.items+')';knob.className='switch';knob.setAttribute('aria-hidden','true');row.append(name,knob);
+        const set=on=>{row.setAttribute('aria-checked',String(on));knob.setAttribute('aria-checked',String(on));};set(g.on===true);
+        row.addEventListener('click',async()=>{const want=row.getAttribute('aria-checked')!=='true';set(want);row.disabled=true;try{const r=await request('api/staples/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:id,on:want,revision:staplesRevision})});staplesRevision=r.revision;set(r.groups[id].on===true);staplesMsg.textContent='Saved.';}catch(e){staplesMsg.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the switch.');loadStaples();}finally{row.disabled=false;}});
+        staplesBox.append(row);
       }
-    }catch(e){staplesMsg.textContent='Could not load the staples. Try again.';}
+    }catch(e){staplesMsg.textContent='Could not load the staples. Open the Shopping tab again to retry.';}
   }
-  function showTab(name){
-    if(current==='recipes'){recipeListHidden=$('#list').hidden;recipeViewHidden=$('#view').hidden;}
-    current=name;
-    panel.hidden=name!=='plan';shopPanel.hidden=name!=='shop';
-    const rec=name==='recipes';
-    $('#list').hidden=!rec||recipeListHidden;$('#view').hidden=!rec||recipeViewHidden;$('#feedback').hidden=!rec;$('#notes-status').hidden=!rec;
-    for(const [id,t] of [['plan','plan'],['recipes','recipes'],['shop','shop']]){const b=$('#tab-'+id);b.setAttribute('aria-pressed',String(t===name));b.setAttribute('aria-selected',String(t===name));}
-    if(name==='plan'&&!loaded)load();
-    if(name==='shop')loadStaples();
+  $('#tab-plan').addEventListener('click',()=>{if(!loaded)load();});$('#tab-shop').addEventListener('click',loadStaples);
+  $('#plan-next').addEventListener('click',()=>$('#tab-shop').click());
+  $('#plan-error').addEventListener('retry',load);
+  /* Page-level actions live in the tools menu; the plan ones only appear when they can work. */
+  function tools(){
+    const items=[{action:'status',label:'Check cooking status'},{action:'reload',label:'Reload week'}];
+    if(editable)items.push({action:'set-usual',label:'Save as usual week'});
+    $('#tools').items=items;
   }
-  $('#tab-plan').addEventListener('click',()=>showTab('plan'));$('#tab-recipes').addEventListener('click',()=>showTab('recipes'));$('#tab-shop').addEventListener('click',()=>showTab('shop'));
-  $('#plan-next').addEventListener('click',e=>{e.preventDefault();showTab('shop');});
-  $('#plan-reload').addEventListener('click',load);
+  $('#tools').addEventListener('ih-action',async e=>{
+    const action=e.detail.action;
+    if(action==='status'){await session();IHToast.show(sessionText);return;}
+    $('#tab-plan').click();
+    if(action==='reload'){if(loaded)load();}else setUsual();
+  });
   function currentWeek(){const plan={};for(const [day] of days)plan[day]=week[day]||'';return plan;}
   $('#plan-usual').addEventListener('click',()=>{if(!editable||!usual)return;for(const [day] of days)week[day]=usual[day]||'';drawDays();message.textContent='Usual week filled in. Save the week to apply it.';});
-  $('#plan-set-usual').addEventListener('click',async()=>{if(!editable||!usualRevision)return;const btn=$('#plan-set-usual');btn.disabled=true;try{const result=await request('api/usual-week',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:currentWeek(),revision:usualRevision})});usual=result.plan;usualRevision=result.revision;$('#plan-usual').hidden=false;message.textContent='Usual week saved. The current week has not been changed.';}catch(e){message.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the usual week. Reload before trying again.');}finally{btn.disabled=false;}});
+  async function setUsual(){if(!editable||!usualRevision)return;try{const result=await request('api/usual-week',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:currentWeek(),revision:usualRevision})});usual=result.plan;usualRevision=result.revision;$('#plan-usual').hidden=false;message.textContent='Usual week saved. The current week has not been changed.';}catch(e){message.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the usual week. Reload before trying again.');}}
   $('#plan-form').addEventListener('submit',async e=>{
     e.preventDefault();if(!editable||!revision)return;
     const plan=currentWeek();
@@ -95,5 +98,5 @@
     catch(e){message.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the week. Reload before trying again.');}
     finally{save.disabled=false;}
   });
-  showTab('plan');
+  tools();load();
 })();

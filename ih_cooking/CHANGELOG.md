@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.0] - 2026-12-25
+- **Page brought to the IH UI standard**: top bar back to Intelligent Home, page heading with a tools menu (check cooking status, reload week, save as usual week), shared tabs, cards, buttons, fields, dialogs and filter bar. Recipes gained filters (cooking time, oven) and a sort by name or time.
+- The cooking card only shows while something is cooking; a mode chip shows only when cook control is off or test only. New and edit recipe open in a dialog. Start and stop use "tap again" instead of native dialogs. "Child message" is now "Food reminder".
+- Fixed: the step list shown after starting a cook printed `function at()` instead of the step times.
+- Page and static files only: no change to the API, options or cooking behaviour.
+
 ## [0.13.1] - 2026-12-24
 - Sunday clash post: if a calendar could not be read and no clash was found, nothing is posted (it is retried) instead of "No meal clashes this week".
 - +5 / -5 on an oven step that was already announced no longer sends the oven action a second time.
