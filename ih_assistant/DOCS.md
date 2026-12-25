@@ -63,7 +63,7 @@ The old House Bot feature (`claude_scripts/house_bot/commands_service/features/u
 
 ## Privacy
 
-Private messages are read from and sent to Discord through the bot of each persona. Each persona keeps its own folder in the add-on data; message text is stored only in that persona's inbox file (and in reminders the person asks for) and is never written to the log or to `/status` (lengths only). Nothing is shared between personas except messages one persona is explicitly allowed to send another.
+Private messages are read from and sent to Discord through the bot of each persona. Each persona keeps its own folder in the add-on data; message text is stored only in that persona's inbox file (and in reminders the person asks for, and for Clara the joined-up memory below) and is never written to the log or to `/status` (lengths only). Nothing is shared between personas except messages one persona is explicitly allowed to send another.
 
 ## More details
 
