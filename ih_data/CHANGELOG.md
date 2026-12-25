@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.30.3] - 2026-12-25
+- Fix: `bus_admin_clients` was read by the code but missing from the add-on options and schema, so Home Assistant dropped it and nobody could save bus windows. It is now declared (default: nobody).
+
 ## [0.30.2] - 2026-12-24
 - `costs`: late previous-day figures are stored under the day the sensor reports, so they no longer overwrite yesterday's total with an older one.
 - `showtimes`: with `date`, a cached listing's "Today" / "Tomorrow" are read from the day it was fetched, not the day of the request.
