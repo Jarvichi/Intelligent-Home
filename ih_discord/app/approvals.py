@@ -1,5 +1,5 @@
 """Approvals channel (port of the earlier host script, CULL row 17). Posts an approval or a manual-step embed in the private approvals channel,
-adds the tick / cross / question reactions, and reads the answer back. The state lives in /data/approvals_open.json.
+adds the tick / cross / question reactions, and reads the answer back. The open requests live in /data/ih.db (dbstore.py).
 Ops (all POST /approvals/<op>, bearer admin_token, JSON body): ask, step, check, list, delete.
   ask/step {title, detail, id?, overnight?} -> {n}; check {n?} -> {results: [{n, title, kind, answer, label}]}; list {} ; delete {n}.
 `wait` is the CLI's job: it calls check every 20 s (the add-on never blocks a request).
@@ -24,10 +24,12 @@ def label(kind, a):
 
 
 class Approvals:
-    def __init__(self, token, channel, store, live_check, opener=None, sleep=time.sleep):
-        """channel: the approvals channel id (a number). live_check() -> bool."""
+    def __init__(self, token, channel, store, live_check, opener=None, sleep=time.sleep, blocked=None):
+        """channel: the approvals channel id (a number). store: dbstore.MapTable. live_check() -> bool.
+        blocked() -> True when the open requests cannot be read: every op is then refused."""
         self.token, self.channel, self.store = token, str(channel or ''), store
         self.live_check, self.opener, self.sleep = live_check, opener or urllib.request.urlopen, sleep
+        self.blocked = blocked or (lambda: False)
         self.lock = threading.Lock()
 
     def ready(self): return bool(self.token and self.channel.isdigit())
@@ -40,12 +42,11 @@ class Approvals:
             return json.loads(raw) if raw else None
 
     def _load(self):
-        try: return json.load(open(self.store))
-        except (OSError, ValueError): return {}
+        return self.store.load()
 
     def _save(self, s):
-        tmp = self.store + '.tmp'
-        json.dump(s, open(tmp, 'w'), indent=1); os.replace(tmp, self.store)
+        if not self.store.save(s):
+            raise OSError('approvals were not stored')
 
     def run(self, op, body):
         """-> (http status, dict). Never includes a token."""
@@ -53,6 +54,7 @@ class Approvals:
         fn = {'ask': lambda b: self.ask(b, 'approval'), 'step': lambda b: self.ask(b, 'step'), 'check': self.check, 'list': self.check,
               'delete': self.delete, 'hooked': self.hooked}.get(op)
         if not fn: return 404, {'ok': False, 'why': 'unknown op'}
+        if self.blocked(): return 503, {'ok': False, 'why': 'approvals are off: their database state is not available (see /status db)'}
         if not self.ready(): return 503, {'ok': False, 'why': 'approvals channel (extra_channels key approvals) or house token not set'}
         with self.lock:
             return fn(body)
