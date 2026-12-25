@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.0] - 2026-12-25
+- Dashboard generator `zigbee_panel`: the Zigbee network summary panel (device count, signal distribution bar, live "offline now" list, weakest links) drawn as a floorplan-card SVG with its stylesheet and rules. The device list (name, entity, signal class, relay flag, link quality) comes from the admin-imported config, so no entity id or room is in the code. `zigbee_panel_assets()` returns the SVG and CSS text for the caller to place under the asset url; the live rules match the old script's output exactly. Build only, no deploy, no files written, no calls to Home Assistant. Tests added.
+
 ## [0.16.1] - 2026-12-21
 - An unplugged or offline robot (vacuum or mower unavailable in Home Assistant) no longer makes the alert and task feeds report `complete: false`, so the display no longer says "Alert sources unavailable" / "Some task sources unavailable". The robot's own task row still says "is offline". Unknown states and a missing robot still count as incomplete. Tests added.
 

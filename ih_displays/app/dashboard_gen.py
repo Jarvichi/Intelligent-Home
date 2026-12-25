@@ -4,7 +4,7 @@ The generic code ships with the add-on. Everything house specific (entity ids, t
 lives in one JSON config stored in the add-on's private data folder, imported and edited from the admin page.
 This module only builds dashboard JSON (Lovelace views). It never deploys and never talks to Home Assistant.
 
-Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs, sections_view (games and heating_tabs build several views: {'views': [...]}).
+Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs, sections_view, zigbee_panel (games and heating_tabs build several views: {'views': [...]}).
 """
 import base64
 import binascii
@@ -518,11 +518,127 @@ def sections_view_build(p):
     return {'title': p['title'], 'path': p['path'], 'icon': p['icon'], 'type': 'sections', 'max_columns': p.get('max_columns', 4), 'sections': sections, 'cards': []}
 
 
+# ---------------------------------------------------------------- zigbee panel (network summary drawn as a floorplan-card SVG)
+ZP_REQ = ('title', 'path', 'icon', 'asset_base', 'devices')
+ZP_OPT = ('version', 'file_name', 'mapped_on', 'dongle_note', 'base_css', 'footnote')
+ZP_LQ = ('lq-good', 'lq-ok', 'lq-weak', 'lq-poor', 'lq-none')
+ZP_LABEL = {'lq-good': 'strong', 'lq-ok': 'good', 'lq-weak': 'weak', 'lq-poor': 'poor', 'lq-none': 'none'}
+
+
+def zigbee_panel_valid(p):
+    if not _keys(p, ZP_REQ, ZP_OPT) or not _common(p) or not isinstance(p['devices'], list) or not 1 <= len(p['devices']) <= 300:
+        return False
+    for d in p['devices']:
+        if not isinstance(d, dict) or not set(('name', 'lq')) <= set(d) <= set(('name', 'lq', 'entity', 'relay', 'lqi')):
+            return False
+        lqi = d.get('lqi')
+        if not (_text(d['name'], 80) and d['lq'] in ZP_LQ and isinstance(d.get('relay', False), bool)
+                and (d.get('entity') is None or _entity(d['entity']))
+                and (lqi is None or (isinstance(lqi, int) and not isinstance(lqi, bool) and 0 <= lqi <= 255))):
+            return False
+    version = p.get('version', 1)
+    return (isinstance(p['asset_base'], str) and bool(ASSET_BASE.fullmatch(p['asset_base'])) and '..' not in p['asset_base']
+            and isinstance(version, int) and not isinstance(version, bool) and 0 <= version <= 100000
+            and bool(FILE.fullmatch(p.get('file_name', 'zigpanel')))
+            and _text(p.get('mapped_on', 'x'), 20) and _text(p.get('dongle_note', 'x'), 80) and _text(p.get('footnote', 'x'), 100)
+            and _text(p.get('base_css', ''), 20000, empty=True))
+
+
+def _esc(v):
+    return str(v).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def _zp_offline_js(devices):
+    pairs = [[d['name'], d['entity']] for d in devices if d.get('entity')]
+    return ('var L=' + json.dumps(pairs) + "; var OFF=L.filter(function(x){var s=hass.states[x[1]]; return !s||s.state==='unavailable';})"
+            ".map(function(x){return x[0].replace(/\\s+(sensor|motion|occupancy)$/i,'');});"), sorted({x[1] for x in pairs})
+
+
+def zigbee_panel_assets(p):
+    """{file name: text}: the panel SVG and its stylesheet, to be placed under asset_base."""
+    W, M = 400, 14
+    devs = p['devices']
+    n = len(devs)
+    relays = sum(1 for d in devs if d.get('relay'))
+    cnt = {k: sum(1 for d in devs if d['lq'] == k) for k in ZP_LQ}
+    weak = sorted([d for d in devs if d.get('lqi') is not None and d['lq'] != 'lq-none'], key=lambda d: d['lqi'])[:5]
+    o = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d 420">' % W,
+         '<rect class="card" x="%d" y="8" width="%d" height="404" rx="18"/>' % (M, W - 2 * M),
+         '<text class="label" x="%d" y="32">ZIGBEE NETWORK</text>' % (M + 16),
+         '<text class="big" x="%d" y="66">%d devices</text>' % (M + 16, n + 1),
+         '<text class="sub" x="%d" y="86">%d relays \u25a0 \u00b7 %d battery \u25cf \u00b7 %s</text>' % (M + 16, relays, n - relays, _esc(p.get('dongle_note', 'dongle \u25c6'))),
+         '<g id="zp_pill" class="pill ok"><rect x="%d" y="44" width="104" height="26" rx="13"/><text id="zp_pill_t" x="%d" y="61" text-anchor="middle"></text></g>' % (W - M - 120, W - M - 68),
+         '<text class="label" x="%d" y="118">SIGNAL WHEN MAPPED</text><text class="sub" x="%d" y="118" text-anchor="end">%s</text>' % (M + 16, W - M - 16, _esc(p.get('mapped_on', '')))]
+    x, bw, lx = M + 16, W - 2 * M - 32, M + 16
+    for k in ZP_LQ:
+        if cnt[k]:
+            w = bw * cnt[k] / n
+            o.append('<rect class="seg %s" x="%.1f" y="128" width="%.1f" height="18" rx="5"/>' % (k, x, max(w - 2, 1), ))
+            x += w
+    for k in ZP_LQ:
+        if cnt[k]:
+            o.append('<circle class="dot %s" cx="%d" cy="160" r="4"/><text class="leg" x="%d" y="164">%d %s</text>' % (k, lx + 4, lx + 12, cnt[k], ZP_LABEL[k]))
+            lx += 70
+    o.append('<text class="label" x="%d" y="196">OFFLINE NOW</text>' % (M + 16))
+    o.append('<text id="zp_off" class="offl" x="%d" y="216"></text><text id="zp_off2" class="offl" x="%d" y="232"></text>' % (M + 16, M + 16))
+    o.append('<text class="label" x="%d" y="266">WEAKEST LINKS</text>' % (M + 16))
+    for i, d in enumerate(weak):
+        y = 290 + i * 20
+        nm = d['name'] if len(d['name']) <= 26 else d['name'][:25] + '\u2026'
+        f = max(0.03, d['lqi'] / 255)
+        o.append('<text class="wn" x="%d" y="%d">%s</text><rect class="wtrack" x="%d" y="%d" width="130" height="10" rx="5"/>'
+                 '<rect class="wbar %s" x="%d" y="%d" width="%.1f" height="10" rx="5"/><text class="wv" x="%d" y="%d" text-anchor="end">%d</text>' % (
+                     M + 16, y, _esc(nm), M + 200, y - 9, d['lq'], M + 200, y - 9, 130 * f, W - M - 16, y, d['lqi']))
+    o.append('<text class="sub" x="%d" y="%d">%s</text>' % (M + 16, 290 + 5 * 20 + 8, _esc(p.get('footnote', 'Re-map for fresh signal readings.'))))
+    o.append('</svg>')
+    css = (p.get('base_css', '') + ZP_CSS)
+    return {p.get('file_name', 'zigpanel') + '.svg': '\n'.join(o), p.get('file_name', 'zigpanel') + '.css': css}
+
+
+ZP_CSS = """
+rect.card { fill: var(--cardbg); stroke: var(--line); stroke-width: 1; }
+.label { font-size: 11px; font-weight: 800; letter-spacing: 1.6px; fill: var(--muted); }
+.big { font-size: 30px; font-weight: 800; letter-spacing: -.8px; }
+.sub { font-size: 11px; fill: var(--muted); }
+.pill rect { fill: var(--house-ok,var(--success-color,#30a46c)); } .pill.bad rect { fill: var(--house-bad,var(--error-color,#e5484d)); } .pill text { font-size: 12px; font-weight: 800; fill: #fff; }
+.seg.lq-good, .dot.lq-good, .wbar.lq-good { fill: var(--house-ok,var(--success-color,#30a46c)); } .seg.lq-ok, .dot.lq-ok, .wbar.lq-ok { fill: var(--house-warn,var(--warning-color,#a3b818)); }
+.seg.lq-weak, .dot.lq-weak, .wbar.lq-weak { fill: var(--house-warn,var(--warning-color,#f08c2e)); } .seg.lq-poor, .dot.lq-poor, .wbar.lq-poor { fill: var(--house-bad,var(--error-color,#e5484d)); }
+.seg.lq-none, .dot.lq-none { fill: var(--house-muted,var(--secondary-text-color,#9e9e9e)); }
+.leg { font-size: 11px; font-weight: 600; }
+.offl { font-size: 12.5px; font-weight: 700; fill: var(--house-bad,var(--error-color,#d9443a)); } .offl.okc { fill: var(--house-ok,var(--success-color,#30a46c)); }
+.wn { font-size: 12px; font-weight: 600; }
+.wtrack { fill: var(--soft); }
+.wv { font-size: 12px; font-weight: 800; }
+"""
+
+
+def zigbee_panel_rules(p):
+    off, ents = _zp_offline_js(p['devices'])
+
+    def rule(el, svc, body):
+        return {'element': el, 'tap_action': False, 'entities': ents, 'state_action': {'action': 'call-service', 'service': svc, 'service_data': '>\n' + off + ' ' + body}}
+    return [rule('zp_pill', 'floorplan.class_set', "return OFF.length?'pill bad':'pill ok';"),
+            rule('zp_pill_t', 'floorplan.text_set', "return OFF.length?OFF.length+' offline':'all online';"),
+            rule('zp_off', 'floorplan.text_set', "var t=OFF.slice(0,3).join(' \\u00b7 '); return OFF.length?t:'\\u2713 Everything is connected';"),
+            rule('zp_off2', 'floorplan.text_set', "return OFF.length>3?OFF.slice(3,6).join(' \\u00b7 ')+(OFF.length>6?' \\u2026':''):'';"),
+            rule('zp_off', 'floorplan.class_set', "return OFF.length?'offl':'offl okc';")]
+
+
+def zigbee_panel_build(p):
+    name, version = p.get('file_name', 'zigpanel'), p.get('version', 1)
+    card = {'type': 'custom:floorplan-card', 'full_height': False, 'grid_options': {'columns': 'full'},
+            'config': {'image': {'location': '%s/%s.svg?v=%d' % (p['asset_base'], name, version), 'cache': False},
+                       'stylesheet': {'location': '%s/%s.css?v=%d' % (p['asset_base'], name, version), 'cache': False}, 'rules': zigbee_panel_rules(p)}}
+    return {'title': p['title'], 'path': p['path'], 'icon': p['icon'], 'type': 'sections', 'max_columns': 4,
+            'sections': [{'type': 'grid', 'column_span': 4, 'cards': [card]}], 'cards': []}
+
+
 GENERATORS = {'assets': (assets_valid, assets_build), 'family': (family_valid, family_build), 'spend': (spend_valid, spend_build),
               'share': (share_valid, share_build), 'static_view': (static_valid, static_build),
               'recipes': (recipes_valid, recipes_build), 'meal_plan': (meal_plan_valid, meal_plan_build),
               'games': (games_valid, games_build), 'heating_tabs': (heating_tabs_valid, heating_tabs_build),
-              'sections_view': (sections_view_valid, sections_view_build)}
+              'sections_view': (sections_view_valid, sections_view_build),
+              'zigbee_panel': (zigbee_panel_valid, zigbee_panel_build)}
 
 
 def validate(value):
