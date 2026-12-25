@@ -25,9 +25,10 @@ import shortcut
 import bus_client
 import factsview as FV
 import listmerge as LM
+import shopstore
 from features import shopping as S
 
-VERSION = '0.5.4'
+VERSION = '0.6.0'
 DATA = os.environ.get('IHS_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
 PORT = int(os.environ.get('IHS_PORT', '8795'))
@@ -216,6 +217,7 @@ class Module:
         self.cur_allowed, self.cur_ck = set(), opts['channel_key']
         self.lists = {}          # checklist message id -> {lines, t, renewed}
         self.lock = threading.RLock()
+        self.store = None        # opened in build()
         self.cfg = ST.merge(dict(opts.get('cfg') or {}, channel_shopping=opts['channel_key']))
         try:
             self.ha = ha or core.HA(dry=True)
@@ -257,26 +259,15 @@ class Module:
             self.client.dry = d
         return d
 
-    # ---- state (pending scope question, checklist messages): survives a restart ----
-    def state_path(self): return os.path.join(self.data, 'state.json')
-
+    # ---- state (pending scope question, checklist messages): in ih.db, survives a restart ----
     def save_state(self):
-        try:
-            tmp = self.state_path() + '.tmp'
-            with open(tmp, 'w') as fh:
-                json.dump({'pend': self.feature.pend if self.feature else None, 'lists': self.lists}, fh)
-            os.replace(tmp, self.state_path())
-        except OSError:
-            self.lg.info('state not saved')
+        with self.lock:
+            if self.store:
+                self.store.save(self.feature.pend if self.feature else None, self.lists)
 
     def load_state(self):
-        try:
-            d = json.load(open(self.state_path()))
-        except (OSError, ValueError):
-            return
-        p = d.get('pend')
-        self.feature.pend = p if isinstance(p, dict) and p.get('id') else None
-        self.lists = d.get('lists') if isinstance(d.get('lists'), dict) else {}
+        self.store = self.store or shopstore.ShopStore(self.data, log=self.lg.info)
+        self.feature.pend, self.lists = self.store.load()
 
     # ---- bus ops (each logs '[DRY] would ...' when dry, then sends; the transport also forces dry for a shadow grant) ----
     def _do(self, desc, fn):
@@ -495,7 +486,8 @@ class Module:
                 'shortcut': {'enabled': bool(self.opts['shortcut_token']), 'dry': bool(self.opts['shortcut_dry']), 'requests': self.shortcut_count},
                 'scope_question_open': bool(p), 'checklists_open': len(self.lists),
                 'last_in_s': None if self.last_in is None else int(now - self.last_in),
-                'would_total': self.ring.would, 'last_would': list(self.ring.would_lines)[-10:]}
+                'would_total': self.ring.would, 'last_would': list(self.ring.would_lines)[-10:],
+                'db': self.store.status() if self.store else None}
 
 
 def push(mod, manifest, now=None, opener=None, log=print):
@@ -647,6 +639,8 @@ def main():
             time.sleep(5)
     threading.Thread(target=pusher, daemon=True).start()
     threading.Thread(target=ticker, daemon=True).start()
+    if mod.store:
+        threading.Thread(target=mod.store.upkeep_forever, daemon=True).start()
     ing = ThreadingHTTPServer(('0.0.0.0', INGRESS_PORT), make_ingress_handler(mod))
     threading.Thread(target=ing.serve_forever, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(mod)).serve_forever()
