@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0] - 2026-12-25
+
+- Stored data moves from JSON files to one SQLite database, `/data/ih.db`: usage log, outside-AI job history and notes, scores, trust history, and each provider's daily counters and search cache. Why: fewer whole-file rewrites, safe writes from several threads, checked snapshots.
+- The first start imports the old files once and moves them to `/data/trash` (deleted after 30 days). Options and tokens (`token.json`) stay files and never enter the database.
+- A checked snapshot is taken on the first start and then nightly at 04:00 in `/data/backup` (3 kept). `/status` has a new `db` block.
+- If the database is damaged, the add-on runs on an empty one in `/data/degraded`, shows `db.degraded`, and refuses paid calls.
+- Rolling back: restore the files from `/data/trash` before starting the older version; anything written after the upgrade stays only in `ih.db`.
+
 ## [0.16.0] - 2026-12-25
 
 - The ingress page is rebuilt on the shared IH page pieces, with two tabs, **Today** and **History**, and a tools menu with Check again.

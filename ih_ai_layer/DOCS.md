@@ -65,6 +65,14 @@ A general model has no web access and guesses about current things (a price, a r
 - **Still dry after going live.** A file `/data/STOP` or `/data/STOP_LIVE` is a kill switch that forces dry mode. Delete it to re-enable.
 - **Parent does not list this add-on / "cannot reach parent".** `register_key` must be identical in both add-ons, and `parent_url` must point at the parent (default gateway address and port). An empty key turns the link off.
 
+## Stored data
+
+Everything the add-on stores is in one SQLite file, `/data/ih.db`: usage log, job history and notes, scores, trust history, provider counters and search caches. Options and tokens stay files.
+
+- A checked snapshot is taken nightly at 04:00 in `/data/backup` (3 kept).
+- Files from before 0.17.0 are imported once and kept in `/data/trash` for 30 days.
+- `/status` shows `db`. If `db.degraded` is true, the database is damaged or too new: the add-on runs on an empty one and refuses paid calls. Restore a snapshot over `/data/ih.db`, delete the `ih.db.corrupt-*`, `ih.db-wal` and `ih.db-shm` files, and restart.
+
 ## Privacy
 
 Each request goes to a built-in provider you enabled, or to an agent add-on you registered. Built-in providers send the question text to that provider with your own key, after a scrubber removes email addresses, phone numbers, long digit strings, IP and MAC addresses, URL queries and token-like strings; the request context is never sent. SerpApi sends the search text as it is. Pollinations prompts are public. Do not rely on the scrubber for secrets.
@@ -81,7 +89,7 @@ All except `/healthz` and `/register` need the header `Authorization: Bearer <ap
 | `POST /feedback` | Body `{request_id, score}`; a score above 0 is a thumbs up, otherwise a thumbs down. Counts for the agent that answered that request (the last 500 requests are remembered). |
 | `GET /agents` | Registered agents and their capabilities. |
 | `GET /status` | Mode, counts, agents, score table. Never contains request text. |
-| `GET /usage?since=<ts>` | Recent request log lines (token needed): time, ai, model, script, what (capability only), ok, ms, by, via. Last 2000 kept in `/data/usage.jsonl`. Never contains request text, answers or keys. |
+| `GET /usage?since=<ts>` | Recent request log lines (token needed): time, ai, model, script, what (capability only), ok, ms, by, via. Last 2000 kept in `/data/ih.db`. Never contains request text, answers or keys. |
 | `GET /healthz` | Plain `ok`. |
 | `POST /register` | Used by agent add-ons (signed, see below). |
 
@@ -192,7 +200,7 @@ On first use, and every 24 hours, the layer reads the server's tool list and kee
 The admin server has `GET api/scores`: IQ, test, live, made-things-up and test date for each outside AI (the ingress page does not show it at present). The test part and date come from the add-on *Intelligent Home - Jobs - AI Trust Test* (`GET http://172.30.32.1:8810/scores`, bearer `register_key`, so both add-ons need the same `register_key`). The live part is this layer's own answer score. IQ = 80% test + 20% live (test alone without a live score). If the trust add-on is off, the reply says so. Only fixed fields are shown.
 
 ### Status
-Version 0.3.1: request usage log (`/usage`); 0.3.0: built-in providers added; tests use fake network calls only. Scores live in `/data/scores.json`.
+Version 0.3.1: request usage log (`/usage`); 0.3.0: built-in providers added; tests use fake network calls only. Scores live in `/data/ih.db`.
 
 ## ih_data provider (news, rail, streaming)
 A `providers` entry named `ih_data` (no key) answers `news`, `rail` and `streaming` ("where can we watch Inception?": UK services that include it first, then rent/buy; needs `rapidapi_key` in ih_data) from the IH Data hub (needs `data_url` and `data_token`). Shadow by default; set `settings` to `{"shadow": false}` to go live. On any failure the request goes to the web-search path as before.
