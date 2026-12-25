@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] - 2026-12-25
+- Stored state is now in `/data/ih.db` (task channels, last cleanup, log of deleted channels). `state.json` and `cleanup_log.jsonl` are imported once and moved to `/data/trash` for 30 days. Daily snapshots in `/data/backup`.
+- If the database cannot be used, or `state.json` cannot be read, no channel is created, moved or deleted, so a task never gets a second channel. `/status` shows it under `db`.
+
 ## [0.2.7] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

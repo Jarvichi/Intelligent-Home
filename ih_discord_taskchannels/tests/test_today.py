@@ -2,7 +2,7 @@
 import json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
-import today
+import taskstore, today
 
 NAME = 'SECRET-TASK-NAME'
 STATE = {'tasks': {'a': {'name': NAME, 'state': 'wip', 'id': '123', 'summary': 'PRIVATE'}, 'b': {'name': 'x', 'state': 'wip'}, 'c': {'name': 'y', 'state': 'done'}, 'd': 'bad'}}
@@ -37,10 +37,11 @@ class T(unittest.TestCase):
             clock = lambda: 100.0
             today._cache.update(t=0.0, v=None)
             self.assertEqual(today.today(d, clock)['rows'][0]['value'], '0')          # no state file yet: zero tasks
-            open(os.path.join(d, 'state.json'), 'w').write(json.dumps(STATE))
+            store = taskstore.TaskStore(d)
+            store.save({'a': {'key': 'k.a', 'state': 'wip'}, 'b': {'key': 'k.b', 'state': 'wip'}}, 0.0)
             today._cache.update(t=0.0, v=None)
             self.assertEqual(today.today(d, clock)['rows'][0]['value'], '2')
-            open(os.path.join(d, 'state.json'), 'w').write('{broken')
+            open(os.path.join(d, 'state.json'), 'w').write('{broken')      # a file that was not imported
             today._cache.update(t=0.0, v=None)
             self.assertIsNone(today.today(d, clock))
 

@@ -1,8 +1,11 @@
-"""Builds the read-only 'Today' card for the ingress status page: how many task channels are open and done, from this add-on's own /data/state.json.
+"""Builds the read-only 'Today' card for the ingress status page: how many task channels are open and done, from this add-on's own /data/ih.db (read only).
 
 Only two counts and fixed text are output: task names, goals and channel ids are never read out.
 """
-import json, os, time
+import json, os, sqlite3, time
+from urllib.parse import quote
+
+from ihlib import db
 
 TITLE = 'Today'
 SUBTITLE = 'Task channels right now'
@@ -22,8 +25,26 @@ def _read(path):
     return d if isinstance(d, dict) else None
 
 
+def _read_state(data_dir):
+    """-> {'tasks': {...}}, or None when the counts cannot be trusted (old file not imported, database damaged)."""
+    if os.path.exists(os.path.join(data_dir, 'state.json')):
+        return None
+    path = os.path.join(data_dir, db.DB_FILE_NAME)
+    if not os.path.exists(path):
+        return None if db.quarantined(path) else {}
+    con = None
+    try:
+        con = sqlite3.connect('file:%s?mode=ro' % quote(path), uri=True, timeout=1)
+        return {'tasks': {slug: json.loads(text) for slug, text in con.execute('SELECT slug, json FROM tasks')}}
+    except (sqlite3.Error, ValueError):
+        return None
+    finally:
+        if con is not None:
+            con.close()
+
+
 def build(state, opts):
-    """state = parsed state.json (dict) or None, opts = options dict -> payload dict, or None when the state cannot be read."""
+    """state = {'tasks': {...}} or None, opts = options dict -> payload dict, or None when the state cannot be read."""
     if not isinstance(state, dict):
         return None
     tasks = state.get('tasks') if isinstance(state.get('tasks'), dict) else {}
@@ -50,7 +71,7 @@ def today(data_dir=None, clock=time.time):
         return _cache['v']
     d = data_dir or os.environ.get('IHT_DATA', '/data')
     try:
-        v = build(_read(os.path.join(d, 'state.json')), _read(os.path.join(d, 'options.json')) or {})
+        v = build(_read_state(d), _read(os.path.join(d, 'options.json')) or {})
     except Exception:
         v = None
     _cache['t'], _cache['v'] = now, v

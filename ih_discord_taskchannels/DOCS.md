@@ -48,6 +48,9 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 - **Still dry after going live.** A file `/data/STOP` or `/data/STOP_LIVE` is a kill switch that forces dry mode. Delete it to re-enable.
 - **Silent on the bus.** Check the `mqtt_*` options and that `signing_key` matches this module's entry in the orchestrator's `module_keys` (or let the settings hub fill it).
 
+- **Stored state** is in `/data/ih.db`; snapshots are in `/data/backup`. `/status` `db` shows `degraded`, `restore_check` and `import_errors`. While `degraded` is true no channel is created, moved or deleted: stop the add-on, restore a snapshot to `/data/ih.db` (or repair `state.json` if it is named in `import_errors`), and start it again.
+- **Downgrade.** An older version does not read the database. Before a downgrade, copy `/data/trash/state.json` back to `/data/state.json`; channels made since the upgrade are not in that file.
+
 ## Privacy
 
 Task names become Discord channel names and are visible to the users allowed on those channels. Nothing else leaves your network.
@@ -75,7 +78,7 @@ The transport can also stop only the admin operations with `/data/STOP_ADMIN` (a
 
 - Only users on the transport's allow-list reach this module. A command is acknowledged before it is acted on.
 - Channel names are `task-` plus up to 30 letters, digits or hyphens. The channel key is `<module name>.<name>`.
-- The goal text is never stored in this add-on (only names, dates and a short summary in `/data/state.json`); it lives in the channel topic.
+- The goal text is never stored in this add-on (only names, dates and a short summary in `/data/ih.db`); it lives in the channel topic.
 - If a channel is deleted by hand, the transport tells this module once and the task is forgotten.
 - Channels created by an older tool are not owned by this module and are never deleted by it.
 
