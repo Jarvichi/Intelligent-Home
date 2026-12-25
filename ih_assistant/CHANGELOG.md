@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.73.2] - 2026-12-25
+- Private maintenance prompts can now be acted on: new assistant tools selfdone, suggestion_save, taste_save, style_read, style_step, set_nickname and set_picture. Before, the prompts asked for actions the assistant had no tool for, so nothing could change and the audit log stayed at "asked".
+- style_step, set_nickname and set_picture work only while a private prompt is open. style_step moves one style setting by one step (never check-ins, reminders or voice).
+
 ## [0.73.1] - 2026-12-24
 - Fix: `self_prompt` events (special days and private maintenance prompts) reached the persona on the work queue without their text, only "#N self_prompt". The prompt id and text are now passed on. Test in `tests/test_persona_work.py`.
 
