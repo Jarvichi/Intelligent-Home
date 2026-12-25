@@ -54,6 +54,8 @@ MIGRATIONS = [
         'kind TEXT NOT NULL, text TEXT NOT NULL, topic TEXT, status TEXT, superseded_by TEXT, reason TEXT);'
         'CREATE UNIQUE INDEX diary_private_line ON diary_private(persona, line_id);'
         'CREATE INDEX diary_private_day ON diary_private(persona, day)'),
+    (4, 'CREATE TABLE journal(id INTEGER PRIMARY KEY AUTOINCREMENT, persona TEXT NOT NULL, day TEXT NOT NULL, hhmm TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL);'
+        'CREATE INDEX journal_persona ON journal(persona, id)'),
 ]
 DIARY_FIELDS = ('line_id', 'day', 'hhmm', 'kind', 'text', 'topic', 'status', 'superseded_by', 'reason')
 QUESTION_STATUS = ('open', 'later', 'answered')
@@ -535,6 +537,32 @@ class AssistantDB:
                 return con.execute('UPDATE diary_private SET status=?, superseded_by=?, reason=? WHERE persona=? AND line_id=? AND status IS NULL',
                                    (status, superseded_by, reason, persona, line_id)).rowcount > 0
         return self._call(put)
+
+    # ---- a persona's own journal (task #761): read back by that persona only, never sent anywhere
+    def journal_insert(self, persona, day, hhmm, kind, text):
+        self._need_db()
+        def put():
+            with self.db.tx() as con:
+                return con.execute('INSERT INTO journal(persona, day, hhmm, kind, text) VALUES(?,?,?,?,?)', (persona, day, hhmm, kind, text)).lastrowid
+        return self._call(put)
+
+    def journal_rows(self, persona, limit, before=None, kind=None):
+        """Newest first. before = only entries with a smaller id."""
+        self._need_db()
+        sql, args = 'SELECT id, day, hhmm, kind, text FROM journal WHERE persona=?', [persona]
+        if before is not None:
+            sql += ' AND id<?'; args.append(before)
+        if kind:
+            sql += ' AND kind=?'; args.append(kind)
+        rows = self._call(lambda: self.db.query(sql + ' ORDER BY id DESC LIMIT ?', args + [limit]))
+        return [dict(zip(('id', 'day', 'time', 'kind', 'text'), r)) for r in rows]
+
+    def journal_count(self, persona, day=None):
+        self._need_db()
+        sql, args = 'SELECT COUNT(*) FROM journal WHERE persona=?', [persona]
+        if day:
+            sql += ' AND day=?'; args.append(day)
+        return self._call(lambda: self.db.query(sql, args))[0][0]
 
     def questions_list(self, status=None):
         self._need_db()

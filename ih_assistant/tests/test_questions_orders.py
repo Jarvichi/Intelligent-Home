@@ -23,7 +23,7 @@ class Questions(Base):
 
     def test_migration_2_applied(self):
         self.assertIsNone(self.adb.degraded)
-        self.assertEqual(self.adb.health()['schema_version'], 3)
+        self.assertEqual(self.adb.health()['schema_version'], 4)
         self.assertIn('clara_questions', self.adb.health()['rows'])
         self.assertIn('clara_orders', self.adb.health()['rows'])
 

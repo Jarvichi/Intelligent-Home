@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.74.0] - 2026-12-25
+- A journal of a persona's own (task 761): new tools `journal_add` and `journal_read` (kinds noticing, poem, changed my mind, other), stored in the add-on database (table `journal`, schema 4). Each persona reads only its own. Not for Hearth. Secrets are refused; 2000 characters, 10 entries a day.
+- New read-only "Clara's journal" section on the add-on page (that journal only). The page also picks up the current shared IH tokens and navigation script.
+- Weekly journal prompt through the self-prompt timer: new per-persona option `journal_weekly` (default on for `clara`, off for others).
+
 ## [0.73.3] - 2026-12-25
 - New assistant tool `heart_rate` (Clara only) for the private heart-rate lookup added in 0.48.0. Before, no assistant could call it.
 

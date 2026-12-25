@@ -7,6 +7,7 @@
   <title>Intelligent Home</title>
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="owner.css">
 </head>
@@ -55,6 +56,17 @@
         <div id="diary-list"></div>
         <p id="diary-empty" class="ih-empty-inline" hidden>No private lines yet.</p>
       </ih-card>
+      <ih-card id="journal-card" class="status-card">
+        <h2>Clara's journal</h2>
+        <p class="ih-metadata">What Clara writes for herself: things noticed, poems, changed opinions. Read only.</p>
+        <ih-filter-panel id="journal-filter" search-label="Search" hidden></ih-filter-panel>
+        <p id="journal-count" class="ih-metadata" role="status" aria-live="polite" hidden></p>
+        <ih-loading id="journal-loading" message="Reading the journal…"></ih-loading>
+        <ih-error id="journal-error" heading="Could not read the journal" message="The assistant service or its database did not answer." retry="Try again" hidden></ih-error>
+        <ih-empty id="journal-empty" heading="No entries yet" message="Entries appear here once Clara writes one." hidden></ih-empty>
+        <div id="journal-list"></div>
+        <button id="journal-more" class="ih-button" type="button" hidden>Show more</button>
+      </ih-card>
       <ih-card id="today-card" class="status-card" hidden>
         <h2 id="today-title">Today</h2>
         <p id="today-sub" class="status-sub"></p>
@@ -81,8 +93,10 @@
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-elements.js"></script>
   <script src="ui.js"></script>
   <script src="owner.js"></script>
   <script src="diary.js"></script>
+  <script src="journal.js"></script>
 </body>
 </html>
