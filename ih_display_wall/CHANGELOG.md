@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.0] - 2026-12-25
+- The generated wall card now takes its to-do rows and warnings from this add-on (`GET /api/rows` through ingress). It no longer runs the `todo_js` and `urgent_js` scripts. Saved configs that still hold those keys stay valid; the keys are ignored. Generate the card again to use this.
+- The card says so when rows or warnings cannot be read, instead of showing an empty list.
+- Fix: an active bus alert from IH Displays no longer makes every warning be dropped.
+
 ## [0.16.1] - 2026-12-24
 - Add a read-only `GET /api/rows` route on the ingress port. It returns the shared to-do rows and alerts (the same ones the Kindle shows), read through the add-on, so a dashboard card needs no token. Nothing else changes; the wall card still uses its current config.
 

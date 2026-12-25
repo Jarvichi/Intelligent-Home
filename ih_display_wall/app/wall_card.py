@@ -7,6 +7,7 @@ This module only builds text. It never deploys anything and never talks to Home 
 import json
 import os
 import re
+import socket
 import tempfile
 import threading
 from pathlib import Path
@@ -17,6 +18,10 @@ RULE_ID=re.compile(r'^[a-z][a-z0-9_]{0,63}$')
 MAX_BYTES=1024*1024
 MAX_BODY=40000
 ACTION_KEYS=('warning_dismissed','msg_prefix','dishwasher','wheel')
+CONFIG_KEYS={'rules_text','rules_class','people','actions','rooms'}
+# Accepted from configs saved by 0.16 and ignored: the card now reads its rows from the add-on.
+OLD_KEYS={'todo_js','urgent_js'}
+SLUG=re.compile(r'^[a-z0-9_]{1,80}$')
 # Rule ids the template looks up. Missing ones are reported, not fatal: the card hides what it cannot fill.
 TEXT_IDS=['k_day','k_date','k_sun','k_fest','k_fest2','k_wx_icon','k_wx_temp','k_wx_cond','k_wx_range','k_rn_w','k_rn_h','k_rn_u','k_rn_ul',
           'k_d1_name','k_d1_icon','k_d1_val','k_d2_name','k_d2_icon','k_d2_val','k_alarm_v','k_alarm_s','k_doors_v','k_doors_s','k_heat_v','k_heat_s','k_nest',
@@ -36,10 +41,8 @@ def _rules(value):
 
 def validate(value):
     """True only for a complete config in the documented shape."""
-    if not isinstance(value,dict) or set(value)!={'rules_text','rules_class','todo_js','urgent_js','people','actions','rooms'}:return False
+    if not isinstance(value,dict) or set(value)-OLD_KEYS!=CONFIG_KEYS:return False
     if not _rules(value['rules_text']) or not _rules(value['rules_class']):return False
-    for key in ('todo_js','urgent_js'):
-        if not isinstance(value[key],str) or len(value[key])>MAX_BYTES // 4:return False
     people=value['people']
     if not isinstance(people,list) or len(people)>10:return False
     for row in people:
@@ -57,7 +60,12 @@ def missing(value):
     """Rule ids the template expects that the config does not define."""
     return [i for i in TEXT_IDS if i not in value['rules_text']]+[i for i in CLASS_IDS if i not in value['rules_class']]
 
-def build(value,version):
+def addon_slug():
+    """This add-on's slug: Home Assistant names the container after it, with '-' for '_'."""
+    name=socket.gethostname().replace('-','_')
+    return name if SLUG.fullmatch(name) else 'self'
+
+def build(value,version,slug=None):
     """Return the card JavaScript for a valid config. Raises ValueError on an invalid config."""
     if not validate(value):raise ValueError('Invalid wall card config')
     version=re.sub(r'[^A-Za-z0-9_.-]','',str(version))[:40] or '0'
@@ -65,8 +73,8 @@ def build(value,version):
     # json.dumps output is substituted for the markers; escape '</' so the text can never close a script tag.
     def j(x):return json.dumps(x,ensure_ascii=True).replace('</','<\\/')
     src=TEMPLATE.read_text(encoding='utf-8')
-    for marker,data in (('__RULES__',j(value['rules_text'])),('__CLASSES__',j(value['rules_class'])),('__TODO__',j(value['todo_js'])),
-                        ('__URGENT__',j(value['urgent_js'])),('__PEOPLE__',j(people)),('__ACTIONS__',j(value['actions'])),('__ROOMS__',j(value['rooms']))):
+    for marker,data in (('__RULES__',j(value['rules_text'])),('__CLASSES__',j(value['rules_class'])),('__SLUG__',j(slug or addon_slug())),
+                        ('__PEOPLE__',j(people)),('__ACTIONS__',j(value['actions'])),('__ROOMS__',j(value['rooms']))):
         src=src.replace(marker,data)
     return src.replace('__BUILD__',version)
 
