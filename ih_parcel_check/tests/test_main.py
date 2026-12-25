@@ -132,6 +132,23 @@ class ParcelCheck(unittest.TestCase):
         self._run(opts, log, lambda *a: called.append(1) or "no", done=dn)
         self.assertEqual(len(called), 2)
 
+    def test_no_agent_for_capability_is_not_a_spend_cap(self):
+        msg = "No agent is available for capability 'vision'."   # the AI layer's answer when no vision agent is up
+        opts, log = self._setup(5); called = []
+        def none(*a): called.append(1); raise RuntimeError(msg)
+        dn = self._run(opts, log, none)
+        self.assertNotIn("cap_day", main.STATE)
+        open(os.path.join(opts["snapshot_dir"], "front_door_2.jpg"), "wb").write(b"x")
+        self._run(opts, log, lambda *a: called.append(1) or "no", done=dn)
+        self.assertEqual(len(called), 4)   # 3 tries for the first picture, then the next one is still asked
+
+    def test_cap_words_match_whole_words_only(self):
+        for text in ("daily spend cap reached", "spend_cap", "cap", "quota exceeded", "rate limit", "usage limits reached",
+                     "you are rate limited", "monthly budget used", "HTTP Error 429: Too Many Requests", "tokens exhausted"):
+            self.assertTrue(main.is_cap_error(text), text)
+        for text in ("no agent for capability 'vision'", "capture failed", "unlimited", "suspended"):
+            self.assertFalse(main.is_cap_error(text), text)
+
     def test_daily_ceiling_stops_calls(self):
         opts, log = self._setup(5, max_calls_per_day=2); called = []
         for i in range(2, 6):

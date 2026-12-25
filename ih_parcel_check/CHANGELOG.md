@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.1] - 2026-12-24
+- An AI layer answer "No agent is available for capability 'vision'" was read as a spend cap ("cap" is inside "capability"), which stopped all AI calls for the rest of the day with no warning message. Cap words now match whole words only, so this error is retried and reported like any other failed check.
+
 ## [0.8.0] - 2026-12-15
 - A check that fails quickly (the vision agent did not answer, connection reset) is tried up to 3 times (waits 5 s and 20 s), as long as the picture is still fresh. A timeout or a spend cap is not retried.
 - If it still fails, live mode posts one warning line to the Discord channel ("could not run on the front door camera picture") so a missed picture is never silent. Missed on 15 Dec: the 15:09 front door picture.
