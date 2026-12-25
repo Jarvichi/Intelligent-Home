@@ -14,6 +14,9 @@ Every house value comes from settings (JSON in plugins[].settings):
   stall_min        default 60
   offpeak_rate     a rate below this counts as off-peak (default 0.20)
   minutes          run every N minutes (default 10)
+  friendly_name    name of the published sensor (default 'MINI charging history')
+  cars             optional list for 2+ cars, see _cars.py: [{"id": "polestar", "soc_entity": ..., "plug_entity": ..., "battery_kwh": 75, "publish_entity": ..., "friendly_name": ...}].
+                   The flat settings are the first car (state 'charges'); each extra car has its own state 'charges.<id>' and its own sensor.
   publish_entity   optional: write a summary (month and week cost, last sessions) to this entity id via the HA state API (live only). State = month-to-date cost;
                    attributes rows, last, n, month_label, week (same as the old command_line sensor) + unit GBP, icon, friendly_name.
                    Written on every live run (10 min). SWAP: set publish_entity to the old sensor's entity id, remove the old command_line sensor, set live.
@@ -21,11 +24,13 @@ State (plugin state 'charges'): {"sessions": [...], "cur": null or {...}, "last_
 Dry: reads the sensors and logs what it would record; saves nothing."""
 import datetime as dt
 
+from . import _cars
+
 NAME = 'car_log'
 SCHEDULE = {'kind': 'every', 'minutes': 10}
 DEFAULTS = {'soc_entity': '', 'plug_entity': '', 'plug_value': 'CHARGING_CABLE_LOCKED', 'plug2_entity': '', 'plug2_value': 'CONNECTED',
             'target_entity': '', 'rate_entity': '', 'battery_kwh': 39.0, 'efficiency': 0.88, 'stall_min': 60, 'offpeak_rate': 0.20,
-            'publish_entity': ''}
+            'publish_entity': '', 'friendly_name': 'MINI charging history'}
 
 
 def num(x):
@@ -113,21 +118,28 @@ def last_line(d):
 
 
 def run(ctx):
-    s = ctx.settings
+    cars = _cars.cars_of(ctx.settings, DEFAULTS)
+    results = [run_car(ctx, s, _cars.state_key('charges', cid), cid if len(cars) > 1 else '') for cid, s in cars]
+    return any(results)
+
+
+def run_car(ctx, s, key, label=''):
+    """One car. label (car id) is added to the log lines only when there are 2+ cars."""
+    tag = '[%s] ' % label if label else ''
     if not s['soc_entity'] or not s['plug_entity'] or not s['rate_entity']:
-        ctx.log('not configured (needs soc_entity, plug_entity, rate_entity in settings)')
+        ctx.log(tag + 'not configured (needs soc_entity, plug_entity, rate_entity in settings)')
         return False
-    d = ctx.state.load('charges')
+    d = ctx.state.load(key)
     d.setdefault('sessions', [])
     d.setdefault('cur', None)
     d.setdefault('last_soc', None)
     soc = num(ctx.ha.state(s['soc_entity']))
     if soc is None:
-        ctx.log('battery level unknown, skipped')
+        ctx.log(tag + 'battery level unknown, skipped')
         return True
     plugged = is_plugged(s, ctx.ha.state(s['plug2_entity']) if s['plug2_entity'] else None, ctx.ha.state(s['plug_entity']))
     if plugged is None:
-        ctx.log('plug state unknown, skipped')
+        ctx.log(tag + 'plug state unknown, skipped')
         return True
     rate = num(ctx.ha.state(s['rate_entity']))
     target = num(ctx.ha.state(s['target_entity'])) if s['target_entity'] else None
@@ -135,12 +147,12 @@ def run(ctx):
     before = len(d['sessions'])
     tick(d, s, soc, plugged, rate, target, t)
     if ctx.dry:
-        ctx.log('[DRY] would record: battery %d%%, plugged=%s, session=%s, finished sessions +%d (nothing saved)'
+        ctx.log(tag + '[DRY] would record: battery %d%%, plugged=%s, session=%s, finished sessions +%d (nothing saved)'
                 % (round(soc), plugged, 'open' if d.get('cur') else 'none', len(d['sessions']) - before))
         return True
-    ctx.state.save('charges', d)
+    ctx.state.save(key, d)
     if s['publish_entity']:
         p = summary(d, t)
-        p.update({'unit_of_measurement': 'GBP', 'icon': 'mdi:ev-station', 'friendly_name': 'MINI charging history'})   # the old command_line sensor had these
+        p.update({'unit_of_measurement': 'GBP', 'icon': 'mdi:ev-station', 'friendly_name': s['friendly_name']})   # the old command_line sensor had these
         ctx.publish(s['publish_entity'], str(p['mtd']), p)
     return True

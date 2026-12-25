@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.58.0] - 2026-12-25
+- `car_log`: log charges and costs for more than one car. New optional setting `cars` (one entry per extra car) with its own history, its own sensor and its own `friendly_name` and `battery_kwh`. With no `cars` setting nothing changes. Tests in `tests/test_car_multi.py`.
+
 ## [0.57.0] - 2026-12-24
 - `github_issues`: only import issues from listed authors. New setting `allowed_authors` (list, or names separated by commas/spaces; case-insensitive; default: the owner part of `repo`). Other issues get no task, comment or label; the log shows how many were skipped. Tested with a fake GitHub and Tasks server; not tested on the live add-on.
 
