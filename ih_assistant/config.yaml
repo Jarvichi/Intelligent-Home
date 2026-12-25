@@ -1,5 +1,5 @@
 name: "Intelligent Home - Assistant - Personas"
-version: "0.76.0"
+version: "0.76.1"
 slug: ih_assistant
 image: "ghcr.io/jarvichi/{arch}-ih_assistant"
 description: "Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins, and sends replies written elsewhere. Every persona has its own separate datastore. DRY-RUN by default."
@@ -24,6 +24,7 @@ ports_description:
 options:
   mode: "dry"
   api_token: ""
+  screen_token: ""
   timezone: "Europe/London"
   facts_url: ""
   facts_key: ""
@@ -77,6 +78,7 @@ options:
 schema:
   mode: list(dry|live)
   api_token: password
+  screen_token: password?
   timezone: str
   facts_url: str?
   facts_key: password?

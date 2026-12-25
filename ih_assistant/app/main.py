@@ -40,7 +40,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.76.0'
+VERSION = '0.76.1'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -372,7 +372,7 @@ def load_options(path):
         if isinstance(o.get(uk), str) and ENTITY_RE.match(o[uk].strip()):
             USAGE_SENSORS[ak] = o[uk].strip()
     return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
-            'api_token': str(o.get('api_token') or ''), 'timezone': str(o.get('timezone') or 'UTC'),
+            'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
             'discord_push': o.get('discord_push') is not False,
@@ -4023,6 +4023,15 @@ def make_handler(app):
                     msg = None
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
+            if method == 'GET' and parts == ['screen', 'journal']:   # task 760: Clara's screen, swiped; its own read-only token, her journal only
+                stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
+                if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
+                    return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                try:
+                    idx = max(0, min(50, int((parse_qs(u.query).get('n') or ['0'])[0])))
+                except ValueError:
+                    idx = 0
+                return self._send(*voicechat.screen_journal(app, idx), ct='text/plain; charset=utf-8')
             if not app.authed(self.headers.get('Authorization')):
                 return self._send(401, {'ok': False, 'why': 'bearer token required'})
             if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
@@ -4279,7 +4288,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['facts_token'], opts['jobs_token'], opts['health_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts.get('screen_token', ''), opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['facts_token'], opts['jobs_token'], opts['health_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
