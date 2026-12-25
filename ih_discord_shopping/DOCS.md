@@ -59,6 +59,8 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 - **Still dry after going live.** A file `/data/STOP` or `/data/STOP_LIVE` is a kill switch that forces dry mode. Delete it to re-enable.
 - **Silent on the bus.** Check the `mqtt_*` options and that `signing_key` matches this module's entry in the orchestrator's `module_keys` (or let the settings hub fill it).
 
+- **Stored state** is in `/data/ih.db`; snapshots are in `/data/backup`. `/status` `db` shows `degraded`, `restore_check` and `import_errors`. If `degraded` is true, stop the add-on and restore a snapshot to `/data/ih.db`. An older add-on version does not read the database: after a downgrade, send `shop` again to get a new checklist.
+
 ## Privacy
 
 Messages and replies travel through Discord via the transport add-on. Home Assistant data is read locally. Nothing else leaves your network.

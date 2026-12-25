@@ -194,10 +194,10 @@ class Checklist(unittest.TestCase):
         self.assertEqual([st for _, st in ha.status_of()], ['completed', 'completed'])
         self.assertEqual([c[2]['item'] for c in ha.calls], ['u1'])
 
-    def test_state_file_keeps_the_items_behind_a_line(self):
+    def test_stored_state_keeps_the_items_behind_a_line(self):
         m, ha = module([('Widgets x1', 'needs_action'), ('Widgets x2', 'needs_action')], merge_duplicates=True)
         m.feature.post_checklist()
-        saved = json.loads(pathlib.Path(m.state_path()).read_text())['lists']
+        saved = M.shopstore.ShopStore(m.data).load()[1]
         self.assertEqual([l['names'] for l in saved.values()], [{'1': ['Widgets x1', 'Widgets x2']}])
 
     def test_old_state_without_names_still_ticks(self):
