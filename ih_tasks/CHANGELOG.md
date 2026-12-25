@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.21.0] - 2026-12-25
+- Limited access for one assistant (task #762): new option `clara_token` (empty = off). With it Clara can only raise a task (3 a day, always recorded as raised by `clara`), list and read the tasks she raised, comment on them, and put a reminder on one that is still in To do. It cannot approve, answer, reject, move, edit, close, merge, relate or import, and other tasks look as if they do not exist.
+
 ## [0.20.0] - 2026-12-24
 - Bulk verify (task #752). New "Bulk verify" button in the board tools menu: tick boxes appear on Verifying cards only, "Select all in Verifying" ticks them all, and one confirm tap marks the ticked tasks done, one at a time, through the same `POST /tasks/<n>/move {to: done}` as the single "I have checked it: done" button. A task that cannot move is listed and the rest still finish. Page only: no server or rule change. Merge and Bulk verify cannot be on at once.
 

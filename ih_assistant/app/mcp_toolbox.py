@@ -11,6 +11,7 @@ checks (dry mode, stale holds, calendar writes, caps) stay exactly as they were.
 import hashlib, hmac, json, urllib.error, urllib.parse, urllib.request
 
 import chatmemory
+import jobs
 import journal
 import mcp_extra
 
@@ -278,6 +279,28 @@ class Toolbox(mcp_extra.ExtraTools):
     def t_heart_rate(self, key, a):
         code, r = self.api('GET', '/persona/%s/phone/heart' % key)
         return self._out(code, r, json.dumps(r['heart']) if (r or {}).get('ok') else None)
+
+    # ---- jobs (task #762): ih_tasks with the limited token ----
+    def _job(self, method, path, body=None):
+        code, r = jobs.call(self.app.opts, method, path, body, self.opener)
+        if code == 200:
+            return json.dumps(r, ensure_ascii=False), False
+        return 'failed: %s' % ((r or {}).get('error') or code), True
+
+    def t_job_raise(self, key, a):
+        return self._job('POST', '/mine', {k: str(a[k]) for k in ('title', 'description', 'due', 'priority') if a.get(k)})
+
+    def t_job_list(self, key, a):
+        return self._job('GET', '/mine')
+
+    def t_job_status(self, key, a):
+        return self._job('GET', '/mine/%d' % int(a.get('number') or 0))
+
+    def t_job_comment(self, key, a):
+        return self._job('POST', '/mine/%d/comment' % int(a.get('number') or 0), {'text': str(a.get('text') or '')})
+
+    def t_job_remind(self, key, a):
+        return self._job('POST', '/mine/%d/remind' % int(a.get('number') or 0), {'date': str(a.get('date') or ''), 'note': str(a.get('note') or '')})
 
     def t_journal_add(self, key, a):
         code, r = self.api('POST', '/persona/%s/journal' % key, {'text': str(a.get('text') or ''), 'kind': str(a.get('kind') or '')})

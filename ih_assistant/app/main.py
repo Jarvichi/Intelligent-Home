@@ -32,6 +32,7 @@ import inbox_events as inboxmod
 import ownermsg as ownermsgmod
 import diary as diarymod
 import journal as journalmod
+import jobs
 import chatmemory
 import inboxadd
 import welcome as welcomemod
@@ -39,7 +40,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.75.1'
+VERSION = '0.76.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -393,6 +394,7 @@ def load_options(path):
             'ai_layer_url': str(o.get('ai_layer_url') or '').strip().rstrip('/'), 'ai_layer_token': str(o.get('ai_layer_token') or '').strip(),
             'facts_token': str(o.get('ai_layer_facts_token') or '').strip(), 'facts_block_words': [w.strip() for w in str(o.get('fact_block_words') or '').split(',') if w.strip()],
             'facts_sources': [w.strip().lower() for w in str(o.get('fact_sources') or '').split(',') if w.strip()],
+            'tasks_url': str(o.get('tasks_url') or 'http://32c8114c-ih-tasks:8818').strip().rstrip('/'), 'tasks_token': str(o.get('tasks_token') or '').strip(),
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
             'inbox_live': o.get('inbox_events') == 'live', 'inbox_url': str(o.get('inbox_url') or 'http://172.30.32.1:8800').strip().rstrip('/'), 'inbox_token': str(o.get('inbox_token') or '').strip(),
@@ -1197,6 +1199,33 @@ class Assistant:
             st.append_event(self._stamp_home(key, ev))
             self.log('persona %s: arrival reminder %s queued' % (key, ev['facts']['id']))
         return len(out)
+
+    # ---- jobs that stopped moving (task #762) ----
+    def tick_jobs(self, key):
+        """Once an hour: ONE reminder_due event (source 'jobs') for the persona's tasks with no movement for 3 days, then silence about each
+        until it moves again. Live only, never in quiet hours. -> number of jobs in the nudge."""
+        if key not in jobs.PERSONAS or not self.opts.get('tasks_token') or not self.is_live(key):
+            return 0
+        c, now, t = self.cfg[key], self.now(), float(self.clock())
+        if in_quiet(now.hour * 60 + now.minute, c['quiet_start'], c['quiet_end']):
+            return 0
+        checked = self.__dict__.setdefault('jobs_at', {})
+        if t - checked.get(key, 0) < jobs.CHECK_EVERY_S:
+            return 0
+        checked[key] = t
+        code, r = jobs.call(self.opts, 'GET', '/mine')
+        if code != 200:
+            self.log('persona %s: job check failed (%s)' % (key, code))
+            return 0
+        st = self.stores[key]
+        due, memory = jobs.stuck(r.get('tasks') or [], st.state().get('jobs_nudged') or {}, t)
+        st.update_state(lambda s: s.__setitem__('jobs_nudged', memory))   # mark first: a nudge never repeats
+        if due:
+            text = 'These jobs have not moved for 3 days: %s' % '; '.join('#%d %s (%s)' % (x['id'], x['title'][:80], x['stage_label']) for x in due[:8])
+            st.append_event(self._stamp_home(key, {'type': 'reminder_due', 'source': 'jobs', 'suggested_text': text[:900],
+                                                   'facts': {'kind': 'stuck_job', 'numbers': ','.join(str(x['id']) for x in due)}}))
+            self.log('persona %s: stuck job nudge queued (%d)' % (key, len(due)))
+        return len(due)
 
     # ---- scheduled work ----
     def tick_poll(self, key):
@@ -2495,6 +2524,10 @@ class Assistant:
             self.tick_special(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: special day' % key, e)
+        try:
+            self.tick_jobs(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: stuck jobs' % key, e)
         try:
             self.tick_self(key)
         except Exception as e:
