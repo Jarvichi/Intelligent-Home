@@ -72,5 +72,31 @@ class T(unittest.TestCase):
         self.assertIn('never say private things', line)
 
 
+class ADB:
+    def __init__(self, rows=None, fail=False): self.rows, self.fail = rows or [], fail
+    def journal_rows(self, persona, limit, before=None, kind=None):
+        if self.fail: raise RuntimeError('db')
+        assert persona == 'clara'
+        return self.rows[:limit]
+
+
+class ScreenJournal(unittest.TestCase):
+    def app(self, **kw):
+        a = App(); a.adb = ADB(**kw); return a
+
+    def test_newest_and_older(self):
+        rows = [{'id': 2, 'day': '2026-12-25', 'kind': 'poem', 'text': 'Snow  on the\nhob'}, {'id': 1, 'day': '2026-12-24', 'kind': 'noticing', 'text': 'x'}]
+        self.assertEqual(voicechat.screen_journal(self.app(rows=rows)), (200, 'poem, 2026-12-25\nSnow on the hob'))
+        self.assertEqual(voicechat.screen_journal(self.app(rows=rows), 1)[1].split('\n')[0], 'noticing, 2026-12-24')
+        self.assertEqual(voicechat.screen_journal(self.app(rows=rows), 5), (200, 'That is my oldest entry.'))
+
+    def test_empty_long_and_db_down(self):
+        self.assertEqual(voicechat.screen_journal(self.app()), (200, 'My journal is empty so far.'))
+        code, txt = voicechat.screen_journal(self.app(rows=[{'id': 1, 'day': 'd', 'kind': 'other', 'text': 'y' * 2000}]))
+        self.assertTrue(txt.endswith('...'))
+        self.assertLessEqual(len(txt.split('\n', 1)[1]), voicechat.SCREEN_MAX)
+        self.assertEqual(voicechat.screen_journal(self.app(fail=True))[0], 503)
+
+
 if __name__ == '__main__':
     unittest.main()

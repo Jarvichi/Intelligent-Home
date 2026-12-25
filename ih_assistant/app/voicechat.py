@@ -65,3 +65,23 @@ def render(ev):
             'private notes, other people\'s business). If the honest answer is private, say out loud that you will send it in your chat, then use send_message. '
             'Do not send the same answer again by send_message. If voice_reply says too late, send the answer with send_message instead.'
             % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id')))
+
+
+SCREEN_PERSONA = 'clara'
+SCREEN_MAX = 600
+
+
+def screen_journal(app, index=0):
+    """Text for Clara's screen when she is swiped (task 760, her wish: swipe = her journal). Only her own journal, newest first; index = how many
+    entries back (0 = newest). Plain text: first line 'kind, day', then the entry, cut to SCREEN_MAX. Read with the screen's own token only."""
+    try:
+        rows = app.adb.journal_rows(SCREEN_PERSONA, index + 1)
+    except Exception:
+        return 503, 'My journal is not available just now.'
+    if len(rows) <= index:
+        return 200, ('My journal is empty so far.' if index == 0 else 'That is my oldest entry.')
+    r = rows[index]
+    text = re.sub(r'\s+', ' ', str(r.get('text') or '')).strip()
+    if len(text) > SCREEN_MAX:
+        text = text[:SCREEN_MAX - 3].rstrip() + '...'
+    return 200, '%s, %s\n%s' % (r.get('kind') or 'journal', r.get('day') or '', text)
