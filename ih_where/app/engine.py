@@ -14,7 +14,7 @@ import threading
 import tracker
 import training
 
-VERSION = '2.0.7'
+VERSION = '2.1.1'
 MIGRATIONS = [
     (1, 'CREATE TABLE motion(room TEXT PRIMARY KEY, seen_at REAL NOT NULL, entity TEXT)'),
     (2, 'CREATE TABLE answers(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, person TEXT NOT NULL, home INTEGER, room TEXT, confidence TEXT, text TEXT)'),

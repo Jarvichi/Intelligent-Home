@@ -192,6 +192,30 @@ class Service(unittest.TestCase):
         t.add_label('person_a', 'moving')
         self.assertIsNone(t.predict('person_a')['match'])
 
+    def test_purge_keeps_the_signal_under_room_labels(self):
+        now = [NOW]
+        db, t = make(clock=lambda: now[0])   # keep_days defaults to 30
+        for k in range(3):
+            for room, vals, base in (('kitchen', (-50, -85, -85), NOW), ('snug', (-85, -50, -85), NOW + 1000)):
+                t0 = base + k * 100
+                db.execute('INSERT INTO label VALUES(?,?,?,?)', (t0, 'person_a', room, ''))
+                for i in range(12):
+                    for b, v in zip(('b1', 'b2', 'b3'), vals):
+                        db.execute('INSERT INTO rssi VALUES(?,?,?,?)', (t0 + 5 + i * 4, b, 'pa_phone', v))
+        db.execute('INSERT INTO label VALUES(?,?,?,?)', (NOW + 2000, 'person_a', 'moving', ''))
+        for ts in (NOW + 500, NOW + 2010):   # no label, and a label that trains nothing
+            db.execute('INSERT INTO rssi VALUES(?,?,?,?)', (ts, 'b1', 'pa_phone', -60))
+        db.execute('INSERT INTO cue VALUES(?,?,?)', (NOW + 10, 'binary_sensor.kitchen_motion', 'on'))
+        before, cal = t.model(), t.calibration()
+        self.assertEqual(set(before), {('phone', 'kitchen'), ('phone', 'snug')})
+        now[0] = NOW + 31 * 86400
+        t.purge()
+        self.assertEqual(t.model(), before)
+        t._cal_key = None
+        self.assertEqual(t.calibration(), cal)
+        self.assertEqual(db.query('SELECT COUNT(*) FROM rssi WHERE ts IN (?, ?)', (NOW + 500, NOW + 2010))[0][0], 0)
+        self.assertEqual(db.query('SELECT COUNT(*) FROM cue')[0][0], 0)
+
     def test_empty_states_say_so(self):
         _db, t = make()
         p = t.predict('person_a')
