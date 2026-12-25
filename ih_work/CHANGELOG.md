@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.19.4] - 2026-12-24
+- The page's "stop after the current items" button now works. `POST /runs/stop` refused the `graceful` field with 400, so the run kept feeding new tasks.
+- A claim that ends a finishing (or finished) run and cancels the last queued jobs now answers "queue empty" instead of failing with 500.
+
 ## [0.19.3] - 2026-12-22
 - Standard failure logging (`ihlib/log.py` report/startup): failures in the request handler, the ticker, the workers sensor, the run log and the feeder now log the error type, the reason and the place (secrets removed, repeats counted) instead of only the error type. The first log line uses the standard startup format. The version shown in the log was stale (0.18.0) and is now correct.
 

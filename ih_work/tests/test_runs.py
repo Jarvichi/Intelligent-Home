@@ -291,6 +291,21 @@ class Runs(Base):
         self.assertNotIn('run', st)
         self.assertEqual(st['run_last']['reason'], 'stopped by the user (after the current items)')
 
+    def test_claim_after_the_last_started_item_of_a_finishing_run(self):
+        self.make(when=T0.replace(hour=12), mode='live')
+        self.svc.run_start_now(-1, 3)
+        a = self.svc.store.enqueue('todo', 'g1', 't', 'x', False, 'claude')
+        b = self.svc.store.enqueue('todo', 'g2', 't', 'x', False, 'claude')
+        self.svc.store.claim('w1', 600, a['id'])
+        st = self.svc.load_state()
+        st['run']['block_ids'] = [a['id'], b['id']]
+        self.svc.save_state(st)
+        self.svc.run_stop(graceful=True)
+        self.svc.store.finish(a['id'], 'w1', True)
+        got = self.svc.claim('w1')                # the worker asks again before the next tick
+        self.assertFalse(got['claimed'])
+        self.assertEqual({i['id']: i['status'] for i in self.svc.store.list()}[b['id']], 'cancelled')
+
     def test_run_now_unlimited_and_validation(self):
         self.make(when=T0.replace(hour=12))
         self.assertIsNone(self.svc.run_start_now(-1, None)['active']['max_items'])
@@ -383,6 +398,13 @@ class Http(Base):
                 return e.code, json.loads(raw)
             except ValueError:
                 return e.code, raw
+
+    def test_stop_after_current_items_through_the_page(self):
+        self.call(self.base, '/runs/start', {'pace_target': -1, 'max_items': None})
+        code, v = self.call(self.uib, '/api/runs/stop', {'graceful': True})
+        self.assertEqual(code, 200, v)
+        self.assertEqual(v['last']['reason'], 'stopped by the user (after the current items)')
+        self.assertEqual(self.call(self.base, '/runs/stop', {'other': 1})[0], 400)
 
     def test_api_needs_token_and_roundtrip(self):
         self.assertEqual(self.call(self.base, '/runs', token='')[0], 401)

@@ -39,7 +39,7 @@ FIELDS = {   # POST path -> (allowed fields, required fields)
     '/retry': ({'id'}, {'id'}),
     '/runs/settings': ({'night', 'day'}, set()),
     '/runs/start': ({'pace_target', 'max_items', 'block_size', 'review_batch_size'}, {'pace_target', 'max_items'}),
-    '/runs/stop': (set(), set()),
+    '/runs/stop': ({'graceful'}, set()),
     '/jobnotes': ({'id', 'note', 'flagged', 'closed'}, {'id'}),
     '/workers/status': ({'worker', 'title', 'ref', 'started_at', 'stage', 'detail', 'progress', 'updated_at'}, {'worker', 'stage'}),
 }
