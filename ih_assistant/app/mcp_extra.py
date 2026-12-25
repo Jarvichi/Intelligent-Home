@@ -43,7 +43,7 @@ SAMPLES_PER_HOUR = 4
 STYLE_DIALS = ('emoji_level', 'gif_level', 'humour_level', 'formality_level', 'verbosity_level', 'banter_level', 'funny_level', 'sarcastic_level', 'warm_level', 'blunt_level')   # not check-ins, reminders or voice
 SAMPLE_TEXT = 'Hi, this is how I would sound. Do you like this voice?'
 PERSON = {'clara': 'Andrew', 'rob': 'Rob', 'claire': 'Claire'}
-SPEAKERS = ('kitchen', 'bedroom', 'snug', 'dining_room')
+SPEAKERS = ('kitchen', 'bedroom', 'snug', 'dining_room', 'clara_screen')   # clara_screen = Clara's own screen with a speaker (task 760)
 SERPER_URL = 'https://google.serper.dev/search'
 
 EXTRA_TOOLS = [
@@ -56,7 +56,7 @@ EXTRA_TOOLS = [
      _obj({'number': S}, ['number'])),
     ('send_email', 'Send an email from the house mailbox on your person\'s behalf. ONLY after you showed them the draft and they said yes. return_to = where replies should go (ask them). Off unless the owner switched it on for you; 5 a day, 3 recipients.',
      _obj({'to': {'type': 'array', 'items': S}, 'subject': S, 'body': S, 'return_to': S}, ['to', 'subject', 'body', 'return_to'])),
-    ('speak_aloud', 'Say ONE short line out loud on a house speaker (kitchen, bedroom, snug, dining_room). The speaker applies its own quiet hours and permissions.',
+    ('speak_aloud', 'Say ONE short line out loud on a house speaker (kitchen, bedroom, snug, dining_room, or clara_screen: your own small screen with a speaker). The speaker applies its own quiet hours and permissions.',
      _obj({'speaker': {'type': 'string', 'enum': list(SPEAKERS)}, 'text': S}, ['speaker', 'text'])),
     ('handoff_done', 'The chat ended in a resolution: close the matching open handoff. original = the request you handed over, how = how it was resolved.',
      _obj({'original': S, 'how': S}, ['original', 'how'])),
