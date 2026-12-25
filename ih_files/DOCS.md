@@ -14,7 +14,7 @@ Per-person Samba file shares on the Home Assistant device: one private share for
 
 - `allow_hosts`: list of networks that may connect.
 - `guest_cap_gb`: size limit of the guest share (1 to 50 GB).
-- `guest_days`: days before guest files are cleaned up (1 to 365).
+- `guest_days`: days before guest files are cleaned up (1 to 365), counted from when the file arrived on the share (or was last changed there), not from the file's own date. The size limit removes the earliest arrivals first.
 - `users`: list of `name` and `password`. Each name (lower-case letters, digits, underscore) gets a private share and a login. The names `guest`, `family`, `brain`, `global` and `root` are not allowed.
 - `brain_user`: the one login that may open the `brain` share. Leave empty to turn the brain share off.
 - `guest_password`: password for the guest login.

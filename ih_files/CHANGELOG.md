@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.1] - 2026-12-24
+- Fix: the guest clean-up aged files by their modification date, so a freshly copied old photo or document was deleted within 15 minutes. Age and size-cap order now use the time the file arrived on the share (change time). Files already there are aged from their last change on the share.
+
 ## [0.3.0] - 2026-12-13
 - The login names are now the `users` option (any lower-case names) instead of three names fixed in the code; the example uses `person_a` and `person_b`. New option `brain_user` names the one login that may open the `brain` share (empty = no brain share). The share config is built by `app/make_conf.py`, with tests. Existing installs: set `brain_user` after updating or the brain share goes away.
 
