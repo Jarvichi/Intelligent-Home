@@ -1,90 +1,100 @@
-/* Shared IH add-on status page. Reads ui.json, api/status and (optional) api/today; every value is rendered with textContent. */
+/* AI Layer page: health line, tabs, tools menu and the Today tab. Reads api/status and api/today; text is always set with textContent. */
 (() => {
+  'use strict';
   const base = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
   const $ = (id) => document.getElementById(id);
-  const pill = $('service-status'), state = $('state'), checked = $('checked'), detail = $('detail');
-  const caps = $('capabilities'), capsEmpty = $('capabilities-empty');
-  const todayCard = $('today-card'), todayRows = $('today-rows');
-  let seq = 0;
+  const services = $('services');
+  let seq = 0, shown = '';
 
-  function clock(t) {
-    return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const clock = (t) => t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+  IHUI.ihTabs($('tabs'), [$('panel-today'), $('panel-history')]);
+
+  /* ---------- health ---------- */
+  function setHealth(ok, chip, line, problem) {
+    const health = $('health');
+    health.setAttribute('label', chip);
+    health.setAttribute('status', ok ? 'ok' : 'failed');
+    $('checked').textContent = line;
+    $('checked').dataset.state = ok ? 'current' : 'unavailable';
+    $('health-error').hidden = ok;
+    if (!ok) $('health-error').setAttribute('message', problem);
   }
 
-  function setHealth(kind, pillText, stateText, checkedText, detailText) {
-    pill.setAttribute('status', kind);
-    pill.textContent = pillText;
-    state.textContent = stateText;
-    checked.textContent = checkedText;
-    checked.dataset.state = kind === 'ok' ? 'current' : kind === 'error' ? 'unavailable' : 'unknown';
-    detail.textContent = detailText || '';
-    detail.hidden = !detailText;
-  }
-
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text !== undefined) e.textContent = text;
-    return e;
-  }
-
-  const num = (v) => typeof v === 'number' && isFinite(v) ? v : null;
-
-  function renderToday(j) {
-    const rows = j && Array.isArray(j.rows) ? j.rows.filter((r) => r && typeof r === 'object' && typeof r.name === 'string' && r.name) : [];
-    if (!rows.length) { todayCard.hidden = true; todayRows.replaceChildren(); return; }
-    $('today-title').textContent = typeof j.title === 'string' && j.title ? j.title : 'Today';
-    const sub = $('today-sub');
-    sub.textContent = typeof j.subtitle === 'string' ? j.subtitle : '';
-    sub.hidden = !sub.textContent;
-    const foot = $('today-foot');
-    foot.textContent = typeof j.footnote === 'string' ? j.footnote : '';
-    foot.hidden = !foot.textContent;
-    todayRows.replaceChildren();
-    for (const r of rows) {
-      const row = el('div', 'today-row');
-      row.appendChild(el('div', 'today-name', r.name));
-      const score = num(r.score);
-      const value = typeof r.value === 'string' && r.value ? r.value.slice(0, 24) : '';
-      // value = short text in the score slot (e.g. "9.7°"); plain = no score slot at all (name + note rows). Without either, the old "–" shows.
-      if (value) row.appendChild(el('div', 'today-score', value));
-      else if (score !== null || r.plain !== true) row.appendChild(el('div', 'today-score', score === null ? '–' : Math.round(score) + '%'));
-      if (typeof r.model === 'string' && r.model) row.appendChild(el('div', 'today-model', r.model));
-      const used = num(r.used), cap = num(r.cap);
-      const pct = num(r.pct);   // optional bar without used/cap (0-100)
-      if (pct !== null) {
-        const bar = el('div', 'today-bar');
-        bar.setAttribute('role', 'progressbar');
-        bar.setAttribute('aria-valuemin', '0');
-        bar.setAttribute('aria-valuemax', '100');
-        bar.setAttribute('aria-valuenow', String(Math.max(0, Math.min(100, Math.round(pct)))));
-        bar.setAttribute('aria-label', r.name);
-        const fill = document.createElement('i');
-        fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
-        bar.appendChild(fill);
-        row.appendChild(bar);
-      } else if (used !== null && cap !== null && cap > 0) {
-        const bar = el('div', 'today-bar');
-        bar.setAttribute('role', 'progressbar');
-        bar.setAttribute('aria-valuemin', '0');
-        bar.setAttribute('aria-valuemax', String(cap));
-        bar.setAttribute('aria-valuenow', String(Math.min(used, cap)));
-        bar.setAttribute('aria-label', r.name + ' allowance used');
-        const fill = document.createElement('i');
-        fill.style.width = Math.max(0, Math.min(100, used / cap * 100)) + '%';
-        if (used >= cap) fill.className = 'full';
-        bar.appendChild(fill);
-        row.appendChild(bar);
-      }
-      const use = el('div', 'today-use');
-      const unit = typeof r.unit === 'string' && r.unit ? ' ' + r.unit : '';
-      use.appendChild(el('span', '', used !== null && cap !== null ? used + ' of ' + cap + unit : (typeof r.note === 'string' ? r.note : '')));
-      if (typeof r.state === 'string' && r.state) use.appendChild(el('span', 'today-tag', r.state));
-      row.appendChild(use);
-      if (used !== null && cap !== null && typeof r.note === 'string' && r.note) row.appendChild(el('div', 'today-note', r.note));
-      todayRows.appendChild(row);
+  async function loadStatus(mine) {
+    try {
+      const r = await fetch(base + 'api/status', { cache: 'no-store' });
+      if (!r.ok) throw new Error('status ' + r.status);
+      const j = await r.json();
+      if (!j || typeof j.healthy !== 'boolean') throw new Error('unexpected response');
+      if (mine !== seq) return;
+      const when = 'checked ' + clock(new Date(j.checked_at < 1e12 ? j.checked_at * 1000 : j.checked_at));
+      if (j.healthy) setHealth(true, 'Running', 'Running · ' + when);
+      else setHealth(false, 'Not running', 'Not running · ' + when, 'The service did not answer. Check the add-on log in Home Assistant, then check again.');
+    } catch (e) {
+      if (mine !== seq) return;
+      setHealth(false, 'Not reachable', 'Unknown · tried ' + clock(new Date()), 'This page could not reach the add-on. Check it is started, then check again.');
     }
-    todayCard.hidden = false;
+  }
+
+  /* ---------- Today ---------- */
+  const STATE = { test: ['warning', 'Test mode'], off: ['off', 'Off'], paused: ['warning', 'Paused'] };
+  function stateOf(r) {
+    if (r.state !== 'off' && r.health && r.health.state === 'cooling_down') return 'paused';
+    return STATE[r.state] ? r.state : '';
+  }
+  function stateText(r) {
+    const s = stateOf(r);
+    if (!s) return '';
+    const until = s === 'paused' ? num(r.health.until) : null;
+    return STATE[s][1] + (until === null ? '' : ' until ' + clock(new Date(until * 1000)));
+  }
+  const usedText = (r) => (num(r.used) === null || num(r.cap) === null ? 'No daily limit' : r.used + ' of ' + r.cap + ' ' + (r.unit || 'calls'));
+
+  function nameCell(r) {
+    const wrap = el('span', 'svc-name', r.name), s = stateOf(r);
+    if (s) {
+      const chip = document.createElement('ih-chip');
+      chip.setAttribute('status', STATE[s][0]); chip.setAttribute('label', stateText(r));
+      wrap.append(' ', chip);
+    }
+    return wrap;
+  }
+  function usedCell(r) {
+    const wrap = el('span', 'svc-used', usedText(r)), used = num(r.used), cap = num(r.cap);
+    if (used !== null && cap) {
+      const bar = el('progress');
+      bar.max = cap; bar.value = Math.min(used, cap);
+      bar.setAttribute('aria-label', r.name + ' allowance used');
+      wrap.append(bar);
+    }
+    return wrap;
+  }
+
+  services.rowId = (r) => r.name;
+  services.columns = [
+    { key: 'name', label: 'Service', primary: true, render: nameCell, text: (r) => r.name, sortValue: (r) => r.name },
+    // text() is what a phone card shows, so an abnormal state is named there too.
+    { key: 'used', label: 'Used today', render: usedCell, text: (r) => usedText(r) + (stateText(r) ? ' · ' + stateText(r) : ''), sortValue: (r) => num(r.used) },
+    { key: 'score', label: 'Answer score', chip: true, render: (r) => (num(r.score) !== null ? r.score + '%' : r.model ? 'Not scored' : ''), sortValue: (r) => num(r.score) },
+    { key: 'model', label: 'Model', render: (r) => r.model || '–', sortValue: (r) => r.model || '' }
+  ];
+  services.detail = (r) => {
+    const h = r.health;
+    return h && h.failed > 0 ? el('p', 'ih-metadata', h.failed + ' of the last ' + h.calls + ' calls failed.') : null;
+  };
+
+  function showToday(rows, subtitle) {
+    $('today-loading').hidden = true;
+    $('today-error').hidden = rows !== null;
+    services.hidden = rows === null;
+    $('today-sub').hidden = rows === null;
+    if (rows === null) { shown = ''; return; }
+    $('today-sub').textContent = subtitle;
+    const key = JSON.stringify(rows);
+    if (key !== shown) { shown = key; services.rows = rows; }   // unchanged data: keep focus, sort menu and open cards
   }
 
   async function loadToday(mine) {
@@ -92,70 +102,27 @@
       const r = await fetch(base + 'api/today', { cache: 'no-store' });
       if (!r.ok) throw new Error('today ' + r.status);
       const j = await r.json();
-      if (mine === seq) renderToday(j);
+      if (mine !== seq) return;
+      const rows = (Array.isArray(j.rows) ? j.rows : []).filter((x) => x && typeof x.name === 'string' && x.name);
+      $('mode-chip').setAttribute('mode', j.mode === 'test' || j.mode === 'stopped' ? j.mode : 'live');
+      $('mode-chip').setAttribute('label', j.mode === 'stopped' ? 'Stopped' : 'Test mode');
+      $('mode-chip').setAttribute('explain', j.mode === 'stopped' ? 'The stop switch is on, so no AI service is asked.' : 'Nothing is sent to any AI. Turn off shadow in the add-on settings to go live.');
+      showToday(rows, typeof j.subtitle === 'string' ? j.subtitle : '');
     } catch (e) {
-      if (mine === seq) renderToday(null);
+      if (mine === seq) showToday(null);
     }
   }
 
-  async function refresh() {
+  function refresh() {
     const mine = ++seq;
-    setHealth('unknown', 'Checking…', 'Checking…', 'Checking now', '');
+    loadStatus(mine);
     loadToday(mine);
-    try {
-      const r = await fetch(base + 'api/status', { cache: 'no-store' });
-      if (!r.ok) throw new Error('status ' + r.status);
-      const j = await r.json();
-      if (!j || typeof j.healthy !== 'boolean') throw new Error('unexpected response');
-      if (mine !== seq) return;
-      const t = new Date(j.checked_at < 1e12 ? j.checked_at * 1000 : j.checked_at);
-      const when = isNaN(t) ? 'Check time not reported' : 'Checked ' + clock(t);
-      const d = typeof j.detail === 'string' ? j.detail : '';
-      if (j.healthy) setHealth('ok', 'Available', 'Running', when, d);
-      else setHealth('error', 'Unavailable', 'Not running', when, d);
-    } catch (e) {
-      if (mine !== seq) return;
-      setHealth('error', 'Not reachable', 'Not reachable', 'Checked ' + clock(new Date()), 'Could not reach the add-on status endpoint. The service state is unknown.');
-    }
   }
+  function checkAgain() { refresh(); window.dispatchEvent(new Event('ih-check')); }
 
-  async function loadInfo() {
-    try {
-      const r = await fetch(base + 'ui.json', { cache: 'no-store' });
-      if (!r.ok) throw new Error('info ' + r.status);
-      const i = await r.json();
-      const title = typeof i.title === 'string' && i.title ? i.title : 'Intelligent Home add-on';
-      $('page-title').textContent = title;
-      document.title = title + ' · Intelligent Home';
-      if (window.IHNav) IHNav.setTitle(title);
-      $('purpose').textContent = typeof i.purpose === 'string' ? i.purpose : '';
-      $('purpose').hidden = !$('purpose').textContent;
-      $('description').textContent = typeof i.description === 'string' && i.description ? i.description : 'No description is provided.';
-      $('access').textContent = typeof i.access === 'string' && i.access ? 'Access: ' + i.access : '';
-      $('access').hidden = !$('access').textContent;
-      const items = Array.isArray(i.navigation) ? i.navigation.filter((x) => typeof x === 'string' && x.trim()) : [];
-      caps.replaceChildren();
-      for (const x of items) { const li = document.createElement('li'); li.textContent = x.trim().charAt(0).toUpperCase() + x.trim().slice(1); caps.appendChild(li); }
-      capsEmpty.textContent = 'Nothing is listed yet.';
-      capsEmpty.hidden = items.length > 0;
-    } catch (e) {
-      $('purpose').textContent = 'Add-on details could not be loaded.';
-      $('description').textContent = 'Add-on details could not be loaded.';
-      caps.replaceChildren();
-      capsEmpty.textContent = 'This list could not be loaded.';
-      capsEmpty.hidden = false;
-    }
-  }
-
-  const toggle = $('about-toggle'), body = $('about-body');
-  toggle.addEventListener('click', () => {
-    const open = toggle.getAttribute('aria-expanded') !== 'true';
-    toggle.setAttribute('aria-expanded', String(open));
-    body.hidden = !open;
-  });
-  if (window.IHUI && IHUI.ihMenu) IHUI.ihMenu($('page-menu'), [{ label: 'Check again', onClick: refresh }], 'Page menu');
-  capsEmpty.hidden = false;
-  loadInfo();
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') checkAgain(); });
+  $('health-error').addEventListener('retry', checkAgain);
+  $('today-error').addEventListener('retry', refresh);
   refresh();
   setInterval(refresh, 30000);
 })();
