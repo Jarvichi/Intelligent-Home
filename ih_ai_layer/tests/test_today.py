@@ -29,6 +29,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([r['name'] for r in out['rows']], ['Groq', 'Mistral', 'Gemini', 'Serper (web search)'])
         self.assertEqual([r.get('score') for r in out['rows']], [95, 76, 57, None])
         self.assertEqual(out['title'], 'Today')
+        self.assertEqual(out['mode'], 'live')
 
     def test_usage_units_and_labels(self):
         out = today.build(status([prov('serper', None, 21, 60), prov('serpapi', None, 1, 5), prov('groq', 'x', 190, 900), prov('publicapis', None, 0, 10)]))
@@ -42,6 +43,7 @@ class BuildTests(unittest.TestCase):
     def test_states(self):
         s = status([prov('groq', shadow=True), prov('gemini', configured=False), prov('mistral', kill=True), prov('openai')])
         by = {r['name']: r['state'] for r in today.build(s)['rows']}
+        self.assertEqual((today.build(status([], mode='dry'))['mode'], today.build(status([], kill=True))['mode']), ('test', 'stopped'))
         self.assertEqual(by, {'Groq': 'test', 'Gemini': 'off', 'Mistral': 'off', 'OpenAI': 'live'})
         self.assertEqual({r['state'] for r in today.build(status([prov('groq')], mode='dry'))['rows']}, {'test'})
         self.assertEqual({r['state'] for r in today.build(status([prov('groq')], kill=True))['rows']}, {'off'})

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0] - 2026-12-25
+
+- The ingress page is rebuilt on the shared IH page pieces, with two tabs, **Today** and **History**, and a tools menu with Check again.
+- Removed repeats: the Running / Available status card (now one line, with a chip only when something is wrong), the "What it does" and "About this add-on" cards, the access line and the footer link.
+- Today is a sortable list (cards on a phone). A "live" tag is no longer repeated on every service; Test mode, Off and Paused are still named, and recent failed calls show when you open a service.
+- History has search, filters (marked, open or closed, AI), sorting, and shows each job's status. A job opens in place.
+- `api/today` also returns the overall `mode` (`live`, `test` or `stopped`).
+
 ## [0.15.1] - 2026-12-24
 
 - Fix config.yaml: `guard_words: [str]?` was not valid YAML, so the store could not read the add-on and offered no update.

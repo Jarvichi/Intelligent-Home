@@ -69,7 +69,7 @@ def build(status):
                              'calls': _int(h.get('calls')) or 0, 'ok': _int(h.get('ok')) or 0, 'failed': _int(h.get('failed')) or 0}
         rows.append(row)
     rows.sort(key=lambda r: (r.get('score') is None, -(r.get('score') or 0), r['name']))
-    return {'title': TITLE, 'subtitle': SUBTITLE, 'rows': rows}
+    return {'title': TITLE, 'subtitle': SUBTITLE, 'mode': 'stopped' if stopped else 'test' if dry else 'live', 'rows': rows}
 
 
 def read_token(path):

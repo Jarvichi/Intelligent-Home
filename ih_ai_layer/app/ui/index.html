@@ -4,63 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Intelligent Home</title>
-  <link rel="stylesheet" href="ih-ui.css?v=nav1">
+  <title>AI Layer · Intelligent Home</title>
+  <link rel="stylesheet" href="ih-ui.css">
   <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
   <link rel="stylesheet" href="ui.css">
 </head>
 <body>
-  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator"></ih-nav>
-  <ih-app class="status-app">
-    <main class="status-main">
-      <div class="ih-page-heading">
-        <h1 id="page-title">Intelligent Home</h1>
-        <ih-status id="service-status" class="livepill" status="unknown" role="status" aria-live="polite">Connecting…</ih-status>
-        <div id="page-menu" class="status-menu"></div>
+  <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="AI Layer"></ih-nav>
+  <ih-app>
+    <ih-stack>
+      <ih-page-heading heading="AI Layer" description="Sends questions to the best available AI and learns which one answers well.">
+        <span slot="status">
+          <ih-chip id="health" status="unknown" label="Checking…" hide-ok></ih-chip>
+          <ih-chip id="mode-chip" variant="mode" mode="live" normal="live"></ih-chip>
+        </span>
+        <ih-tools-menu slot="tools"><button data-action="check">Check again</button></ih-tools-menu>
+      </ih-page-heading>
+      <p id="checked" class="ih-freshness" data-state="unknown" role="status">Checking now</p>
+      <ih-error id="health-error" heading="The AI Layer is not working" retry="Check again" hidden></ih-error>
+
+      <div id="tabs" role="tablist" aria-label="AI Layer sections">
+        <button type="button" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true">Today</button>
+        <button type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false">History</button>
       </div>
-      <p id="purpose" class="status-purpose"></p>
-      <ih-card class="status-card">
-        <div class="status-line">
-          <div class="status-line-text">
-            <b id="state" class="status-state">Checking…</b>
-            <span id="checked" class="ih-freshness" data-state="unknown">Checking now</span>
-          </div>
-        </div>
-        <p id="detail" class="ih-metadata"></p>
-      </ih-card>
-      <ih-card id="today-card" class="status-card" hidden>
-        <h2 id="today-title">Today</h2>
-        <p id="today-sub" class="status-sub"></p>
-        <div id="today-rows"></div>
-        <p id="today-foot" class="ih-metadata" hidden></p>
-      </ih-card>
-      <ih-card class="status-card">
-        <h2>What it does</h2>
-        <ul id="capabilities" class="status-bullets"></ul>
-        <p id="capabilities-empty" class="ih-empty-inline" hidden>Loading…</p>
-      </ih-card>
-      <ih-card class="about-card">
-        <div class="about-heading">
-          <h2 id="about-heading">About this add-on</h2>
-          <button id="about-toggle" class="ih-disclosure" type="button" aria-expanded="false" aria-controls="about-body" aria-labelledby="about-heading"></button>
-        </div>
-        <div id="about-body" class="ih-detail-stack" hidden>
-          <p id="description" class="status-description"></p>
-          <p class="ih-metadata">This page reports service availability only. Configure options and secrets in the Home Assistant add-on settings.</p>
-        </div>
-      </ih-card>
-      <ih-card id="history-card" class="status-card">
-        <h2>Outside AI job history</h2>
-        <p class="ih-metadata">Private. Prompts and answers load only when you open a job.</p>
-        <label><input type="checkbox" id="hist-flagged"> Flagged only</label>
-        <div id="hist-list"></div>
-        <div id="hist-detail" hidden></div>
-      </ih-card>
-      <p id="access" class="ih-metadata status-access"></p>
-      <footer class="status-footer"><span>INTELLIGENT HOME</span><a href="/app/32c8114c_ih_orchestrator" target="_top">Operations console</a></footer>
-    </main>
+
+      <section id="panel-today" role="tabpanel" aria-labelledby="tab-today">
+        <ih-loading id="today-loading" message="Loading today’s use…"></ih-loading>
+        <ih-error id="today-error" heading="Today’s use could not be read" message="The list of AI services is unavailable at the moment." retry="Try again" hidden></ih-error>
+        <p id="today-sub" class="ih-metadata"></p>
+        <ih-table id="services" noun="services" sort="score" dir="desc" empty="No AI services are set up. Add one in the add-on settings." hidden></ih-table>
+      </section>
+
+      <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <p class="ih-metadata">Jobs sent to outside AI services. Private: a prompt and answer load only when you open the job.</p>
+        <ih-filter-panel id="hist-filter" for="jobs" search-label="Search jobs"></ih-filter-panel>
+        <ih-error id="hist-error" heading="History could not be loaded" retry="Try again" hidden></ih-error>
+        <ih-table id="jobs" noun="jobs" sort="time" dir="desc" empty="Loading history…"></ih-table>
+      </section>
+    </ih-stack>
   </ih-app>
-  <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-ui.js"></script>
+  <script src="ih-elements.js"></script>
   <script src="ui.js"></script>
   <script src="history.js"></script>
 </body>
