@@ -6,6 +6,7 @@ Window: Sunday 09:00 to 11:59 local time, at most once per Sunday (state file in
 A failed compute or a failed send is retried on the next tick; no clashes -> one short line."""
 import json, os, re, threading, time
 from datetime import datetime, timedelta
+from ihlib import log as ihlog
 
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 SHORT = {'mon': 'Mon', 'tue': 'Tue', 'wed': 'Wed', 'thu': 'Thu', 'fri': 'Fri', 'sat': 'Sat', 'sun': 'Sun'}
@@ -61,6 +62,9 @@ class ClashPoster:
         self.send = send or self._send_http
         self.state = os.path.join(store.data, 'clash_post.state')
 
+    def _secrets(self):
+        return getattr(self.st, 'secrets', ())
+
     def enabled(self):
         return bool(self.st.opts.get('clash_post_enabled'))
 
@@ -83,6 +87,7 @@ class ClashPoster:
                 js = json.loads(r.read() or b'{}')
             return js.get('ok') is True and not js.get('dry'), 'discord add-on dry' if js.get('dry') else 'sent'
         except Exception as e:
+            ihlog.report(self.log, 'clash post send', e, secrets=self._secrets())
             return False, 'send failed: ' + type(e).__name__    # never the url or token
 
     def tick(self):
@@ -96,7 +101,7 @@ class ClashPoster:
         try:
             res = self.st.clashes(7, n.date())
         except Exception as e:
-            self.log('clash post: compute failed ' + type(e).__name__)
+            ihlog.report(self.log, 'clash post compute', e, secrets=self._secrets())
             return 'failed'
         if res.get('errors') and not (res.get('days') or []):
             self.log('clash post: no data (%s)' % '; '.join(map(str, res['errors'])))
@@ -122,7 +127,7 @@ class ClashPoster:
                 try:
                     self.tick()
                 except Exception as e:
-                    self.log('clash post error ' + type(e).__name__)
+                    ihlog.report(self.log, 'clash post', e, secrets=self._secrets())
                 time.sleep(interval)
         t = threading.Thread(target=loop, daemon=True)
         t.start()
@@ -136,6 +141,9 @@ class PlanPublisher:
 
     def __init__(self, store, now=time.time, log=None):
         self.st, self.now, self.log, self.last, self.sent_at = store, now, log or store.log, None, 0
+
+    def _secrets(self):
+        return getattr(self.st, 'secrets', ())
 
     def entity(self):
         return str(self.st.opts.get('plan_publish_entity') or '').strip()
@@ -160,7 +168,7 @@ class PlanPublisher:
         try:
             HA(token=self.st.opts['ha_token'], opener=self.st.opener, rest_base=self.st.opts['ha_url'] + '/api/').post('states/' + ent, p, timeout=15)
         except Exception as e:
-            self.log('plan sensor publish failed ' + type(e).__name__)
+            ihlog.report(self.log, 'plan sensor publish', e, secrets=self._secrets())
             return 'failed'
         self.last, self.sent_at = p, self.now()
         return 'published'
@@ -171,7 +179,7 @@ class PlanPublisher:
                 try:
                     self.tick()
                 except Exception as e:
-                    self.log('plan sensor error ' + type(e).__name__)
+                    ihlog.report(self.log, 'plan sensor', e, secrets=self._secrets())
                 time.sleep(interval)
         t = threading.Thread(target=loop, daemon=True)
         t.start()
