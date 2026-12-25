@@ -30,13 +30,14 @@ import hearth as hearthmod
 import inbox_events as inboxmod
 import ownermsg as ownermsgmod
 import diary as diarymod
+import journal as journalmod
 import inboxadd
 import welcome as welcomemod
 import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.73.3'
+VERSION = '0.74.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -355,6 +356,7 @@ def load_options(path):
             'household_users': [u.strip().lower() for u in (p.get('household_users') or []) if isinstance(u, str) and PERSON_RE.match(u.strip().lower())][:10] if isinstance(p.get('household_users'), list) else [],
             'quiet_if_messaged_h': num(p.get('quiet_if_messaged_h'), 0, 24, 2.0),
             'autonomy_level': levels.clamp(p.get('autonomy_level'), selfmod.DEFAULT_LEVEL),   # 0.25.0: private maintenance prompts, 0 = off
+            'journal_weekly': p['journal_weekly'] if isinstance(p.get('journal_weekly'), bool) else p['key'] == 'clara',   # task #761: the weekly journal prompt
             'levels': levels.resolve(p['key'], p), 'fixed_rule': (p.get('fixed_rule').strip()[:300] if isinstance(p.get('fixed_rule'), str) else ''),
             'key': p['key'], 'user_id': str(p.get('user_id') or ''), 'bot_token': str(p.get('bot_token') or ''),
             'quiet_start': hhmm(p.get('quiet_start'), '22:00'), 'quiet_end': hhmm(p.get('quiet_end'), '08:00'),
@@ -775,10 +777,11 @@ class Assistant:
             return None
         rules, prompts = selfmod.load()
         t = self.clock()
-        pool = [x for x in selfmod.eligible(prompts, c['autonomy_level'], s.get('self_log') or [], t) if selfmod.usable(x, s)]
+        pool = [x for x in selfmod.eligible(prompts, c['autonomy_level'], s.get('self_log') or [], t)
+                if selfmod.usable(x, s) and (x.get('group') != 'journal' or c.get('journal_weekly'))]
         if not pool:
             return None
-        p = pool[0]
+        p = selfmod.pick(pool, s.get('self_log') or [])
         prof = st.profile()
         user, persona = prof.get('person_name') or 'the person you chat with', prof.get('name') or key
         text = selfmod.render(rules + ' ' + p['text'], user, persona)
@@ -3714,6 +3717,18 @@ class Assistant:
             self.log('persona %s: diary %s refused (HTTP %s)' % (key, body.get('op') or 'add', code))
         return code, out
 
+    def journal(self, key, body, write):
+        """A persona's own journal (task #761). Entry text is never logged and never leaves this add-on."""
+        if key not in self.stores or self.cfg[key].get('household'):
+            return 404, {'ok': False, 'why': 'no journal for this persona'}
+        try:
+            code, out = journalmod.add(self.adb, key, body, self.now()) if write else journalmod.read(self.adb, key, body)
+        except assistantdb.DatabaseUnavailable:
+            return 503, {'ok': False, 'why': 'database not available'}
+        if code != 200:
+            self.log('persona %s: journal %s refused (HTTP %s)' % (key, 'add' if write else 'read', code))
+        return code, out
+
     def inbox_add(self, key, body):
         """Persona inbox write (task #619): a private note for the brain inbox sorter, sent to ih_brain with its own narrow token.
         Limit: inboxadd.DAILY_MAX per persona per local day (429). Dry: nothing is sent, only the length is logged. Text is never logged."""
@@ -4004,6 +4019,8 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'journal' and len(parts) == 3:
+                return self._send(*app.journal(key, {k: v[0] for k, v in parse_qs(u.query).items()}, False))
             if method == 'GET' and act == 'work' and len(parts) == 4 and parts[3] == 'state':   # for a rollback to the old runner: where the add-on got to
                 st = app.work.state(key)
                 return self._send(200, {'ok': True, 'cursor': st.get('cursor'), 'sid': st.get('sid'), 'context_tokens': st.get('context_tokens')})
@@ -4087,6 +4104,8 @@ def make_handler(app):
                 return self._send(*app.event(key, body))
             if act == 'owner_message' and len(parts) == 3:
                 return self._send(*app.owner_message(key, body))
+            if act == 'journal' and len(parts) == 3:
+                return self._send(*app.journal(key, body, True))
             if act == 'diary' and len(parts) == 3:
                 return self._send(*app.diary(key, body))
             if act == 'inbox_add' and len(parts) == 3:

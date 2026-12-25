@@ -81,6 +81,17 @@ def usable(p, state):
     return True
 
 
+def pick(pool, log):
+    """The weekly journal prompt (group journal) goes first when it is due, but never twice in a row while another prompt waits,
+    so at a low weekly cap it does not crowd the others out."""
+    last = log[-1].get('prompt_id') if log and isinstance(log[-1], dict) else None
+    journal = [p for p in pool if p.get('group') == 'journal']
+    if journal and journal[0]['id'] != last:
+        return journal[0]
+    others = [p for p in pool if p.get('group') != 'journal']
+    return (others or pool)[0]
+
+
 def week_cap(level):
     try:
         lv = int(level)

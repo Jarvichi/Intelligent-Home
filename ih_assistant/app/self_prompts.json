@@ -21,7 +21,9 @@
     {"id": "taste_followup", "group": "discovery", "min_level": 3, "cooldown_days": 7, "needs": "tried",
      "text": "{user} said yes to something you suggested earlier (list below, no verdict yet). If it fits naturally, ask ONCE how it was. When {user} answers, save it: suggestion_save with the same kind, creator and title and answer liked or disliked, and taste_save with a short key (for example film:sci-fi, album:jazz, game:co-op) and verdict liked or disliked. If they did not like to be asked, drop it. Items awaiting a verdict: {pending}."},
     {"id": "taste_use", "group": "discovery", "min_level": 3, "cooldown_days": 14, "needs": "tastes",
-     "text": "Look at {user}'s saved tastes (below). Is there a pattern worth using, for example a favourite genre or something they clearly dislike? Write one line for yourself about how to use it, and drop or fix any taste that looks wrong or old (taste_save with verdict clear). Do not message {user} about this. Saved tastes: {tastes}."}
+     "text": "Look at {user}'s saved tastes (below). Is there a pattern worth using, for example a favourite genre or something they clearly dislike? Write one line for yourself about how to use it, and drop or fix any taste that looks wrong or old (taste_save with verdict clear). Do not message {user} about this. Saved tastes: {tastes}."},
+    {"id": "journal_week", "group": "journal", "min_level": 1, "cooldown_days": 7,
+     "text": "Your weekly journal moment. Is there something you, {persona}, want to keep: something you noticed, a short poem, or something you changed your mind about? If so, add ONE entry with journal_add (journal_read shows what you wrote before). Write no private details about other people. Skipping is completely fine: never write filler. Do not message {user} about this, and do not copy the entry into your selfdone line."}
   ],
   "special": [
     {"id": "special_day_morning", "when": 0,

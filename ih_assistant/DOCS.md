@@ -224,6 +224,14 @@ Per persona option `autonomy_level` (0 to 10, default 3, 0 = off). Once a day th
 
 Fixed rules in code: not in quiet hours; not within 2 h of a check-in or reminder; 12 h minimum between prompts; weekly cap from the level; per-prompt cooldown (7 to 90 days); a missed day is dropped, never fired late; none for dry or household personas. A persona cannot change its own add-on options, tokens or permissions (it has no call for it). `identity` takes `avatar_file` (file name inside `/data/avatars`); inside an open prompt the nickname and the picture can each change once in 30 days and a picture must come from that folder.
 
+### Journal (0.74.0)
+
+Each private persona has a journal of its own, separate from the diary and the private chat note. Tools `journal_add` (`text`, `kind`: noticing, poem, changed my mind, other) and `journal_read` (newest first; `kind`, `limit`, `before`). The persona can only reach its own, through its own tool token; Hearth has none. Routes: `POST` and `GET /persona/<key>/journal` (bearer `api_token`). Stored in `/data/ih.db`, table `journal` (included in the nightly snapshots, not encrypted at rest). Never sent to the Brain, the trace or `/status`, and never logged. Secret-looking text is refused; 2000 characters an entry, 10 entries a day, 5000 in total (nothing is ever dropped to make room). The persona is told to write no private details about other people; this is an instruction, not a check.
+
+The add-on page shows Clara's journal only, read only.
+
+Weekly prompt `journal_week`: per persona option `journal_weekly` (default true for `clara`, false for others; set false to switch it off). It is one of the private maintenance prompts, so the same rules apply (quiet hours, one a day at most, weekly cap, `autonomy_level` 0 = none). When due it goes before the other prompts, but not twice in a row; at a low `autonomy_level` it therefore comes less often than weekly. The persona may skip it.
+
 ## Special days (0.26.0)
 
 Uses the existing `dates` option. For the persona's own person (name or first-name match) the add-on queues a `self_prompt` event (`source: special_day`, not silent) with `prompt_id` `special_day_ahead` (3 days before), `special_day_morning` (the persona sends one personal greeting) or `special_day_after`. A `dates` line with kind `anniversary` (`MM-DD|Name|anniversary`) is an anniversary; every other kind is a birthday. Once per date, never in quiet hours. On the day `GET /persona/<key>/behaviour` returns `special_day: true` and one extra line in `prompt`.

@@ -10,6 +10,7 @@ checks (dry mode, stale holds, calendar writes, caps) stay exactly as they were.
 """
 import hashlib, hmac, json, urllib.error, urllib.parse, urllib.request
 
+import journal
 import mcp_extra
 
 PROTOCOL = '2025-03-26'
@@ -84,6 +85,10 @@ TOOLS = [
     ('thread_reply', 'Reply inside an EXISTING post or thread in the shared assistants forum or channel (for example to add your guess). Give its title or thread_id; read it first with thread_read. Others there see it: never put private chat content in it.',
      _obj({'title': S, 'thread_id': S, 'text': S}, ['text'])),
     ('heart_rate', "Your person's latest heart rate readings (current, resting, walking average, Withings pulse), read only, each with the time it was taken (unix seconds): say how old an old one is. PRIVATE: say the numbers only in your reply in this chat. Never write them to notes, diary, brain, handoff, threads, forum posts, voice, or another assistant.", _obj({})),
+    ('journal_add', "Add one entry to YOUR OWN journal (yours, not the person's diary): something you noticed, a poem, something you changed your mind about. kind: noticing, poem, changed my mind or other. At most 2000 characters, 10 a day. The house owner can read it on the add-on page but not change it. Write NO private details about other people, and never passwords, tokens or keys.",
+     _obj({'text': S, 'kind': {'type': 'string', 'enum': list(journal.KINDS)}}, ['text'])),
+    ('journal_read', 'Read back your own journal, newest first. kind filters; limit defaults to 20; before = an entry id, for older entries.',
+     _obj({'kind': {'type': 'string', 'enum': list(journal.KINDS)}, 'limit': {'type': 'integer'}, 'before': {'type': 'integer'}})),
 ]
 SHARED_TOOLS = ('send_card', 'send_poll', 'start_thread', 'forum_post', 'thread_read', 'thread_reply')
 ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), heart_rate={'clara'}, **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
@@ -263,6 +268,26 @@ class Toolbox(mcp_extra.ExtraTools):
     def t_heart_rate(self, key, a):
         code, r = self.api('GET', '/persona/%s/phone/heart' % key)
         return self._out(code, r, json.dumps(r['heart']) if (r or {}).get('ok') else None)
+
+    def t_journal_add(self, key, a):
+        code, r = self.api('POST', '/persona/%s/journal' % key, {'text': str(a.get('text') or ''), 'kind': str(a.get('kind') or '')})
+        return self._out(code, r, 'written in your journal')
+
+    def t_journal_read(self, key, a):
+        q = urllib.parse.urlencode([(f, str(a[f])) for f in ('kind', 'limit', 'before') if a.get(f) not in (None, '')])
+        code, r = self.api('GET', '/persona/%s/journal?%s' % (key, q))
+        if code != 200:
+            return self._out(code, r)
+        out, size, older = [], 0, r['next_before']
+        for e in r['entries']:
+            block = '[%d] %s %s (%s)\n%s' % (e['id'], e['day'], e['time'], e['kind'], e['text'])
+            if out and size + len(block) > RESULT_MAX - 200:       # whole entries only; the rest are asked for with before
+                older = last
+                break
+            out.append(block); size += len(block) + 2; last = e['id']
+        if older:
+            out.append('Older entries: journal_read with before=%d.' % older)
+        return '\n\n'.join(out) or 'Your journal has no entries yet.', False
 
     def t_calendar_list(self, key, a):
         path = '/persona/%s/calendar?days=%d' % (key, int(a.get('days') or 14)) + ('&start=' + urllib.parse.quote(str(a['start'])) if a.get('start') else '')
