@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.35.0] - 2026-12-25
+- Steam update notes for Lost Ark and Nosgoth (task #746): at the daily library sync, a newer official Steam post gives one "New Steam update post" note. The first check is silent. Nosgoth is closed, so it is unlikely to post.
+
 ## [0.33.0] - 2026-12-24
 - Achievements-left note for every Steam game (task #746), no per-game code. When a game leaves "now playing" after a session of at least 30 minutes, the Steam provider adds one `achievements_left` event: "N of M achievements left" with up to 3 easiest names (highest global unlock rate, read from Steam without a key; hidden ones only counted) plus hours played (Steam library play time plus this session). Games with no achievements get an hours-only note. At most one note per game per day. Replaces the Sam & Max 103 only rule. Delivery is unchanged (orchestrator: quiet hours, daily limits, dry-run default). Not in this version: Steam update notes for Lost Ark and Nosgoth, and the Drawful 2 game-night line.
 
