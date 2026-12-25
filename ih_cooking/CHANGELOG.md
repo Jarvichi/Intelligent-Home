@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.2] - 2026-12-25
+- Oven "set temperature" recipe steps: success now needs the oven cavity to head for the new temperature, not just the command being accepted.
+- If it does not within 2 minutes, the oven is stopped and restarted at the new temperature, after a warning not to touch the dial. Not yet tried on a real oven.
+
 ## [0.14.1] - 2026-12-25
 - **Failures are logged the standard way** (`ihlib.log.report`): error type, short reason and what failed, with secret option values and the publish webhook removed. Repeats of the same failure are counted instead of filling the log. Request errors and calendar read failures now get a log line too.
 - Standard startup line. The version in the code matches the add-on version again.

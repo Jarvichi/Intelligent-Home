@@ -5,7 +5,7 @@ import clashes, recipeadmin, brainpub, threading
 from ihlib.ha import HA   # shared library: shipped as app/ihlib
 from ihlib import log as ihlog
 
-VERSION = '0.14.1'
+VERSION = '0.14.2'
 SLUG_RE = re.compile(r'^[a-z0-9-]{1,60}$')
 
 
