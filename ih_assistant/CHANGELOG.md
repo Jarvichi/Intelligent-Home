@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.73.3] - 2026-12-25
+- New assistant tool `heart_rate` (Clara only) for the private heart-rate lookup added in 0.48.0. Before, no assistant could call it.
+
 ## [0.73.2] - 2026-12-25
 - Private maintenance prompts can now be acted on: new assistant tools selfdone, suggestion_save, taste_save, style_read, style_step, set_nickname and set_picture. Before, the prompts asked for actions the assistant had no tool for, so nothing could change and the audit log stayed at "asked".
 - style_step, set_nickname and set_picture work only while a private prompt is open. style_step moves one style setting by one step (never check-ins, reminders or voice).

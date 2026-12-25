@@ -1,7 +1,7 @@
 """ih_phone engine: allow-listed phone/health sensors -> SQLite, per-person. Read-only towards HA (state reads only)."""
-import json, re, time
+import datetime, json, re, time
 
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 # Only these sensor suffixes (after the owner's prefix) are ever stored. Anything else is ignored.
 ALLOW = re.compile(r'^(battery_level|battery_state|steps|activity|distance|floors_(ascended|descended)|connection_type|'
                    r'health_steps|active_energy|resting_energy|flights_climbed|vo2_max|stand_goal|move_goal|weight|body_fat|'
@@ -10,6 +10,19 @@ ALLOW = re.compile(r'^(battery_level|battery_state|steps|activity|distance|floor
 # Never stored (location detail, network identity).
 DENY = re.compile(r'(ssid|bssid|geocoded|location|latitude|longitude|address|ip_)')
 HEALTH = re.compile(r'(health_|heart|sleep|vo2|weight|body_fat|blood|respiratory|energy|water|flights|in_bed|awake|core|deep|rem)')
+# The companion app's sensor name differs from the metric name.
+ALIAS = {'walking_heart_rate_average': 'walking_heart_rate'}
+# Stamped with the sensor's own update time, not the collection time, so an old reading never looks current.
+SENSOR_TIME = {'heart_rate', 'heart_pulse', 'resting_heart_rate', 'walking_heart_rate'}
+
+
+def sensor_time(state, now):
+    try:
+        t = datetime.datetime.fromisoformat(str(state.get('last_updated')).replace('Z', '+00:00'))
+        return min(int(t.timestamp()), now)
+    except ValueError:
+        return now
+
 
 MIGRATIONS = [
     (1, 'CREATE TABLE samples(id INTEGER PRIMARY KEY, person TEXT NOT NULL, metric TEXT NOT NULL, value TEXT, unit TEXT, at INTEGER NOT NULL)'),
@@ -42,7 +55,7 @@ def metric_for(entity, prefixes):
     """-> metric name or None, enforcing allow-list and deny-list."""
     for pre in prefixes:
         if entity.startswith(pre):
-            m = entity[len(pre):]
+            m = ALIAS.get(entity[len(pre):], entity[len(pre):])
             if DENY.search(m) or not ALLOW.match(m):
                 return None
             return m
@@ -72,7 +85,10 @@ class Engine:
                     if v in (None, 'unknown', 'unavailable'):
                         continue
                     unit = (s.get('attributes') or {}).get('unit_of_measurement')
-                    self.db.con.execute('INSERT INTO samples(person,metric,value,unit,at) VALUES(?,?,?,?,?)', (person, m, str(v), unit, now))
+                    at = sensor_time(s, now) if m in SENSOR_TIME else now
+                    if m in SENSOR_TIME and self.db.con.execute('SELECT 1 FROM samples WHERE person=? AND metric=? AND at=?', (person, m, at)).fetchone():
+                        continue
+                    self.db.con.execute('INSERT INTO samples(person,metric,value,unit,at) VALUES(?,?,?,?,?)', (person, m, str(v), unit, at))
                     n += 1
                 t = by_id.get(tracker)
                 if t and t.get('state') not in (None, 'unknown', 'unavailable'):
