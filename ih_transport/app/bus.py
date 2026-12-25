@@ -1,4 +1,5 @@
 """Native bus runner, with a read-only bridge for a staged IH Jobs migration."""
+import http.client
 import json
 from contextlib import closing
 import os
@@ -70,7 +71,7 @@ class Bus:
                 data = response.read(max_bytes+1)
                 if response.status != 200 or len(data)>max_bytes: raise BusError('IH Jobs returned an invalid response.')
                 return data
-        except (OSError, urllib.error.URLError): raise BusError('Cannot reach IH Jobs. Check that it is running and the Jobs URL is correct.') from None
+        except (OSError, urllib.error.URLError, http.client.HTTPException): raise BusError('Cannot reach IH Jobs. Check that it is running and the Jobs URL is correct.') from None
     def set_job_override(self, value):
         if not isinstance(value,dict) or set(value) != {'code','deck'} or not re.fullmatch(r'(?:[A-Za-z]+-)?\d{1,8}',str(value.get('code') or '')) or value.get('deck') not in ('single','double','unknown'):
             raise BusError('Choose a bus and a valid type.')
@@ -82,7 +83,7 @@ class Bus:
                 data=response.read(65537)
                 if response.status != 200 or len(data)>65536: raise BusError('Could not save the bus type.')
                 return json.loads(data)
-        except (OSError,ValueError): raise BusError('Could not save the bus type in IH Jobs.') from None
+        except (OSError,ValueError,http.client.HTTPException): raise BusError('Could not save the bus type in IH Jobs.') from None
 
     def jobs_status(self):
         self.jobs_problem = ''
@@ -210,4 +211,8 @@ class Bus:
         return self.last
     def loop(self, stop=lambda:False, sleep=time.sleep):
         while not stop():
-            self.run_once(); sleep(30)
+            try:
+                self.run_once()
+            except Exception:   # one bad pass must never end the bus thread
+                self.last={'state':'error','reason':'Bus update failed; check the route configuration and source.'}
+            sleep(30)

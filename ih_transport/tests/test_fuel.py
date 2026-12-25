@@ -27,10 +27,10 @@ class Maths(unittest.TestCase):
         s = fuel.compute([fuel.clean(r) for r in ROWS], today='2026-12-02')
         self.assertEqual(s['n'], 4)
         self.assertEqual(s['month_cost'], 38.0); self.assertEqual(s['month_litres'], 25.0)
-        # intervals: 300 mi on 30 L, 400 mi on 25 L (the part fill only moves nothing: it is not a full tank)
-        want = [300 / (30 / fuel.GAL), 400 / (25 / fuel.GAL)]
+        # intervals: 300 mi on 30 L, 400 mi on 45 L (a part fill does not close an interval, but its litres were burnt in it)
+        want = [300 / (30 / fuel.GAL), 400 / (45 / fuel.GAL)]
         self.assertEqual(s['mpg'], round(sum(want) / 2, 1))
-        self.assertEqual(s['ppm'], round((45 * 100 / 300 + 38 * 100 / 400) / 2, 1))
+        self.assertEqual(s['ppm'], round((45 * 100 / 300 + (31 + 38) * 100 / 400) / 2, 1))
         self.assertEqual(s['last']['ppl'], 152.0); self.assertEqual(s['avg_ppl'], round(174 / 115 * 100, 1))
         self.assertEqual(s['series'][0]['date'], '2026-10-01'); self.assertEqual(s['rows'][0]['date'], '2026-12-01')
         self.assertEqual(s['odometer'], 1700)
