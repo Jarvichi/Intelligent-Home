@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.76.3] - 2026-12-25
+- `job_raise` description says 7 a day (the limit in ih_tasks changed from 3).
+
 ## [0.76.2] - 2026-12-25
 - Seasonal profile pictures (task 739) now work with no configuration. The clara, rob, claire and hearth personas use the bundled pictures when `avatar_normal` and `avatar_seasons` are both unset (the hearth_* personas share one bot, so only one of them sets it). Before this, unset options meant nothing changed. Options set by hand still win; `seasonal_avatars: false` still turns it off.
 

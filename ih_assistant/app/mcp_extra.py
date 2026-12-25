@@ -49,7 +49,7 @@ SERPER_URL = 'https://google.serper.dev/search'
 EXTRA_TOOLS = [
     ('voice_reply', 'Answer someone who just SPOKE to you on your screen: your answer is said out loud in your voice. voice_id = the id in the SPOKEN line. One to three short spoken sentences, nothing private.',
      _obj({'voice_id': S, 'text': S}, ['voice_id', 'text'])),
-    ('job_raise', 'Raise a job you spotted as a task, so it is seen through. It is only a request: your person approves the plan before anything acts, spends or sends. You can raise 3 a day. No private details. due = YYYY-MM-DD.',
+    ('job_raise', 'Raise a job you spotted as a task, so it is seen through. It is only a request: your person approves the plan before anything acts, spends or sends. You can raise 7 a day. No private details. due = YYYY-MM-DD.',
      _obj({'title': S, 'description': S, 'due': S, 'priority': {'type': 'string', 'enum': ['high', 'normal', 'low']}}, ['title', 'description', 'due'])),
     ('job_list', 'The jobs you raised, with their stage and when each last moved.', _obj({})),
     ('job_status', 'One job you raised: stage, who it waits for, plan and recent comments.', _obj({'number': {'type': 'integer'}}, ['number'])),
