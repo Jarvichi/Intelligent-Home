@@ -1,6 +1,7 @@
 """Orchestrator holds a plain trophy event up to 10 min for the trophy name. No network."""
 import datetime, json, os, shutil, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import store as STORE
 import orchestrator as o
 
 TZ = datetime.timezone.utc
@@ -44,8 +45,7 @@ class HoldTest(unittest.TestCase):
         shutil.rmtree(self.d)
 
     def run_at(self, events, minutes, names=True):
-        with open(os.path.join(self.d, "feeds", "psn_p.json"), "w") as f:
-            json.dump({"current": {}, "events": events}, f)
+        STORE.save(os.path.join(self.d, "feeds", "psn_p.json"), {"current": {}, "events": events})
         opts = {"timezone": "UTC", "assistant_url": "http://a", "assistant_token": "t",
                 "providers_enabled": ["psn_trophies"] + (["psn_trophy_names"] if names else []),
                 "players": [{"key": "p", "speaker": "bot", "psn_online_id": "X"}]}

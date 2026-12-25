@@ -2,6 +2,7 @@
 import io, json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 import card_stat  # noqa: E402
 from tools import ToolCtx, all_tools  # noqa: E402
 from tools import tribes_of_midgard as T  # noqa: E402
@@ -44,7 +45,7 @@ class Test(unittest.TestCase):
     def test_spoilers_hidden(self):
         tc = self.tc()
         T.summary(tc, P)
-        raw = open(T._path(tc, P)).read()
+        raw = json.dumps(STORE.load(T._path(tc, P)))
         self.assertNotIn("Secret Boss", raw)
         self.assertNotIn("Jormungandr", raw)
         self.assertNotIn("Kill Fenrir", raw)

@@ -2,6 +2,7 @@
 import json, os
 import library as L
 import trophies
+import store
 
 FEEDS = ("psn_trophies", "xbox_gamerscore", "steam_presence", "discord_presence", "steam_achievements", "destiny")
 
@@ -10,7 +11,7 @@ def played(data_dir, player, entry):
     n, last, kinds, count = 0, "", {}, 0
     for src in FEEDS:
         try:
-            f = json.load(open(os.path.join(data_dir, "feeds", f"{src}_{player}.json")))
+            f = store.load(os.path.join(data_dir, "feeds", f"{src}_{player}.json"), {})
         except (OSError, ValueError):
             continue
         for ev in f.get("events", []):

@@ -7,6 +7,7 @@ Two honest sources:
 Part ticks are kept in /data/monkey_island/state_<player>.json, a separate file that Steam updates never touch."""
 import json, os
 import library as L
+import store
 
 NAME = "monkey_island"
 TITLES = ("the secret of monkey island special edition", "secret of monkey island special edition",
@@ -22,18 +23,9 @@ def matches(entry):
     return L.norm(entry.get("title")) in TITLES
 
 
-def _read(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return d if isinstance(d, dict) else {}
-
-
 def steam(tc, player):
     """{"known": bool, "earned": [display names], "earned_n", "total"} from the provider's cache. Read-only."""
-    app = (_read(os.path.join(tc.data_dir, "state_steam_achievements_%s.json" % player)).get("games") or {}).get(APP_ID)
+    app = (store.load(os.path.join(tc.data_dir, "state_steam_achievements_%s.json" % player), {}).get("games") or {}).get(APP_ID)
     if not isinstance(app, dict) or "known" not in app:
         return {"known": False, "earned": [], "earned_n": 0, "total": EXPECTED_ACHIEVEMENTS}
     schema = app.get("schema") if isinstance(app.get("schema"), dict) else {}
@@ -47,7 +39,7 @@ def state_path(tc, player):
 
 
 def load_state(tc, player):
-    s = _read(state_path(tc, player))
+    s = store.load(state_path(tc, player), {})
     if not isinstance(s.get("parts"), list):
         s["parts"] = []
     return s
@@ -55,11 +47,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def parts_done(tc, player):

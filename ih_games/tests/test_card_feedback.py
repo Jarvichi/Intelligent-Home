@@ -3,6 +3,7 @@ import datetime, enum, json, os, re, shutil, subprocess, sys, tempfile, types, u
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, '..', 'app')
 sys.path.insert(0, APP)
+import store as STORE
 import card_stat, library as L, main, trophies
 from providers import psn_sessions as S, psn_trophy_names as N
 from tools import psn_backfill
@@ -17,9 +18,7 @@ def at(minute):
 
 
 def write_json(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as fh:
-        json.dump(data, fh)
+    STORE.save(path, data)
 
 
 def titles_feed(d, titles):
@@ -83,8 +82,7 @@ class SessionRunTest(TmpCase):
         return datetime.datetime.fromisoformat(at(minute))
 
     def load(self):
-        with open(os.path.join(self.d, "psn_playtime_%s.json" % PLAYER)) as fh:
-            return json.load(fh)
+        return STORE.load(os.path.join(self.d, "psn_playtime_%s.json" % PLAYER))
 
     def test_run_tracks_sensor_and_feeds_only_a_session_event(self):
         ctx = FakeCtx(self.d)
@@ -95,8 +93,7 @@ class SessionRunTest(TmpCase):
         self.assertEqual(ctx.asked[0], "states/sensor.player_a_now_playing")
         self.assertEqual(data["games"]["A"]["minutes"], 25)
         self.assertEqual(data["tracked_since"], "2026-11-01")
-        with open(os.path.join(self.d, "feeds", "psn_sessions_%s.json" % PLAYER)) as fh:   # 25 min: also one chat event
-            feed = json.load(fh)
+        feed = STORE.load(os.path.join(self.d, "feeds", "psn_sessions_%s.json" % PLAYER))
         self.assertEqual([e["kind"] for e in feed["events"]], ["session"])
         self.assertNotIn("current", feed)
 
@@ -107,7 +104,7 @@ class SessionRunTest(TmpCase):
         S.run(ctx, PLAYERS[0], now=self.now(30))
         self.assertEqual(self.load()["state"]["last"], at(0))
         S.run(FakeCtx(self.d), {"key": "player_b"})
-        self.assertFalse(os.path.exists(os.path.join(self.d, "psn_playtime_player_b.json")))
+        self.assertFalse(STORE.exists(os.path.join(self.d, "psn_playtime_player_b.json")))
 
     def test_rides_along_with_psn_trophies_only(self):
         mod = main.Module({"players": PLAYERS, "providers_enabled": ["psn_trophies"]}, data=self.d)
@@ -133,9 +130,9 @@ class BackfillTest(TmpCase):
         c.executemany("insert into states values (?, ?, 1)", rows); c.commit(); c.close()
         data = psn_backfill.main(db, "sensor.player_a_now_playing", out, "2026-11-01")
         self.assertEqual(data["games"], {"A": {"minutes": 40, "sessions": 1, "last_played": data["games"]["A"]["last_played"]}})
-        self.assertFalse(os.path.exists(out))
+        self.assertIsNone(STORE.load(out))
         psn_backfill.main(db, "sensor.player_a_now_playing", out, "2026-11-01", write=True)
-        self.assertTrue(os.path.exists(out))
+        self.assertTrue(STORE.load(out))
 
 
 class LibraryPlaytimeTest(TmpCase):
@@ -213,20 +210,19 @@ class CardStatTest(TmpCase):
         feeds = os.path.join(self.d, "feeds"); os.makedirs(feeds)
         sp = os.path.join(self.d, "state_psn_trophy_titles_p.json")
         self.assertEqual(trophies.stale_info(self.d, "p"), {"stale": False, "since": None})   # no state
-        json.dump({"ok": False, "last_ok": "X"}, open(sp, "w"))
+        STORE.save(sp, {"ok": False, "last_ok": "X"})
         self.assertFalse(trophies.stale_info(self.d, "p")["stale"])                           # failed, but no feed yet
-        json.dump({"updated": "U", "titles": []}, open(os.path.join(feeds, "psn_trophy_titles_p.json"), "w"))
+        STORE.save(os.path.join(feeds, "psn_trophy_titles_p.json"), {"updated": "U", "titles": []})
         self.assertEqual(trophies.stale_info(self.d, "p"), {"stale": True, "since": "X"})
-        json.dump({"ok": False}, open(sp, "w"))
+        STORE.save(sp, {"ok": False})
         self.assertEqual(trophies.stale_info(self.d, "p")["since"], "U")                      # old state file: feed stamp
-        json.dump({"ok": True}, open(sp, "w"))
+        STORE.save(sp, {"ok": True})
         self.assertFalse(trophies.stale_info(self.d, "p")["stale"])
 
     def test_annotate_marks_stale_trophy_stat(self):
         os.makedirs(os.path.join(self.d, "feeds"))
-        json.dump({"updated": "U", "titles": [{"title": GAME, "earned": {"bronze": 1}, "defined": {"bronze": 5}}]},
-                  open(os.path.join(self.d, "feeds", "psn_trophy_titles_p.json"), "w"))
-        json.dump({"ok": False, "last_ok": "X"}, open(os.path.join(self.d, "state_psn_trophy_titles_p.json"), "w"))
+        STORE.save(os.path.join(self.d, "feeds", "psn_trophy_titles_p.json"), {"updated": "U", "titles": [{"title": GAME, "earned": {"bronze": 1}, "defined": {"bronze": 5}}]})
+        STORE.save(os.path.join(self.d, "state_psn_trophy_titles_p.json"), {"ok": False, "last_ok": "X"})
         out = card_stat.annotate([self.entry()], self.d, "p")
         self.assertEqual(out[0]["card_stat"], {"kind": "trophies", "earned": 1, "total": 5, "stale": True, "as_of": "X"})
 
@@ -303,10 +299,8 @@ class TierListTest(TmpCase):
         self.assertEqual((out["stale"], [t["name"] for t in out["trophies"]]), (False, ["Long Road"]))
 
     def history(self):
-        with open(os.path.join(self.d, trophies.HISTORY_FILE % PLAYER), "w") as fh:
-            fh.write(json.dumps({"time": at(1), "id": "7", "game": GAME, "tier": "bronze", "name": "First Steps", "earned_at": at(0)}) + "\n")
-            fh.write("not json\n")
-            fh.write(json.dumps({"time": at(2), "id": "8", "game": "Another Game", "tier": "gold", "name": "Elsewhere"}) + "\n")
+        STORE.append(os.path.join(self.d, trophies.HISTORY_FILE % PLAYER), {"time": at(1), "id": "7", "game": GAME, "tier": "bronze", "name": "First Steps", "earned_at": at(0)})
+        STORE.append(os.path.join(self.d, trophies.HISTORY_FILE % PLAYER), {"time": at(2), "id": "8", "game": "Another Game", "tier": "gold", "name": "Elsewhere"})
         write_json(os.path.join(self.d, "feeds", "psn_trophy_names_%s.json" % PLAYER), {"events": [
             {"kind": "trophy_named", "game": GAME, "achievement": "First Steps", "tier": "bronze", "time": at(1)},
             {"kind": "trophy_named", "game": GAME, "achievement": "Second Wind", "tier": "bronze", "time": at(30)},
@@ -346,8 +340,7 @@ class HealTitlesFeedTest(TmpCase):
     NOW = datetime.datetime(2026, 11, 11, 12, tzinfo=datetime.timezone.utc)
 
     def feed(self):
-        with open(os.path.join(self.d, "feeds", "psn_trophy_titles_%s.json" % PLAYER)) as fh:
-            return json.load(fh)["titles"][0]
+        return STORE.load(os.path.join(self.d, "feeds", "psn_trophy_titles_%s.json" % PLAYER))["titles"][0]
 
     def rows(self, bronze=2, gold=0):
         out = [{"id": str(i), "tier": "bronze", "earned": True} for i in range(bronze)]
@@ -363,9 +356,9 @@ class HealTitlesFeedTest(TmpCase):
     def test_no_write_when_equal(self):
         titles_feed(self.d, [title_row(earned=(2, 0, 0, 0))])
         path = os.path.join(self.d, "feeds", "psn_trophy_titles_%s.json" % PLAYER)
-        before = os.path.getmtime(path)
+        before = STORE.load(path)
         self.assertFalse(trophies.heal_titles_feed(self.d, PLAYER, GAME, self.rows(2)))
-        self.assertEqual(os.path.getmtime(path), before)
+        self.assertEqual(STORE.load(path), before)
         self.assertNotIn("healed_at", self.feed())
 
     def test_skips_multi_match_fewer_earned_and_no_rows(self):

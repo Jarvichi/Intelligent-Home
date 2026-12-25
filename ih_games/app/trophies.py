@@ -1,6 +1,7 @@
 """Trophy facts for one game, from the feeds psn_trophy_titles (totals) and psn_trophy_names (latest named trophies)."""
 import datetime, json, os
 import library as L
+import store
 
 TITLES_FEED, NAMES_FEED = "psn_trophy_titles", "psn_trophy_names"
 LATEST_NAMED_MAX = 5
@@ -8,11 +9,7 @@ TIERS = ("bronze", "silver", "gold", "platinum")
 
 
 def _feed(data_dir, name, player):
-    try:
-        with open(os.path.join(data_dir, "feeds", f"{name}_{player}.json")) as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
-        return {}
+    return store.load(os.path.join(data_dir, "feeds", f"{name}_{player}.json"), {})
 
 
 def for_game(data_dir, player, title):
@@ -68,11 +65,7 @@ def totals_index(data_dir, player):
 def stale_info(data_dir, player):
     """{"stale": bool, "since": last good refresh (ISO text) or None}. Stale = the last refresh failed while a feed
     (old totals) still exists. A missing or unreadable state file is not stale."""
-    try:
-        with open(os.path.join(data_dir, "state_%s_%s.json" % (TITLES_FEED, player))) as fh:
-            state = json.load(fh)
-    except (OSError, ValueError):
-        return {"stale": False, "since": None}
+    state = store.load(os.path.join(data_dir, "state_%s_%s.json" % (TITLES_FEED, player)))
     if not isinstance(state, dict) or state.get("ok") is not False:
         return {"stale": False, "since": None}
     feed = _feed(data_dir, TITLES_FEED, player)
@@ -135,17 +128,9 @@ def earned_from_history(data_dir, player, title):
         seen.add(key)
         rows.append({"id": "", "group": "", "name": key[1], "detail": "", "tier": key[0], "earned": True,
                      "earned_at": _iso_text(when), "hidden": False})
-    try:
-        with open(os.path.join(data_dir, HISTORY_FILE % player)) as fh:
-            for raw in fh:
-                try:
-                    h = json.loads(raw)
-                except ValueError:
-                    continue
-                if isinstance(h, dict):
-                    add(h.get("game"), h.get("tier"), h.get("name"), h.get("earned_at") or h.get("time"))
-    except OSError:
-        pass
+    for h in store.rows(os.path.join(data_dir, HISTORY_FILE % player)):
+        if isinstance(h, dict):
+            add(h.get("game"), h.get("tier"), h.get("name"), h.get("earned_at") or h.get("time"))
     for e in _feed(data_dir, NAMES_FEED, player).get("events", []):
         if e.get("kind") == "trophy_named":
             add(e.get("game"), e.get("tier"), e.get("achievement"), e.get("time"))
@@ -176,7 +161,7 @@ def heal_titles_feed(data_dir, player, title, rows, np_ids=()):
     if defined > 0:
         entry["progress"] = sum(new.values()) * 100 // defined
     entry["healed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    L._atomic(path, feed)
+    store.save(path, feed)
     return True
 
 

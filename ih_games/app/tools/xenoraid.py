@@ -10,6 +10,7 @@ Two honest sources:
 Hand-kept values live in /data/xenoraid/state_<player>.json, a separate file that Steam updates never touch."""
 import json, os
 import library as L
+import store
 
 NAME = "xenoraid"
 TITLES = ("xenoraid", "xenoraid the first space war")
@@ -24,18 +25,9 @@ def matches(entry):
     return L.norm(entry.get("title")) in TITLES
 
 
-def _read(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return d if isinstance(d, dict) else {}
-
-
 def steam(tc, player):
     """{"known": bool, "earned": [display names], "earned_n", "total"} from the provider's cache. Read-only."""
-    app = (_read(os.path.join(tc.data_dir, "state_steam_achievements_%s.json" % player)).get("games") or {}).get(APP_ID)
+    app = (store.load(os.path.join(tc.data_dir, "state_steam_achievements_%s.json" % player), {}).get("games") or {}).get(APP_ID)
     if not isinstance(app, dict) or "known" not in app:
         return {"known": False, "earned": [], "earned_n": 0, "total": 0}
     schema = app.get("schema") if isinstance(app.get("schema"), dict) else {}
@@ -56,7 +48,7 @@ def _int(v):
 
 
 def load_state(tc, player):
-    s = _read(state_path(tc, player))
+    s = store.load(state_path(tc, player), {})
     s["missions"] = _int(s.get("missions"))
     s["bosses"] = sorted({_int(x) for x in s["bosses"] if 1 <= _int(x) <= BOSSES}) if isinstance(s.get("bosses"), list) else []
     s["survival"] = {str(k): _int(v) for k, v in s["survival"].items()} if isinstance(s.get("survival"), dict) else {}
@@ -65,11 +57,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def progress(tc, player):

@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import tempfile
+import store
 
 NAME = "psn_trophy_names"
 TIERS = {"bronze", "silver", "gold", "platinum"}
@@ -20,15 +21,7 @@ LEGACY_IDS_MAX = 2000      # old bare trophy ids kept (not used for dedup) after
 
 
 def _atomic_write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    try:
-        with os.fdopen(fd, "w") as stream:
-            json.dump(data, stream, indent=2)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    store.save(path, data)
 
 
 def trophy_key(np_id, trophy_id):
@@ -45,23 +38,9 @@ def _split_keys(values):
 
 
 def _read_history_keys(path):
-    """Keys already in the history file. Old lines (no np_id) cannot be attributed to a game: they are
-    left in the file and ignored here, so a bare id never hides a trophy of another game."""
-    keys = set()
-    try:
-        with open(path) as stream:
-            for line in stream:
-                if not line.strip():
-                    continue
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if row.get("np_id"):
-                    keys.add(trophy_key(row["np_id"], row.get("id")))
-    except OSError:
-        pass
-    return keys
+    """Keys already in the history. Old lines (no np_id) cannot be attributed to a game: they are
+    kept and ignored here, so a bare id never hides a trophy of another game."""
+    return {trophy_key(row["np_id"], row.get("id")) for row in store.rows(path) if row.get("np_id")}
 
 
 def _value(obj, name, default=None):
@@ -155,13 +134,9 @@ def run(ctx, player):
     pkey = player["key"]
     state_path = os.path.join(ctx.data_dir, f"state_{NAME}_{pkey}.json")
     feed_path = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{pkey}.json")
-    try:
-        state = json.load(open(state_path)) if os.path.exists(state_path) else {}
-    except (OSError, ValueError):
-        state = {}
-    try:
-        totals = json.load(open(os.path.join(ctx.data_dir, f"state_psn_trophies_{pkey}.json")))
-    except (OSError, ValueError):
+    state = store.load(state_path, {})
+    totals = store.load(os.path.join(ctx.data_dir, f"state_psn_trophies_{pkey}.json"))
+    if totals is None:
         return
 
     current = totals.get("counts", {})
@@ -207,25 +182,14 @@ def run(ctx, player):
             is_new = False
         if is_new and trophy_key(record["np_id"], record["id"]) not in known:
             fresh.append(record)
-    try:
-        feed = json.load(open(feed_path)) if os.path.exists(feed_path) else {"events": []}
-    except (OSError, ValueError):
-        feed = {"events": []}
+    feed = store.load(feed_path, {"events": []})
     events = list(feed.get("events", []))
     history_path = os.path.join(ctx.data_dir, f"trophy_history_{pkey}.jsonl")
-    try:
-        seen_ids = _read_history_keys(history_path)
-    except OSError:
-        seen_ids = set()
+    seen_ids = _read_history_keys(history_path)
     for trophy in fresh:
         if trophy_key(trophy["np_id"], trophy["id"]) not in seen_ids:
-            try:
-                os.makedirs(os.path.dirname(history_path), exist_ok=True)
-                with open(history_path, "a") as hist:
-                    hist.write(json.dumps({"time": now, "id": trophy["id"], "np_id": trophy["np_id"], "game": game, "tier": trophy["tier"],
-                                           "name": trophy["name"], "earned_at": trophy.get("earned_at")}) + "\n")
-            except OSError:
-                pass
+            store.append(history_path, {"time": now, "id": trophy["id"], "np_id": trophy["np_id"], "game": game, "tier": trophy["tier"],
+                                           "name": trophy["name"], "earned_at": trophy.get("earned_at")})
         events.append({"time": now, "kind": "trophy_named", "tier": trophy["tier"], "count": 1,
                        "game": game, "np_id": trophy["np_id"], "trophy_id": trophy["id"], "achievement": trophy["name"], "big": trophy["tier"] == "platinum",
                        "text": f"Earned {trophy['tier']} trophy: {trophy['name']} in {game}"})

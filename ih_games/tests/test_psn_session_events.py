@@ -1,5 +1,6 @@
 import datetime, json, os, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 from providers import psn_sessions as P
 import orchestrator
 from jobs import common
@@ -30,7 +31,7 @@ def play(d, minutes, game="Elden Ring"):
 
 def feed(d):
     try:
-        return json.load(open(os.path.join(d, "feeds", "psn_sessions_p1.json")))
+        return STORE.load(os.path.join(d, "feeds", "psn_sessions_p1.json"))
     except OSError:
         return None
 
@@ -51,7 +52,7 @@ class SessionEvents(unittest.TestCase):
             d = tempfile.mkdtemp()
             play(d, m)
             self.assertIsNone(feed(d), m)
-            self.assertTrue(os.path.exists(os.path.join(d, "psn_playtime_p1.json")))   # totals still counted
+            self.assertTrue(STORE.exists(os.path.join(d, "psn_playtime_p1.json")))   # totals still counted
 
     def test_exactly_20_counts(self):
         d = tempfile.mkdtemp()
