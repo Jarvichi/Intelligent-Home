@@ -63,7 +63,7 @@ The old House Bot feature (`claude_scripts/house_bot/commands_service/features/u
 
 ## Privacy
 
-Private messages are read from and sent to Discord through the bot of each persona. Each persona keeps its own folder in the add-on data; message text is stored only in that persona's inbox file (and in reminders the person asks for) and is never written to the log or to `/status` (lengths only). Nothing is shared between personas except messages one persona is explicitly allowed to send another.
+Private messages are read from and sent to Discord through the bot of each persona. Each persona keeps its own folder in the add-on data; message text is stored only in that persona's inbox file (and in reminders the person asks for, and for Clara the joined-up memory below) and is never written to the log or to `/status` (lengths only). Nothing is shared between personas except messages one persona is explicitly allowed to send another.
 
 ## More details
 
@@ -231,6 +231,13 @@ Each private persona has a journal of its own, separate from the diary and the p
 The add-on page shows Clara's journal only, read only.
 
 Weekly prompt `journal_week`: per persona option `journal_weekly` (default true for `clara`, false for others; set false to switch it off). It is one of the private maintenance prompts, so the same rules apply (quiet hours, one a day at most, weekly cap, `autonomy_level` 0 = none). When due it goes before the other prompts, but not twice in a row; at a low `autonomy_level` it therefore comes less often than weekly. The persona may skip it.
+
+## Joined-up memory (0.75.0)
+Clara only. Every message of the private chat (theirs, and what the persona sends: replies, questions, check-ins, cards, polls, voice note text) is kept in `/data/ih.db` (tables `chat` and `chat_fts`), with no time limit. Open promises and awaited answers are in table `promises` and are added to every turn.
+
+Tools: `recall` (`words`, `from`, `to`, `around`, `limit`), `promise_add` (`who`: them, me, other; `what`; `by`), `promise_done` (`number`, `note`), `forget_memory` (`messages`, `promises`). Only the persona's own toolbox reaches them: there is no HTTP route, so the shared `api_token` cannot read the chat.
+
+Privacy: not encrypted at rest (the same as the inbox file), included in the nightly snapshots and add-on backups. Forgetting deletes from the database at once; older snapshots and backups keep a copy until they age out, and the inbox file and the private chat note are not changed by it. Messages that look like a password, token or key are replaced by a marker. Message text is never logged.
 
 ## Special days (0.26.0)
 

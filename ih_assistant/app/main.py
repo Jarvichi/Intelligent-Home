@@ -31,13 +31,14 @@ import inbox_events as inboxmod
 import ownermsg as ownermsgmod
 import diary as diarymod
 import journal as journalmod
+import chatmemory
 import inboxadd
 import welcome as welcomemod
 import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.74.1'
+VERSION = '0.75.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -444,10 +445,55 @@ class Assistant:
         self.avatar_at = {}
         self.init_push()
         self.hearth = self.make_hearth()
+        self.import_chat_memory()
         self.inbox = None
         if any(c.get('inbox_reactions') for c in self.cfg.values()) and (opts.get('inbox_token') or not opts.get('inbox_live')):
             self.inbox = inboxmod.InboxEvents(opts.get('inbox_url'), opts.get('inbox_token'), opts.get('inbox_live'), data_dir, log, clock=clock)
             self.inbox_at = {}
+
+    # ---- joined-up memory (task #759) ----
+    def remember_chat(self, key, who, text, msg_id=None, utc_ts=None):
+        """Keep one message of a private chat (memory personas only). Never raises and never logs the text: the chat must go on."""
+        if key not in chatmemory.MEMORY_PERSONAS or not str(text or '').strip():
+            return
+        try:
+            utc = utc_ts or time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(self.clock()))
+            self.adb.chat_insert(key, chatmemory.local_stamp(utc, self.tz), who, chatmemory.keep_text(text), None if msg_id is None else str(msg_id))
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: chat memory not written' % key, e)
+
+    def import_chat_memory(self):
+        """Once per persona: copy the messages still in the inbox file into the memory, so it does not start empty."""
+        for key in chatmemory.MEMORY_PERSONAS & set(self.stores):
+            try:
+                st = self.stores[key]
+                if st.state().get('memory_imported') or self.adb.db is None:
+                    continue
+                for ev in st.read_inbox(0, 1000):
+                    if ev.get('type') == 'message' and ev.get('msg_id') is not None:
+                        self.remember_chat(key, 'them', ev.get('text') or '(attachment)', ev['msg_id'], ev.get('ts'))
+                st.update_state(lambda s: s.__setitem__('memory_imported', True))
+            except Exception as e:
+                ihlog.report(self.log, 'persona %s: chat memory import failed' % key, e)
+
+    def memory(self, key, op, args):
+        """The persona's own memory tools. -> (text, is_error). No HTTP route on purpose: only its own toolbox gets here."""
+        if key not in chatmemory.MEMORY_PERSONAS or key not in self.stores:
+            return 'no chat memory for this persona', True
+        today = self.now().strftime('%Y-%m-%d')
+        try:
+            if op == 'recall':
+                return chatmemory.recall(self.adb, key, args)
+            if op == 'promise_add':
+                return chatmemory.promise_add(self.adb, key, args, today)
+            if op == 'promise_done':
+                return chatmemory.promise_done(self.adb, key, args, today)
+            if op == 'forget':
+                return chatmemory.forget(self.adb, key, args)
+            return 'unknown memory operation', True
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: chat memory %s' % (key, op), e)
+            return 'the chat memory is not available just now', True
 
     def make_hearth(self):
         """0.23.0: Hearth, the shared household assistant, when its option is enabled and a household persona with its key exists."""
@@ -1180,7 +1226,9 @@ class Assistant:
                              'files': [{'n': i, 'name': safe_name(a.get('filename')), 'size': int(a.get('size') or 0), 'type': str(a.get('content_type') or '')}
                                        for i, a in enumerate((m.get('attachments') or [])[:ATTACH_MAX_N])]}
             self.trace_message(key, ev)
-            st.append_event(self._stamp_home(key, ev))
+            stored = st.append_event(self._stamp_home(key, ev))
+            names = ', '.join(x['name'] for x in ev['files'])
+            self.remember_chat(key, 'them', ('%s (attached: %s)' % (ev['text'], names)) if names else ev['text'], m['id'], stored.get('ts'))
             added += 1
         st.update_state(lambda s: s.__setitem__('last_seen', newest))
         if added:
@@ -1515,6 +1563,7 @@ class Assistant:
                                 self.log('persona %s: check-in send failed (%s)' % (key, e))
                             if ok:
                                 self.watch_sent(key)
+                                self.remember_chat(key, 'me', text)
                             st.log_outbox({'kind': 'checkin', 'chars': len(text), 'mode': 'live', 'ok': ok})
                     ev['sent'] = bool(ok)
         sn = self.safety_net(key)
@@ -2557,6 +2606,7 @@ class Assistant:
         if ok:
             self.watch_sent(key)
             self.remember_sent(key, text)
+            self.remember_chat(key, 'me', text)
         st.log_outbox(dict({'kind': 'reply', 'chars': len(text), 'mode': 'live', 'ok': ok}, **auto))
         if ok:
             st.update_state(lambda s: s.pop('keepers', None))
@@ -3263,6 +3313,7 @@ class Assistant:
             except (DiscordError, KeyError, TypeError) as e:
                 ihlog.report(self.log, 'persona %s: ask' % key, e)
                 return 502, {'ok': False, 'why': 'discord error'}
+        self.remember_chat(key, 'me', text, mid)
         now = self.clock()
         def add(s):
             a = [x for x in s.get('asks', []) if now - x['ts'] < ASK_KEEP_S][-(ASK_MAX - 1):]
@@ -3291,6 +3342,11 @@ class Assistant:
             except (DiscordError, KeyError, TypeError) as e:
                 ihlog.report(self.log, 'persona %s: %s' % (key, kind), e)
                 return 502, {'ok': False, 'why': 'discord error'}
+        said = [e.get(f) for e in payload.get('embeds') or [] for f in ('title', 'description')]
+        if payload.get('poll'):
+            poll = payload['poll']
+            said += [poll['question']['text']] + [a['poll_media']['text'] for a in poll['answers']]
+        self.remember_chat(key, 'me', '(%s) %s' % (kind, ' | '.join(str(x) for x in said if x)), mid)
         st.log_outbox(dict({'kind': kind, 'chars': chars, 'mode': 'live'}, **auto))
         self._count_out(key, 'reply')
         self.log('persona %s: sent %s' % (key, kind))
@@ -3522,6 +3578,7 @@ class Assistant:
             ihlog.report(self.log, 'persona %s: click answer' % key, e)
             return False
         self.stores[key].append_event({'type': 'button', 'msg_id': info.get('msg_id'), 'value': opt})
+        self.remember_chat(key, 'them', '(answered with a button: %s)' % opt)
         self.wake_events[key].set()
         self.log('persona %s: button tapped' % key)
         return True
@@ -3579,6 +3636,7 @@ class Assistant:
                             self.gif_rate_message(key, a['msg_id'], 'good' if e['name'] in GIF_GOOD_EMOJI else 'bad')   # 0.50.0: a rating, not a chat event
                             continue
                         st.append_event({'type': 'reaction', 'msg_id': a['msg_id'], 'emoji': e['name']}); added += 1
+                        self.remember_chat(key, 'them', '(reacted %s to your question)' % e['name'])
         st.update_state(lambda s: s.__setitem__('react_seen', sorted(cur)[-100:]))
         return added
 
@@ -3704,6 +3762,7 @@ class Assistant:
                     self.stores[key].log_outbox({'kind': 'owner_message', 'chars': chars, 'parts': len(ids), 'mode': 'live', 'ok': False})
                 return code, {'ok': False, 'why': r.get('why'), 'sent_parts': len(ids), 'parts': len(evs)}
             ids.append(r['id'])
+        self.remember_chat(key, 'them', body.get('text'))
         self.stores[key].log_outbox({'kind': 'owner_message', 'chars': chars, 'parts': len(evs), 'mode': 'live', 'ok': True})
         return 200, {'ok': True, 'sent': True, 'dry': False, 'parts': len(evs), 'chars': chars, 'ids': ids}
 

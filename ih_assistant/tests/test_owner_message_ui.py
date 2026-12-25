@@ -16,6 +16,7 @@ class FakeApp:
         self.stores = {'p1': FakeStore()}; self.got = []; self._live = live
     def is_live(self, k): return self._live
     def log(self, m): pass
+    def remember_chat(self, k, who, text, msg_id=None, utc_ts=None): pass
     def event(self, k, b): self.got.append(b); return 200, {'ok': True, 'id': len(self.got)}
 
 

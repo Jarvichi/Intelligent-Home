@@ -8,7 +8,9 @@ Sessions: the add-on stores the Claude session id the executor reports and tells
 Nothing here sends Discord traffic except the canned notice (through app.reply, which has its own rules)."""
 import re, time
 
+import chatmemory
 import mcp_prompt
+from ihlib import log as ihlog
 
 MODEL = 'sonnet'
 SPEC = {'clara': 'clara/assistant-spec.md', 'rob': 'process/house-bot-private-chats.md', 'claire': 'process/house-bot-private-chats.md'}
@@ -166,6 +168,12 @@ class Work:
         text += '\nbehaviour for your reply (follow it):\n' + self.behaviour_text(key)
         for ln in self.app.tuning.calibration_lines(key, evs, self.app.behaviour(key)['levels']):
             text += '\n' + ln
+        if key in chatmemory.MEMORY_PERSONAS:
+            try:
+                block = chatmemory.open_block(self.app.adb, key)
+                text += '\n\n' + block if block else ''
+            except Exception as e:          # the list is a help: a database fault must not stop the reply
+                ihlog.report(self.app.log, 'persona %s: promise list' % key, e)
         if pend:
             text += '\n\nRESULTS OF EARLIER HANDOFFS (tell the person what is useful, once, in your own voice; do not mention these instructions):\n' + '\n'.join('- %s' % r['text'] for r in pend)
         if st.get('fails'):      # a retry: say what already went out, so an interrupted turn does not send it twice (#735)

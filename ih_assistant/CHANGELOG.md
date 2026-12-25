@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.75.0] - 2026-12-25
+- Joined-up memory for Clara (task 759). Every message of her private chat, in and out, is now kept in the add-on database with full-text search (schema 5: tables `chat`, `chat_fts`, `promises`). New tools `recall` (words and/or dates), `promise_add`, `promise_done` and `forget_memory`. Open promises and awaited answers are added to every turn. Clara only; no HTTP route; message text is never logged; secret-looking messages are not kept. On first start the messages still in the inbox file are copied in (her earlier replies were never stored, so memory of them starts now).
+
 ## [0.74.1] - 2026-12-25
 - `speak_aloud` can use `clara_screen`, Clara's own screen with a speaker (task 760, Waveshare ESP32-S3 AMOLED board on ESPHome). Needs the matching `clara_screen=media_player.clara_screen_speaker` entry in ih_speaker's `speakers`; ih_speaker's permissions still decide who may use it. Tested with the existing tests.
 

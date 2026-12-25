@@ -16,6 +16,7 @@ class App:
         self.opts = {'api_token': 'api-tok-xyz', 'speaker_url': 'http://spk.test', 'speaker_token': 'spk-tok'}
         self.live = live; self.logs = []
     def log(self, m): self.logs.append(m)
+    def remember_chat(self, k, who, text, msg_id=None, utc_ts=None): pass
     def is_live(self, key): return self.live
     def sleep(self, s): pass
 

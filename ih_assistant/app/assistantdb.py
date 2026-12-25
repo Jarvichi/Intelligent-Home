@@ -56,6 +56,13 @@ MIGRATIONS = [
         'CREATE INDEX diary_private_day ON diary_private(persona, day)'),
     (4, 'CREATE TABLE journal(id INTEGER PRIMARY KEY AUTOINCREMENT, persona TEXT NOT NULL, day TEXT NOT NULL, hhmm TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL);'
         'CREATE INDEX journal_persona ON journal(persona, id)'),
+    (5, 'CREATE TABLE chat(id INTEGER PRIMARY KEY AUTOINCREMENT, persona TEXT NOT NULL, ts TEXT NOT NULL, who TEXT NOT NULL, msg_id TEXT, text TEXT NOT NULL);'
+        'CREATE UNIQUE INDEX chat_msg ON chat(persona, msg_id);'
+        'CREATE INDEX chat_time ON chat(persona, ts);'
+        "CREATE VIRTUAL TABLE chat_fts USING fts5(text, content='chat', content_rowid='id', tokenize='porter unicode61 remove_diacritics 2');"
+        'CREATE TRIGGER chat_fts_add AFTER INSERT ON chat BEGIN INSERT INTO chat_fts(rowid, text) VALUES (new.id, new.text); END;'
+        "CREATE TRIGGER chat_fts_del AFTER DELETE ON chat BEGIN INSERT INTO chat_fts(chat_fts, rowid, text) VALUES ('delete', old.id, old.text); END;"
+        'CREATE TABLE promises(id INTEGER PRIMARY KEY AUTOINCREMENT, persona TEXT NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL, made TEXT NOT NULL, due TEXT, done TEXT, note TEXT)'),
 ]
 DIARY_FIELDS = ('line_id', 'day', 'hhmm', 'kind', 'text', 'topic', 'status', 'superseded_by', 'reason')
 QUESTION_STATUS = ('open', 'later', 'answered')
@@ -563,6 +570,73 @@ class AssistantDB:
         if day:
             sql += ' AND day=?'; args.append(day)
         return self._call(lambda: self.db.query(sql, args))[0][0]
+
+    # ---- joined-up memory (task #759): the chat and the open promises of one persona, never another's
+    def chat_insert(self, persona, ts, who, text, msg_id=None):
+        self._need_db()
+        def put():
+            with self.db.tx() as con:
+                con.execute('INSERT OR IGNORE INTO chat(persona, ts, who, msg_id, text) VALUES(?,?,?,?,?)', (persona, ts, who, msg_id, text))
+        self._call(put)
+
+    def _chat_rows(self, sql, args):
+        self._need_db()
+        return self._call(lambda: [dict(zip(('id', 'ts', 'who', 'text'), r)) for r in self.db.query(sql, args)])
+
+    def chat_search(self, persona, match, first, last, limit):
+        """The newest `limit` messages that match (FTS query or None) inside the dates."""
+        sql, args = 'SELECT c.id, c.ts, c.who, c.text FROM chat c', []
+        if match:
+            sql += ' JOIN chat_fts f ON f.rowid = c.id WHERE chat_fts MATCH ? AND'
+            args.append(match)
+        else:
+            sql += ' WHERE'
+        sql += ' c.persona=?'
+        args.append(persona)
+        if first:
+            sql += ' AND c.ts>=?'; args.append(first)
+        if last:
+            sql += ' AND c.ts<=?'; args.append(last)
+        return self._chat_rows(sql + ' ORDER BY c.ts DESC, c.id DESC LIMIT ?', args + [limit])
+
+    def chat_around(self, persona, number, n):
+        if not self._chat_rows('SELECT id, ts, who, text FROM chat WHERE persona=? AND id=?', (persona, number)):
+            return []
+        before = self._chat_rows('SELECT id, ts, who, text FROM chat WHERE persona=? AND id<=? ORDER BY id DESC LIMIT ?', (persona, number, n + 1))
+        after = self._chat_rows('SELECT id, ts, who, text FROM chat WHERE persona=? AND id>? ORDER BY id LIMIT ?', (persona, number, n))
+        return before[::-1] + after
+
+    def promises_open(self, persona):
+        self._need_db()
+        return self._call(lambda: [dict(zip(('id', 'who', 'what', 'made', 'due'), r)) for r in self.db.query(
+            'SELECT id, who, what, made, due FROM promises WHERE persona=? AND done IS NULL ORDER BY id', (persona,))])
+
+    def promise_insert(self, persona, who, what, made, due):
+        self._need_db()
+        def put():
+            with self.db.tx() as con:
+                return con.execute('INSERT INTO promises(persona, who, what, made, due) VALUES(?,?,?,?,?)', (persona, who, what, made, due)).lastrowid
+        return self._call(put)
+
+    def promise_close(self, persona, number, day, note):
+        self._need_db()
+        def put():
+            with self.db.tx() as con:
+                return con.execute('UPDATE promises SET done=?, note=? WHERE persona=? AND id=? AND done IS NULL', (day, note, persona, number)).rowcount
+        return bool(self._call(put))
+
+    def chat_forget(self, persona, messages, promises):
+        """-> (messages deleted, list entries deleted). secure_delete and the index rebuild overwrite the old text in the file."""
+        self._need_db()
+        def put():
+            self.db.query('PRAGMA secure_delete=ON')
+            with self.db.tx() as con:
+                n = sum(con.execute('DELETE FROM chat WHERE persona=? AND id=?', (persona, i)).rowcount for i in messages)
+                m = sum(con.execute('DELETE FROM promises WHERE persona=? AND id=?', (persona, i)).rowcount for i in promises)
+                if n:
+                    con.execute("INSERT INTO chat_fts(chat_fts) VALUES('rebuild')")
+            return n, m
+        return self._call(put)
 
     def questions_list(self, status=None):
         self._need_db()
