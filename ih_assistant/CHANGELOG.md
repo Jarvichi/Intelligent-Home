@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.76.1] - 2026-12-25
+- Clara's screen can show her journal when it is swiped (task 760, her own wish). New `GET /screen/journal?n=<0..50>` answers plain text (kind, day, then the entry, cut to 600 characters) for Clara's own journal only, newest first. It takes its own token, the new option `screen_token`, which opens nothing else; empty = refused. The text goes straight to the screen and is not stored in Home Assistant. Tested with a fake database (newest, older, empty, long, database down).
+
 ## [0.76.0] - 2026-12-25
 - Clara sees jobs through (task #762). New tools `job_raise`, `job_list`, `job_status`, `job_comment` and `job_remind` use IH Tasks (0.21.0) with its limited token (new options `tasks_url`, `tasks_token`; empty token = off). She cannot approve anything. A job she raised that has not moved for 3 days gets one nudge (several are put in one), then nothing until it moves. Live only, not in quiet hours.
 
