@@ -237,6 +237,8 @@ def run(ctx, now=None):
         msg_text = tmpl.format(game=game, events_summary=summary_str)
         if all(e.get("kind") == "achievements_left" for e in valid_events):   # complete line already ("3 achievements left: ...")
             msg_text = valid_events[-1].get("text") or msg_text
+        if all(e.get("kind") == "steam_update" for e in valid_events):   # news, not play: no congratulations
+            msg_text = " ".join(e.get("text", "") for e in valid_events)
         last_ev_dt = _dt(valid_events[-1]["time"])
         age_min, when = None, ""
         try:

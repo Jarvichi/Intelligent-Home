@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.35.0] - 2026-12-25
+- Steam update notes for Lost Ark and Nosgoth (task #746): at the daily library sync, a newer official Steam post gives one "New Steam update post" note. The first check is silent. Nosgoth is closed, so it is unlikely to post.
+
 ## [0.34.0] - 2026-12-25
 - Stored state moves to one database, `/data/ih.db`: game library, sent messages, outbox and acks, presence, provider state and feeds, PSN play time, trophy and achievement history, and the game checklists. The old files are imported on the first start and moved to `/data/trash` (kept 30 days). Images, caches (trophy lists, Destiny cache) and notes stay files.
 - The PlayStation token is no longer kept in the database: it is read from Home Assistant when needed, and only its fingerprint and expiry date are stored. An older stored copy is removed.

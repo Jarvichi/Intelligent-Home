@@ -49,6 +49,8 @@ Follow [STEAM_ACHIEVEMENT_SETUP.md](STEAM_ACHIEVEMENT_SETUP.md) to configure the
 
 The same configuration also syncs the account's owned games into the selected player's Games library, including playtime and last-played time where Steam provides them. It refreshes at most once per day.
 
+At that refresh, if the player owns Lost Ark or Nosgoth, the add-on reads the newest official Steam post (no key needed). A newer post than last time gives one `steam_update` note; the first check is silent.
+
 ## Options
 
 Set these in the add-on Configuration tab. Required = must be filled before it can work (the settings hub may fill it).

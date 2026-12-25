@@ -14,6 +14,7 @@ import store
 
 NAME = "steam_library"
 SYNC_SECONDS = 24 * 60 * 60
+UPDATE_NOTE_TITLES = ("lost ark", "nosgoth")   # online games: tell the player about new official Steam posts
 
 
 def _atomic_write(path, data):
@@ -32,6 +33,45 @@ def _last_played(epoch):
     except (OverflowError, OSError, TypeError, ValueError):
         pass
     return None
+
+
+def _update_notes(ctx, player, owned_games, state, now_iso):
+    """Once per sync: one steam_update event when an owned game in UPDATE_NOTE_TITLES has a newer official Steam post.
+    The first lookup of each game is a quiet baseline. Steam news needs no key."""
+    seen = state.get("news") if isinstance(state.get("news"), dict) else {}
+    fresh = []
+    for game in owned_games:
+        if not isinstance(game, dict):
+            continue
+        title = str(game.get("game") or "").strip()
+        app_id = str(game.get("app_id") or "").strip()
+        if title.casefold() not in UPDATE_NOTE_TITLES or not app_id.isdigit():
+            continue
+        try:
+            response = _api_json(ctx, "ISteamNews", "GetNewsForApp", "2", {
+                "appid": app_id, "count": 1, "maxlength": 1, "feeds": "steam_community_announcements",
+            })
+            item = ((response.get("appnews") or {}).get("newsitems") or [{}])[0]
+            posted = int(item.get("date") or 0)
+            headline = " ".join(str(item.get("title") or "").split())[:120]
+        except Exception as exc:
+            ctx.log(f"steam_library: news lookup failed for {player['key']} ({type(exc).__name__})")
+            continue
+        before = seen.get(app_id)
+        seen[app_id] = max(posted, before or 0)
+        if before is None or posted <= before or not headline:
+            continue
+        fresh.append({
+            "time": now_iso, "kind": "steam_update", "platform": "steam", "count": 1, "tier": None,
+            "game": title, "achievement_id": f"{app_id}:update:{posted}", "big": False,
+            "text": f"New Steam update post for {title}: {headline.rstrip('.')}.",
+        })
+    state["news"] = seen
+    if not fresh:
+        return
+    path = os.path.join(ctx.data_dir, "feeds", f"steam_news_{player['key']}.json")
+    events = list(_load(path, {}).get("events") or []) + fresh
+    _atomic_write(path, {"source": NAME, "player": player["key"], "updated": now_iso, "current": {}, "events": events[-20:]})
 
 
 def _owned_games(ctx, api_key, steam_id):
@@ -107,6 +147,7 @@ def run(ctx, player, now=None):
 
 def _store(ctx, player, state, state_path, feed_path, owned_games, now_iso, now_epoch, via):
     state.update({"checked_at": now_epoch, "game_count": len(owned_games), "updated": now_iso})
+    _update_notes(ctx, player, owned_games, state, now_iso)
     _atomic_write(state_path, state)
     _atomic_write(feed_path, {
         "source": NAME,
