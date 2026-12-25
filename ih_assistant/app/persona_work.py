@@ -10,6 +10,7 @@ import re, time
 
 import chatmemory
 import mcp_prompt
+import voicechat
 from ihlib import log as ihlog
 
 MODEL = 'sonnet'
@@ -78,6 +79,8 @@ class Work:
             return out
         if t == 'self_prompt':
             return '#%s self_prompt %s: %s' % (i, ev.get('prompt_id', ''), ev.get('text') or '')
+        if t == 'voice':
+            return voicechat.render(ev)
         if t == 'from_persona':
             return '#%s from persona %s: %s' % (i, ev.get('from'), ev.get('text'))
         return '#%s %s %s' % (i, t, ev.get('slot', ''))
