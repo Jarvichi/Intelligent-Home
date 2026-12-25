@@ -5,10 +5,11 @@ with {v:1, id, due_at, attempt, sig}. The module runs the job (it MUST be idempo
 and replies on `ih/schedule/<module>/<job>/done` with {id, ok, ts, sig}.
 SIGNING (0.4.1): the broker does not enforce topic ACLs, so every message carries an HMAC-SHA256 with a per-module key
 (option module_keys). A module with no key gets no jobs. Unsigned, wrong, replayed or stale done messages are ignored and only COUNTED.
-Keys and signatures are never logged or put in /status. State is kept in <data>/schedule_state.json.
+Keys and signatures are never logged or put in /status. State is kept in <data>/ih.db.
 Safety-critical timers (oven alerts etc.) keep their OWN backup timer: this scheduler is a convenience, not a guarantee.
 Stdlib only, except the optional paho-mqtt import in PahoBus. The only network target is the broker host option."""
 import hashlib, hmac, json, os, re, time, threading
+import orchstore
 from collections import OrderedDict
 from datetime import datetime, timedelta, time as dtime
 
@@ -195,7 +196,8 @@ def off_status(manifests, reason="disabled", now=None):
 
 class Scheduler:
     def __init__(self, bus, state_path, log=print, clock=time.time, started_at=None, keys=None):
-        self.bus, self.path, self.log, self.clock = bus, state_path, log, clock
+        self.bus, self.log, self.clock = bus, log, clock
+        self.table = orchstore.get(os.path.dirname(state_path) or ".").table("schedule")
         self.keys = dict(keys or {})  # module -> secret; never logged, never in status
         self.rejected = 0
         self.log_payloads = False
@@ -209,20 +211,14 @@ class Scheduler:
     # persistence
     def _load(self):
         try:
-            d = json.load(open(self.path))
-            if isinstance(d, dict) and isinstance(d.get("jobs"), dict):
-                self.state = {k: v for k, v in d["jobs"].items() if isinstance(v, dict)}
+            self.state = {k: v for k, v in self.table.load().items() if isinstance(v, dict)}
         except Exception:
             self.state = {}
 
     def _save(self):
         try:
-            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump({"jobs": self.state}, f)
-            os.replace(tmp, self.path)
-        except OSError as e:
+            self.table.save(self.state)
+        except (OSError, TypeError, ValueError) as e:
             self.log("schedule state not saved: %s" % e)
 
     def _st(self, key):

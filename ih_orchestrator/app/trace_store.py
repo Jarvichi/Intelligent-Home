@@ -6,6 +6,8 @@ import re
 import threading
 import time
 
+import orchstore
+
 TRACE_ID = re.compile(r"^[a-f0-9]{32}$")
 SPAN_ID = re.compile(r"^[a-f0-9]{16}$")
 TOKEN = re.compile(r"^[A-Za-z0-9_.-]{1,48}$")
@@ -17,7 +19,7 @@ MAX_ATTR_INT = 1000000000
 MAX_BODY_SPANS = 40
 MAX_SPANS = 5000
 RETENTION_S = 7 * 86400
-FLUSH_S = 300   # spans are kept in memory and written to disk at most this often (22 Dec 2026, task 744: one fsync of the whole file per trace was a large share of the NVMe wear; 23 Dec: 30 s still rewrote the 1.3 MB file 2,880 times a day, about 4 GB/day before the filesystem's own overhead)
+FLUSH_S = 300   # spans are kept in memory and written to the database (changed rows only) at most this often (22 Dec 2026, task 744: one fsync of the whole file per trace was a large share of the NVMe wear; 23 Dec: 30 s still rewrote the 1.3 MB file 2,880 times a day, about 4 GB/day before the filesystem's own overhead)
 
 
 def _attr_ok(k, v):
@@ -42,7 +44,8 @@ def clean_attrs(raw):
 
 class TraceStore:
     def __init__(self, path="/data/traces.json", clock=time.time):
-        self.path, self.clock = path, clock
+        self.clock = clock
+        self.table = orchstore.get(os.path.dirname(path) or ".").table("spans")   # `path` is the old JSON file, imported once
         self.lock = threading.RLock()
         self.spans = self._load()
         self.dirty = False
@@ -75,12 +78,10 @@ class TraceStore:
 
     def _load(self):
         try:
-            data = json.load(open(self.path))
-            if isinstance(data, list):
-                return [x for x in data if self._valid_saved(x)][-MAX_SPANS:]
-        except (OSError, ValueError, TypeError, UnicodeDecodeError):
-            pass
-        return []
+            data = sorted(self.table.load().values(), key=lambda x: x.get("ended_at", 0) if isinstance(x, dict) else 0)
+            return [x for x in data if self._valid_saved(x)][-MAX_SPANS:]
+        except (OSError, ValueError, TypeError):
+            return []
 
     @staticmethod
     def _valid_saved(x):
@@ -153,15 +154,7 @@ class TraceStore:
         return len(self.spans) != original
 
     def _save(self):
-        parent = os.path.dirname(self.path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(self.spans, f, separators=(",", ":"))
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, self.path)
+        self.table.save({orchstore.span_key(s): s for s in self.spans})
 
     def record(self, payload):
         if not isinstance(payload, dict) or set(payload) != {"trace_id", "spans"}:

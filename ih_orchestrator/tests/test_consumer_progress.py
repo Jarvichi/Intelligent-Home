@@ -49,21 +49,21 @@ class ProgressTests(unittest.TestCase):
     self.monitor.sample('worker',sample(100,acked=1),100)
     self.assertEqual(self.monitor.sample('worker',sample(1000,epoch='queue-v2'),1000)['reason'],'observation_grace')
  def test_old_snapshot_does_not_rewind_checkpoint(self):
-    self.monitor.sample('worker',sample(100),100);before=self.path.read_bytes()
+    self.monitor.sample('worker',sample(100),100);before=self.monitor.store.load()
     self.assertEqual(self.monitor.sample('worker',sample(90),110)['reason'],'out_of_order_snapshot')
-    self.assertEqual(self.path.read_bytes(),before)
+    self.assertEqual(self.monitor.store.load(),before)
  def test_disabled_no_new_checkpoint(self):
     self.assertEqual(self.monitor.sample('worker',sample(100),100,enabled=False)['status'],'disabled')
-    self.assertFalse(self.path.exists())
- def test_corrupt_state_unknown_and_preserved(self):
-    self.path.write_text('{broken');before=self.path.read_bytes()
-    self.assertEqual(self.monitor.sample('worker',sample(100),100)['reason'],'checkpoint_unavailable')
-    self.assertEqual(self.path.read_bytes(),before)
- def test_private_mode_no_message_content(self):
+    self.assertEqual(self.monitor.store.load(),{})
+ def test_corrupt_old_file_unknown_and_preserved(self):
+    other=tempfile.TemporaryDirectory();self.addCleanup(other.cleanup)
+    path=Path(other.name)/'consumer-progress.json';path.write_text('{broken');before=path.read_bytes()
+    monitor=Monitor(path,stall_after=300,startup_grace=60,max_snapshot_age=120)
+    self.assertEqual(monitor.sample('worker',sample(100),100)['reason'],'checkpoint_unavailable')
+    self.assertEqual(path.read_bytes(),before)
+ def test_no_message_content_stored(self):
     self.monitor.sample('worker',sample(100),100)
-    self.assertEqual(self.path.stat().st_mode&0o777,0o600)
-    d=json.loads(self.path.read_text());self.assertEqual(set(d),{'version','consumers'})
-    self.assertNotIn('text',self.path.read_text())
+    self.assertEqual(set(self.monitor.store.load()['worker']),{'epoch','produced_seq','acked_seq','observed_at','first_seen','last_progress'})
  def test_independent_consumers(self):
     self.monitor.sample('one',sample(100),100);self.monitor.sample('two',sample(100,acked=3),100)
     self.assertEqual(self.monitor.sample('one',sample(401),401)['status'],'stalled')

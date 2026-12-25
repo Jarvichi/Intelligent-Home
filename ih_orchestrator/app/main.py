@@ -5,7 +5,7 @@ Reads manifests (IH_MANIFESTS), runs the checks a container can run (http, file_
 import html, json, os, sys, time, glob, hmac, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import statussensor, healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi
+import statussensor, healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi, orchstore
 from urllib.parse import urlparse, parse_qs
 
 MANIFESTS = os.environ.get("IH_MANIFESTS", "")  # only for --once on the host; the add-on maps no folders
@@ -34,6 +34,7 @@ MAX_BODY = 1024 * 1024
 MAX_ITEMS = 500
 STATE = {"manifests": [], "status": [], "received_at": None, "extra": {}, "registered": {}}  # extra: pushes from modules, by source name
 LOCK = threading.Lock()
+SAVE_LOCK = threading.Lock()   # one save at a time, so an older copy never overwrites a newer one
 
 
 def _snip(t, n=200):
@@ -140,6 +141,8 @@ def snapshot(manifests=None, status=None, now=None):
     snap["broker_api"] = BROKERAPI.status() if BROKERAPI and BROKERAPI.on else None   # names only, never values
     snap["consumer_progress"] = consumer_progress_rows(now)
     snap["ui_contributions"] = contribution_rows(extra, now)
+    store = orchstore.peek(DATA)
+    snap["db"] = store.status() if store else None
     return snap
 
 
@@ -225,30 +228,31 @@ def merge_extra(m, s, extra, now=None):
 
 
 def save_state(data_dir=None):
-    d = data_dir or DATA
-    try:
-        os.makedirs(d, exist_ok=True)
-        tmp = os.path.join(d, ".snapshot.tmp")
-        with open(tmp, "w") as f:
-            json.dump(STATE, f)
-        os.replace(tmp, os.path.join(d, "snapshot.json"))
-        return True
-    except OSError:
-        return False
+    with SAVE_LOCK:
+        with LOCK:
+            rows = dict(STATE.get("extra") or {})
+            if STATE["manifests"] or STATE["status"] or STATE["received_at"] is not None:
+                rows[""] = {"manifests": STATE["manifests"], "status": STATE["status"], "received_at": STATE["received_at"]}
+        try:
+            orchstore.get(data_dir or DATA).table("pushes").save(rows)
+            return True
+        except (OSError, TypeError, ValueError):
+            return False
 
 
 def load_state(data_dir=None):
-    p = os.path.join(data_dir or DATA, "snapshot.json")
     try:
-        d = json.load(open(p))
-        if isinstance(d.get("manifests"), list) and isinstance(d.get("status"), list):
-            with LOCK:
-                STATE.update(manifests=d["manifests"], status=d["status"], received_at=d.get("received_at"),
-                             extra=d.get("extra") if isinstance(d.get("extra"), dict) else {})
-            return True
-    except Exception:
-        pass
-    return False
+        rows = orchstore.get(data_dir or DATA).table("pushes").load()
+    except OSError:
+        return False
+    if not rows:
+        return False
+    host = rows.pop("", None)
+    with LOCK:
+        if host and isinstance(host.get("manifests"), list) and isinstance(host.get("status"), list):
+            STATE.update(manifests=host["manifests"], status=host["status"], received_at=host.get("received_at"))
+        STATE["extra"] = rows
+    return True
 
 
 def ingest(body, now=None):
@@ -710,6 +714,7 @@ if __name__ == "__main__":
         print(json.dumps(snapshot(MANIFESTS, STATUS), indent=1)); sys.exit(0)
     load_options()
     load_state()
+    threading.Thread(target=orchstore.get(DATA).upkeep_forever, daemon=True).start()
     if ENABLE_BROKER:
         init_broker()
     init_brokerapi(load_options.last)
