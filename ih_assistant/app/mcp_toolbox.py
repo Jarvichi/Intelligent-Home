@@ -83,9 +83,10 @@ TOOLS = [
      _obj({'title': S, 'thread_id': S})),
     ('thread_reply', 'Reply inside an EXISTING post or thread in the shared assistants forum or channel (for example to add your guess). Give its title or thread_id; read it first with thread_read. Others there see it: never put private chat content in it.',
      _obj({'title': S, 'thread_id': S, 'text': S}, ['text'])),
+    ('heart_rate', "Your person's latest heart rate readings (current, resting, walking average, Withings pulse), read only, each with the time it was taken (unix seconds): say how old an old one is. PRIVATE: say the numbers only in your reply in this chat. Never write them to notes, diary, brain, handoff, threads, forum posts, voice, or another assistant.", _obj({})),
 ]
 SHARED_TOOLS = ('send_card', 'send_poll', 'start_thread', 'forum_post', 'thread_read', 'thread_reply')
-ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
+ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), heart_rate={'clara'}, **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
 TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 
 
@@ -258,6 +259,10 @@ class Toolbox(mcp_extra.ExtraTools):
     def t_where_is(self, key, a):
         who = str(a.get('person') or '')
         return self._out(*self.api('GET', '/persona/%s/whereis%s' % (key, '?person=' + urllib.parse.quote(who) if who else ''), timeout=30))
+
+    def t_heart_rate(self, key, a):
+        code, r = self.api('GET', '/persona/%s/phone/heart' % key)
+        return self._out(code, r, json.dumps(r['heart']) if (r or {}).get('ok') else None)
 
     def t_calendar_list(self, key, a):
         path = '/persona/%s/calendar?days=%d' % (key, int(a.get('days') or 14)) + ('&start=' + urllib.parse.quote(str(a['start'])) if a.get('start') else '')

@@ -1,3 +1,7 @@
+## [0.2.1] - 2026-12-25
+- The companion app's `..._walking_heart_rate_average` sensor is now stored (as `walking_heart_rate`). Before, it was ignored.
+- Heart readings carry the sensor's own update time, not the collection time, so an old reading no longer looks current.
+
 ## [0.2.0] - 2026-12-16
 - New allow-listed metric `heart_pulse` (Withings pulse sensor, for example `sensor.withings_heart_pulse`). Add its prefix (`sensor.withings_`) to the owner row of the person it belongs to. Still per-person, audited, nothing else from that prefix is stored unless it is on the allow-list.
 

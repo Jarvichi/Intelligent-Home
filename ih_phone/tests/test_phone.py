@@ -80,6 +80,22 @@ class T(unittest.TestCase):
         self.assertEqual(self.db.query('SELECT COUNT(*) FROM samples WHERE at<?', (self.now - 90 * 86400,))[0][0], 0)
 
 
+class HeartTests(unittest.TestCase):
+    def test_walking_average_and_sensor_time(self):
+        class HA:
+            def get(self, path, timeout=30):
+                return [{'entity_id': 'sensor.pa_walking_heart_rate_average', 'state': '90', 'attributes': {}, 'last_updated': '2027-01-01T00:00:00+00:00'},
+                        {'entity_id': 'sensor.pa_heart_pulse', 'state': '60', 'attributes': {}, 'last_updated': 'bad'}]
+        db = ihdb.open(os.path.join(tempfile.mkdtemp(), 'ih.db'), E.MIGRATIONS)
+        e = E.Engine(db, HA(), OPTS, clock=lambda: 1_800_000_000)
+        e.collect()
+        e.collect()
+        m = e.serve(TA, '/phone/person_a/latest')[1]['metrics']
+        self.assertEqual(m['walking_heart_rate']['at'], 1_798_761_600)
+        self.assertEqual(m['heart_pulse']['at'], 1_800_000_000)
+        self.assertEqual(len(db.query("SELECT 1 FROM samples WHERE metric='walking_heart_rate'")), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -70,6 +70,12 @@ class PhoneHeartTests(unittest.TestCase):
         c, r = make(lambda req, timeout=None: Resp(b'not json')).phone_heart_view('clara')
         self.assertFalse(r['ok'])
 
+    def test_tool_is_claras_only(self):
+        from mcp_toolbox import tools_for
+        self.assertIn('heart_rate', [t['name'] for t in tools_for('clara')])
+        for k in ('rob', 'claire', 'hearth_pa'):
+            self.assertNotIn('heart_rate', [t['name'] for t in tools_for(k)])
+
 
 if __name__ == '__main__':
     unittest.main()
