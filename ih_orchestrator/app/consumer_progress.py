@@ -1,8 +1,9 @@
 """Content-free, local consumer progress evaluation; no alerts or network IO.
 An ACK watermark must mean contiguous outcomes completed, not merely fetched.
 """
-import json,math,os,re,tempfile
+import math,re
 from pathlib import Path
+import orchstore
 
 class InvalidSnapshot(ValueError):pass
 class StateUnavailable(RuntimeError):pass
@@ -71,18 +72,14 @@ def evaluate(snapshot,previous,now,*,stall_after=300,startup_grace=60,max_snapsh
     return result,state
 
 class Checkpoints:
-    """One monitor writer owns this local JSON file. Atomic, mode 600 saves.
-    A corrupt file is surfaced, not silently replaced or treated as healthy.
+    """One monitor writer owns the progress table of ih.db in the folder of `path` (the old JSON file, imported once).
+    Unreadable state is surfaced, not silently replaced or treated as healthy.
     """
-    def __init__(self,path):self.path=Path(path)
+    def __init__(self,path):self.table=orchstore.get(Path(path).parent).table('progress')
     def load(self):
-        try:
-            with self.path.open() as f:obj=json.load(f)
-        except FileNotFoundError:return {}
-        except (OSError,ValueError) as e:raise StateUnavailable('Cannot read progress checkpoints') from e
-        if not isinstance(obj,dict) or obj.get('version')!=1 or not isinstance(obj.get('consumers'),dict):
-            raise StateUnavailable('Invalid progress checkpoint format')
-        for key,value in obj['consumers'].items():
+        try:consumers=self.table.load()
+        except OSError as e:raise StateUnavailable('Cannot read progress checkpoints') from e
+        for key,value in consumers.items():
             required={'epoch','produced_seq','acked_seq','observed_at','first_seen','last_progress'}
             if not KEY.fullmatch(key) or not isinstance(value,dict) or set(value)!=required:
                 raise StateUnavailable('Invalid consumer checkpoint')
@@ -90,21 +87,8 @@ class Checkpoints:
                 raise StateUnavailable('Invalid checkpoint values')
             if any(not isinstance(value[k],int) or isinstance(value[k],bool) or value[k]<0 for k in ['produced_seq','acked_seq']) or value['acked_seq']>value['produced_seq']:
                 raise StateUnavailable('Invalid checkpoint watermarks')
-        return obj['consumers']
-    def save(self,consumers):
-        self.path.parent.mkdir(parents=True,exist_ok=True)
-        fd,tmp=tempfile.mkstemp(prefix='.progress-',dir=self.path.parent)
-        try:
-            with os.fdopen(fd,'w') as stream:
-                os.fchmod(stream.fileno(),0o600)
-                json.dump({'version':1,'consumers':consumers},stream,sort_keys=True,allow_nan=False)
-                stream.flush();os.fsync(stream.fileno())
-            os.replace(tmp,self.path)
-            dfd=os.open(self.path.parent,os.O_RDONLY|os.O_DIRECTORY)
-            try:os.fsync(dfd)
-            finally:os.close(dfd)
-        finally:
-            if os.path.exists(tmp):os.unlink(tmp)
+        return consumers
+    def save(self,consumers):self.table.save(consumers)
 
 class Monitor:
     def __init__(self,path,**policy):self.store=Checkpoints(path);self.policy=policy

@@ -2,6 +2,7 @@
 Lists the add-ons of this repository (Supervisor store + each add-on's ih_meta file + registrations) merged with Supervisor data, runs install/start/stop/restart/update in background jobs, shows needs / needed by.
 Acts ONLY on catalogue slugs of our own repository (same scope rule as the provisioner). stdlib only. Never logs or returns option values."""
 import hashlib, json, os, re, tempfile, threading, time, urllib.request, urllib.error
+import orchstore
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
@@ -161,7 +162,7 @@ USAGE_FORMATS = [
 ]
 USAGE_GENERIC = re.compile(_T + r"(?:.*?\bid=(?P<id>\S*))?" + _OK)   # fallback: any timestamped line holding ok=True / ok=False
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
-USAGE_DAYS = 14        # days of counts kept in /data/usage.json
+USAGE_DAYS = 14        # days of counts kept in /data/ih.db
 USAGE_KEY_DAYS = 3     # days of dedupe keys kept
 USAGE_KEY_MAX = 6000   # dedupe keys per add-on and day
 
@@ -530,21 +531,22 @@ class Manager:
         return 200, {"slug": short, "lines": text.splitlines()[-LOG_LINES:]}
 
     # ---- usage (counts only; see parse_usage)
+    def _usage_table(self):
+        return orchstore.get(os.path.dirname(self.usage_path) or ".").table("usage")   # usage_path is the old JSON file, imported once
+
     def _usage_load(self):
+        days = {}
         try:
-            d = json.load(open(self.usage_path))
-            if isinstance(d, dict) and isinstance(d.get("days"), dict):
-                return d
+            for key, bucket in self._usage_table().load().items():
+                day, _, addon = key.partition("/")
+                days.setdefault(day, {})[addon] = bucket
         except Exception:
             pass
-        return {"v": 1, "days": {}}
+        return {"v": 1, "days": days}
 
     def _usage_save(self):
         try:
-            tmp = self.usage_path + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump(self.usage, f, separators=(",", ":"))
-            os.replace(tmp, self.usage_path)
+            self._usage_table().save(orchstore.usage_rows(self.usage["days"]))
         except Exception as e:
             self.log("manager usage save: %s" % type(e).__name__)
 

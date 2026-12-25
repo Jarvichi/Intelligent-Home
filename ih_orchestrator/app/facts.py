@@ -1,8 +1,9 @@
 """Shared facts store (v0.9.0): add-ons share small internal facts (for example today's meal eat time) through the orchestrator instead of
 Home Assistant entities. A fact is /facts/<module>/<name> = a JSON value (<= 4 KiB, at most 500 in total) with set_at, expires_at and the writer.
 Option fact_clients: [{module, key, write}]. A bearer key identifies the calling module. Any known client may read; only module X (with write true)
-writes or deletes /facts/X/*. Stored in /data/facts.json (atomic write). Values are never logged: log lines name module/name only. stdlib only."""
-import datetime, hmac, json, os, re, tempfile, threading, time
+writes or deletes /facts/X/*. Stored in /data/ih.db (table facts). Values are never logged: log lines name module/name only. stdlib only."""
+import datetime, hmac, json, os, re, threading, time
+import orchstore
 
 NAME_RE = re.compile(r"^[a-z0-9_.-]{1,64}$")
 VALUE_MAX = 4096        # bytes of the JSON-encoded value
@@ -53,7 +54,7 @@ def _expiry(body, now):
 
 class Facts:
     def __init__(self, data_dir, clients=(), log=print, clock=time.time):
-        self.path = os.path.join(data_dir, "facts.json")
+        self.table = orchstore.get(data_dir).table("facts")
         self.clients, self.log, self.clock = list(clients), log, clock
         self.lock = threading.Lock()
         self.items = {}   # "module/name" -> {value, set_at, expires_at, writer}
@@ -65,16 +66,11 @@ class Facts:
 
     def load(self):
         try:
-            with open(self.path) as f:
-                d = json.load(f)
-            if not isinstance(d, dict):
-                raise ValueError("not an object")
+            d = self.table.load()
             self.items = {k: v for k, v in d.items() if isinstance(v, dict) and "value" in v and isinstance(v.get("set_at"), (int, float))}
-        except FileNotFoundError:
+        except OSError:
             self.items = {}
-        except (OSError, ValueError):
-            self.items = {}
-            self.log("facts: facts.json unreadable, starting empty")
+            self.log("facts: stored facts unreadable, starting empty")
 
     def _prune(self, now):
         dead = [k for k, v in self.items.items() if v.get("expires_at") is not None and v["expires_at"] <= now]
@@ -89,25 +85,11 @@ class Facts:
         source = self.items if items is None else items
         snapshot = {k: v for k, v in source.items()
                     if v.get("expires_at") is None or v["expires_at"] > now}
-        tmp = None
         try:
-            folder = os.path.dirname(self.path)
-            os.makedirs(folder, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".facts-", suffix=".tmp", dir=folder)
-            with os.fdopen(fd, "w") as f:
-                json.dump(snapshot, f)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, self.path)
-        except OSError:
-            self.log("facts: could not save facts.json")
+            self.table.save(snapshot)
+        except (OSError, TypeError, ValueError):
+            self.log("facts: could not save")
             return False
-        finally:
-            if tmp is not None:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
         return True
 
     def auth(self, header):

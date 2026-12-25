@@ -27,10 +27,13 @@ class BatchedWrites(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def test_record_does_not_write_the_file(self):
+    def stored(self):
+        return self.store.table.load()
+
+    def test_record_does_not_write_the_database(self):
         code, body = self.store.record(payload())
         self.assertEqual((code, body["accepted"]), (200, 1))
-        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(self.stored(), {})
         self.assertTrue(self.store.dirty)
 
     def test_flush_writes_once_and_survives_a_reload(self):
@@ -62,7 +65,7 @@ class BatchedWrites(unittest.TestCase):
             self.assertFalse(self.store.flush())
         self.assertTrue(self.store.dirty)
         self.assertTrue(self.store.flush())
-        self.assertTrue(os.path.exists(self.path))
+        self.assertEqual(len(self.stored()), 1)
 
     def test_reads_see_unwritten_spans(self):
         self.store.record(payload())
