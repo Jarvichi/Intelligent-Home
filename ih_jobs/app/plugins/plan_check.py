@@ -1,5 +1,5 @@
 """plan_check: once a day, check every outside-AI plan saved in the brain (projects/*/plan.md) and keep a per-AI, per-month tally of how often a plan
-names a Home Assistant entity that does not exist (Andrew 15 Dec 2026: "a matrix of how often the plans are wrong").
+names a Home Assistant entity that does not exist (owner, 15 Dec 2026: "a matrix of how often the plans are wrong").
 Per plan (read from the brain, read-only): agent and job id (from the '**Agent:**' line), month (from the job id), the entity ids the AI's output names,
 how many of them do not exist now, how many of those sit on a line that proposes something NEW ("new", "create", "add", "helper"), whether the AI
 said UNCONFIRMED, and whether Claude has reviewed the plan yet (the review section no longer says NOT REVIEWED YET).

@@ -2,6 +2,7 @@
 import json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import store as STORE
 from tools import ToolCtx, all_tools  # noqa: E402
 from tools import dawn_of_war as D  # noqa: E402
 
@@ -40,12 +41,11 @@ class T(unittest.TestCase):
 
     def test_achievement_refresh_never_touches_state(self):
         D.commands["done"](self.tc, P, ["orks"])
-        before = open(D.state_path(self.tc, P)).read()
-        with open(os.path.join(self.tc.data_dir, "state_steam_achievements_%s.json" % P), "w") as f:
-            json.dump({"games": {D.APPID: {"known": ["A", "B", "X"], "schema": {"A": {}, "B": {}, "C": {}}}}}, f)
+        before = STORE.load(D.state_path(self.tc, P))
+        STORE.save(os.path.join(self.tc.data_dir, "state_steam_achievements_%s.json" % P), {"games": {D.APPID: {"known": ["A", "B", "X"], "schema": {"A": {}, "B": {}, "C": {}}}}})
         self.assertEqual(D.achievements(self.tc, P), (2, 3))
         self.assertIn("2 of 3", D.summary(self.tc, P))
-        self.assertEqual(open(D.state_path(self.tc, P)).read(), before)
+        self.assertEqual(STORE.load(D.state_path(self.tc, P)), before)
 
     def test_no_achievements_seen(self):
         self.assertIsNone(D.achievements(self.tc, P))

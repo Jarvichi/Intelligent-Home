@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.20.0] - 2026-12-25
+- Stored state (pushed status snapshot, facts, consumer progress, schedule state, request traces and usage counts) moved to `/data/ih.db` (SQLite). Only changed rows are written, not whole files.
+- The first start imports the old JSON files and moves them to `/data/trash` (deleted after 30 days). A snapshot is kept in `/data/backup` (at start and at 04:00, 3 kept).
+- Unchanged: the settings hub (`/data/hub.json`, it holds passwords), the admin PIN and approved secrets, the watchdog database and the audit logs.
+- `/status` has a new `db` block.
+
 ## [0.19.3] - 2026-12-24
 - Watchdog notices about an add-on that stays broken are sent once per outage instead of every cool-down: "restart limit reached", "on the never-restart list" and "restart FAILED". An outage ends when the add-on has passed its checks for an hour (or its watch switch is used). Messages for restarts that happen are unchanged, as are tasks and the incident list. A notice Discord did not accept is tried again after the cool-down.
 

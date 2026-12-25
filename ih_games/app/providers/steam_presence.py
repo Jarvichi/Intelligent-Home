@@ -2,6 +2,7 @@
 Session = the now-playing title appears, then disappears; an event is written when it ends and lasted at least MIN_MIN minutes.
 Same feed contract as psn_trophies."""
 import datetime, json, os, tempfile
+import store
 
 NAME = "steam_presence"
 MIN_MIN = 20
@@ -16,18 +17,11 @@ def _read(ctx, entity):
 
 
 def _write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), text=True)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    store.save(path, data)
 
 
 def _load(path, default):
-    try:
-        return json.load(open(path))
-    except (OSError, ValueError):
-        return default
+    return store.load(path, default)
 
 
 def run(ctx, player, now=None):

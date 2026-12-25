@@ -4,6 +4,7 @@ achievements, so NOTHING here is automatic except play time from the shared libr
 kept per player in /data/minecraft/state_<player>.json (updates do not reset it)."""
 import json, os
 import library as L
+import store
 
 NAME = "minecraft"
 TITLES = ("minecraft", "minecraft launcher", "minecraft for windows", "minecraft windows", "minecraft xbox", "minecraft bedrock edition", "minecraft java edition")
@@ -41,11 +42,7 @@ def _path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        with open(_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(_path(tc, player), {})
     if not isinstance(s, dict):
         s = {}
     for k in ("counts", "targets"):
@@ -56,11 +53,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = _path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def _int(v):

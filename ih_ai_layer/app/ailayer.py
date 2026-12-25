@@ -3,6 +3,7 @@
 Request text is never stored or put in /status. Logs hold metadata only (ids, caller, capability, agent, model, sizes, timings, result) unless option log_payloads is true:
 then each log line also carries the first 200 chars of the request and of the answer. Keys, tokens, signatures and headers are never logged."""
 import collections, concurrent.futures, json, os, re, threading, time, urllib.parse, urllib.request, uuid
+import aistore
 import datahub
 import guard
 import health
@@ -22,7 +23,7 @@ TRACE_ID_RE = re.compile(r'^[a-f0-9]{32}$')
 SPAN_ID_RE = re.compile(r'^[a-f0-9]{16}$')
 VERSION = '0.5.0'
 MAX_FANOUT = 6          # most providers one /ask_many call may name
-USAGE_FILE, USAGE_KEEP = 'usage.jsonl', 2000
+USAGE_KEEP = aistore.USAGE_KEEP
 
 
 def _snip(s, n=200):
@@ -259,6 +260,7 @@ class Layer:
         self.log = log or (lambda m: None)
         self.opener = opener or urllib.request.urlopen
         self.clock = clock
+        self.store = aistore.get(data, self.log)     # <data>/ih.db
         self.lock = threading.Lock()
         self.agents = {}                       # name -> dict(url, capabilities, version, healthy, seen): EXTERNAL agent add-ons that registered
         # in-process providers (Phase 4), same agent names as the old add-ons ('ih_ai_layer_groq' ...) so scores carry over
@@ -277,32 +279,23 @@ class Layer:
         self.agent_why = {}                    # request_id -> why code of the last refusal by an agent (e.g. spend_cap), popped when reported
 
     # ---- persistence ----
-    def _path(self):
-        return os.path.join(self.data, 'scores.json')
-
     def _load(self):
         try:
-            with open(self._path()) as f:
-                d = json.load(f)
+            d = self.store.scores.load('scores')
             return d if isinstance(d, dict) else {}
-        except (OSError, ValueError):
+        except Exception:
+            self.log('scores load failed')
             return {}
 
     def _save(self):
         try:
-            tmp = self._path() + '.tmp'
-            with open(tmp, 'w') as f:
-                json.dump(self.scores, f)
-            os.replace(tmp, self._path())
-        except OSError:
+            self.store.scores.save('scores', self.scores)
+        except Exception:
             self.log('scores save failed')
 
     # ---- request usage log (metadata only: never text, answers or keys) ----
-    def _usage_path(self):
-        return os.path.join(self.data, USAGE_FILE)
-
     def _usage(self, caller, agent, cap, model, ok, ms):
-        """Append ONE JSON line per handled request to /data/usage.jsonl; keep the last USAGE_KEEP lines. Never raises."""
+        """Add ONE row per handled request to the usage_log table; keep the last USAGE_KEEP. Never raises."""
         try:
             now = self.clock()
             ai = _tag(agent, 'none')
@@ -310,36 +303,17 @@ class Layer:
                 ai = ai[len('ih_ai_layer_'):]
             e = {'ts': round(now, 3), 'time': time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now)), 'ai': ai, 'model': _tag(model, ''),
                  'script': _tag(caller, 'unknown'), 'what': _tag(cap, 'model'), 'ok': bool(ok), 'ms': int(ms), 'by': _tag(caller, 'unknown'), 'via': 'ai_layer'}
-            with self.lock:
-                p = self._usage_path()
-                with open(p, 'a') as f:
-                    f.write(json.dumps(e) + '\n')
-                self._usage_n = getattr(self, '_usage_n', USAGE_KEEP) + 1
-                if self._usage_n > USAGE_KEEP + 200:
-                    with open(p) as f:
-                        lines = f.readlines()[-USAGE_KEEP:]
-                    with open(p + '.tmp', 'w') as f:
-                        f.writelines(lines)
-                    os.replace(p + '.tmp', p)
-                    self._usage_n = len(lines)
+            self.store.add_usage(e, USAGE_KEEP)
         except Exception:
             self.log('usage log failed')
 
     def usage_lines(self, since=0.0, limit=None):
         """Recent usage entries with ts > since, oldest first."""
-        out = []
         try:
-            with open(self._usage_path()) as f:
-                for l in f:
-                    try:
-                        e = json.loads(l)
-                    except ValueError:
-                        continue
-                    if isinstance(e, dict) and e.get('ts', 0) > since:
-                        out.append(e)
-        except OSError:
-            pass
-        return out[-(limit or USAGE_KEEP):]
+            return self.store.usage(since, limit or USAGE_KEEP)
+        except Exception:
+            self.log('usage read failed')
+            return []
 
     # ---- gates ----
     def stopped(self):
@@ -822,7 +796,7 @@ class Layer:
         now = self.clock()
         return {'name': 'ih_ai_layer', 'version': VERSION, 'mode': 'dry' if self.opts['shadow'] else 'live', 'kill_switch': self.stopped(),
                 'uptime_s': int(now - self.started), 'counts': dict(self.counts), 'link_enabled': bool(self.opts.get('register_key')),
-                'agents': self.agents_view(), 'providers': [p.status() for _, p in sorted(self.providers.items())], 'health': self.health.status(), 'scores': {c: {a: self.score(c, a) for a in d} for c, d in self.scores.items()}}
+                'agents': self.agents_view(), 'providers': [p.status() for _, p in sorted(self.providers.items())], 'health': self.health.status(), 'db': self.store.status(), 'scores': {c: {a: self.score(c, a) for a in d} for c, d in self.scores.items()}}
 
     def agents_view(self):
         now = self.clock()

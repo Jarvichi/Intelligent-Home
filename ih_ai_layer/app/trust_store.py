@@ -1,10 +1,11 @@
-"""Pushed AI trust test results (POST /trust, admin token). Own file in the data folder: trust_pushed.json.
+"""Pushed AI trust test results (POST /trust, admin token). Kept in the add-on's own database (<data>/ih.db).
 
 Fixed fields only: month, date, dry, forced and per AI: agent, test mark, scored count, 'made things up' flag. No question or answer text is ever accepted or kept.
 Keeps the latest run per month, newest 12 months. A dry or forced run never replaces a real run of the same month."""
-import json, os, re, threading
+import re, threading
+import aistore
 
-FILE = 'trust_pushed.json'
+NAME = 'history'
 KEEP = 12
 MAX_AGENTS = 30
 _lock = threading.Lock()
@@ -40,10 +41,9 @@ def clean(obj):
 
 def _load(data_dir):
     try:
-        with open(os.path.join(data_dir, FILE)) as f:
-            v = json.load(f)
+        v = aistore.get(data_dir).trust.load(NAME, [])
         return v if isinstance(v, list) else []
-    except (OSError, ValueError):
+    except Exception:
         return []
 
 
@@ -59,11 +59,7 @@ def ingest(data_dir, obj):
             return True, 'kept the real run for this month'
         hist = [h for h in hist if h.get('month') != rec['month']] + [rec]
         hist = sorted(hist, key=lambda h: h['month'])[-KEEP:]
-        path = os.path.join(data_dir, FILE)
-        tmp = path + '.tmp'
-        with open(tmp, 'w') as f:
-            json.dump(hist, f)
-        os.replace(tmp, path)
+        aistore.get(data_dir).trust.save(NAME, hist)
     return True, ''
 
 

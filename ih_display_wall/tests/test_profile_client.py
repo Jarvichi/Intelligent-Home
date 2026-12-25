@@ -79,6 +79,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(ProfileClient('http://profiles.example','token',IDENT,Opener(safe)).alerts(),safe)
         safe['alerts'][0]['dismissible']=True;self.assertIsNone(ProfileClient('http://profiles.example','token',IDENT,Opener(safe)).alerts())
 
+    def test_bus_alert_does_not_drop_the_other_alerts(self):
+        body={'configured':True,'complete':True,'alerts':[{'kind':'smoke','title':'SMOKE ALARM','short':'SMOKE','dismissible':False},{'kind':'bus','title':'Bus is due','short':'Bus','dismissible':False}]}
+        self.assertEqual(ProfileClient('http://profiles.example','token',IDENT,Opener(body)).alerts(),body)
+
     def test_wrong_type_or_identity_rejected(self):
         for profile in (dict(PROFILE,kind='eink'),dict(PROFILE,id='b'*32),dict(PROFILE,width=True)):
             self.assertEqual(ProfileClient('http://profiles.example','token',IDENT,Opener(profile)).read()['state'],'invalid')

@@ -6,6 +6,7 @@ automatic (PlayStation feeds); the checklist is "ticked by you"."""
 import json, os, re
 import library as L
 import trophies
+import store
 
 NAME = "gta_vi"
 TITLES = ("grand theft auto vi", "gta vi", "gta 6", "grand theft auto 6")
@@ -52,11 +53,7 @@ def state_path(tc, player):
 
 
 def load_state(tc, player):
-    try:
-        with open(state_path(tc, player), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError):
-        s = {}
+    s = store.load(state_path(tc, player), {})
     if not isinstance(s, dict):
         s = {}
     for k in ("counts", "targets"):
@@ -67,11 +64,7 @@ def load_state(tc, player):
 
 def save_state(tc, player, s):
     p = state_path(tc, player)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, p)
+    store.save(p, s)
 
 
 def _int(v):

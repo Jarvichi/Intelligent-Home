@@ -1,10 +1,10 @@
 """Private history of outside-AI jobs (prompt, answer, tries, verdict) plus the owner's notes and flags.
-Stored only in this add-on's own data folder. Never exposed as entities, status or the usage lines.
-jobs.jsonl: one JSON record per line (a later line with the same id replaces the earlier one).
-notes.json: {id: {note, flagged, closed, updated}} written only from the admin ingress page."""
-import json, os, re, tempfile, threading, time
+Stored only in this add-on's own database (<data>/ih.db). Never exposed as entities, status or the usage lines.
+Table jobs: one JSON record per id (a later record with the same id replaces the earlier one).
+Table job_notes: {note, flagged, closed, updated} per id, written only from the admin ingress page."""
+import json, re, threading, time
+import aistore
 
-JOBS, NOTES = 'jobs.jsonl', 'notes.json'
 MAX_FIELD = 20000
 MAX_NOTE = 2000
 ID_RE = re.compile(r'^[A-Za-z0-9_.-]{1,64}$')
@@ -38,45 +38,31 @@ def clean(rec):
 
 class Store:
     def __init__(self, data='/data'):
-        self.jobs, self.notes = os.path.join(data, JOBS), os.path.join(data, NOTES)
+        self.data = data
+
+    def _db(self):
+        return aistore.get(self.data).db          # opened on first use
+
+    def _get(self, table, jid):
+        row = self._db().query('SELECT json FROM %s WHERE id=?' % table, (jid,))
+        return json.loads(row[0][0]) if row else None
 
     def _records(self):
-        recs = {}
-        try:
-            with open(self.jobs, encoding='utf-8') as f:
-                for line in f:
-                    try:
-                        r = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(r, dict) and r.get('id'):
-                        recs[r['id']] = r
-        except OSError:
-            pass
-        return recs
+        return {i: json.loads(j) for i, j in self._db().query('SELECT id, json FROM jobs')}
 
     def _notes(self):
-        try:
-            with open(self.notes, encoding='utf-8') as f:
-                d = json.load(f)
-            return d if isinstance(d, dict) else {}
-        except (OSError, ValueError):
-            return {}
-
-    def _save_notes(self, d):
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.notes) or '.')
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(d, f)
-        os.replace(tmp, self.notes)
+        return {i: json.loads(j) for i, j in self._db().query('SELECT id, json FROM job_notes')}
 
     def ingest(self, rec):
         r = clean(rec)
         if not r:
             return False
-        with _LOCK:
-            with open(self.jobs, 'a', encoding='utf-8') as f:
-                f.write(json.dumps(r) + '\n')
+        self._db().execute('INSERT OR REPLACE INTO jobs(id, json) VALUES(?, ?)', (r['id'], json.dumps(r)))
         return True
+
+    def add_note(self, jid, note):
+        """Store a note record only when the job has none yet."""
+        self._db().execute('INSERT OR IGNORE INTO job_notes(id, json) VALUES(?, ?)', (jid, json.dumps(note)))
 
     def list(self, flag=None, include_closed=True):
         """Summary rows only: never contains prompt, answer or note text."""
@@ -94,20 +80,18 @@ class Store:
         return rows
 
     def detail(self, jid):
-        r = self._records().get(jid)
+        r = self._get('jobs', jid)
         if not r:
             return None
-        n = self._notes().get(jid, {})
-        r = dict(r)
+        n = self._get('job_notes', jid) or {}
         r.update(note=n.get('note', ''), flagged=bool(n.get('flagged')), closed=bool(n.get('closed')), note_updated=n.get('updated', ''))
         return r
 
     def update(self, jid, note=None, flagged=None, closed=None):
-        if not ID_RE.match(str(jid)) or jid not in self._records():
+        if not ID_RE.match(str(jid)) or self._get('jobs', jid) is None:
             return False
-        with _LOCK:
-            d = self._notes()
-            n = d.get(jid, {})
+        with _LOCK, self._db().tx():                 # read-change-write in one transaction
+            n = self._get('job_notes', jid) or {}
             if note is not None:
                 n['note'] = _s(note, MAX_NOTE)
             if flagged is not None:
@@ -115,8 +99,7 @@ class Store:
             if closed is not None:
                 n['closed'] = bool(closed)
             n['updated'] = time.strftime('%Y-%m-%d %H:%M:%S')
-            d[jid] = n
-            self._save_notes(d)
+            self._db().execute('INSERT OR REPLACE INTO job_notes(id, json) VALUES(?, ?)', (jid, json.dumps(n)))
         return True
 
 
@@ -147,10 +130,7 @@ def import_audit(store, audit_lines, notes=None):
         if store.ingest(j):
             n += 1
     if notes and isinstance(notes, dict):
-        with _LOCK:
-            d = store._notes()
-            for jid, v in notes.items():
-                if jid in jobs and isinstance(v, dict) and jid not in d:
-                    d[jid] = {'note': _s(v.get('note'), MAX_NOTE), 'flagged': bool(v.get('flagged')), 'closed': bool(v.get('closed')), 'updated': _s(v.get('updated'), 30)}
-            store._save_notes(d)
+        for jid, v in notes.items():
+            if jid in jobs and isinstance(v, dict):
+                store.add_note(jid, {'note': _s(v.get('note'), MAX_NOTE), 'flagged': bool(v.get('flagged')), 'closed': bool(v.get('closed')), 'updated': _s(v.get('updated'), 30)})
     return n

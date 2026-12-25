@@ -447,6 +447,7 @@ class Assistant:
             if p['bot_token'] and p['user_id']:
                 self.discord[k] = Discord(p['bot_token'], opener, sleep)
         self.avatar_at = {}
+        seasonal_avatars.apply_defaults(self.cfg, self.discord)
         self.init_push()
         self.hearth = self.make_hearth()
         self.import_chat_memory()

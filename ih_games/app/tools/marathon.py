@@ -3,6 +3,7 @@ Only verified data source is the PSN trophy list. There is no quest/contract tra
 Locked trophy names are never shown (spoilers). Never touches Bungie account linking."""
 import json, os
 import library as L
+import store
 
 NAME = "marathon"
 TITLES = ("marathon",)
@@ -19,10 +20,7 @@ def _path(tc, player):
 
 
 def _load(tc, player):
-    try:
-        return json.load(open(_path(tc, player)))
-    except (OSError, ValueError):
-        return None
+    return store.load(_path(tc, player))
 
 
 def _total(ts):
@@ -52,9 +50,7 @@ def fetch(tc, player):
     t = hit[0]
     data = {"earned": _total(getattr(t, "earned_trophies", None)), "total": _total(getattr(t, "defined_trophies", None)),
             "checked_at": tc.now().isoformat(timespec="seconds")}
-    tmp = _path(tc, player) + ".tmp"
-    json.dump(data, open(tmp, "w"))
-    os.replace(tmp, _path(tc, player))
+    store.save(_path(tc, player), data)
     return summary(tc, player)
 
 

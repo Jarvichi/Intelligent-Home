@@ -3,8 +3,9 @@ import glob, hashlib, hmac, json, os, re, shutil, time, urllib.request, urllib.p
 from datetime import date, datetime, timedelta, timezone
 import clashes, recipeadmin, brainpub, threading
 from ihlib.ha import HA   # shared library: shipped as app/ihlib
+from ihlib import log as ihlog
 
-VERSION = '0.10.0'
+VERSION = '0.14.2'
 SLUG_RE = re.compile(r'^[a-z0-9-]{1,60}$')
 
 
@@ -67,6 +68,12 @@ def load_options(path):
     }
 
 
+def secrets_of(opts):
+    """Every value that must never reach a log line. The publish webhook address works like a password, so it counts too."""
+    cook = opts.get('cook') or {}
+    return ihlog.secret_values(opts) + ihlog.secret_values(cook) + [v for v in (opts.get('publish_webhook_url'),) if v]
+
+
 def cook_config(o):
     """Cook-control settings (all ids come from options; nothing is built in). cook_mode: off | dry (default) | live."""
     s = lambda k, d='': str(o.get(k) or d).strip()
@@ -88,6 +95,7 @@ class Store:
         self.opts.setdefault('cook', cook_config({}))
         self.opts.setdefault('publish_webhook_url', ''); self.opts.setdefault('publish_live', False); self.opts.setdefault('brain_url', ''); self.opts.setdefault('brain_token', '')
         self.log = log or (lambda *a: None)
+        self.secrets = secrets_of(opts)
         self.clock, self.opener = clock, opener or urllib.request.urlopen
         self.rdir = os.path.join(data, 'recipes')
         self.started = clock()
@@ -111,6 +119,7 @@ class Store:
             from factsclient import FactsClient
             kw['facts'] = FactsClient(self.opts['facts_url'], self.opts['facts_key'], 'cooking', self.opener)
         self.engine = cookengine.Engine(c, os.path.join(self.data, 'cook'), ha=ha, discord=discord, **kw)
+        self.engine.secrets = self.secrets
         return self.engine
 
     def make_fresh_publisher(self, facts=None):
@@ -186,7 +195,8 @@ class Store:
                     previous[path] = state
                 except brainpub.NoteConflict:
                     conflicts += 1
-                except Exception:
+                except Exception as e:
+                    ihlog.report(self.log, 'publish brain', e, secrets=self.secrets)
                     # Stop after an unavailable/refused service instead of waiting once per note.
                     failed += len(notes) - sent - unchanged - conflicts
                     break
@@ -219,7 +229,7 @@ class Store:
                 with self.opener(req, timeout=20) as r: code = getattr(r, 'status', 200)
                 self.log('publish: sent %d files to the webhook (HTTP %s)' % (len(files), code)); res['www'] = len(www)
             except Exception as e:
-                self.log('publish failed: ' + type(e).__name__); res['ok'] = False; res['why'] = type(e).__name__
+                ihlog.report(self.log, 'publish', e, secrets=self.secrets); res['ok'] = False; res['why'] = type(e).__name__
         res['files'] = res['notes'] + res['www']
         return res
 
@@ -246,7 +256,7 @@ class Store:
                 json.dump(cur, open(tmp, 'w'), indent=1, ensure_ascii=False); os.replace(tmp, dst)
                 self.log('recipe oven fields added: ' + os.path.basename(dst))
         except Exception as e:
-            self.log('recipe oven migration skipped %s: %s' % (os.path.basename(dst), type(e).__name__))
+            ihlog.report(self.log, 'recipe oven migration ' + os.path.basename(dst), e, secrets=self.secrets)
 
     # --- safety
     def stopped(self):
@@ -334,6 +344,7 @@ class Store:
                 out[e] = self.ha('/api/calendars/%s?%s' % (e, q))
             except Exception as ex:
                 errors.append('%s: %s' % (e, type(ex).__name__))   # never the url or token
+                ihlog.report(self.log, 'calendar read ' + e, ex, secrets=self.secrets)
         return out, errors
 
     def clashes(self, days, today, events=None, plan=None):

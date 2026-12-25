@@ -7,6 +7,7 @@ from urllib.parse import urlparse, parse_qs
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
+from ihlib import log as ihlog
 import cooking, recipeadmin, staples, usual_week, display_menu, shoppingaction
 
 PORT = int(os.environ.get('IHC_PORT', '8809'))
@@ -148,6 +149,7 @@ def make_handler(st, ingress=False, ingress_ips=SUPERVISOR_IPS):
             try:
                 code, obj = ingress_api(st, method, p[4:], body)
             except Exception as ex:
+                ihlog.report(st.log, 'page request', ex, secrets=st.secrets)
                 self._why = type(ex).__name__; return self._send(500, {'error': 'failed'})
             self._why = 'rejected' if code >= 400 else '-'
             self._send(code, obj)
@@ -189,6 +191,7 @@ def make_handler(st, ingress=False, ingress_ips=SUPERVISOR_IPS):
                 self._why = 'bad_parameter'
                 return self._send(400, {'ok': False, 'why': 'bad parameter'})
             except Exception as ex:
+                ihlog.report(st.log, 'API request', ex, secrets=st.secrets)
                 self._why = type(ex).__name__
                 return self._send(500, {'ok': False, 'why': type(ex).__name__})
 
@@ -312,12 +315,13 @@ def main():
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     opts = cooking.load_options(os.environ.get('IHA_OPTIONS', '/data/options.json'))
     st = cooking.Store(os.environ.get('IHA_DATA', '/data'), os.path.join(HERE, 'seed_recipes'), opts, log=lg.info)
+    ihlog.startup(lg.info, 'ih_cooking', cooking.VERSION, secrets=st.secrets, data=st.data, cook_mode=opts['cook']['mode'])
     en = st.make_engine()
     st.make_fresh_publisher().start()   # fact cooking/fresh_dates for the shop checklist; does nothing when the facts options are empty
     import weeklypost
     weeklypost.ClashPoster(st).start(); weeklypost.PlanPublisher(st).start()   # both do nothing unless their options are set
     ok, why = en.guard(force=True)
-    lg.info('ih_cooking %s starting: %d recipes; token %s; ha token %s; cook_mode=%s live=%s (%s); discord %s', cooking.VERSION, len(st.recipes()),
+    lg.info('ih_cooking %s ready: %d recipes; token %s; ha token %s; cook_mode=%s live=%s (%s); discord %s', cooking.VERSION, len(st.recipes()),
             'set' if opts['api_token'] else 'NOT set (all requests refused)', 'set' if opts['ha_token'] else 'not set', opts['cook']['mode'], ok, why,
             'token set' if opts['cook']['discord_token'] else 'token not set')
     ing = ThreadingHTTPServer(('0.0.0.0', INGRESS_PORT), make_handler(st, ingress=True))

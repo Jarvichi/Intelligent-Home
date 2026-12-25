@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+- Stored state (the open "Which list?" question and the checklists) moved to `/data/ih.db` (SQLite). Only changed rows are written, not the whole file.
+- The first start imports `state.json` and moves it to `/data/trash` (deleted after 30 days). A snapshot is kept in `/data/backup` (at start and at 04:00, 3 kept).
+- `/status` has a new `db` block.
+
 ## [0.5.8] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

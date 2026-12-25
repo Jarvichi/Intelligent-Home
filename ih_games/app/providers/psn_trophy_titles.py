@@ -10,6 +10,7 @@ import os
 
 import data_client
 from providers.psn_trophy_names import _atomic_write, _trophy_user, _value
+import store
 
 NAME = "psn_trophy_titles"
 PSN_TITLES_REFRESH_S = 20 * 60    # a full list is one API call; short so the tile counts and new-trophy events do not lag the trophy list
@@ -68,11 +69,7 @@ def run(ctx, player):
     pkey = player["key"]
     state_path = os.path.join(ctx.data_dir, f"state_{NAME}_{pkey}.json")
     feed_path = os.path.join(ctx.data_dir, "feeds", f"{NAME}_{pkey}.json")
-    try:
-        with open(state_path) as fh:
-            state = json.load(fh)
-    except (OSError, ValueError):
-        state = {}
+    state = store.load(state_path, {})
     now = datetime.datetime.now().astimezone()
     if not _due(state, now):
         return

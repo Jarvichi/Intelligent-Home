@@ -15,14 +15,13 @@ import wall_card
 def config():
     return {'rules_text':{'k_day':{'e':'sensor.example_day','b':"return 'Mon';"},'k_date':{'e':None,'b':"return '1 Jan';"}},
             'rules_class':{'k_head':{'e':'sun.sun','b':"return 'head';"}},
-            'todo_js':'var TS=[],MG=[],MGK=[],BR=[],TL="";','urgent_js':'var U=[];',
             'people':[{'name':'Sam','entity':'switch.example_home'}],'rooms':['Hall','Study'],
             'actions':{'warning_dismissed':'input_text.example_warning','msg_prefix':'input_text.example_msg_','dishwasher':'input_boolean.example_dish','wheel':'input_text.example_wheel'}}
 
 class Tests(unittest.TestCase):
     def test_build_fills_every_marker(self):
         js=wall_card.build(config(),'v1')
-        for marker in ('__RULES__','__CLASSES__','__TODO__','__URGENT__','__PEOPLE__','__ACTIONS__','__ROOMS__','__BUILD__'):self.assertNotIn(marker,js)
+        for marker in ('__RULES__','__CLASSES__','__SLUG__','__PEOPLE__','__ACTIONS__','__ROOMS__','__BUILD__'):self.assertNotIn(marker,js)
         self.assertIn('"switch.example_home"',js);self.assertIn('ACT.dishwasher',js);self.assertIn('Build: v1',js)
 
     def test_template_has_no_house_ids(self):
@@ -45,11 +44,18 @@ class Tests(unittest.TestCase):
         c=config();c['rooms']=['x']*11;bad.append(c)
         c=config();c['rooms']=[3];bad.append(c)
         c=config();c['actions']['dishwasher']='nope';bad.append(c)
-        c=config();c['todo_js']=5;bad.append(c)
         for c in bad:
             self.assertFalse(wall_card.validate(c))
             with self.assertRaises(ValueError):wall_card.build(c,'x')
         self.assertFalse(wall_card.validate([]))
+
+    def test_old_script_keys_are_accepted_and_ignored(self):
+        c=config();c['todo_js']='var OLD_TODO=1;';c['urgent_js']='var OLD_URGENT=1;'
+        self.assertTrue(wall_card.validate(c));js=wall_card.build(c,'x')
+        self.assertNotIn('OLD_TODO',js);self.assertNotIn('OLD_URGENT',js)
+
+    def test_slug_is_filled_in(self):
+        self.assertIn('var SLUG = "abc_ih_display_wall";',wall_card.build(config(),'x','abc_ih_display_wall'))
 
     def test_missing_lists_unfilled_rules(self):
         m=wall_card.missing(config());self.assertIn('k_alarm_v',m);self.assertNotIn('k_day',m);self.assertNotIn('k_head',m)

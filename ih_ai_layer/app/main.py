@@ -1,5 +1,5 @@
 """Intelligent Home - AI Layer (ih_ai_layer): HTTP front for ailayer.Layer. Not connected to Discord or any chat."""
-import json, logging, os, sys, urllib.parse
+import json, logging, os, sys, threading, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -120,6 +120,7 @@ def main():
             'on' if opts['api_token'] else 'OFF (no api_token: everything refused)', 'on' if opts['register_key'] else 'OFF (no register_key)', 'ON' if opts['log_payloads'] else 'off')
     for n, p in sorted(layer.providers.items()):
         lg.info('provider %s %s: %s; model %s; cap %d/day', n, p.VERSION, 'configured' if p.configured() else 'NOT configured (no key)', p.opts['model'] if p.HAS_MODELS else '-', p.opts['daily_cap'])
+    threading.Thread(target=layer.store.upkeep_forever, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(layer)).serve_forever()
 
 

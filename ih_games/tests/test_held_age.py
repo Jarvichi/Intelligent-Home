@@ -1,6 +1,7 @@
 """Late cut-off for finished sessions and age wording on held reports. No network."""
 import datetime, json, os, shutil, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(__file__))
+import store as STORE
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 import orchestrator as o
 from test_orchestrator_trophy_name import Ctx
@@ -29,8 +30,7 @@ class T1(unittest.TestCase):
         shutil.rmtree(self.d)
 
     def go(self, events, now, extra=None, player=None):
-        with open(os.path.join(self.d, "feeds", "psn_p.json"), "w") as f:
-            json.dump({"current": {}, "events": events}, f)
+        STORE.save(os.path.join(self.d, "feeds", "psn_p.json"), {"current": {}, "events": events})
         pl = {"key": "p", "speaker": "bot", "psn_online_id": "X"}
         pl.update(player or {})
         opts = {"timezone": "UTC", "assistant_url": "http://a", "assistant_token": "t",

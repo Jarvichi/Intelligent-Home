@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.12.0] - 2026-12-25
+- Stored state moved from separate files in `/data` to one database, `/data/ih.db`: journal, channel cursors, message ownership, reaction watches, bus answers and replay memory, created channels and admin quotas, open approvals, inbox positions and the admin audit (now kept 365 days). The old files are imported once and moved to `/data/trash` (deleted after 30 days). Tokens and options stay out of the database.
+- A snapshot with a restore check is taken at the first start and every night at 04:00 (3 kept in `/data/backup`). `/status` has a `db` block.
+- If the database is unusable, messages keep flowing through `/data/degraded/ih.db`; channel admin and approvals are off until it is restored.
+
 ## [0.11.9] - 2026-12-24
 - Fix: a reaction already passed to a module is no longer passed on again after the add-on restarts while the reaction watch is still running (up to an hour). The `VERSION` constant (it said 0.11.3) now matches the add-on version.
 
