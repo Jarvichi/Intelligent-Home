@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""ih_discord_ai_bot 0.2.0: answers Discord messages with the AI layer, as a signed bus MODULE of the ih_discord transport.
+"""ih_discord_ai_bot 0.3.0: answers Discord messages with the AI layer, as a signed bus MODULE of the ih_discord transport.
 The AI layer knows nothing about Discord. This module takes a message from a granted channel key, sends its text to the AI layer HTTP API
 (POST /request, bearer api_token) and posts the answer back with a `post` op (reply to the message). It holds no Discord token, no channel number
 and no AI key. Every detail (channel keys, allowed user ids, URL, token) comes from the add-on options, none from code.
-Rules: only users in `allowed_user_ids` get an answer (empty = nobody); one answer per message (message ids remembered on disk, ack-before-act);
+Rules: only users in `allowed_user_ids` get an answer (empty = nobody); one answer per message (message ids remembered in /data/ih.db, see botstore.py, ack-before-act);
 a global rate limit (`rate_per_min`); bot messages and this module's own posts are ignored; /data/STOP ignores everything; /data/STOP_LIVE forces dry.
 If the AI layer is in shadow, down, refused the token or gave no answer, ONE short plain error is posted (never silence).
 Message text and answers are never written to the log or /status.
@@ -15,8 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bus_client
+import botstore
 
-VERSION = '0.2.4'
+VERSION = '0.3.0'
 MAX_LIST_ITEMS = 20
 DATA = os.environ.get('IHB_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
@@ -206,6 +207,7 @@ class Module:
         self.in_count = self.answered = self.errors_posted = self.ignored = self.rate_limited = self.out_failed = self.busy = 0
         self.last_in = None
         self.ignored_why = collections.Counter()
+        self.store = botstore.BotStore(self.data, SEEN_MAX, REACT_MAX, log=self.lg.info)
         self.seen = collections.OrderedDict()   # message ids already taken (one answer per message), persisted
         self.own = collections.OrderedDict()    # ids of this module's own posts
         self.times = collections.deque()        # accepted-question times, for the rate limit
@@ -228,58 +230,32 @@ class Module:
             self.client.dry = d
         return d
 
-    # ---- one answer per message: remembered on disk ----
-    def seen_path(self):
-        return os.path.join(self.data, 'seen.json')
-
+    # ---- one answer per message: remembered in the database ----
     def load_seen(self):
-        try:
-            with open(self.seen_path()) as fh:
-                for m in json.load(fh):
-                    self.seen[str(m)] = True
-        except (OSError, ValueError, TypeError):
-            pass
+        for mid in self.store.seen():
+            self.seen[mid] = True
 
     def remember(self, mid):
         self.seen[mid] = True
         while len(self.seen) > SEEN_MAX:
             self.seen.popitem(last=False)
-        try:
-            tmp = self.seen_path() + '.tmp'
-            with open(tmp, 'w') as fh:
-                json.dump(list(self.seen), fh)
-            os.replace(tmp, self.seen_path())
-        except OSError:
-            self.lg.info('seen list not saved')
+        self.store.add_seen(mid)
 
-    # ---- thumbs up / down on answers: answer message id -> AI layer request id (ids only, bounded, on disk) ----
-    def reacted_path(self):
-        return os.path.join(self.data, 'reacted.json')
-
+    # ---- thumbs up / down on answers: answer message id -> AI layer request id (ids only, bounded, in the database) ----
     def load_reacted(self):
-        try:
-            with open(self.reacted_path()) as fh:
-                for k, v in json.load(fh).items():
-                    if isinstance(v, dict) and isinstance(v.get('rid'), str):
-                        self.reacted[str(k)] = {'rid': v['rid'], 'users': [str(u) for u in v.get('users', [])][:50]}
-        except (OSError, ValueError, TypeError, AttributeError):
-            pass
+        for mid, rid, users in self.store.reacted():
+            self.reacted[mid] = {'rid': rid, 'users': users}
 
-    def save_reacted(self):
-        try:
-            tmp = self.reacted_path() + '.tmp'
-            with open(tmp, 'w') as fh:
-                json.dump(self.reacted, fh)
-            os.replace(tmp, self.reacted_path())
-        except OSError:
-            self.lg.info('reaction list not saved')
+    def save_reacted(self, mid):
+        e = self.reacted[mid]
+        self.store.put_reacted(mid, e['rid'], e['users'])
 
     def track_answer(self, ck, did, rid):
         """A real answer was posted as message `did`: remember its request id and ask the transport to watch it for thumbs up / down."""
         self.reacted[str(did)] = {'rid': rid, 'users': []}
         while len(self.reacted) > REACT_MAX:
             self.reacted.popitem(last=False)
-        self.save_reacted()
+        self.save_reacted(str(did))
         r = self.client.watch(ck, str(did), [UP, DOWN], ttl_s=REACT_TTL_S)
         if r is None or not r.get('ok'):
             self.lg.info('watch not available (%s): no thumbs feedback', (r or {}).get('code', 'no reply'))
@@ -297,7 +273,7 @@ class Module:
                 self.lg.info('[DRY] would send %s feedback', 'positive' if em == UP else 'negative')
                 return
             e['users'].append(uid)
-            self.save_reacted()
+            self.save_reacted(mid)
             rid = e['rid']
         ok = send_feedback(self.opts, rid, 1 if em == UP else -1, opener=self.opener)
         with self.lock:
@@ -371,6 +347,9 @@ class Module:
             age = d.get('age_s')
             if isinstance(age, (int, float)) and age > self.opts['max_age_s']:
                 return self._ignore('stale')
+            # the list of answered messages is lost or unreadable: anything sent before this start may already have an answer
+            if self.store.history_unknown and isinstance(age, (int, float)) and age > self.clock() - self.started:
+                return self._ignore('history_unknown')
             text = str(d.get('content') or '').strip()
             pre = self.opts['trigger_prefix']
             if pre and text.lower().startswith(pre.lower()):
@@ -503,6 +482,7 @@ class Module:
                            'ignored_by': dict(self.ignored_why), 'rate_limited': self.rate_limited, 'busy': self.busy, 'out_failed': self.out_failed,
                            'rejected': sum((self.client.rejected if self.client else {}).values()),
                            'tracked_answers': len(self.reacted), 'feedback_sent': self.feedback_sent, 'feedback_failed': self.feedback_failed},
+                'db': self.store.status(),
                 'last_in_s': None if self.last_in is None else int(now - self.last_in),
                 'would_total': self.ring.would, 'last_would': list(self.ring.would_lines)[-10:]}
 
@@ -574,6 +554,7 @@ def main():
             time.sleep(5)
     threading.Thread(target=pusher, daemon=True).start()
     threading.Thread(target=ticker, daemon=True).start()
+    threading.Thread(target=mod.store.upkeep_forever, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(mod)).serve_forever()
 
 

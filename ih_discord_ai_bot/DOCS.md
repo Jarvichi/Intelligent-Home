@@ -67,6 +67,7 @@ The text of messages from allow-listed users on the chosen channels is passed to
 - Global rate limit `rate_per_min`; extra questions are ignored (counted on `/status`).
 - Ignores bot messages and its own posts. Ignores messages older than `max_age_s`.
 - If the AI layer is in shadow, down, refused the token, or has no agent, it posts ONE short plain error. It is never silent.
+- Stored state is in `/data/ih.db`; snapshots are in `/data/backup`. `/status` `db` shows `degraded`, `restore_check` and `import_errors`. If `degraded` is true, stop the add-on and restore a snapshot to `/data/ih.db`. An older add-on version does not read the database: after a downgrade, messages older than `max_age_s` are still ignored.
 - Kill switch: create the file `/data/STOP` to ignore every message. `/data/STOP_LIVE` forces shadow (nothing posted) at once.
 - Message text and answers are never written to the log or `/status`.
 
@@ -88,7 +89,7 @@ messages that start with it and strips it before asking.
 
 ### Thumbs up / down (optional)
 
-If the transport row allows the **`watch`** operation, the bot asks the transport to watch every answer it posts for a thumbs-up or thumbs-down from an allowed user (`allowed_user_ids`). A vote goes to the AI layer `/feedback` (+1 or -1) for the AI that wrote the answer; this changes which AI is preferred next time. One vote per user and message; removing a reaction does nothing. Limits: the transport watches a message for one hour at most, so later reactions are ignored; the AI layer remembers the last 500 requests in memory only, so after it restarts old answers get no feedback. The bot keeps only message id and request id (last 500) in `/data/reacted.json`. Nothing is tracked in shadow mode. Without `watch` in the `ops` list the bot logs "watch not available" and works as before. `/status` counts: `tracked_answers`, `feedback_sent`, `feedback_failed`.
+If the transport row allows the **`watch`** operation, the bot asks the transport to watch every answer it posts for a thumbs-up or thumbs-down from an allowed user (`allowed_user_ids`). A vote goes to the AI layer `/feedback` (+1 or -1) for the AI that wrote the answer; this changes which AI is preferred next time. One vote per user and message; removing a reaction does nothing. Limits: the transport watches a message for one hour at most, so later reactions are ignored; the AI layer remembers the last 500 requests in memory only, so after it restarts old answers get no feedback. The bot keeps only message id and request id (last 500) in `/data/ih.db`. Nothing is tracked in shadow mode. Without `watch` in the `ops` list the bot logs "watch not available" and works as before. `/status` counts: `tracked_answers`, `feedback_sent`, `feedback_failed`.
 
 ### Untested
 

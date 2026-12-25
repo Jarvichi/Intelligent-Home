@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-25
+- Stored state moved to `/data/ih.db` (SQLite): the answered message ids and the answers watched for thumbs up / down. Only the changed row is written, not the whole file. (task #765)
+- The first start imports `seen.json` and `reacted.json` and moves them to `/data/trash` (deleted after 30 days). A snapshot is kept in `/data/backup` (at start and at 04:00, 3 kept).
+- If the database or `seen.json` cannot be read, messages sent before the start are not answered, so nothing is answered twice.
+- `/status` has a new `db` block.
+
 ## [0.2.16] - 2026-12-07
 - Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
 
