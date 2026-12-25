@@ -33,6 +33,31 @@ class Parse(unittest.TestCase):
         self.assertEqual(sa.parse_seasons(['Christmas=a.png', 'bad', 'X=../b.png']), {'Christmas': 'a.png'})
 
 
+class Defaults(unittest.TestCase):
+    def test_bundled_personas_need_no_options(self):
+        cfg = {k: {'live': True} for k in ('clara', 'rob', 'claire', 'hearth', 'hearth_a', 'hearth_b', 'other')}
+        sa.apply_defaults(cfg, set(cfg) - {'hearth'})   # 'hearth' itself has no bot
+        self.assertEqual(sa.wanted(cfg['clara']['avatar_normal'], cfg['clara']['avatar_seasons'], ''), 'clara-portrait.jpg')
+        self.assertEqual(cfg['rob']['avatar_normal'], 'none')
+        self.assertEqual(cfg['claire']['avatar_seasons'], {'Christmas': 'claire-xmas.png'})
+        self.assertEqual(cfg['hearth_a']['avatar_normal'], 'hearth.jpg')
+        for k in ('hearth', 'hearth_b', 'other'):
+            self.assertNotIn('avatar_normal', cfg[k])
+
+    def test_options_win(self):
+        cfg = {'clara': {'live': True, 'avatar_normal': 'mine.jpg'}, 'hearth_a': {'live': True},
+               'hearth_b': {'live': True, 'avatar_seasons': {'Christmas': 'x.png'}}}
+        sa.apply_defaults(cfg, set(cfg))
+        self.assertEqual(cfg['clara'], {'live': True, 'avatar_normal': 'mine.jpg'})
+        self.assertEqual(cfg['hearth_a'], {'live': True})
+
+    def test_bundled_files_exist(self):
+        d = os.path.join(os.path.dirname(__file__), '..', 'app', 'avatars')
+        for pair in sa.DEFAULTS.values():
+            for f in pair:
+                self.assertTrue(f == sa.CLEAR or os.path.getsize(os.path.join(d, f)) <= 1024 * 1024, f)
+
+
 class Tick(unittest.TestCase):
     def make(self, when, **extra):
         self.t = [when.timestamp()]

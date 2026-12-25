@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.76.2] - 2026-12-25
+- Seasonal profile pictures (task 739) now work with no configuration. The clara, rob, claire and hearth personas use the bundled pictures when `avatar_normal` and `avatar_seasons` are both unset (the hearth_* personas share one bot, so only one of them sets it). Before this, unset options meant nothing changed. Options set by hand still win; `seasonal_avatars: false` still turns it off.
+
 ## [0.76.1] - 2026-12-25
 - Clara's screen can show her journal when it is swiped (task 760, her own wish). New `GET /screen/journal?n=<0..50>` answers plain text (kind, day, then the entry, cut to 600 characters) for Clara's own journal only, newest first. It takes its own token, the new option `screen_token`, which opens nothing else; empty = refused. The text goes straight to the screen and is not stored in Home Assistant. Tested with a fake database (newest, older, empty, long, database down).
 
