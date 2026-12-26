@@ -159,5 +159,6 @@
   }
   $('bc-find').addEventListener('click', function () { barcode(false); });
   $('bc-add').addEventListener('click', function () { barcode(true); });
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') load(); });
   load();
 }());

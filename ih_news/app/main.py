@@ -16,7 +16,7 @@ UI_PORT = int(os.environ.get('IHN_UI_PORT', '8861'))
 INGRESS_PEER = '172.30.32.2'
 UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css',
-          '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css', '/ui.json': 'ui.json'}
+          '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css', '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css', '/ui.json': 'ui.json'}
 MAX_BODY = 16384
 IMAGE_PATH_PARTS = 2
 

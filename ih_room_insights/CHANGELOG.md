@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.3] - 2026-12-26
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.6.2] - 2026-12-24
 
 - "Valve warm, room cold": one cold stretch is now one event. It was logged again on every check, so the count kept rising; existing overlapping copies still inside the history window are merged.

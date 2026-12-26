@@ -8,7 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js',
-          '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
+          '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css',
+          '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys of the engine result are ever sent. Options are never included.
 ROOM_KEYS = ('room', 'current', 'target', 'min_per_deg', 'runs', 'minutes_to_target', 'frozen', 'frozen_why')

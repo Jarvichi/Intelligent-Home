@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.2] - 2026-12-26
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.3.1] - 2026-12-24
 - Fix: the guest clean-up aged files by their modification date, so a freshly copied old photo or document was deleted within 15 minutes. Age and size-cap order now use the time the file arrived on the share (change time). Files already there are aged from their last change on the share.
 

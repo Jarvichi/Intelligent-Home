@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.2] - 2026-12-26
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.8.1] - 2026-12-24
 - An AI layer answer "No agent is available for capability 'vision'" was read as a spend cap ("cap" is inside "capability"), which stopped all AI calls for the rest of the day with no warning message. Cap words now match whole words only, so this error is retried and reported like any other failed check.
 

@@ -108,6 +108,7 @@
   }
 
   $('check').addEventListener('click', refresh);
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') refresh(); });
   refresh();
   setInterval(refresh, 30000);
 })();

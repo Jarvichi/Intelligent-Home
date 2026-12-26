@@ -45,5 +45,6 @@
   }
   $('weekly-date').addEventListener('change', function () { load($('weekly-date').value); });
   $('sections').addEventListener('change', function (e) { if (e.target === $('sections') && $('sections').value === 'weekly') load($('weekly-date').value); });
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') load($('weekly-date').value); });
   load();
 })();

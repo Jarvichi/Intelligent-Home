@@ -40,7 +40,7 @@ import effect_test
 import seed as SEED
 from store import Store
 
-VERSION = '0.1.18'
+VERSION = '0.1.19'
 DATA = os.environ.get('IHE_DATA', '/data')
 PORT = int(os.environ.get('IHE_PORT', '8819'))
 UI_PORT = int(os.environ.get('IHE_UI_PORT', '8825'))
@@ -49,7 +49,7 @@ MAX_BODY = 65536
 HTTP = {'bad': 400, 'missing': 404, 'conflict': 409, 'forbidden': 403}
 UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
-          '/ih-patterns.css': 'ih-patterns.css'}
+          '/ih-patterns.css': 'ih-patterns.css', '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css'}
 EVENT = r'/events/([a-z][a-z0-9_]{1,19})'
 ROUTES = [('GET', r'/events', 'list'), ('POST', r'/events', 'create'), ('GET', EVENT, 'get'), ('POST', EVENT, 'update'), ('POST', EVENT + '/delete', 'delete'),
           ('GET', EVENT + '/readiness', 'readiness'),

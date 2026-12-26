@@ -3,7 +3,7 @@ import json, time, threading
 from datetime import datetime, timezone, timedelta
 import feed as F, imaging as I, article as A, datahub
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 ARTICLES_PER_POLL = 10
 ARTICLE_TRIES = 3
 ARTICLE_DELAY = 0.5
