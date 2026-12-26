@@ -483,7 +483,8 @@ class ExtraTools:
                                if f.lower().endswith(('.png', '.jpg', '.jpeg')) and avatar_art.made_by(f) in ('', key))
             except OSError:
                 files = []
-            return ('approved pictures: ' + ', '.join(files) if files else 'there are no approved pictures, so keep the one you have or describe a new one'), False
+            saved = 'saved pictures: ' + ', '.join(files) if files else 'there are no saved pictures'
+            return saved + '. You can also have a NEW one made, free to ask for: call set_picture with describe = what it should show.', False
         source = self.app.picture_source(key)
         if not source:
             return 'refused: only when your person asks for it in your chat, or during a private prompt', True

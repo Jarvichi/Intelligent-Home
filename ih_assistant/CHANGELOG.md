@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.78.1] - 2026-12-26
+- Fix: asking `set_picture` what there is listed only the saved files, so a persona did not realise it can describe a new picture. The answer now says so.
+- New bundled picture `clara-festive.png`: the everyday portrait with a drawn Santa hat.
+
 ## [0.78.0] - 2026-12-26
 - A persona can have a new profile picture made (task 776): `set_picture` takes `describe`. It works (also for a saved picture) when the persona's own person asks in ordinary chat, and during a private prompt; hand-overs, other assistants, forwarded messages, attachments, spoken lines and turns that read outside content do not count. The picture comes from the AI Layer (`POST /image`, needs ih_ai_layer 0.18.0 and the `ai_layer_url` / `ai_layer_token` options), is saved in `/data/avatars` and set on Discord. At most 3 made per persona per day, 2 picture changes an hour; private prompts keep their monthly limit. The description goes to a public service.
 - Seasons: a persona with private prompts is now told that a season started or ended and decides itself, instead of the picture being swapped. New option `seasonal_avatar_auto_swap` (default false) keeps the old swap; personas that cannot be asked (Hearth, `autonomy_level` 0) are still swapped.

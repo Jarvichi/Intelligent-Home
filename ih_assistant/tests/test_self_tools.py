@@ -67,7 +67,9 @@ class SelfToolTests(unittest.TestCase):
             old = os.environ.get('IHP_AVATARS')
             os.environ['IHP_AVATARS'] = d
             try:
-                self.assertEqual(box().t_set_picture('clara', {}), ('approved pictures: a.png', False))
+                out = box().t_set_picture('clara', {})
+                self.assertEqual((out[0].split('. ')[0], out[1]), ('saved pictures: a.png', False))
+                self.assertIn('describe', out[0])
             finally:
                 os.environ.pop('IHP_AVATARS') if old is None else os.environ.__setitem__('IHP_AVATARS', old)
 
