@@ -56,12 +56,12 @@ def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, ta
                         value=json.loads(self.rfile.read(n)); dashgen.save(value)
                         return self.reply(200,{'ok':True,'views':dashboard_gen.paths(value)})
                     except (OSError,ValueError,TypeError,UnicodeError): return self.reply(400,{'error':'Invalid dashboard config.'})
-                if method=='GET' and path in ('/dashgen/status','/dashgen/preview'):
+                if method=='GET' and path in ('/dashgen/status','/dashgen/preview','/dashgen/assets'):
                     value=dashgen.read()
                     if value is None: return self.reply(404,{'error':'No dashboard config imported.'})
                     if path.endswith('status'): return self.reply(200,{'ok':True,'views':dashboard_gen.paths(value)})
                     name=(parse_qs(urlparse(self.path).query).get('name') or [''])[0]
-                    try: return self.reply(200,dashboard_gen.build(value,name))
+                    try: return self.reply(200,(dashboard_gen.assets if path.endswith('assets') else dashboard_gen.build)(value,name))
                     except ValueError: return self.reply(404,{'error':'Unknown generator.'})
                 return self.reply(404,{'error':'Not found.'})
             body=None

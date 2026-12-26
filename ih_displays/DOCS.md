@@ -45,3 +45,9 @@ The optional `alerts_enabled` feed reads configured smoke, carbon-monoxide, robo
 ## Dashboard generators
 
 The admin page can build dashboard views from a config you import (Config JSON box). Shape: `{"generators": {"<name>": {...}}}` with names `assets`, `family`, `spend`, `share`, `static_view`, `recipes`, `meal_plan`. Each has `title`, `path`, `icon` plus its own entities (for example `low_entity`, `high_entity`); `static_view` takes `{"view": {...}}`. The config is stored in the add-on's private data folder, not in the repository. Preview shows the generated view JSON. This version only builds and previews; it does not save to Home Assistant.
+
+Panel generators (`zigbee_panel`, `heat_panel`, `energy_panel`) draw a floorplan-card view. Their SVG and CSS files are returned by `api/dashgen/assets?name=<generator>`; place them under `asset_base` yourself. `base_css` holds your shared colour variables and text rules.
+
+- `heat_panel`: `title`, `path`, `icon`, `asset_base`, `thermostat`, `boiler`, `boiler_today`, `schedule`, `rooms`. A room is `{"name", "climates": [...], "target": "<entity>" or "self"}` or `{"name", "sensor", "climate"}`. Optional: `boiler_label`, `default_schedule`.
+- `energy_panel`: `title`, `path`, `icon`, `asset_base`, `electricity` (`rate`, `demand`, `cost`, `consumption`), `rates` (`current_day`, `next_day`), `gas` (`cost`, `consumption`), `month_cost`. Optional: `saving_sessions` (`calendar`, `event`), `price_bands` (default `[15, 28]`, pence).
+- Both: optional `version`, `css_version`, `file_name`, `base_css`, `max_columns`.

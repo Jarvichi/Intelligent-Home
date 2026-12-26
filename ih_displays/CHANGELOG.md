@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.0] - 2026-12-26
+- Dashboard generators `heat_panel` (boiler, observed schedule, room tiles) and `energy_panel` (price now, today's use, next 24 hours of prices). All entity ids and room names come from the admin-imported config.
+- New read-only admin route `api/dashgen/assets?name=` returns the SVG and CSS text for the panel generators.
+- The admin preview list now includes every generator.
+- Build only: no deploy, no files written, no calls to Home Assistant. Tests added.
+
 ## [0.17.0] - 2026-12-25
 - Dashboard generator `zigbee_panel`: the Zigbee network summary panel (device count, signal distribution bar, live "offline now" list, weakest links) drawn as a floorplan-card SVG with its stylesheet and rules. The device list (name, entity, signal class, relay flag, link quality) comes from the admin-imported config, so no entity id or room is in the code. `zigbee_panel_assets()` returns the SVG and CSS text for the caller to place under the asset url; the live rules match the old script's output exactly. Build only, no deploy, no files written, no calls to Home Assistant. Tests added.
 
