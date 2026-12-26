@@ -67,3 +67,7 @@ Check each flag against `claude --help` of the installed version before going li
 
 ### Usage gate
 Before each live call the agent reads `usage_url` (HTTP GET, JSON with a number `week_percent`). Empty or unreadable url or no number = refused with why `usage_unknown`. `week_percent` above `max_week_percent` = refused with why `usage_gate`. Refused calls are not counted.
+
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to read the AI Layer register key and address from the broker. The Orchestrator must also allow this add-on the secret name `ai_layer_register_key`, and the add-on's registration must declare it. The broker value is used only when it matches your own option, or your option is empty. If it differs, your option is used and the log says `differs`. An address is taken from the broker only when its key is. Leave both options empty to keep things as they are.

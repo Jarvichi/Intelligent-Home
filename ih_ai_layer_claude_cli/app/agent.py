@@ -83,7 +83,8 @@ def load_options(path):
     if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,60}', model):
         model = 'sonnet'
     sh = o.get('shadow', True)
-    return {'register_key': str(o.get('register_key') or '').strip(),
+    return {'broker_url': str(o.get('broker_url') or '').strip(), 'broker_key': str(o.get('broker_key') or '').strip(),
+            'register_key': str(o.get('register_key') or '').strip(),
             'parent_url': str(o.get('parent_url') or 'http://172.30.32.1:8801').strip().rstrip('/'),
             'callback_url': str(o.get('callback_url') or '').strip().rstrip('/'), 'model': model,
             'spend_cap': num('spend_cap', 0, 0, 1000), 'free_tier': _flag(o.get('free_tier', False)),

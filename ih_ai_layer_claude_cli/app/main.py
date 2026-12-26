@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import agent as agentmod
+import brokerlookup
 import jobs_link
 
 PORT = 8814
@@ -55,13 +56,15 @@ def main():
     lg = logging.getLogger('ih_ai_layer_claude_cli'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     opts = agentmod.load_options(os.environ.get('IHA_OPTIONS', '/data/options.json'))
+    link = brokerlookup.Lookup(opts, lg.info)
+    link.refresh()      # updates opts in place: broker first, own options as fallback
     ag = agentmod.Agent(opts, data=os.environ.get('IHA_DATA', '/data'), log=lg.info)
     lg.info('ih_ai_layer_claude_cli %s starting: claude cli; shadow %s; cap %d/day; week gate %d%%; parent link %s', agentmod.VERSION,
             opts['shadow'], opts['daily_cap'], opts['max_week_percent'], 'on' if opts['register_key'] else 'OFF (no register_key)')
 
     def registrar():
         while True:
-            ag.register(); time.sleep(REGISTER_EVERY)
+            link.refresh(); ag.register(); time.sleep(REGISTER_EVERY)
     threading.Thread(target=registrar, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(ag)).serve_forever()
 
