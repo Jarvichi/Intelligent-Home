@@ -59,6 +59,12 @@ class DB:
     def __init__(self, path):
         self.lock = threading.Lock()
         self.c = sqlite3.connect(path, check_same_thread=False)
+        # WAL + synchronous NORMAL (26 Dec 2026, SSD wear): in the default rollback mode every save forced several disk syncs plus
+        # a journal file created and deleted; the watchdog saves each add-on's state on every check, so it was the largest source
+        # of forced syncs on the Pi (about 2.7 a second). WAL syncs only at checkpoints and stays crash-safe.
+        if path != ':memory:':
+            self.c.execute('PRAGMA journal_mode=WAL')
+        self.c.execute('PRAGMA synchronous=NORMAL')
         v = self.c.execute('PRAGMA user_version').fetchone()[0]
         for n, sql in MIGRATIONS:
             if n > v:
@@ -83,7 +89,12 @@ class DB:
             return default
 
     def save(self, k, v):
-        self.execute('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)', (k, json.dumps(v)))
+        """Store k only when its value changed (most checks change nothing)."""
+        new = json.dumps(v)
+        r = self.query('SELECT v FROM kv WHERE k=?', (k,))
+        if r and r[0][0] == new:
+            return
+        self.execute('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)', (k, new))
 
 
 class Watchdog:
