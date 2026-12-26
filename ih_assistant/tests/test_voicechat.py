@@ -72,6 +72,32 @@ class T(unittest.TestCase):
         self.assertIn('never say private things', line)
 
 
+class FollowUp(unittest.TestCase):
+    def ask(self, v, app, device='kitchen', answer=True):
+        class Now(Store):
+            def append_event(s, ev):
+                if answer:
+                    v.reply('clara', ev['voice_id'], 'ok')
+                return ev
+        app.stores['clara'] = Now()
+        return v.ask({'persona': 'clara', 'text': 'hi', 'device': device})[1]['continue']
+
+    def test_three_in_a_row_then_stop(self):
+        t = [1000.0]
+        app = App(); v = voicechat.VoiceChat(app, wait_s=0.01, clock=lambda: t[0])
+        self.assertEqual([self.ask(v, app) for _ in range(5)], [True, True, True, False, True])
+
+    def test_pause_or_other_screen_starts_again_and_late_stops(self):
+        t = [1000.0]
+        app = App(); v = voicechat.VoiceChat(app, wait_s=0.01, clock=lambda: t[0])
+        for _ in range(3):
+            self.ask(v, app)
+        self.assertTrue(self.ask(v, app, device='snug'))
+        t[0] += 600
+        self.assertEqual([self.ask(v, app) for _ in range(4)], [True, True, True, False])
+        self.assertFalse(self.ask(v, app, answer=False))
+
+
 class ADB:
     def __init__(self, rows=None, fail=False): self.rows, self.fail = rows or [], fail
     def journal_rows(self, persona, limit, before=None, kind=None):

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.80.0] - 2026-12-26
+- Follow-up talk on the screen (task 773): `POST /voice/ask` also answers `continue`. It is true after a spoken answer, at most 3 times in a row for one screen, so the caller can open the microphone again without the wake word. A late answer never continues. 0.79.0 is taken by the open trophy lookup change.
+
 ## [0.78.1] - 2026-12-26
 - Fix: asking `set_picture` what there is listed only the saved files, so a persona did not realise it can describe a new picture. The answer now says so.
 - New bundled picture `clara-festive.png`: the everyday portrait with a drawn Santa hat.
