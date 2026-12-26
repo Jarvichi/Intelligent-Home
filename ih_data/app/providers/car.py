@@ -4,6 +4,7 @@ The car-to-entity mapping comes from the `cars` option, one line per car: `<id>:
 (for example `car1:petrol:odometer=sensor.my_odometer,fuel=sensor.my_fuel_level`). Nothing about a car is stored in the repository.
 Fields and the entity reading rules are ported from ih_transport (cars.py, car_sources): the state, unit and last update of each entity.
 Only the fields below are read; position, images and controls are never passed on. Entity states are shown as numbers or short text, attributes are not copied.
+Clients named in the `car_basic_clients` option get every car but only BASIC_FIELDS: the other entities are removed from the mapping before anything is read.
 """
 import re
 
@@ -15,6 +16,8 @@ FUEL_TYPES = ('electric', 'petrol', 'diesel', 'hybrid', 'unknown')
 FIELDS = ('battery', 'fuel', 'range', 'odometer', 'charging', 'lock_state', 'doors', 'windows', 'boot', 'bonnet', 'cable', 'charge_limit', 'time_to_full',
           'voltage_12v', 'service_due', 'oil_level', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'window_fl', 'window_fr', 'window_rl', 'window_rr',
           'doors_secured', 'since_refuel', 'oil_change_in', 'service_in', 'status')
+BASIC_FIELDS = ('battery', 'fuel', 'range', 'charging')     # an allow-list: a new field is hidden from basic clients until it is added here
+BASIC_DESCRIPTION = 'Car battery, fuel level, range and charging only. GET /data/car lists cars; GET /data/car/<id> reads one.'
 NUMERIC = ('battery', 'fuel', 'range', 'odometer', 'charge_limit', 'time_to_full', 'voltage_12v', 'service_due', 'oil_level', 'since_refuel', 'oil_change_in', 'service_in')
 OPEN_FLAGS = ('doors', 'windows', 'boot', 'bonnet', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'window_fl', 'window_fr', 'window_rl', 'window_rr')
 SKIP = (None, 'unknown', 'unavailable')
@@ -38,6 +41,16 @@ def parse_cars(raw):
         if ents:
             out[ident] = {'fuel_type': fuel, 'entities': ents}
     return out
+
+
+def parse_basic_clients(raw):
+    """option list of client names -> set of lower-case names (empty = no client is limited)."""
+    return {str(c).strip().lower() for c in raw or [] if str(c).strip()}
+
+
+def basic_view(cars):
+    """The same cars with only the BASIC_FIELDS entities mapped. A car with none of them stays in the list."""
+    return {k: {'fuel_type': v['fuel_type'], 'entities': {f: e for f, e in v['entities'].items() if f in BASIC_FIELDS}} for k, v in cars.items()}
 
 
 def _number(value):
@@ -122,11 +135,14 @@ def listing(cars):
     return {'cars': [{'id': k, 'fuel_type': v['fuel_type'], 'fields': sorted(v['entities'])} for k, v in sorted(cars.items())]}
 
 
-def get(ha, cars, params, now):
-    """params['id'] = the car id from the path. No id: the list. Unknown id: ValueError('unknown car'). No entity readable: LookupError (served stale by the hub)."""
+def get(ha, cars, params, now, basic=False):
+    """basic=True (a car_basic_clients client): only BASIC_FIELDS are listed or read, and the answer carries limited=True.
+    params['id'] = the car id from the path. No id: the list. Unknown id: ValueError('unknown car'). No entity readable: LookupError (served stale by the hub)."""
     ident = str(params.get('id') or '').strip().lower()
+    if basic:
+        cars = basic_view(cars)
     if not ident:
-        return listing(cars)
+        return dict(listing(cars), limited=True) if basic else listing(cars)
     if ident not in cars:
         raise ValueError('unknown car')
     cfg = cars[ident]
@@ -138,6 +154,11 @@ def get(ha, cars, params, now):
             states[ent] = None
             failed += 1
     out = build(ident, cfg, states, now)
+    if basic:
+        if not cfg['entities']:     # nothing this client may see is mapped for this car: an empty answer, not an error
+            out = {'id': ident, 'fuel_type': cfg['fuel_type'], 'metrics': {}, 'updated_at': None, 'read_at': now}
+        if out is not None:
+            out['limited'] = True
     if out is None:
         raise LookupError('no car data')
     if failed:
@@ -156,4 +177,10 @@ def text(d):
         lines.append('Locked: %s' % ('yes' if d['locked'] else 'no'))
     if 'open' in d:
         lines.append('Open: %s' % (', '.join(d['open']) or 'nothing'))
+    if d.get('limited'):
+        if 'charging' in d:
+            lines.append('Charging: %s' % ('yes' if d['charging'] else 'no'))
+        elif 'charging' in d['metrics']:
+            lines.append('Charging: %s' % d['metrics']['charging']['value'])
+        lines.append('Only battery, fuel, range and charging are available.')
     return '\n'.join(lines)
