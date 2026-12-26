@@ -185,6 +185,28 @@ class Playback(unittest.TestCase):
         s.speak(req(volume=0.35))
         self.assertEqual(ha.calls[0][2]['volume_level'], 0.35)
 
+    def test_dropped_speaker_is_reconnected_and_retried_once(self):
+        ha = FakeHA()
+        real, sent = ha.call_service, []
+
+        def flaky(domain, service, data=None):
+            if (domain, service) == ('tts', 'speak') and not sent:
+                sent.append(1)
+                raise RuntimeError('HTTP 500: Failed to stream media to the Apple TV')
+            return real(domain, service, data)
+        ha.call_service = flaky
+        s, _ = make(ha)
+        r = s.speak(req())
+        self.assertEqual(r['status'], 'spoken')
+        self.assertTrue(r['reconnected'])
+        self.assertIn(('homeassistant', 'reload_config_entry', {'entity_id': BED}), ha.calls)
+
+    def test_reconnects_only_once_when_it_never_starts(self):
+        ha = FakeHA(play=False)
+        s, _ = make(ha)
+        self.assertEqual(s.speak(req())['status'], 'fallback')
+        self.assertEqual(sum(c[:2] == ('homeassistant', 'reload_config_entry') for c in ha.calls), 1)
+
     def test_volume_restored_when_the_tts_call_fails(self):
         ha = FakeHA()
         ha.fail = ('tts', 'speak')
