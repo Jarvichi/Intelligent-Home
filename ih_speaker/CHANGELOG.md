@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.3] - 2026-12-26
+- Fix: 0.6.2 could play a message twice on a HomePod. It now resends only when Home Assistant says the stream failed, not when the speaker was never seen 'playing'.
+- Fix: a speaker stuck on 'playing' long after its clip ended no longer causes messages to be skipped.
+
 ## [0.6.2] - 2026-12-26
 - Fix: a HomePod whose AirPlay link had dropped refused the message (`Failed to stream media to the Apple TV`) or never started playing. The add-on now reconnects the speaker (reloads its Home Assistant config entry), waits, and sends the message once more.
 
