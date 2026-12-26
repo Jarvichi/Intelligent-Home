@@ -18,7 +18,7 @@ import ui_server                  # noqa: E402
 import voice                      # noqa: E402
 from ihlib import db as ihdb     # noqa: E402
 
-VERSION = '0.6.1'
+VERSION = '0.6.2'
 MAX_BODY = 8192
 DATA = os.environ.get('IHS_DATA', '/data')
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.2] - 2026-12-26
+- Fix: a HomePod whose AirPlay link had dropped refused the message (`Failed to stream media to the Apple TV`) or never started playing. The add-on now reconnects the speaker (reloads its Home Assistant config entry), waits, and sends the message once more.
+
 ## [0.6.1] - 2026-12-22
 - Fix: a HomePod could not play longer messages (`failed to init decoder`). The cause is in pyatv, which Home Assistant uses to stream the link: it cannot start an MP3 larger than 57,344 bytes (about a sentence). A clip above that size is now served to the speaker as FLAC, converted with ffmpeg when it is fetched; smaller clips and the cache are unchanged.
 - `/status` and the start log report the right version (they still said 0.5.0).
