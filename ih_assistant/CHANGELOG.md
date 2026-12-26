@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.81.1] - 2026-12-26
+- New bundled picture `clara-festive-cutout.png`: the festive portrait with a transparent background.
+- The version written in the start-up log matches the add-on again.
+
 ## [0.81.0] - 2026-12-26
 - Clara can switch lights and light plugs (task 780). New MCP tools `lights_list` and `lights_set`, Clara only, limited to the entities in the new option `light_entities` (`light.*` and `switch.*` ids; on and off only; empty = off). `lights_set` works only in a turn that came from the person's own chat or spoken screen words, with no hand-over result, forwarded message, attachment or outside content; an item that is not on the list refuses the whole call. 0.79.0 is taken by the open trophy lookup change. Tested with a fake house; not tried on real lights.
 
