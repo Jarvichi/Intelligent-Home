@@ -5,6 +5,7 @@ Two jobs, ported from the Home Assistant versions that stay switched on until ea
 Everything outside is injectable for tests: ha (get, calendar_events), speak (callable), now, sleep, log. Nothing here talks to a speaker directly."""
 import datetime
 import json
+import random
 import re
 import threading
 import urllib.parse
@@ -78,6 +79,9 @@ def parse_options(o):
         'lights_downstairs': _ents(o.get('lights_downstairs')), 'lights_outside': _ents(o.get('lights_outside')),
         'dishwasher_state_entity': _ent(o.get('dishwasher_state_entity')), 'dishwasher_unload_entity': _ent(o.get('dishwasher_unload_entity')),
         'forecast_entity': _ent(o.get('forecast_entity')), 'frost_at': _num(o.get('frost_at'), -30, 15, 2.0),
+        'greet_room': _name(o.get('greet_room'), 'bedroom').lower(),
+        'greet_people': [(a.strip().lower()[:32], b) for a, b in _pairs_named(o.get('greet_people'))],   # 'andrew=light.his_bedside_lamp'
+        'diary_owner': _name(o.get('diary_owner')).lower(),
         'workday_calendar': _ent(o.get('workday_calendar')), 'own_calendar': _ent(o.get('own_calendar')),
         'event_calendars': _ents(o.get('event_calendars')), 'wake_up_entity': _ent(o.get('wake_up_entity')), 'off_pattern': off,
         'picard': {
@@ -92,6 +96,26 @@ def parse_options(o):
             **W.parse(pc),
         },
     }
+
+
+def _pairs_named(items):
+    """'name=entity.id' strings -> [(name, entity)]; bad entries are dropped."""
+    out = []
+    for x in items if isinstance(items, list) else []:
+        a, sep, b = str(x).partition('=')
+        if sep and a.strip() and ENTITY.match(b.strip()):
+            out.append((a.strip(), b.strip()))
+    return out
+
+
+def clock_words(hhmm):
+    """'07:00' -> '7', '06:45' -> '6:45'."""
+    h, m = int(hhmm[:2]), int(hhmm[3:5])
+    return '%d%s' % (h % 12 or 12, ':%02d' % m if m else '')
+
+
+SEASONAL = {(10, 31): 'Happy Halloween.', (11, 5): 'Happy bonfire night.', (12, 24): 'Happy Christmas Eve.', (12, 25): 'Hope Christmas was a good one.',
+            (12, 26): "Hope Boxing Day's been a good one.", (12, 31): 'Happy New Year for later.', (1, 1): 'Happy New Year.'}
 
 
 def join_and(items):
@@ -173,6 +197,7 @@ class Hearth:
         """live: callable -> bool (add-on live AND the Hearth persona live). store: PersonaStore-like (state(), update_state(fn)) or None."""
         self.ha, self.cfg, self.speak, self.now, self.sleep, self.log = ha, cfg, speak, now, sleep, log
         self.live, self.store, self.rng, self.ai = live, store, rng, ai
+        self.where = None                  # optional callable -> {person: {'home':.., 'room':..}} from ih_where; None = off
         self.news = None                   # optional news client (make_news_client); None = off
         self.lock = threading.Lock()       # bedtime messages one at a time, in order
         self._mem = {}
@@ -283,34 +308,103 @@ class Hearth:
             return ''
         if work and not off_day:
             wake = str(self._state(c['wake_up_entity']) or '')[:5] if c['wake_up_entity'] else ''
-            return 'Tomorrow is a work day, your wake-up is at %s.' % wake if HHMM.match(wake) else 'Tomorrow is a work day.'
+            if not HHMM.match(wake):
+                return 'Work tomorrow.'
+            return self._pick("Up at %s, so don't stay up.", 'Work tomorrow, the alarm goes at %s.') % clock_words(wake)
         if first:
             t, name = first
-            return 'You can have a lie in, but you need to be up for %s at %d%s %s.' % (name, t.hour % 12 or 12, ':%02d' % t.minute if t.minute else '', 'am' if t.hour < 12 else 'pm')
-        return 'You can have a lie in.'
+            return 'No alarm tomorrow, but you need to be up for %s at %d%s %s.' % (name, t.hour % 12 or 12, ':%02d' % t.minute if t.minute else '', 'am' if t.hour < 12 else 'pm')
+        return self._pick('No alarm tomorrow, enjoy the lie in.', 'No alarm tomorrow, have a lie in.')
+
+    def _pick(self, *choices):
+        roll = (self.rng or random.random)()          # rng: callable -> [0, 1), as in the rest of the add-on
+        return choices[int(roll * len(choices)) % len(choices)]
+
+    def _people(self):
+        if not self.where:
+            return {}
+        try:
+            return self.where() or {}
+        except Exception as e:
+            self.log('hearth: who is where unreadable (%s)' % type(e).__name__)
+            return {}
+
+    def in_room(self):
+        """Who the message is for: people the location add-on puts in the speaker's room, or whose own bedside lamp is on.
+        Nobody placed -> the only one of them at home, if there is exactly one. Names are lower case."""
+        known, people = self.cfg['greet_people'], self._people()
+        here, home = [], []
+        for name, lamp in known:
+            p = people.get(name) or {}
+            if p.get('home') is False:
+                continue
+            if p.get('home'):
+                home.append(name)
+            if p.get('room') == self.cfg['greet_room'] or self._on(lamp):
+                here.append(name)
+        return here or (home if len(home) == 1 else [])
+
+    def evening(self):
+        h = self.now().hour
+        return h >= 19 or h < 5
+
+    def greeting(self, names):
+        word = 'Night' if self.evening() else 'Right'
+        if len(names) == 1:
+            return '%s, %s.' % (word, names[0].capitalize())
+        if len(names) == 2:
+            return '%s, you two.' % word
+        return word + '.'
+
+    def seasonal(self):
+        """A touch of the day: the date's own line, or now and then a Friday one. Evenings only."""
+        n = self.now()
+        if not self.evening():
+            return ''
+        d = n - datetime.timedelta(hours=5)     # after midnight still counts as the day before
+        line = SEASONAL.get((d.month, d.day), '')
+        if not line and d.weekday() == 4 and self._pick(True, False, False):
+            line = 'Happy Friday.'
+        return line
+
+    def nudge(self, items):
+        """One thing to act on, most important first (doors and locks come before lights and the dishwasher)."""
+        first = items[0]
+        text = self._pick('%s, worth a look.', 'Just one thing: %s.')
+        text = text % (first[0].upper() + first[1:] if text.startswith('%s') else first)
+        if any(i.endswith((' is unlocked', ' is open')) for i in items[1:]):
+            text += " That's not the only door, so have a check round."
+        return text
 
     def build(self, event, checked=False):
         """The spoken text. checked = the 'just checking' two-step was done, so say what the check found."""
         if event == 'failed':
             return 'Arming the alarm failed. Please check the doors and windows.'
         items = self.items()
+        names = self.in_room()
+        parts = [self.greeting(names)]
         if checked:
             label = self.cfg['check_door_label']
             sus_names = {n for e, n in self.cfg['doors'] if e in {b for _, b in self.cfg['lock_door_pairs']}}
             still = [i for i in items if i in ['%s is open' % n for n in sus_names]]
-            rest = [i for i in items if i not in still]
-            text = 'I checked to see if %s was open, and %s.' % (label, 'it is still open' if still else "it's ok")
-            text += ' Everything else is looking good too.' if not rest else ' But %s.' % join_and(rest)
+            items = [i for i in items if i not in still]
+            parts.append('I checked to see if %s was open, and %s.' % (label, 'it is still open' if still else "it's ok"))
+            if items:
+                parts.append(self.nudge(items))
         elif not items:
-            text = "All is looking good, I've just armed the alarm."
+            parts.append(self._pick("Alarm's on and the house is shut up.", "Alarm's on and everything's locked up.", "Alarm's set, all shut up for you."))
         else:
-            text = "I've armed the alarm, but %s." % join_and(items)
+            parts.append(self._pick("Alarm's on.", "Alarm's set."))
+            parts.append(self.nudge(items))
         low = self.frost_low()
         if low is not None:
             d = int(round(low))
-            text += " There's a frost tonight, going down to %d %s." % (d, 'degree' if d == 1 else 'degrees')
-        tl = self.tomorrow_line()
-        return (text + ' ' + tl).strip()
+            parts.append("There's a frost tonight, going down to %d %s." % (d, 'degree' if d == 1 else 'degrees'))
+        owner = self.cfg['diary_owner']
+        if not (owner and names and owner not in names):    # someone else's wake-up is no use to this room
+            parts.append(self.tomorrow_line())
+        parts.append(self.seasonal())
+        return ' '.join(p for p in parts if p)
 
     def _say(self, text, dry, **extra):
         req = {'text': text, 'persona': self.cfg['persona'], 'speaker': self.cfg['speaker'], 'voice': self.cfg['voice'], 'dry_run': dry}
