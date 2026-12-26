@@ -137,16 +137,38 @@ class Awake(unittest.TestCase):
 class Message(unittest.TestCase):
     def test_all_good(self):
         h, *_ = make()
-        self.assertTrue(h.build('armed').startswith("All is looking good, I've just armed the alarm."))
+        self.assertRegex(h.build('armed'), r"^Night\. Alarm's (on|set)")
 
-    def test_items_list(self):
+    def test_one_nudge_most_important_first(self):
         h, ha, *_ = make()
         ha.set('lock.utility', 'unlocked')
         ha.set('binary_sensor.shed', 'on')
-        ha.set('light.hall', 'on'); ha.set('light.lounge', 'on'); ha.set('light.porch', 'on')
+        ha.set('light.hall', 'on')
         ha.set('sensor.dw', 'bsh.Ready')
         t = h.build('armed')
-        self.assertIn("I've armed the alarm, but the utility door is unlocked, the shed door is open, 2 lights are still on downstairs, a light is still on outside, and you haven't scheduled the dishwasher.", t)
+        self.assertIn('he utility door is unlocked', t)
+        self.assertIn("not the only door", t)
+        self.assertNotIn('dishwasher', t)
+        self.assertNotIn('downstairs', t)
+
+    def test_greets_who_is_in_the_room(self):
+        h, ha, *_ = make()
+        h.cfg['greet_people'] = [('andrew', 'light.lamp_a'), ('claire', 'light.lamp_b')]
+        h.cfg['diary_owner'] = 'andrew'
+        h.where = lambda: {'andrew': {'home': True, 'room': 'lounge'}, 'claire': {'home': True, 'room': 'bedroom'}}
+        self.assertTrue(h.build('armed').startswith('Night, you two.'))
+        ha.set('light.lamp_a', 'off')
+        t = h.build('armed')
+        self.assertTrue(t.startswith('Night, Claire.'))
+        self.assertNotIn('tomorrow', t.lower())
+        h.where = lambda: {'andrew': {'home': True, 'room': 'lounge'}, 'claire': {'home': False}}
+        self.assertTrue(h.build('armed').startswith('Night, Andrew.'))
+
+    def test_location_failure_still_speaks(self):
+        h, *_ = make()
+        h.cfg['greet_people'] = [('andrew', 'light.lamp_b')]
+        h.where = lambda: 1 / 0
+        self.assertTrue(h.build('armed').startswith('Night.'))
 
     def test_dishwasher_not_mentioned_when_it_needs_unloading(self):
         h, ha, *_ = make()
@@ -172,7 +194,7 @@ class Message(unittest.TestCase):
 
     def test_work_day(self):
         h, *_ = make()
-        self.assertTrue(h.build('armed').endswith('Tomorrow is a work day, your wake-up is at 06:45.'))
+        self.assertRegex(h.build('armed'), r"(Up at 6:45, so don't stay up|the alarm goes at 6:45)\.$")
 
     def test_lie_in_with_first_event(self):
         h, ha, *_ = make()
@@ -180,12 +202,12 @@ class Message(unittest.TestCase):
         ha.cal['calendar.family'] = [{'summary': 'Dentist', 'start': {'dateTime': '2026-11-19T09:30:00+00:00'}},
                                      {'summary': 'Lunch', 'start': {'dateTime': '2026-11-19T12:30:00+00:00'}},
                                      {'summary': 'Holiday', 'start': {'dateTime': '2026-11-19T08:00:00+00:00'}}]
-        self.assertTrue(h.build('armed').endswith('You can have a lie in, but you need to be up for Dentist at 9:30 am.'))
+        self.assertTrue(h.build('armed').endswith('No alarm tomorrow, but you need to be up for Dentist at 9:30 am.'))
 
     def test_lie_in_without_event_and_off_work_day(self):
         h, ha, *_ = make()
         ha.cal['calendar.own'] = [{'summary': 'Annual leave', 'start': {'date': '2026-11-19'}}]
-        self.assertTrue(h.build('armed').endswith('You can have a lie in.'))
+        self.assertRegex(h.build('armed'), r'(enjoy the|have a) lie in\.$')
 
     def test_hour_formats(self):
         h, ha, *_ = make()
@@ -195,12 +217,12 @@ class Message(unittest.TestCase):
 
     def test_after_midnight_talks_about_today(self):
         h, ha, *_ = make(now=T(1, 0, day=19))
-        self.assertTrue(h.build('armed').endswith('Tomorrow is a work day, your wake-up is at 06:45.'))
+        self.assertRegex(h.build('armed'), r"(Up at 6:45, so don't stay up|the alarm goes at 6:45)\.$")
 
     def test_calendar_failure_gives_no_tomorrow_line(self):
         h, ha, *_ = make()
         ha.cal_fail = True
-        self.assertEqual(h.build('armed'), "All is looking good, I've just armed the alarm.")
+        self.assertNotIn('tomorrow', h.build('armed').lower())
 
     def test_failed_text(self):
         h, *_ = make()
@@ -230,7 +252,7 @@ class Bedtime(unittest.TestCase):
         self.assertEqual(len(spk.calls), 2)
         self.assertIn('just checking', spk.calls[0]['text'])
         self.assertTrue(r['checked'])
-        self.assertTrue(spk.calls[1]['text'].startswith("I checked to see if the back door was open, and it's ok. Everything else is looking good too."))
+        self.assertTrue(spk.calls[1]['text'].startswith("Night. I checked to see if the back door was open, and it's ok."))
 
     def test_two_step_check_still_open_waits_at_most_12_seconds(self):
         h, ha, spk, clk = make()
@@ -246,7 +268,7 @@ class Bedtime(unittest.TestCase):
         ha.set('binary_sensor.front', 'on')
         ha.set('lock.utility', 'unlocked')
         h.bedtime('armed')
-        self.assertIn('and it is still open. But the utility door is unlocked.', spk.calls[1]['text'])
+        self.assertRegex(spk.calls[1]['text'], r'and it is still open\. .*he utility door is unlocked')
 
     def test_failed_skips_the_check(self):
         h, ha, spk, _ = make()
@@ -430,7 +452,7 @@ class Wiring(unittest.TestCase):
             code, body = a.hearth_preview('armed')
             self.assertEqual(code, 200)
             self.assertTrue(body['awake'])
-            self.assertIn('armed the alarm', body['text'])
+            self.assertIn("Alarm's", body['text'])
             self.assertEqual(calls, [])
             self.assertEqual(a.hearth_preview('x')[0], 400)
 

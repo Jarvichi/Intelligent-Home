@@ -40,7 +40,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.76.3'
+VERSION = '0.77.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -514,6 +514,10 @@ class Assistant:
         hz = hearthmod.Hearth(self.ha, h, hearthmod.make_speaker_client(self.opts.get('speaker_url'), self.opts.get('speaker_token')), self.now, self.sleep, self.log,
                                 lambda: self.is_live(k), store=self.stores[k], rng=self.rng,
                                 ai=welcomemod.make_ai_client(self.opts.get('ai_layer_url'), self.opts.get('ai_layer_token')))
+        def where():
+            code, body = self.whereis_view(k)
+            return (body.get('where') or {}).get('people') if code == 200 and body.get('ok') else {}
+        hz.where = where
         hz.news = hearthmod.make_news_client(self.opts.get('news_url'), self.opts.get('news_token'), self.news_opener, NEWS_TIMEOUT_S)
         return hz
 

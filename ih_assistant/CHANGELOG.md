@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.77.0] - 2026-12-26
+- Hearth's bedtime "alarm armed" message sounds more natural: it greets whoever is in the speaker's room (IH Where, or their own bedside lamp), varies its wording, names one thing to act on instead of a list, has a chattier line about tomorrow and an occasional touch of the date. New hearth options `greet_room`, `greet_people` (`name=light.bedside_lamp`) and `diary_owner` (the tomorrow line is left out when that person is not there).
+
 ## [0.76.3] - 2026-12-25
 - `job_raise` description says 7 a day (the limit in ih_tasks changed from 3).
 
