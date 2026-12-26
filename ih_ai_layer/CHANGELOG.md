@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-26
+- New optional `broker_url` and `broker_key`: ask the Orchestrator broker for the Data hub token and address first (secret name `ai_layer_data_token`). The broker value is used only when it matches your option, or your option is empty; otherwise your option stays. The log says `broker`, `option` or `differs`, never a value. Empty broker options = no change. (task #624)
+
 ## [0.18.0] - 2026-12-26
 
 - New `POST /image`: a text prompt and size (optional seed) gives back a new picture (JPEG or PNG bytes), made by Pollinations. Admin token only. With the `pollinations_key` option it uses `gen.pollinations.ai` (key in a header); without it the free `image.pollinations.ai` (about one picture per 45 s). Test mode, STOP, the privacy guard, scrubbing, the Pollinations daily and paid caps and the usage log apply as for text. Needs the `pollinations` provider enabled.

@@ -21,7 +21,7 @@ CAP_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 MODEL_RE = re.compile(r'^[A-Za-z0-9._:/-]{1,60}$')
 TRACE_ID_RE = re.compile(r'^[a-f0-9]{32}$')
 SPAN_ID_RE = re.compile(r'^[a-f0-9]{16}$')
-VERSION = '0.18.0'
+VERSION = '0.19.0'
 MAX_IMAGE_PROMPT = 600  # /image: the prompt travels in the address of a public service
 IMAGE_SIDE = (64, 1024, 512)   # smallest, largest, default width and height of a generated picture
 MAX_FANOUT = 6          # most providers one /ask_many call may name
@@ -241,6 +241,7 @@ def load_options(path):
             'log_payloads': str(o.get('log_payloads', False)).lower() in ('true', '1', 'yes'),
             'fail_threshold': num('fail_threshold', 5, 1, 100), 'cooldown_minutes': num('cooldown_minutes', 30, 1, 1440),
             'providers': load_providers(o.get('providers')),
+            'broker_url': str(o.get('broker_url') or '').strip(), 'broker_key': str(o.get('broker_key') or '').strip(),
             'data_url': str(o.get('data_url') or '').strip(), 'data_token': str(o.get('data_token') or '').strip(),
             'provider_keys': {n: str(o.get(opt) or '').strip() for n, opt in provmod.KEY_OPTIONS.items()}}
 

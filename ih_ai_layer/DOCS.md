@@ -212,3 +212,7 @@ Version 0.3.1: request usage log (`/usage`); 0.3.0: built-in providers added; te
 
 ## ih_data provider (news, rail, streaming)
 A `providers` entry named `ih_data` (no key) answers `news`, `rail` and `streaming` ("where can we watch Inception?": UK services that include it first, then rent/buy; needs `rapidapi_key` in ih_data) from the IH Data hub (needs `data_url` and `data_token`). Shadow by default; set `settings` to `{"shadow": false}` to go live. On any failure the request goes to the web-search path as before.
+
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to read the Data hub token and address from the broker. The Orchestrator must also allow this add-on the secret name `ai_layer_data_token`, and the add-on's registration must declare it. The broker value is used only when it matches your own option, or your option is empty. If it differs, your option is used and the log says `differs`. An address is taken from the broker only when its key is. Leave both options empty to keep things as they are.
