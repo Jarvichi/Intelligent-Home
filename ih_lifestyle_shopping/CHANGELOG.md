@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-26
+- The tick log now records only during a shop trip: `POST /ticklog/start` (`minutes`, default 120), `POST /ticklog/stop`, `GET /ticklog`. A real receipt apply ends the trip first, so its bulk ticks are not logged. With `tick_log_enabled` alone nothing is logged any more.
+- Fix: a trip of fewer than 3 ticks with no earlier history no longer blanks the saved item order, and items not in the logged trips keep their rank.
+- Add `POST /ticklog/import` (`date`, `text`) to bring in older tick logs.
+- Add `GET /aisles` (`order`, `rank`, `match`) so a caller can update a shop card file the add-on cannot reach.
+
 ## [0.2.2] - 2026-12-24
 - Fix: adding a meal shop of more than about 15 items hit Cooking's 60 requests a minute limit, leaving a part-filled list, no meal ledger and the 2-hour shopping freeze. Apply now asks Cooking a fixed number of times. A plan change during the adds is now noticed after them (the ledger is still not written).
 

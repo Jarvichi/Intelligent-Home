@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import pathlib
@@ -125,6 +126,67 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.app.route('POST', '/receipts/apply', {'result': {'tick': 'x'}})[0], 400)
 
 
+class TripTests(unittest.TestCase):
+    RULES = [['Dairy', 'milk'], ['Drinks', 'cola']]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.items = [item('1', 'Milk'), item('2', 'Cola', 'completed')]
+        self.now = datetime.datetime(2026, 1, 1, 10, 0)
+        self.shopping = list_bridge.ShoppingList(FakeHA(self.items), 'x')
+        self.db = layouts.connect(':memory:')
+        self.log = ticklog.TickLog(self.shopping, os.path.join(self.tmp.name, 'log'), self.db, clock=lambda: self.now)
+        self.app = service.App(self.db, self.shopping, True, receipt=receipts.Receipts(self.shopping, FakeLedger()), ticklog=self.log)
+
+    def tick(self):
+        self.items[0]['status'] = 'completed'
+
+    def test_nothing_logged_without_a_trip(self):
+        self.log.poll()
+        self.tick()
+        self.assertEqual(self.log.poll(), [])
+
+    def test_trip_logs_new_ticks_until_time_limit(self):
+        self.assertEqual(self.app.route('POST', '/ticklog/start', {'minutes': 30})[0], 200)
+        self.assertTrue(self.app.route('GET', '/ticklog')[1]['active'])
+        self.tick()
+        self.assertEqual(self.log.poll(), ['Milk'])
+        self.now += datetime.timedelta(minutes=31)
+        self.items[0]['status'] = 'needs_action'
+        self.assertEqual(self.log.poll(), [])
+        self.assertFalse(self.app.route('GET', '/ticklog')[1]['active'])
+
+    def test_real_receipt_ends_trip_and_is_not_logged(self):
+        self.log.start()
+        self.app.route('POST', '/receipts/apply', {'result': {'tick': ['Milk']}, 'dry': True})
+        self.assertIsNotNone(self.log.until())
+        self.app.route('POST', '/receipts/apply', {'result': {'tick': ['Milk']}})
+        self.assertIsNone(self.log.until())
+        self.assertEqual(self.log.poll(), [])
+        self.assertFalse([f for f in os.listdir(self.log.dir) if f.endswith('.tsv')])
+
+    def test_short_history_keeps_saved_ranks_and_import_adds_to_them(self):
+        ap = os.path.join(self.tmp.name, 'aisles.json')
+        with open(ap, 'w') as f:
+            json.dump({'match': self.RULES, 'order': ['Dairy'], 'rank': {'bread': 0.5}}, f)
+        self.log.aisles_path = ap
+        self.assertEqual(self.app.route('POST', '/ticklog/import', {'date': '2025-12-01', 'text': '10:00:00\tMilk\n'})[1]['imported'], True)
+        with open(ap) as f:
+            self.assertEqual(json.load(f)['rank'], {'bread': 0.5})
+        trip = '10:00:00\tCola\n10:01:00\tMilk\n10:02:00\tEggs\n'
+        self.app.route('POST', '/ticklog/import', {'date': '2025-12-08', 'text': trip})
+        with open(ap) as f:
+            self.assertEqual(json.load(f)['rank'], {'bread': 0.5, 'cola': 0.0, 'eggs': 1.0, 'milk': 0.5})
+        self.assertFalse(self.app.route('POST', '/ticklog/import', {'date': '2025-12-08', 'text': trip})[1]['imported'])
+
+    def test_bad_trip_requests(self):
+        self.assertEqual(self.app.route('POST', '/ticklog/start', {'minutes': 0})[0], 400)
+        self.assertEqual(self.app.route('POST', '/ticklog/import', {'date': '../x', 'text': ''})[0], 400)
+        self.assertEqual(service.App(self.db, self.shopping).route('POST', '/ticklog/start', {})[0], 503)
+        self.assertEqual(self.app.route('GET', '/aisles')[0], 404)
+
+
 class TickLogTests(unittest.TestCase):
     MATCH = [['Dairy', 'milk|eggs'], ['Drinks', 'juice']]
 
@@ -132,11 +194,11 @@ class TickLogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ha = FakeHA([item('1', 'Milk', 'completed'), item('2', 'Milk'), item('3', 'Juice')])
             t = ticklog.TickLog(list_bridge.ShoppingList(ha, 'x'), d, layouts.connect(':memory:'))
-            self.assertEqual(t.poll(), [])   # first poll only learns the existing completed twin
+            t.start()   # the existing completed twin is not logged
             ha.items[1]['status'] = 'completed'
             self.assertEqual(t.poll(), ['Milk'])
             self.assertEqual(t.poll(), [])
-            lines = open(os.path.join(d, os.listdir(d)[0])).read().splitlines()
+            lines = open(os.path.join(d, next(f for f in os.listdir(d) if f.endswith('.tsv')))).read().splitlines()
             self.assertEqual([l.split('\t')[1] for l in lines], ['Milk'])
 
     def test_learn_order_and_rank(self):

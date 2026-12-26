@@ -1,4 +1,6 @@
 """Shopping backend routes, with live list writes disabled by default."""
+import datetime
+
 import layouts
 import list_bridge
 import meal_merge
@@ -6,12 +8,13 @@ import receipts
 
 
 class App:
-    def __init__(self, db, shopping, list_writes_enabled=False, meals=None, groceries=None, receipt=None):
+    def __init__(self, db, shopping, list_writes_enabled=False, meals=None, groceries=None, receipt=None, ticklog=None):
         self.db, self.shopping = db, shopping
         self.list_writes_enabled = list_writes_enabled is True
         self.meals = meals
         self.groceries = groceries
         self.receipt = receipt
+        self.ticklog = ticklog
 
     def route(self, method, path, body=None):
         if method == 'GET' and path == '/healthz':
@@ -49,7 +52,16 @@ class App:
                     return 400, {'error':'Send the receipt result.'}
                 if not body.get('dry') and not self.list_writes_enabled:
                     return 403, {'error':'Shopping list changes are not enabled.'}
+                if not body.get('dry') and self.ticklog:
+                    self.ticklog.stop()   # the shop is over; the receipt's bulk ticks are not a walking order
                 return 200, self.receipt.apply(body['result'], dry=body.get('dry', False))
+            if method == 'GET' and path == '/aisles':
+                doc, _ = layouts.read(self.db)
+                if doc is None:
+                    return 404, {'error':'Layouts are not set up.'}
+                return 200, {k: doc['aisles'].get(k) for k in ('order', 'rank', 'match')}
+            if path == '/ticklog' or path.startswith('/ticklog/'):
+                return self.ticklog_route(method, path, body)
             if method == 'POST' and path in ('/meal/preview','/meal/apply'):
                 if not self.meals:
                     return 503, {'error':'Meal shopping is not configured.'}
@@ -89,3 +101,31 @@ class App:
         except Exception:
             return 502, {'error': 'Shopping service unavailable. Reload before retrying.'}
         return 404, {'error': 'Not found.'}
+
+    def ticklog_route(self, method, path, body):
+        """Trip logging. Reads the list only, so it does not need list writes."""
+        if not self.ticklog:
+            return 503, {'error':'The tick log is not enabled.'}
+        if method == 'GET' and path == '/ticklog':
+            end = self.ticklog.until()
+            return 200, {'active': end is not None, 'until': end.isoformat() if end else None}
+        if method != 'POST' or not isinstance(body, dict):
+            return 404, {'error':'Not found.'}
+        if path == '/ticklog/start':
+            minutes = body.get('minutes', 120)
+            if type(minutes) is not int or not 1 <= minutes <= 480:
+                return 400, {'error':'Minutes must be 1 to 480.'}
+            return 200, {'ok': True, 'until': self.ticklog.start(minutes).isoformat()}
+        if path == '/ticklog/stop':
+            self.ticklog.stop()
+            return 200, {'ok': True}
+        if path == '/ticklog/import':
+            day, text = body.get('date'), body.get('text')
+            if not isinstance(day, str) or not isinstance(text, str):
+                return 400, {'error':'Send the date and the log text.'}
+            try:
+                datetime.date.fromisoformat(day)
+            except ValueError:
+                return 400, {'error':'Check the date.'}
+            return 200, {'ok': True, 'imported': self.ticklog.import_trip(day, text)}
+        return 404, {'error':'Not found.'}

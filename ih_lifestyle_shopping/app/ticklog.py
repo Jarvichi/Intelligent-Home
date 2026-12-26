@@ -1,6 +1,7 @@
 """Tick log and aisle learner (replaces the host tick_order.py and learn_order.py).
 
-The poller notes each newly completed item of the shopping list in <dir>/<date>.tsv
+Only while a shop trip is running (start(), ended by stop(), a receipt or the time limit)
+the poller notes each newly completed item of the shopping list in <dir>/<date>.tsv
 ("HH:MM:SS<TAB>item"). The learner turns the newest trips into an aisle order and a
 0..1 rank per item name, stored in the layouts document and, if asked, in aisles.json.
 """
@@ -45,15 +46,16 @@ def learn(files, match, default):
 
 
 def apply_learned(db, order, rank, aisles_path=''):
-    """Store order and rank in the layouts document (if one exists) and in aisles.json (if a path is set)."""
+    """Store order and rank in the layouts document (if one exists) and in aisles.json (if a path is set).
+    Items not in the logged trips keep the rank they had."""
     doc, rev = layouts.read(db)
     if doc is not None:
-        doc['aisles']['order'], doc['aisles']['rank'] = order, rank
+        doc['aisles']['order'], doc['aisles']['rank'] = order, {**(doc['aisles'].get('rank') or {}), **rank}
         layouts.save(db, doc, rev)
     if aisles_path and os.path.exists(aisles_path):
         with open(aisles_path) as f:
             cfg = json.load(f)
-        cfg['order'], cfg['rank'] = order, rank
+        cfg['order'], cfg['rank'] = order, {**(cfg.get('rank') or {}), **rank}
         tmp = aisles_path + '.tmp'
         with open(tmp, 'w') as f:
             json.dump(cfg, f, indent=1, ensure_ascii=False)
@@ -65,24 +67,82 @@ class TickLog:
     def __init__(self, shopping, directory, db, aisles_path='', clock=datetime.datetime.now):
         self.shopping, self.dir, self.db, self.aisles_path, self.clock = shopping, directory, db, aisles_path, clock
         self.seen = None
+        self.lock = threading.RLock()
+
+    def _until_file(self):
+        return os.path.join(self.dir, 'trip_until')
+
+    def until(self):
+        """End of the running trip, or None."""
+        try:
+            with open(self._until_file()) as f:
+                end = datetime.datetime.fromisoformat(f.read().strip())
+        except (OSError, ValueError):
+            return None
+        return end if self.clock() < end else None
+
+    def _completed(self):
+        return {i['uid']: i['summary'] for i in self.shopping.items()['completed']}
+
+    def start(self, minutes=120):
+        """Start (or extend) a trip. What is already ticked is not logged."""
+        with self.lock:
+            if self.until() is None or self.seen is None:
+                self.seen = set(self._completed())
+            os.makedirs(self.dir, exist_ok=True)
+            end = self.clock() + datetime.timedelta(minutes=minutes)
+            with open(self._until_file(), 'w') as f:
+                f.write(end.isoformat())
+            return end
+
+    def stop(self):
+        """Log any last ticks and end the trip."""
+        with self.lock:
+            try:
+                self.poll()
+            except Exception:
+                pass
+            try:
+                os.remove(self._until_file())
+            except FileNotFoundError:
+                pass
+            self.seen = None
 
     def poll(self):
-        """One check. First call only learns what is already ticked. Returns the names logged."""
-        done = {i['uid']: i['summary'] for i in self.shopping.items()['completed']}
-        if self.seen is None:
-            self.seen = set(done)
-            return []
-        new = [(u, s) for u, s in done.items() if u not in self.seen]
-        self.seen = set(done)   # un-ticked items leave the set, so a re-tick is logged again
-        if not new:
-            return []
-        os.makedirs(self.dir, exist_ok=True)
-        now = self.clock()
-        with open(os.path.join(self.dir, now.strftime('%Y-%m-%d') + '.tsv'), 'a') as f:
-            for _, s in new:
-                f.write(f'{now:%H:%M:%S}\t{s}\n')
-        self.relearn()
-        return [s for _, s in new]
+        """One check, only during a trip. Returns the names logged."""
+        with self.lock:
+            if self.until() is None:
+                self.seen = None
+                return []
+            done = self._completed()
+            if self.seen is None:   # restarted mid-trip: only learn what is already ticked
+                self.seen = set(done)
+                return []
+            new = [(u, s) for u, s in done.items() if u not in self.seen]
+            self.seen = set(done)   # un-ticked items leave the set, so a re-tick is logged again
+            if not new:
+                return []
+            os.makedirs(self.dir, exist_ok=True)
+            now = self.clock()
+            with open(os.path.join(self.dir, now.strftime('%Y-%m-%d') + '.tsv'), 'a') as f:
+                for _, s in new:
+                    f.write(f'{now:%H:%M:%S}\t{s}\n')
+            self.relearn()
+            return [s for _, s in new]
+
+    def import_trip(self, day, text):
+        """Add an older trip's log (history from the host script). An existing day is left alone."""
+        with self.lock:
+            day = datetime.date.fromisoformat(day).isoformat()
+            path = os.path.join(self.dir, day + '.tsv')
+            if os.path.exists(path):
+                return False
+            lines = [l for l in text.splitlines() if '\t' in l]
+            os.makedirs(self.dir, exist_ok=True)
+            with open(path, 'w') as f:
+                f.write(''.join(l + '\n' for l in lines))
+            self.relearn()
+            return True
 
     def relearn(self):
         doc, _ = layouts.read(self.db)
@@ -95,6 +155,8 @@ class TickLog:
         if not match:
             return False
         order, rank = learn(glob.glob(os.path.join(self.dir, '*.tsv')), match, default)
+        if not rank:   # no trip long enough yet: keep what is there
+            return False
         return apply_learned(self.db, order, rank, self.aisles_path) or bool(self.aisles_path)
 
     def run(self, every=15, stop=None):
