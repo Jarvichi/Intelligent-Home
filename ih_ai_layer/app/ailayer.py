@@ -21,7 +21,9 @@ CAP_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 MODEL_RE = re.compile(r'^[A-Za-z0-9._:/-]{1,60}$')
 TRACE_ID_RE = re.compile(r'^[a-f0-9]{32}$')
 SPAN_ID_RE = re.compile(r'^[a-f0-9]{16}$')
-VERSION = '0.5.0'
+VERSION = '0.18.0'
+MAX_IMAGE_PROMPT = 600  # /image: the prompt travels in the address of a public service
+IMAGE_SIDE = (64, 1024, 512)   # smallest, largest, default width and height of a generated picture
 MAX_FANOUT = 6          # most providers one /ask_many call may name
 USAGE_KEEP = aistore.USAGE_KEEP
 
@@ -648,6 +650,46 @@ class Layer:
         self.counts['agents_failed'] += 1
         w = self.agent_why.pop(rid, None)
         return out(False, "The agents for 'general_qa' did not answer (%d tried)." % tried, None, {'error': w} if w else None)
+
+    # ---- picture generation (POST /image). Not the picture INPUT of /request (capability 'vision'). ----
+    def image(self, obj):
+        """Text prompt + size (+ seed) -> a new picture. -> (http code, dict); a live success carries bytes in 'data' and 'content_type'.
+        Same privacy guard, shadow mode, provider caps, usage log and log lines as a text request. Pollinations only, never scored or routed."""
+        t0 = self.clock()
+        prompt, rid = obj.get('prompt'), obj.get('request_id')
+        if rid is None:
+            rid = 'i%d' % int(t0 * 1000)
+        lo, hi, dflt = IMAGE_SIDE
+        w, h, seed = obj.get('width', dflt), obj.get('height', dflt), obj.get('seed')
+
+        def whole(v, a, b):
+            return isinstance(v, int) and not isinstance(v, bool) and a <= v <= b
+        if (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_IMAGE_PROMPT or not isinstance(rid, str) or not ID_RE.match(rid)
+                or not whole(w, lo, hi) or not whole(h, lo, hi) or (seed is not None and not whole(seed, 0, 2 ** 31 - 1))):
+            return 400, {'ok': False, 'error': 'need prompt (1-%d chars), width and height %d-%d, seed a whole number' % (MAX_IMAGE_PROMPT, lo, hi)}
+        caller, agent = obj.get('caller'), 'ih_ai_layer_pollinations'
+        self.counts['image_requests'] += 1
+        p = self.providers.get(agent)
+        hit = guard.check(prompt, self.opts.get('guard_words')) if self.opts.get('guard', True) else None
+        if p is None:
+            r, agent = {'ok': False, 'why': 'not_available'}, None
+        elif hit:
+            self.counts['guard_blocked'] += 1
+            r = {'ok': False, 'why': 'guard_' + hit}
+        elif self.opts['shadow']:
+            r = {'ok': True, 'mode': 'dry'}
+        else:
+            r = p.image(prompt.strip(), w, h, seed)
+        ms = int((self.clock() - t0) * 1000)
+        model, why = r.get('model'), r.pop('why', None)
+        self._usage(caller, agent, 'image', model, r['ok'], ms)
+        self._logline('image', rid, caller, agent, 'image', model, prompt, r['ok'], '', ms, why or ('shadow' if r.get('mode') == 'dry' else None),
+                      p.is_free() if p else None)
+        out = dict({'mode': 'live'}, **r)
+        out.update({'request_id': rid, 'took_ms': ms})
+        if why:
+            out['error'] = why
+        return 200, out
 
     @staticmethod
     def _local_only(name, a):

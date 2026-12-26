@@ -15,7 +15,7 @@ MAX_BODY_IMAGE = 1600000   # /request only: room for one base64 picture (capabil
 def make_handler(layer):
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, ct='application/json'):
-            body = json.dumps(body).encode() if isinstance(body, (dict, list)) else body.encode()
+            body = json.dumps(body).encode() if isinstance(body, (dict, list)) else body if isinstance(body, bytes) else body.encode()
             self.send_response(code); self.send_header('Content-Type', ct); self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
 
@@ -46,7 +46,7 @@ def make_handler(layer):
         def do_POST(self):
             p = self.path.split('?')[0]
             n = int(self.headers.get('Content-Length') or 0)
-            if p not in ('/request', '/feedback', '/register', '/jobs/ingest', '/trust', '/ask_many'):
+            if p not in ('/request', '/feedback', '/register', '/jobs/ingest', '/trust', '/ask_many', '/image'):
                 self.send_error(404); return
             if n > (MAX_BODY_IMAGE if p == '/request' else MAX_BODY_INGEST if p == '/jobs/ingest' else MAX_BODY):
                 self.send_error(413); return
@@ -103,6 +103,11 @@ def make_handler(layer):
                 if obj.get('capability') != 'current_facts' or obj.get('model'):
                     self._send(403, {'ok': False, 'error': 'forbidden'}); return
                 obj = {'capability': 'current_facts', 'text': str(obj.get('text') or '')[:120], 'caller': 'ih_assistant'}
+            if p == '/image':
+                code, r = layer.image(obj)
+                if r.get('data'):
+                    self._send(code, r['data'], r['content_type']); return
+                self._send(code, r); return
             code, r = layer.request(obj) if p == '/request' else layer.ask_many(obj) if p == '/ask_many' else layer.feedback(obj)
             self._send(code, r)
 
