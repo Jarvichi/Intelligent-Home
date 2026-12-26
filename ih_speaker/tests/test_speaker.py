@@ -201,11 +201,17 @@ class Playback(unittest.TestCase):
         self.assertTrue(r['reconnected'])
         self.assertIn(('homeassistant', 'reload_config_entry', {'entity_id': BED}), ha.calls)
 
-    def test_reconnects_only_once_when_it_never_starts(self):
+    def test_never_seen_playing_is_not_sent_twice(self):
         ha = FakeHA(play=False)
         s, _ = make(ha)
         self.assertEqual(s.speak(req())['status'], 'fallback')
-        self.assertEqual(sum(c[:2] == ('homeassistant', 'reload_config_entry') for c in ha.calls), 1)
+        self.assertEqual(sum(c[:2] == ('tts', 'speak') for c in ha.calls), 1)
+
+    def test_stale_playing_state_is_recognised(self):
+        s, _ = make(FakeHA())
+        old = {'attributes': {'media_duration': 5, 'media_position': 0, 'media_position_updated_at': '2000-01-01T00:00:00+00:00'}}
+        self.assertTrue(s._stale(old))
+        self.assertFalse(s._stale({'attributes': {}}))
 
     def test_volume_restored_when_the_tts_call_fails(self):
         ha = FakeHA()

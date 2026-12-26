@@ -26,6 +26,7 @@ DEFAULT_VOLUME = 0.2
 START_TIMEOUT_S = 20      # the speaker must be 'playing' within this time, else the caller plays the old clip
 RECONNECT_WAIT_S = 12        # time for a reloaded speaker to come back
 STREAM_FAILED = 'Failed to stream media'
+STALE_S = 60
 LONG_TEXT = 120           # longer text is never streamed through tts.speak (the speaker cannot decode a clip that is still being made)
 PREPARE_WAIT_S = 120      # /prepare waits this long for a render that another request already started
 ERROR_MAX = 200
@@ -433,7 +434,7 @@ class Speaker:
     def _play(self, req, p):
         entity, text, engine = p['entity'], p['text'], p['engine']
         st = self._state(entity) or {}
-        if p['skip_if_playing'] and st.get('state') == 'playing':
+        if p['skip_if_playing'] and st.get('state') == 'playing' and not self._stale(st):
             p['reason'] = 'speaker is playing'
             return self._done('skipped', p)
         before = (st.get('attributes') or {}).get('volume_level')
@@ -476,8 +477,8 @@ class Speaker:
                     p['error'] = why_failed
                     p['reason'] = 'Home Assistant call failed: %s' % why_failed
                     return self._done('error', p)
-                started = False
-            if not started:
+                # only here is it certain nothing was heard. A speaker never SEEN playing may well have played (the call can
+                # return after a short clip has finished), so that is not a reason to send it again
                 self._reconnect(p)
                 started = self._start(p, url)
             if not started:
@@ -496,6 +497,16 @@ class Speaker:
                     self.ha.call_service('media_player', 'volume_set', {'entity_id': entity, 'volume_level': before})
                 except Exception:
                     self.log('volume restore failed', speaker=p['speaker'])
+
+    def _stale(self, st):
+        """A HomePod can stay 'playing' for hours after a clip ended: true when the reported media finished over STALE_S ago."""
+        a = st.get('attributes') or {}
+        try:
+            at = datetime.fromisoformat(a['media_position_updated_at'])
+            left = float(a['media_duration']) - float(a.get('media_position') or 0)
+            return self.clock() - at.timestamp() > left + STALE_S
+        except (KeyError, TypeError, ValueError):
+            return False
 
     def _start(self, p, url):
         """Send the message to the speaker. True once it is playing."""
