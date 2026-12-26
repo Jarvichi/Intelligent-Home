@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.11.4] - 2026-12-26
+- SSD wear fix: the search index now re-indexes only the notes whose time or size changed. Before, any note change made the next search drop and rebuild the whole index, writing about 49 MB each time; on busy days that happened several times a minute and IH Brain was the largest writer to the SSD (measured at a rate of about 38 GB a day). Measured on a copy of the real brain: one changed note now writes 2.0 MB instead of 49.1 MB and takes 0.7 s instead of 1.4 s. A full rebuild still happens for a new index or a new `INDEX_VERSION`. New tests in `tests/test_search_index.py`.
+
 ## [0.11.3] - 2026-12-24
 - Fix: the note history folder is now built from the checked note path, so it always stays inside the brain's `.history`.
 - Fix: two additions at the same moment (brain_append, diary) are both kept.
