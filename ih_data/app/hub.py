@@ -59,6 +59,7 @@ class Hub:
         self.entity = str(opts.get('weather_entity') or weather.DEFAULT_ENTITY).strip()
         self.mo = metoffice.MetOffice(opts, clock=clock, opener=metoffice_opener, state_path=metoffice_path, log=log)
         self.cars = car.parse_cars(opts.get('cars'))
+        self.car_basic = car.parse_basic_clients(opts.get('car_basic_clients'))     # these clients see only car.BASIC_FIELDS
         self.costs = costs.Costs(db, opts, clock=clock)
         self.parcels = parcels.Parcels(opts)
         self.sensors = sensors.Sensors(opts)
@@ -169,7 +170,9 @@ class Hub:
 
     def topics(self, client=None):
         """Topics the client may ask (all when client is None, for the ingress page and /status)."""
-        return [{'topic': k, 'description': p.DESCRIPTION} for k, p in sorted(PROVIDERS.items()) if client is None or self.allows(client, k)]
+        basic = str(client).lower() in self.car_basic
+        return [{'topic': k, 'description': car.BASIC_DESCRIPTION if basic and k == car.TOPIC else p.DESCRIPTION}
+                for k, p in sorted(PROVIDERS.items()) if client is None or self.allows(client, k)]
 
     def _count(self, client, topic, now):
         day = time.strftime('%Y-%m-%d', time.localtime(now))
@@ -202,6 +205,9 @@ class Hub:
         if sub:
             clean['id'] = sub
         key = topic + '?' + json.dumps(clean, sort_keys=True)
+        basic = topic == car.TOPIC and str(client).lower() in self.car_basic
+        if basic:
+            key += '#basic'     # own cache and last_good rows: a full answer is never reused for a limited client
         hit = self._cache.get(key)
         if hit and now - hit[0] < CACHE_S:
             return 200, dict(hit[1], cached=True)
@@ -221,7 +227,7 @@ class Hub:
             elif topic in ('places', 'route'):
                 data = p.get(self.geo, clean, now)
             elif topic == 'car':
-                data = p.get(self.ha, self.cars, clean, now)
+                data = p.get(self.ha, self.cars, clean, now, basic)
             elif topic == 'lookup':
                 data = p.get(self.lookup, clean, now)
             elif topic == 'fires':

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.31.0] - 2026-12-26
+- New option `car_basic_clients` (list of client names, default empty): a client named there still sees every car in the `car` topic, but ONLY battery, fuel, range and charging (plus the car id and fuel type). Other mapped entities (locks, doors, windows, boot, bonnet, odometer, status and the rest) are not read for it, and its answers are cached and kept apart from full answers. Such answers carry `limited: true`. Clients not named are unchanged. Nothing is switched by this release.
+
 ## [0.30.3] - 2026-12-25
 - Fix: `bus_admin_clients` was read by the code but missing from the add-on options and schema, so Home Assistant dropped it and nobody could save bus windows. It is now declared (default: nobody).
 
