@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.15.0] - 2026-12-26
+- **The Cooking page is open to the family.** Family (non-administrator) users can see the recipes and the week, change the week and the staple switches, and preview and add to the shopping list.
+- Administrators only: starting or stopping cooking, cooking status, adding or editing recipes, saving the usual week, recipe note status and anything else. The add-on refuses these requests itself; the page also hides the buttons. If it cannot tell who is signed in, it treats the user as family.
+- If family do not see the page after the update, switch "Show in sidebar" off and on.
+
 ## [0.14.2] - 2026-12-25
 - Oven "set temperature" recipe steps: success now needs the oven cavity to head for the new temperature, not just the command being accepted.
 - If it does not within 2 minutes, the oven is stopped and restarted at the new temperature, after a warning not to touch the dial. Not yet tried on a real oven.

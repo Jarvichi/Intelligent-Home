@@ -45,7 +45,7 @@
 
       <section id="recipes-panel" role="tabpanel" aria-labelledby="tab-recipes" hidden>
         <div id="list">
-          <div class="ck-bar"><button id="new" class="btn" type="button" aria-haspopup="dialog">+ New recipe</button></div>
+          <div class="ck-bar"><button id="new" class="btn" type="button" aria-haspopup="dialog" hidden>+ New recipe</button></div>
           <ih-filter-panel id="recipe-filter" search-label="Search recipes" fields='[{"key":"time","label":"Cooking time","options":[{"value":"30","label":"Up to 30 min"},{"value":"60","label":"Up to 60 min"},{"value":"long","label":"Over 60 min"}]},{"key":"oven","label":"Oven","options":[{"value":"yes","label":"Uses the oven"},{"value":"no","label":"No oven"}]}]'></ih-filter-panel>
           <div id="list-head" class="ihc-listhead" hidden>
             <p id="recipe-count" class="ihc-table-total" role="status"></p>
@@ -58,7 +58,7 @@
         </div>
         <div id="view" hidden></div>
         <p id="feedback" class="ck-msg err" role="alert" hidden></p>
-        <p id="notes-status" class="ih-metadata" role="status" aria-live="polite">Checking recipe notes…</p>
+        <p id="notes-status" class="ih-metadata" role="status" aria-live="polite" hidden>Checking recipe notes…</p>
       </section>
 
       <section id="shop-panel" role="tabpanel" aria-labelledby="tab-shop" hidden>

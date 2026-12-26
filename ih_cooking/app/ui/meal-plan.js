@@ -77,8 +77,9 @@
   $('#plan-error').addEventListener('retry',load);
   /* Page-level actions live in the tools menu; the plan ones only appear when they can work. */
   function tools(){
-    const items=[{action:'status',label:'Check cooking status'},{action:'reload',label:'Reload week'}];
-    if(editable)items.push({action:'set-usual',label:'Save as usual week'});
+    const items=[{action:'reload',label:'Reload week'}];
+    if(ADMIN)items.unshift({action:'status',label:'Check cooking status'});
+    if(editable&&ADMIN)items.push({action:'set-usual',label:'Save as usual week'});
     $('#tools').items=items;
   }
   $('#tools').addEventListener('ih-action',async e=>{
@@ -98,5 +99,5 @@
     catch(e){message.textContent=(e&&Array.isArray(e.errors)?e.errors.join(' '):'Could not save the week. Reload before trying again.');}
     finally{save.disabled=false;}
   });
-  tools();load();
+  tools();load();ready.then(tools);
 })();
