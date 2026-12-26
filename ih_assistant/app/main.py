@@ -25,6 +25,7 @@ import caldav as caldavmod
 import dates as datesmod
 import seasons
 import seasonal_avatars
+import avatar_art
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -40,7 +41,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.77.1'
+VERSION = '0.78.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -59,6 +60,11 @@ NAME_WINDOW_S = 3600
 AVATAR_MAX = 1024 * 1024
 BAD_NAME = ('discord', '@', '#', ':', '```')
 AVATAR_CHECK_S = 3600
+AVATAR_PER_HOUR = 2          # Discord limits picture changes hard; never more than this from here
+SEASON_PROMPT_ID = 'season_change'
+OWN_EVENTS = ('message', 'button', 'reaction', 'still_waiting')      # things only the person's own private chat produces
+PICTURE_ASK_RE = re.compile(r'\b(?:pictures?|pics?|photos?|avatars?|pfp|portraits?|images?|icon)\b', re.I)
+PICTURE_ASK_S = 1800         # "yes, that one" still counts this long after the person mentioned the picture
 AVATAR_FILE_RE = re.compile(r'^[A-Za-z0-9_.-]{1,80}\.(png|jpe?g)$', re.I)   # 0.25.0: a picture in the approved folder (IHP_AVATARS, default /data/avatars)
 TEXT_MAX = 4000
 TELL_MAX = 2000
@@ -371,7 +377,7 @@ def load_options(path):
     for uk, ak in (('usage_sensor_session', 'session'), ('usage_sensor_week', 'week'), ('usage_sensor_session_reset', 'session_reset'), ('usage_sensor_week_reset', 'week_reset'), ('usage_sensor_extra_enabled', 'extra_enabled'), ('usage_sensor_extra', 'extra_pct')):
         if isinstance(o.get(uk), str) and ENTITY_RE.match(o[uk].strip()):
             USAGE_SENSORS[ak] = o[uk].strip()
-    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -416,6 +422,7 @@ class Assistant:
         self.caldav_factory = caldav_factory
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
         self.data_opener = None      # urlopen-like for the generic data lookup (tests inject a fake)
+        self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -447,6 +454,7 @@ class Assistant:
             if p['bot_token'] and p['user_id']:
                 self.discord[k] = Discord(p['bot_token'], opener, sleep)
         self.avatar_at = {}
+        self.picture_lock = threading.Lock()
         seasonal_avatars.apply_defaults(self.cfg, self.discord)
         self.init_push()
         self.hearth = self.make_hearth()
@@ -666,16 +674,43 @@ class Assistant:
         return int(o.get('checkin', 0)) if o.get('day') == self._day() else 0
 
     def tick_avatar(self, key):
-        """Task 739: make the persona's Discord picture match the season. Local check at most once an hour; Discord is called only when the wanted
-        picture differs from the last one set here (so a missed day is caught up, and a repeat does nothing). A failed call is retried an hour later."""
+        """Task 739 / 776: the picture and the season, checked at most once an hour. A persona that can be asked gets ONE private prompt per season
+        change and decides itself; otherwise (or with `seasonal_avatar_auto_swap`) the picture is swapped here. The configured picture is also
+        applied on first use and when the owner changes `avatar_normal`; a picture the persona chose itself is not overwritten by a restart."""
         if not self.opts.get('seasonal_avatars', True) or key not in self.discord or not self.is_live(key):
             return
         c, st, now = self.cfg[key], self.stores[key], self.clock()
         if now - self.avatar_at.get(key, 0) < AVATAR_CHECK_S:
             return
         self.avatar_at[key] = now
-        want = seasonal_avatars.wanted(c.get('avatar_normal', ''), c.get('avatar_seasons') or {}, seasons.current(self.now().date()))
+        normal, seasons_cfg = c.get('avatar_normal', ''), c.get('avatar_seasons') or {}
+        if not normal and not seasons_cfg:
+            return
+        s = st.state()
+        season, chosen = seasons.current(self.now().date()), s.get('avatar_chosen')
+        seen, last = s.get('avatar_normal_seen'), s.get('avatar_season')
+        repinned = seen is not None and seen != normal          # the owner changed the option: it wins over the persona's choice
+        if repinned or (chosen and self.approved_avatar(chosen)[0] is None):
+            chosen = None
+            st.update_state(lambda x: x.pop('avatar_chosen', None))
+        if seen != normal:
+            st.update_state(lambda x: x.__setitem__('avatar_normal_seen', normal))
+        ask = not self.opts.get('seasonal_avatar_auto_swap') and self.can_ask_picture(key)
+        if ask and last is None:   # first run of this version: a season picture still on from before means that season has since ended
+            last = next((n for n, f in seasons_cfg.items() if f == s.get('avatar_applied') and f != normal and n != season), None)
+        if ask and not repinned and s.get('avatar_applied') is not None:
+            if last is None:
+                st.update_state(lambda x: x.__setitem__('avatar_season', season))   # nothing to tell
+            elif last != season:
+                self.ask_season_picture(key, last, season)
+            return
+        if last != season:
+            st.update_state(lambda x: x.__setitem__('avatar_season', season))
+        want = seasonal_avatars.wanted(chosen or normal, seasons_cfg, season)
         if not want or st.state().get('avatar_applied') == want:
+            return
+        if st.state().get('avatar_current') == want:           # already on the profile (the persona chose it): nothing to send
+            st.update_state(lambda x: x.__setitem__('avatar_applied', want))
             return
         patch = {'avatar': None}
         if want != seasonal_avatars.CLEAR:
@@ -685,14 +720,189 @@ class Assistant:
                 return
             mime = 'image/png' if raw[:8] == b'\x89PNG\r\n\x1a\n' else 'image/jpeg'
             patch['avatar'] = 'data:%s;base64,%s' % (mime, base64.b64encode(raw).decode())
+        if self.avatar_limited(key):
+            return
         try:
             self.discord[key].call('PATCH', '/users/@me', patch)
         except DiscordError as e:
             self.log('persona %s: seasonal avatar failed (%s), retry in an hour' % (key, e))
             return
-        st.update_state(lambda s: s.__setitem__('avatar_applied', want))
+        self.avatar_stamp(key)
+        st.update_state(lambda x: x.update({'avatar_applied': want, 'avatar_current': want}))
         st.log_outbox({'kind': 'identity', 'mode': 'live', 'changed': ['avatar (season)'], 'private_prompt': False})
         self.log('persona %s: seasonal avatar set (%s)' % (key, want))
+
+    def can_ask_picture(self, key):
+        """Whether this persona gets private prompts and has the set_picture tool."""
+        c = self.cfg[key]
+        return not c.get('household') and c['autonomy_level'] > 0 and any(t['name'] == 'set_picture' for t in mcp_toolbox.tools_for(key))
+
+    def picture_files(self, key):
+        """Pictures this persona may use: the approved folder without the pictures other personas had made."""
+        try:
+            files = os.listdir(os.environ.get('IHP_AVATARS', '/data/avatars'))
+        except OSError:
+            return []
+        return sorted(f for f in files if AVATAR_FILE_RE.match(f) and avatar_art.made_by(f) in ('', key))
+
+    def ask_season_picture(self, key, before, season):
+        """One private prompt for one season change. Waits (next hourly check) while it is quiet hours or another private prompt is open."""
+        c, st, now = self.cfg[key], self.stores[key], self.now()
+        if in_quiet(now.hour * 60 + now.minute, c['quiet_start'], c['quiet_end']) or self.self_open(key):
+            return
+        own = [f for f in self.picture_files(key) if f.startswith((key + '-', 'made-'))]
+        user = st.profile().get('person_name') or 'the person you chat with'
+        text = seasonal_avatars.PROMPT.replace('{change}', seasonal_avatars.change_text(before, season)).replace('{user}', user).replace('{files}', ', '.join(own) or 'none')
+        if c.get('fixed_rule'):
+            text += ' Your fixed rule still applies: ' + c['fixed_rule']
+        t = self.clock()
+
+        def add(x):
+            x['avatar_season'] = season                         # mark first: once per change
+            lg = [e for e in (x.get('self_log') or []) if isinstance(e, dict)]
+            lg.append({'at': t, 'prompt_id': SEASON_PROMPT_ID, 'status': 'asked'})
+            x['self_log'] = lg[-selfmod.LOG_KEEP:]
+            x['self_open'] = {'id': SEASON_PROMPT_ID, 'at': t}
+        st.update_state(add)
+        st.append_event({'type': 'self_prompt', 'silent': True, 'source': 'self', 'prompt_id': SEASON_PROMPT_ID, 'text': text[:2000], 'facts': {'group': 'identity'}})
+        self.log('persona %s: season picture prompt queued' % key)
+
+    # ---- who may change the picture right now ----
+    def picture_turn(self, key, evs, handoff_results):
+        """Kept with each work claim: did the person's OWN private chat ask about the picture in this turn? Anything from elsewhere in the same
+        turn (hand-over results, other assistants, reminders, spoken lines, forwarded messages, attachments) means no. -> dict."""
+        own = [e for e in evs if e.get('type') == 'message']
+        clean = bool(own) and not handoff_results and all(e.get('type') in OWN_EVENTS for e in evs) and not any(e.get('forwarded') or e.get('attachments') for e in own)
+        asked = False
+        if clean:
+            import calendar
+            last, recent = max(e['id'] for e in own), []
+            for e in self.stores[key].read_inbox(max(0, last - 20), 20):
+                try:
+                    if e.get('type') == 'message' and not e.get('forwarded') and self.clock() - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < PICTURE_ASK_S:
+                        recent.append(e)
+                except (ValueError, KeyError, TypeError):
+                    continue
+            asked = any(PICTURE_ASK_RE.search(str(e.get('text') or '')) for e in own + recent)
+        return {'asked': asked, 'private': any(e.get('type') == 'self_prompt' for e in evs)}
+
+    def picture_source(self, key):
+        """The ONE gate for changing the picture: 'chat' (the person asked in their own chat), 'private' (a private prompt is open) or '' (no)."""
+        turn = self.work.state(key).get('inflight') or {}
+        if turn and self.clock() - turn.get('at', 0) >= persona_work.CLAIM_TTL_S:
+            turn = {}
+        if turn.get('asked') and not turn.get('outside'):
+            return 'chat'
+        return 'private' if self.self_open(key) and (not turn or turn.get('private')) else ''
+
+    def note_outside_content(self, key):
+        """The persona read something from outside in this turn (web, mail, a file, a public thread): a chat request no longer counts."""
+        st = self.work.state(key)
+        if st.get('inflight'):
+            st['inflight']['outside'] = True
+            self.work.save(key, st)
+
+    def avatar_limited(self, key):
+        return len([t for t in self.stores[key].state().get('avatar_api') or [] if self.clock() - t < 3600]) >= AVATAR_PER_HOUR
+
+    def avatar_stamp(self, key):
+        now = self.clock()
+        self.stores[key].update_state(lambda s: s.__setitem__('avatar_api', [t for t in s.get('avatar_api') or [] if now - t < 3600] + [now]))
+
+    def avatar_capped(self, key):
+        """Inside a private prompt: one picture change a month; a season prompt has its own one change. -> refusal text or ''."""
+        s = self.stores[key].state()
+        o, done = s.get('self_open') or {}, (s.get('identity_changes') or {}).get('avatar', [])
+        if o.get('id') == SEASON_PROMPT_ID:
+            return 'you have already changed your picture for this season change' if any(t >= o.get('at', 0) for t in done) else ''
+        return 'a private prompt may change the avatar once a month' if any(self.clock() - t < selfmod.CHANGE_WINDOW_S for t in done) else ''
+
+    def picture_chosen(self, key, name):
+        """Remember what the persona chose (name = file, or None for its usual picture), so no restart or check puts the old one back."""
+        c, st = self.cfg[key], self.stores[key]
+        normal, seasons_cfg = c.get('avatar_normal', ''), c.get('avatar_seasons') or {}
+        season = seasons.current(self.now().date())
+        # a seasonal picture is for its season only: the automatic swap must still go back to the usual one
+        keep = name if name and not (self.opts.get('seasonal_avatar_auto_swap') and name in seasons_cfg.values() and name != normal) else None
+
+        def mark(s):
+            if keep:
+                s['avatar_chosen'] = keep
+            else:
+                s.pop('avatar_chosen', None)
+            s['avatar_applied'] = seasonal_avatars.wanted(keep or normal, seasons_cfg, season)
+            s['avatar_current'] = name or normal
+            s['avatar_normal_seen'] = normal
+            s.setdefault('avatar_season', season)
+        st.update_state(mark)
+
+    def avatar_current(self, key):
+        """-> (bytes, content type) of the picture last set from here, or None (cleared, or never set)."""
+        s = self.stores[key].state()
+        name = s.get('avatar_current') or s.get('avatar_applied')
+        raw = self.approved_avatar(name)[0] if name and name != seasonal_avatars.CLEAR else None
+        if raw is None:
+            return None
+        return raw, 'image/png' if raw[:4] == b'\x89PNG' else 'image/jpeg'
+
+    def make_picture(self, key, description):
+        """Task 776: a new picture from the persona's own description (ih_ai_layer), set as its Discord picture. Only when picture_source allows it.
+        -> (code, body). The description is never logged."""
+        source = self.picture_source(key)
+        if not source:
+            return 403, {'ok': False, 'why': 'only when your person asks for it in your chat, or during a private prompt'}
+        words = list(self.opts.get('facts_block_words') or [])
+        for k, st in self.stores.items():
+            if k != key:
+                pr = st.profile()
+                words += [k, str(pr.get('name') or ''), str(pr.get('person_name') or '')]
+        words.append(str(self.stores[key].profile().get('person_name') or ''))
+        desc = re.sub(r'\s+', ' ', str(description or '')).strip()[:avatar_art.MAX_DESC]
+        why = factsmod.clean(desc, words)[1]      # the check only: clean() also cuts to a search query length
+        if why or len(desc) < 3:
+            return 400, {'ok': False, 'why': 'describe the picture in a few words, with no names of real people and nothing private: it goes to a public service'}
+        why = source == 'private' and self.avatar_capped(key)
+        if why:
+            return 429, {'ok': False, 'why': why}
+        if self.avatar_limited(key):
+            return 429, {'ok': False, 'why': 'the picture was changed too often in the last hour'}
+        if not self.is_live(key):
+            return 200, {'ok': True, 'dry': True, 'changed': []}
+        url, tok = self.opts.get('ai_layer_url'), self.opts.get('ai_layer_token')
+        if not url or not tok or key not in self.discord:
+            return 409, {'ok': False, 'why': 'the picture maker is not set up'}
+        st, day = self.stores[key], self._day()
+        with self.picture_lock:
+            made = st.state().get('avatar_made') or {}
+            n = made.get('n', 0) if made.get('day') == day else 0
+            if n >= avatar_art.DAILY_MAX:
+                return 429, {'ok': False, 'why': 'that is %d new pictures today: try another day' % n}
+            st.update_state(lambda s: s.__setitem__('avatar_made', {'day': day, 'n': n + 1}))
+        raw, why = avatar_art.fetch(url, tok, desc + ', square profile picture', 'avatar-%s-%d' % (key, int(self.clock())), AVATAR_MAX, self.image_opener)
+        if raw is None:
+            if why in ('dry', 'busy', 'not_available'):          # nothing was made: not counted
+                st.update_state(lambda s: s.__setitem__('avatar_made', {'day': day, 'n': n}))
+            if why == 'dry':
+                return 200, {'ok': True, 'dry': True, 'changed': [], 'note': 'the picture maker is in test mode'}
+            return 502, {'ok': False, 'why': 'the picture maker refused that description as private' if why == 'guard' else avatar_art.WHY.get(why, 'no picture was made')}
+        folder = os.environ.get('IHP_AVATARS', '/data/avatars')
+        name = 'made-%s-%s.%s' % (key, time.strftime('%Y%m%d%H%M%S', time.gmtime(self.clock())), avatar_art.image_ext(raw))
+        try:
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, name), 'wb') as f:
+                f.write(raw)
+        except OSError:
+            return 500, {'ok': False, 'why': 'the picture could not be saved'}
+        code, r = self.identity(key, {'avatar_file': name, 'picture_source': source})
+        if code == 200:
+            r = dict(r, file=name)
+        keep = st.state().get('avatar_chosen')
+        for old in [f for f in self.picture_files(key) if avatar_art.made_by(f) == key and f != keep][:-avatar_art.KEEP]:
+            try:
+                os.remove(os.path.join(folder, old))
+            except OSError:
+                pass
+        return code, r
 
     def tick_dates(self, key):
         """0.13.0: hand the persona a reminder_due event for birthdays and other dates, once per day, between dates_at and dates_latest.
@@ -1261,6 +1471,8 @@ class Assistant:
                              'attachments': len(m.get('attachments') or []),
                              'files': [{'n': i, 'name': safe_name(a.get('filename')), 'size': int(a.get('size') or 0), 'type': str(a.get('content_type') or '')}
                                        for i, a in enumerate((m.get('attachments') or [])[:ATTACH_MAX_N])]}
+            if m.get('message_snapshots') or (m.get('message_reference') or {}).get('type') == 1:
+                ev['forwarded'] = True
             self.trace_message(key, ev)
             stored = st.append_event(self._stamp_home(key, ev))
             names = ', '.join(x['name'] for x in ev['files'])
@@ -3861,11 +4073,25 @@ class Assistant:
     def identity(self, key, body):
         """Change the persona's own username / avatar / server nickname. A username change is limited to 2 an hour (Discord's rule), counted per persona."""
         un, av, nick, af = body.get('username'), body.get('avatar'), body.get('nickname'), body.get('avatar_file')
-        if un is None and av is None and nick is None and af is None:
+        usual, clear = body.get('avatar_usual') is True, False
+        if usual and (av is not None or af is not None):
+            return 400, {'ok': False, 'why': 'give avatar_usual alone, without avatar or avatar_file'}
+        if usual:                                   # task 776: back to the configured everyday picture
+            normal = self.cfg.get(key, {}).get('avatar_normal', '')
+            if not normal:
+                return 400, {'ok': False, 'why': 'no usual picture is configured'}
+            if normal == seasonal_avatars.CLEAR:
+                clear = True
+            else:
+                af = normal
+        if un is None and av is None and nick is None and af is None and not clear:
             return 400, {'ok': False, 'why': 'give username, avatar, avatar_file or nickname'}
+        if af is not None and avatar_art.made_by(af) not in ('', key):
+            return 400, {'ok': False, 'why': 'avatar_file: that picture belongs to another persona'}
         if af is not None and av is not None:
             return 400, {'ok': False, 'why': 'give avatar or avatar_file, not both'}
         selfwin = self.self_open(key)   # 0.25.0: inside a private self prompt: approved folder only, one nickname and one picture change a month
+        asked = body.get('picture_source') == 'chat'     # the person asked in chat: not counted against the monthly limit of private prompts
         if selfwin and av is not None:
             return 403, {'ok': False, 'why': 'during a private prompt the picture must come from the approved folder (avatar_file)'}
         if un is not None:
@@ -3905,9 +4131,12 @@ class Assistant:
             return 429, {'ok': False, 'why': 'username changes are limited to %d an hour' % NAME_CHANGES_PER_HOUR, 'retry_after': wait}
         if selfwin:
             ch = st.state().get('identity_changes') or {}
-            for what, given in (('nickname', nick is not None), ('avatar', raw is not None)):
-                if given and any(now - t < selfmod.CHANGE_WINDOW_S for t in ch.get(what, [])):
-                    return 429, {'ok': False, 'why': 'a private prompt may change the %s once a month' % what}
+            if nick is not None and any(now - t < selfmod.CHANGE_WINDOW_S for t in ch.get('nickname', [])):
+                return 429, {'ok': False, 'why': 'a private prompt may change the nickname once a month'}
+            if (raw is not None or clear) and not asked and self.avatar_capped(key):
+                return 429, {'ok': False, 'why': self.avatar_capped(key)}
+        if (raw is not None or clear) and self.is_live(key) and self.avatar_limited(key):
+            return 429, {'ok': False, 'why': 'picture changes are limited to %d an hour' % AVATAR_PER_HOUR}
         if not self.is_live(key):
             st.log_outbox({'kind': 'identity', 'mode': 'dry', 'username': len(un) if un else 0, 'avatar': len(raw) if raw else 0, 'nickname': len(nick) if nick is not None else -1})
             self.log('persona %s: [DRY] would set username (%d chars) / avatar (%d bytes) / nickname (%d chars)' % (key, len(un or ''), len(raw or b''), len(nick or '')))
@@ -3916,19 +4145,27 @@ class Assistant:
             return 409, {'ok': False, 'why': 'no bot configured'}
         d, changed = self.discord[key], []
         try:
-            if un is not None or raw is not None:
+            if un is not None or raw is not None or clear:
                 patch = {}
                 if un is not None:
                     patch['username'] = un
                 if raw is not None:
                     patch['avatar'] = 'data:%s;base64,%s' % (mime, base64.b64encode(raw).decode())
+                if clear:
+                    patch['avatar'] = None
+                if raw is not None or clear:
+                    self.avatar_stamp(key)
                 d.call('PATCH', '/users/@me', patch)
                 if un is not None:
                     st.update_state(lambda s: s.__setitem__('name_changes', recent + [now]))
                     st.merge_profile({'name': un})
                     changed.append('username')
-                if raw is not None:
+                if raw is not None or clear:
                     changed.append('avatar')
+                    if selfwin or asked:
+                        self.picture_chosen(key, None if usual else af)
+                    else:
+                        st.update_state(lambda s: s.__setitem__('avatar_current', af or ('none' if clear else '')))
             if nick is not None:
                 n = 0
                 for g in d.call('GET', '/users/@me/guilds') or []:
@@ -3941,7 +4178,7 @@ class Assistant:
         if selfwin:
             def mark(s2):
                 ch2 = s2.setdefault('identity_changes', {})
-                for what, given in (('nickname', nick is not None), ('avatar', raw is not None)):
+                for what, given in (('nickname', nick is not None), ('avatar', (raw is not None or clear) and not asked)):
                     if given:
                         ch2[what] = [t for t in ch2.get(what, []) if now - t < selfmod.CHANGE_WINDOW_S] + [now]
             st.update_state(mark)
@@ -4005,7 +4242,7 @@ class Assistant:
 def make_handler(app):
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, ct='application/json'):
-            b = (json.dumps(body, ensure_ascii=False) if not isinstance(body, str) else body).encode()
+            b = body if isinstance(body, bytes) else (json.dumps(body, ensure_ascii=False) if not isinstance(body, str) else body).encode()
             self.send_response(code); self.send_header('Content-Type', ct); self.send_header('Content-Length', str(len(b)))
             self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(b)
 
@@ -4149,6 +4386,11 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 return self._send(200, {'ok': True, 'text': persona_prompt.setup_text(key, q.get('owner') or key, q.get('bridge') or 'assistant_bridge.py',
                                                                                      q.get('mailnote', '')[:3000], q.get('voicenote', '')[:3000])})
+            if method == 'GET' and act == 'avatar' and len(parts) == 3:   # task 776: the picture last set from here, as bytes
+                pic = app.avatar_current(key)
+                if not pic:
+                    return self._send(404, {'ok': False, 'why': 'no picture'})
+                return self._send(200, pic[0], pic[1])
             if method == 'GET' and act == 'selflog' and len(parts) == 3:
                 return self._send(*app.self_log_view(key))
             if method == 'GET' and act in ('asked', 'tastes') and len(parts) == 3:

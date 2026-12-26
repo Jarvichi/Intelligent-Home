@@ -30,6 +30,7 @@ class App:
     def lease(self, k, b): return (200, {'ok': True}) if self.leased else (409, {'ok': False})
     def behaviour(self, k): return {'prompt': '- be short', 'emoji_max': 1, 'gif_ok': False, 'levels': dict(levels.GENERIC)}
     def note_read(self, k, part): return 200, {'text': 'N' * 300}
+    def picture_turn(self, key, evs, results): return {}
     def complete_message(self, k, b): self.completed.append(b['event_id']); return 200, {'ok': True}
     def usage_texts_view(self, k): return 200, {'notime': ['holding text']}
     def rng_choice(self, s): return s[0]

@@ -123,6 +123,9 @@ def tools_for(key):
             if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))]
 
 
+OUTSIDE_TOOLS = ('fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read')   # they bring outside text into the turn
+
+
 class Toolbox(mcp_extra.ExtraTools):
     def __init__(self, app, port, opener=urllib.request.urlopen):
         self.app, self.port, self.opener = app, int(port), opener
@@ -157,6 +160,8 @@ class Toolbox(mcp_extra.ExtraTools):
         if not isinstance(args, dict):
             return self._res('arguments must be an object', True)
         try:
+            if name in OUTSIDE_TOOLS and hasattr(self.app, 'note_outside_content'):
+                self.app.note_outside_content(key)
             text, err = getattr(self, 't_' + name)(key, args)
         except Exception as e:                                # a tool never takes the server down
             self.app.log('persona %s: tool %s failed (%s)' % (key, name, type(e).__name__))

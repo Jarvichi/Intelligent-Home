@@ -17,6 +17,7 @@
   "discord_push": true,
   "usage_autoreply": true,
   "seasonal": true,
+  "seasonal_avatar_auto_swap": false,
   "presence_entities": [
     "person_a=switch.person_a_home",
     "person_b=switch.person_b_home"

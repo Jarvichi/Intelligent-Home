@@ -70,7 +70,7 @@ class Tick(unittest.TestCase):
         pers = [{'key': 'aa', 'bot_token': 't', 'user_id': '1', 'live': True, 'avatar_normal': 'n.jpg', 'avatar_seasons': ['Christmas=x.png']},
                 {'key': 'bb', 'bot_token': 't', 'user_id': '2', 'live': True, 'avatar_normal': 'none', 'avatar_seasons': ['Christmas=x.png']},
                 {'key': 'cc', 'bot_token': 't', 'user_id': '3', 'live': True}]
-        json.dump(dict({'mode': 'live', 'timezone': 'UTC', 'personas': pers}, **extra), open(path, 'w'))
+        json.dump(dict({'mode': 'live', 'timezone': 'UTC', 'personas': pers, 'seasonal_avatar_auto_swap': True}, **extra), open(path, 'w'))
         opts, _ = load_options(path)
         a = Assistant(opts, tmp.name, lambda *x: None, clock=lambda: self.t[0], tz=zoneinfo.ZoneInfo('UTC'))
         a.discord = {k: Fake() for k in ('aa', 'bb', 'cc')}

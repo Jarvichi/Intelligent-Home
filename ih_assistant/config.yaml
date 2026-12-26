@@ -1,5 +1,5 @@
 name: "Intelligent Home - Assistant - Personas"
-version: "0.77.1"
+version: "0.78.0"
 slug: ih_assistant
 image: "ghcr.io/jarvichi/{arch}-ih_assistant"
 description: "Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins, and sends replies written elsewhere. Every persona has its own separate datastore. DRY-RUN by default."
@@ -39,6 +39,7 @@ options:
   usage_autoreply: true
   seasonal: true
   seasonal_avatars: true
+  seasonal_avatar_auto_swap: false
   speaker_url: ""
   speaker_token: ""
   tasks_url: "http://32c8114c-ih-tasks:8818"
@@ -98,6 +99,7 @@ schema:
   usage_autoreply: bool?
   seasonal: bool?
   seasonal_avatars: bool?
+  seasonal_avatar_auto_swap: bool?
   usage_sensor_session: str?
   usage_sensor_extra_enabled: str?
   usage_sensor_extra: str?

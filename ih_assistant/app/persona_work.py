@@ -187,7 +187,8 @@ class Work:
         mids = [e.get('msg_id') for e in evs if e.get('type') == 'message' and e.get('msg_id')]
         wid = '%s-%d' % (key, int(now * 1000))
         sid = st.get('sid')
-        st['inflight'] = {'at': now, 'id': wid, 'upto': max([e['id'] for e in evs] or [after]), 'refs': [r['ref'] for r in pend], 'had_message': bool(mids)}
+        st['inflight'] = {'at': now, 'id': wid, 'upto': max([e['id'] for e in evs] or [after]), 'refs': [r['ref'] for r in pend], 'had_message': bool(mids),
+                          **self.app.picture_turn(key, evs, pend)}
         self.save(key, st)
         self.claims[key] = wid
         mcp = self.app.toolbox.mcp_path(key)

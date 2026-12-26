@@ -14,6 +14,9 @@ class App:
     def self_open(self, key):
         return self.open
 
+    def picture_source(self, key):
+        return 'private' if self.open else ''
+
 
 def box(open_=True, levels=None):
     b = mcp_toolbox.Toolbox.__new__(mcp_toolbox.Toolbox)
