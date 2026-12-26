@@ -425,5 +425,8 @@
     var b = info.backup || {}; $('backup-info').textContent = 'Last successful backup: ' + (b.last_success || 'None recorded') + (b.error ? ' · Last attempt failed (' + b.error + '); retrying.' : '');
   }).catch(function () { $('backup-info').textContent = 'Backup status unavailable.'; });
   fetch('api/events', { cache: 'no-store' }).then(function (r) { status.setAttribute('status', r.ok ? 'ok' : 'error'); status.textContent = r.ok ? 'Running' : 'Problem'; }).catch(function () { status.setAttribute('status', 'error'); status.textContent = 'Not reachable'; });
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') {
+    if ($('detail-view').hidden) showList(); else if (current && !$('detail').querySelector('.e-editor')) showEvent(current);
+  } });
   showList();
 }());

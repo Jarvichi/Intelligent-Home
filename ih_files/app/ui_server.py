@@ -20,7 +20,9 @@ ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('inde
           '/ui.css': ('ui.css', 'text/css; charset=utf-8'), '/ui.js': ('ui.js', 'application/javascript; charset=utf-8'),
           '/ui.json': ('ui.json', 'application/json; charset=utf-8'),
           '/ih-ui.css': ('ih-ui.css', 'text/css; charset=utf-8'), '/ih-ui.js': ('ih-ui.js', 'application/javascript; charset=utf-8'),
-          '/ih-patterns.css': ('ih-patterns.css', 'text/css; charset=utf-8')}
+          '/ih-patterns.css': ('ih-patterns.css', 'text/css; charset=utf-8'),
+          '/ih-elements.js': ('ih-elements.js', 'application/javascript; charset=utf-8'),
+          '/ih-elements.css': ('ih-elements.css', 'text/css; charset=utf-8')}
 
 
 class QuietServer(ThreadingHTTPServer):

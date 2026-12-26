@@ -151,5 +151,6 @@
       loadHistory();
     });
   }
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') { updateHass(); load(); } });
   updateHass(); load(); setInterval(load, 120000); setInterval(updateHass, 15000);
 }());

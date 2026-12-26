@@ -31,7 +31,7 @@ INGRESS_PEER = '172.30.32.2'   # Supervisor ingress gateway
 MAX_BODY = 64 * 1024
 UI_ROOT = Path(HERE) / 'ui'
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js', '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js',
-          '/ih-patterns.css': 'ih-patterns.css'}
+          '/ih-patterns.css': 'ih-patterns.css', '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 
 

@@ -157,6 +157,7 @@
     }
   }
   if (window.IHNav) IHNav.setTitle('Room Insights');
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') load(); });
   load();
   setInterval(load, 60000);
 })();

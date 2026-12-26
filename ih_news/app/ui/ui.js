@@ -36,5 +36,6 @@
   only.addEventListener('change', load);
   document.getElementById('reload').addEventListener('click', load);
   document.getElementById('seen-all').addEventListener('click', function () { post('api/seen', {all: true}).then(load); });
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') load(); });
   load(); setInterval(load, 60000);
 }());

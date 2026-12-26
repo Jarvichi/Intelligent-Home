@@ -9,7 +9,7 @@ import insights as I
 import roomtemp as RT
 import valve_room as V
 
-VERSION = '0.6.2'
+VERSION = '0.6.3'
 MIGRATIONS = [
     (1, 'CREATE TABLE runs(room TEXT NOT NULL, start TEXT NOT NULL, minutes REAL, rise REAL, min_per_deg REAL, PRIMARY KEY(room,start))'),
     (2, 'CREATE TABLE room_temp(room TEXT NOT NULL, at TEXT NOT NULL, temp REAL, source TEXT, target REAL, error REAL, would_set REAL, PRIMARY KEY(room,at))'),

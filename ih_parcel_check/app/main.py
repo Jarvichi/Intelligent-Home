@@ -9,7 +9,7 @@ from ihlib import db as ihdb
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.8.1"
+VERSION = "0.8.2"
 # Whole words only ("cap" is not in "capability"); "_" and digits next to a word do not hide it ("spend_cap").
 CAP_WORDS = re.compile(r"(?<![a-z])(caps?|capped|quotas?|limits?|limited|budgets?|spend|429|exhausted)(?![a-z])")
 PORT = int(os.environ.get("PC_PORT", "8816"))
@@ -17,7 +17,8 @@ UI_PORT = int(os.environ.get("PC_UI_PORT", "8099"))
 INGRESS_PEER = os.environ.get("PC_UI_PEER", "172.30.32.2")  # Supervisor ingress gateway ('' = allow all, tests only)
 UI_ROOT = Path(HERE) / "ui"
 ASSETS = {"/": "index.html", "/index.html": "index.html", "/ui.js": "ui.js", "/ui.css": "ui.css", "/ih-ui.js": "ih-ui.js",
-          "/ih-ui.css": "ih-ui.css", "/ih-patterns.css": "ih-patterns.css"}
+          "/ih-ui.css": "ih-ui.css", "/ih-patterns.css": "ih-patterns.css",
+          "/ih-elements.js": "ih-elements.js", "/ih-elements.css": "ih-elements.css"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 KEEP_ERRORS = 50
 PICS_DIR = os.environ.get("PC_PICS_DIR", "/data/pics")  # a copy of each picture sent to the AI (the original is cleaned up after a few days)

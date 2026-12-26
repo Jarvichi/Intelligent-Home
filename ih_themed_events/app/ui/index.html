@@ -7,6 +7,7 @@
   <title>Themed events</title>
   <link rel="stylesheet" href="ih-ui.css">
   <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
   <link rel="stylesheet" href="ui.css">
 </head>
 <body>
@@ -15,7 +16,10 @@
     <main>
       <div class="ih-page-heading">
         <h1 id="page-title">Themed events</h1>
-        <ih-status id="service-status" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+        <div class="ihc-heading-end">
+          <ih-status id="service-status" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+          <ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu>
+        </div>
       </div>
       <p class="e-intro">Make the moments that matter feel special. Plan the date, set the scene, and keep everything together.</p>
       <details class="ih-metadata"><summary>Backup status</summary><p id="backup-info">Loading backup status…</p></details>
@@ -33,6 +37,7 @@
     </main>
   </ih-app>
   <script src="ih-ui.js"></script>
+  <script src="ih-elements.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>

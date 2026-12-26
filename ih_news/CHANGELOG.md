@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.1] - 2026-12-26
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.4.0] - 2026-12-15
 - Hub only (task #682, part of #583). Direct RSS fetching is removed: headlines come from the ih_data hub (`/data/news`), BBC first, Guardian as fallback. Options `primary_url` and `fallback_url` are removed (Home Assistant drops them from saved options). `data_url` and `data_token` are now needed: if they are unset, or the hub is down, refuses the token or returns nothing, the poll stores nothing and the error says exactly why. Pictures and article text are still fetched here.
 

@@ -337,6 +337,7 @@
     var tm;
     window.addEventListener('resize', function () { clearTimeout(tm); tm = setTimeout(draw, 120); });
     load();
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', function (e) { if (e.detail.action === 'check') { load(); loadClock(); } });
     setInterval(load, 120000);
     loadClock();
     setInterval(loadClock, 60000);
