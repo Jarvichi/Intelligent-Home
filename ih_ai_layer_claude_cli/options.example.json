@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "register_key": "",
   "parent_url": "http://172.30.32.1:8801",
   "callback_url": "",

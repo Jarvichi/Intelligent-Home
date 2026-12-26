@@ -1,5 +1,5 @@
 name: "Intelligent Home - AI Layer - Claude CLI Agent"
-version: "0.1.13"
+version: "0.2.0"
 slug: ih_ai_layer_claude_cli
 image: "ghcr.io/jarvichi/{arch}-ih_ai_layer_claude_cli"
 description: "Agent of Intelligent Home - AI Layer. Answers general questions and summarizes text by running the Claude Code CLI (print mode, all tools off) with a login that the owner creates inside this add-on. No API key. Weekly usage gate and daily cap. Text is scrubbed of personal data first. No Home Assistant access. Maps no folders."
@@ -21,6 +21,8 @@ ports:
 ports_description:
   8814/tcp: "Signed /ask from the parent, plus /healthz and /status"
 options:
+  broker_url: ""
+  broker_key: ""
   register_key: ""
   parent_url: "http://172.30.32.1:8801"
   callback_url: ""
@@ -35,6 +37,8 @@ options:
   max_week_percent: 50
   usage_url: ""
 schema:
+  broker_url: str?
+  broker_key: password?
   register_key: password
   parent_url: str
   callback_url: str?
