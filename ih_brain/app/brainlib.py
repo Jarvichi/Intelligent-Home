@@ -124,11 +124,17 @@ class Brain:
         return h.group(1).strip() if h else rel
 
     # ---------------------------------------------------------------- search index
+    INDEX_VERSION = "display-title-v2"
+
     def _signature(self):
         files = self._notes()
-        return f"display-title-v2:{len(files)}:{max((f.stat().st_mtime_ns for _, f in files), default=0)}"
+        return f"{self.INDEX_VERSION}:{len(files)}:{max((f.stat().st_mtime_ns for _, f in files), default=0)}"
 
     def _reindex(self):
+        """Bring the search index up to date and return an open connection.
+        Only notes whose time or size changed are re-indexed (26 Dec 2026): rebuilding the whole index after every note
+        change rewrote about 49 MB each time, several times a minute on busy days, the largest single writer to the SSD.
+        A full rebuild still happens for a new index or a new INDEX_VERSION (e.g. a change in how titles are read)."""
         sig = self._signature()
         con = sqlite3.connect(self.db)
         try:
@@ -136,11 +142,29 @@ class Brain:
             row = con.execute("select v from meta where k='sig'").fetchone()
             if row and row[0] == sig:
                 return con
-            con.execute("drop table if exists notes")
-            con.execute("create virtual table notes using fts5(path, title, body, tokenize='porter unicode61')")
+            have_files = con.execute("select 1 from sqlite_master where type='table' and name='files'").fetchone()
+            current = {}
             for rel, f in self._notes():
+                st = f.stat()
+                current[rel] = (f, st.st_mtime_ns, st.st_size)
+            if row and row[0].startswith(self.INDEX_VERSION + ":") and have_files:
+                stored = {p: (m, s) for p, m, s in con.execute("select path, mtime_ns, size from files")}
+                gone = [p for p in stored if p not in current]
+                todo = [p for p, (_, m, s) in current.items() if stored.get(p) != (m, s)]
+                for rel in gone + todo:
+                    con.execute("delete from notes where path = ?", (rel,))
+                    con.execute("delete from files where path = ?", (rel,))
+            else:
+                con.execute("drop table if exists notes")
+                con.execute("drop table if exists files")
+                con.execute("create virtual table notes using fts5(path, title, body, tokenize='porter unicode61')")
+                con.execute("create table files(path text primary key, mtime_ns integer, size integer)")
+                todo = list(current)
+            for rel in todo:
+                f, m, s = current[rel]
                 t = f.read_text(errors="replace")
                 con.execute("insert into notes values (?,?,?)", (rel, self._title(rel, t), t))
+                con.execute("insert into files values (?,?,?)", (rel, m, s))
             con.execute("insert or replace into meta values('sig', ?)", (sig,))
             con.commit()
             self.last_index = datetime.now().isoformat(timespec="seconds")
