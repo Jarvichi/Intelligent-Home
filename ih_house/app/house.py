@@ -4,6 +4,8 @@ import json as _json
 import re
 from datetime import date, datetime, timezone
 
+import energy
+
 STOCK_PREFIX = 'input_number.battery_stock_'
 BATT_DUE_DAYS = 21
 BATT_DUE_PCT = 25
@@ -350,7 +352,7 @@ ENERGY_TRACKERS = [('Electricity this week', 'sensor.octopus_energy_cost_tracker
 
 def _find_octopus(by_id, kind, suffix):
     pre, suf = 'sensor.octopus_energy_%s_' % kind, '_' + suffix
-    hits = [e for e in by_id if e.startswith(pre) and e.endswith(suf)]
+    hits = [e for e in by_id if e.startswith(pre) and e.endswith(suf) and '_export_' not in e]
     return sorted(hits)[0] if hits else None
 
 
@@ -359,7 +361,7 @@ def _energy_row(label, eid, by_id, fmt):
     return {'name': label, 'value': None if v is None else round(v, 3), 'fmt': fmt}
 
 
-def energy_payload(by_id):
+def energy_payload(by_id, history=None, moment=None):
     groups = []
     for title, kind, rows in ENERGY_GROUPS:
         out = [_energy_row(label, _find_octopus(by_id, kind, suf), by_id, fmt) for label, suf, fmt in rows]
@@ -367,7 +369,9 @@ def energy_payload(by_id):
     groups.append({'title': 'Running costs', 'rows': [_energy_row(label, eid, by_id, 'gbp') for label, eid in ENERGY_TRACKERS]})
     groups = [g for g in groups if any(r['value'] is not None for r in g['rows'])]
     now = next((r for g in groups for r in g['rows'] if r['name'] == 'Using now' and r['value'] is not None), None)
-    return {'available': bool(groups), 'groups': groups, 'power': [{'name': 'Using now', 'value': now['value'], 'unit': 'W'}] if now else []}
+    more = energy.extras(by_id, history, moment)
+    return dict(more, available=bool(groups or more['prices']['slots'] or more['graphs']), groups=groups,
+                power=[{'name': 'Using now', 'value': now['value'], 'unit': 'W'}] if now else [])
 
 
 # ---------------------------------------------------------------- tab registry: ONE entry per tab. slug, title, icon, builder(ctx) -> payload
@@ -388,7 +392,7 @@ def _b_security(c):
 
 
 def _b_energy(c):
-    return energy_payload(c['by_id'])
+    return energy_payload(c['by_id'], c.get('history'), c.get('now'))
 
 
 # ---------------------------------------------------------------- floor plan (drawing and room mapping come from floorplan.json)
@@ -716,10 +720,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None, history=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'history': history, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)

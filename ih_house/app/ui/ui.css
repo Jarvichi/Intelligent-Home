@@ -1,4 +1,11 @@
 /* House page. Canonical tokens from ih-ui.css, patterns from ih-patterns.css. */
+/* Energy tab charts: one series each, one hue; the cheap slot is also named in text. */
+.en-chart{display:block;width:100%;height:120px;border-bottom:1px solid var(--ih-line)}
+.en-bar{fill:var(--ih-link)}.en-bar.cheap{fill:var(--ih-ok)}.en-bar:hover{opacity:.7}
+.en-line{fill:none;stroke:var(--ih-link);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.en-hit{fill:transparent}.en-hit:hover{fill:var(--ih-muted);fill-opacity:.25}
+.en-axis{display:flex;justify-content:space-between;color:var(--ih-muted);font-size:12px;margin-top:4px}
+.en-table summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--ih-link);font-size:14px}
 .hs-app{width:min(1100px,100%);padding:16px clamp(12px,3vw,32px) 32px}
 .hs-main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .hs-main .ih-page-heading{margin-bottom:0;justify-content:flex-end}

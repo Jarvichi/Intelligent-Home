@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.0] - 2026-12-27
+- Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
+
 ## [0.14.1] - 2026-12-24
 - Example names in comments, tests and changelog are now neutral placeholders (task 629). No behaviour change.
 
