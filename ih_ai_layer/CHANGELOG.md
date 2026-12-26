@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.18.0] - 2026-12-26
+
+- New `POST /image`: a text prompt and size (optional seed) gives back a new picture (JPEG or PNG bytes), made by Pollinations. Admin token only. With the `pollinations_key` option it uses `gen.pollinations.ai` (key in a header); without it the free `image.pollinations.ai` (about one picture per 45 s). Test mode, STOP, the privacy guard, scrubbing, the Pollinations daily and paid caps and the usage log apply as for text. Needs the `pollinations` provider enabled.
+- Prompts for pictures go to a public outside service: put nothing private in them.
+
 ## [0.17.0] - 2026-12-25
 
 - Stored data moves from JSON files to one SQLite database, `/data/ih.db`: usage log, outside-AI job history and notes, scores, trust history, and each provider's daily counters and search cache. Why: fewer whole-file rewrites, safe writes from several threads, checked snapshots.
