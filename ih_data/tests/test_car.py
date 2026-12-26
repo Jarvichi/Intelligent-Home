@@ -141,5 +141,95 @@ class TCar(unittest.TestCase):
             self.assertNotIn('garage', open(os.path.join(root, f)).read().lower())
 
 
+class Basic(unittest.TestCase):
+    """car_basic_clients: every car, only battery, fuel, range and charging."""
+    FULL, LIM = 'full', 'clara'
+    HIDDEN = ('odometer', '12345', 'lock', 'door', 'window', 'boot', 'bonnet', 'secured', 'service', '"open"')
+
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        self.ha, self.clock = FakeHA(), Clock()
+        self.db = ihdb.open(os.path.join(d, 'ih.db'), H.MIGRATIONS)
+        self.opts = {'clients': ['full:' + TOK, 'clara:' + TOK + '-c'], 'car_basic_clients': [' Clara '],
+                     'cars': LINES + ['van:diesel:odometer=sensor.x_odometer,lock_state=lock.e_lock']}
+        self.hub = H.Hub(self.db, self.ha, self.opts, clock=self.clock)
+
+    def clean(self, body):
+        s = json.dumps(body).lower()
+        for word in self.HIDDEN:
+            self.assertNotIn(word, s)
+
+    def test_all_cars_allowed_fields_only(self):
+        d = self.hub.get('car', {}, self.LIM)[1]['data']
+        self.assertEqual([(c['id'], c['fields']) for c in d['cars']], [('car1', ['fuel', 'range']), ('ev1', ['battery', 'charging', 'range']), ('van', [])])
+        self.clean(d)
+        a = self.hub.get('car/car1', {}, self.LIM)[1]['data']
+        self.assertEqual(set(a), {'id', 'fuel_type', 'metrics', 'fuel_pct', 'range', 'range_unit', 'updated_at', 'read_at', 'limited'})
+        self.assertEqual(set(a['metrics']), {'fuel', 'range'})
+        b = self.hub.get('car/ev1', {}, self.LIM)[1]['data']
+        self.assertEqual((b['charge_pct'], b['charging'], b['range']), (80, True, 150.5))
+        self.clean(b)
+
+    def test_hidden_entities_are_not_read(self):
+        asked = []
+        real = self.ha.get
+        self.ha.get = lambda path, timeout=30: asked.append(path) or real(path, timeout)
+        self.hub.get('car/car1', {}, self.LIM)
+        self.assertEqual(sorted(asked), ['states/sensor.x_fuel', 'states/sensor.x_range'])
+
+    def test_car_with_nothing_allowed_is_empty_not_error(self):
+        code, b = self.hub.get('car/van', {}, self.LIM)
+        self.assertEqual((code, b['data']['metrics']), (200, {}))
+        self.clean(b)
+
+    def test_cache_is_not_shared(self):
+        full = self.hub.get('car/car1', {}, self.FULL)[1]['data']
+        lim = self.hub.get('car/car1', {}, self.LIM)[1]
+        self.assertFalse(lim['cached'])
+        self.clean(lim)
+        self.assertEqual(self.hub.get('car/car1', {}, self.FULL)[1]['data'], full)
+        self.assertEqual((full['odometer'], full['locked']), (12345.6, True))
+        self.assertNotIn('limited', full)
+        self.clean(self.hub.get('car', {}, self.LIM)[1])
+        self.assertIn('lock_state', self.hub.get('car', {}, self.FULL)[1]['data']['cars'][0]['fields'])
+
+    def test_stale_never_serves_the_full_answer(self):
+        self.hub.get('car/car1', {}, self.FULL)
+        self.ha.fail = True
+        self.clock.t += 100
+        self.assertEqual(self.hub.get('car/car1', {}, self.LIM)[0], 503)     # only a full last_good exists
+        self.ha.fail = False
+        self.hub.get('car/car1', {}, self.LIM)
+        self.ha.fail = True
+        self.clock.t += 100
+        code, b = self.hub.get('car/car1', {}, self.LIM)
+        self.assertEqual((code, b['stale']), (200, True))
+        self.clean(b)
+
+    def test_text_and_http_by_token(self):
+        t = self.hub.text('car/ev1', self.hub.get('car/ev1', {}, self.LIM)[1])
+        self.assertIn('Charging: yes', t)
+        self.assertNotIn('Locked', t)
+        srv = MAIN.Server(('127.0.0.1', 0), MAIN.make_handler(self.hub))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        def call(path):
+            c = http.client.HTTPConnection('127.0.0.1', srv.server_address[1], timeout=5)
+            c.request('GET', path, headers={'Authorization': 'Bearer ' + TOK + '-c'})
+            r = c.getresponse()
+            return r.status, r.read().decode()
+        for path in ('/data/car', '/data/car/car1', '/data/car/car1?format=text', '/data/car?format=text', '/data/car/car1?id=van&format=json'):
+            code, body = call(path)
+            self.assertEqual(code, 200, path)
+            for word in ('odometer', '12345', 'locked', 'lock_state', 'doors'):
+                self.assertNotIn(word, body.lower(), path)
+        about = [x for x in json.loads(call('/data')[1])['topics'] if x['topic'] == 'car'][0]['description']
+        self.assertEqual(about, C.BASIC_DESCRIPTION)
+
+    def test_client_topics_still_applies(self):
+        h = H.Hub(self.db, self.ha, dict(self.opts, client_topics=['clara:weather']), clock=self.clock)
+        self.assertEqual(h.get('car/car1', {}, self.LIM)[0], 403)
+
+
 if __name__ == '__main__':
     unittest.main()

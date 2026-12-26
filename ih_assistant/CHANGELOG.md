@@ -1,7 +1,20 @@
 # Changelog
 
-## [0.79.0] - 2026-12-26
+## [0.82.0] - 2026-12-26
 - New tool `game_trophies` for the clara, rob and claire personas (task #548): names, tier and date of the trophies their own person has earned in a game, newest first (`earned` up to 20, `recent` the last 5). Unearned trophies are never returned. It reads ih_games with its read-only token (needs ih_games 0.36.0; new options `games_url`, `games_token`; empty token = off). Tested with a fake ih_games only.
+
+## [0.81.2] - 2026-12-26
+- New bundled picture `clara-portrait-cutout.png`: the everyday portrait with a transparent background.
+
+## [0.81.1] - 2026-12-26
+- New bundled picture `clara-festive-cutout.png`: the festive portrait with a transparent background.
+- The version written in the start-up log matches the add-on again.
+
+## [0.81.0] - 2026-12-26
+- Clara can switch lights and light plugs (task 780). New MCP tools `lights_list` and `lights_set`, Clara only, limited to the entities in the new option `light_entities` (`light.*` and `switch.*` ids; on and off only; empty = off). `lights_set` works only in a turn that came from the person's own chat or spoken screen words, with no hand-over result, forwarded message, attachment or outside content; an item that is not on the list refuses the whole call. 0.79.0 is taken by the open trophy lookup change. Tested with a fake house; not tried on real lights.
+
+## [0.80.0] - 2026-12-26
+- Follow-up talk on the screen (task 773): `POST /voice/ask` also answers `continue`. It is true after a spoken answer, at most 3 times in a row for one screen, so the caller can open the microphone again without the wake word. A late answer never continues. 0.79.0 is taken by the open trophy lookup change.
 
 ## [0.78.1] - 2026-12-26
 - Fix: asking `set_picture` what there is listed only the saved files, so a persona did not realise it can describe a new picture. The answer now says so.

@@ -28,6 +28,7 @@
   "bus_fleet_url": "",
   "bus_deck_types": [],
   "cars": [],
+  "car_basic_clients": [],
   "fires_url": "",
   "fires_token": "",
   "news_feeds": [],

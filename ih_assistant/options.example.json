@@ -26,6 +26,10 @@
   "speaker_token": "",
   "tasks_url": "http://tasks-host:8818",
   "tasks_token": "",
+  "light_entities": [
+    "light.example_room",
+    "switch.example_light_plug"
+  ],
   "weather_url": "http://172.30.32.1:8799",
   "weather_token": "",
   "data_url": "http://172.30.32.1:8870",
