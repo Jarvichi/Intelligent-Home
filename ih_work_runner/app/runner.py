@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """IH Work Runner: the loop that used to start from the host (tmux session workq running queue_worker_loop.sh).
 One cycle = one worker pass (queue_worker.py claims a job from the Work add-on, runs it with the Claude CLI, reports on the task),
-then a wait that ends early when a job is queued and nothing runs. The worker scripts are NOT copied here: they are read from the mapped
-folder (one copy only). This file only supervises: options -> environment, STOP/LIVE switches, one-at-a-time, health page.
+then a wait that ends early when a job is queued and nothing runs. Option worker_code picks which worker scripts run: host (default, the ones in
+the mapped folder) or image (the copy in app/worker). State, log and locks stay in the mapped folder either way. This file only supervises: options -> environment, STOP/LIVE switches, one-at-a-time, health page.
 Safe by default: mode dry = the worker only looks (no claim). Live needs mode=live AND work_queue/LIVE AND no stop switch."""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -12,6 +12,8 @@ PORT = int(os.environ.get("IHWR_PORT", "8847"))
 UI_PORT = int(os.environ.get("IHWR_UI_PORT", "8099"))
 WQ = os.environ.get("IHWR_WQ", "/homeassistant/claude_scripts/work_queue")
 HOME = os.path.join(DATA, "claude-home")
+IMAGE_CODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker")   # the worker copy shipped in the image
+WORKER_FILES = ("queue_worker.py", "task_flow.py", "tasks_api.py", "work_queue.py", "wait_for_work.py")
 DEFAULT_ORCH = "http://172.30.32.1:8790"   # the Supervisor gateway seen from an add-on; the orchestrator listens there
 STATE = {"started": time.time(), "last_pass": None, "last_result": "none yet", "mode": "dry", "paused": "", "problems": [], "pr_guard": None}
 PRGUARD_EVERY_S = int(os.environ.get("IHWR_PRGUARD_EVERY_S", "3600"))
@@ -29,7 +31,9 @@ def read_options(path=None):
             "ingest_token": str(o.get("ingest_token") or "").strip(),
             "pr_guard": o.get("pr_guard") if o.get("pr_guard") in ("off", "live") else "dry", "github_token": str(o.get("github_token") or "").strip(),
             "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/"),
-            "reply_shadow": "rob" if o.get("reply_shadow") == "rob" else "off"}
+            "reply_shadow": "rob" if o.get("reply_shadow") == "rob" else "off",
+            "worker_code": "image" if o.get("worker_code") == "image" else "host",
+            "merge_ack_message_id": str(o.get("merge_ack_message_id") or "").strip()}
     # module_key is deliberately NOT read here: only app/addon_call.py reads it from the options file, so it never reaches the worker's environment.
 
 
@@ -48,7 +52,12 @@ def push_manifest(opts, now=None, opener=None, log=print):
         log("ih push: failed (%s)" % type(e).__name__); return False
 
 
-def build_env(opts, base=None):
+def code_dir(opts, wq=None):
+    """Folder the worker scripts are run from."""
+    return IMAGE_CODE if opts.get("worker_code") == "image" else (wq or WQ)
+
+
+def build_env(opts, base=None, wq=None):
     """Environment for the worker. Tokens come only from the add-on options and are never written to a file or a log."""
     env = dict(base if base is not None else os.environ)
     env["HOME"] = HOME
@@ -56,6 +65,10 @@ def build_env(opts, base=None):
     if opts["work_url"]: env["WORK_URL"] = opts["work_url"]
     # queue_worker reads /homeassistant/.claudecode/oauth_token itself when that file exists; the option is the fallback
     if opts["claude_oauth_token"]: env["CLAUDE_CODE_OAUTH_TOKEN"] = opts["claude_oauth_token"]
+    if opts.get("worker_code") == "image":   # the image copy must keep state, log and locks in the mapped folder, not next to its code
+        env["WQ_DIR"] = wq or WQ
+        env["TASK_FLOW_STATE"] = os.path.join(wq or WQ, "tasks_state.json")
+        env["IH_MERGE_ACK_MSG"] = opts.get("merge_ack_message_id", "")
     return env
 
 
@@ -83,8 +96,10 @@ def install_mcp_config(opts, home=None):
 def preflight(opts, wq=None, which=shutil.which):
     """List of plain problems found at start (none = ready)."""
     wq = wq or WQ; p = []
-    for f in ("queue_worker.py", "task_flow.py", "tasks_api.py", "work_queue.py", "wait_for_work.py"):
-        if not os.path.isfile(os.path.join(wq, f)): p.append(f"missing {f} in the mapped work_queue folder")
+    code = code_dir(opts, wq); where = "image" if opts.get("worker_code") == "image" else "mapped work_queue folder"
+    for f in WORKER_FILES:
+        if not os.path.isfile(os.path.join(code, f)): p.append(f"missing {f} in the {where}")
+    if not os.path.isdir(wq): p.append("missing the mapped work_queue folder (state and log)")
     for b in ("claude", "git", "gh", "python3"):
         if not which(b): p.append(f"{b} not found in the image")
     if not opts["work_token"]: p.append("work_token is empty: the Work add-on API cannot be reached")
@@ -96,9 +111,10 @@ def run_pass(opts, wq=None, run=subprocess.run):
     """One worker pass. Returns a short result text. The worker keeps its own lock (.worker.lock), so a second runner (e.g. the old tmux loop) is refused there."""
     wq = wq or WQ; live = is_live(opts, wq)
     # always --once: without it a live worker keeps claiming jobs, and stop, STOP, mode and LIVE are only checked between passes
-    args = ["python3", "queue_worker.py"] + (["--live"] if live else []) + ["--once"]
+    script = os.path.join(IMAGE_CODE, "queue_worker.py") if opts.get("worker_code") == "image" else "queue_worker.py"
+    args = ["python3", script] + (["--live"] if live else []) + ["--once"]
     with open(os.path.join(wq, "loop.out"), "a") as out:
-        r = run(args, cwd=wq, env=build_env(opts), stdout=out, stderr=subprocess.STDOUT)
+        r = run(args, cwd=wq, env=build_env(opts, wq=wq), stdout=out, stderr=subprocess.STDOUT)
     return f"{'live' if live else 'dry'} pass exit {r.returncode}"
 
 
@@ -114,8 +130,8 @@ def wait(opts, wq=None, run=subprocess.run, sleep=time.sleep, waiting=None):
 def _waiting(opts, wq=None):
     wq = wq or WQ
     try:
-        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import work_queue as W; c = (W.status_summary() or {}).get('counts', {}); print(int(c.get('queued', 0) > 0 and c.get('running', 0) == 0))" % wq],
-                           capture_output=True, text=True, timeout=30, env=build_env(opts), cwd=wq)
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import work_queue as W; c = (W.status_summary() or {}).get('counts', {}); print(int(c.get('queued', 0) > 0 and c.get('running', 0) == 0))" % code_dir(opts, wq)],
+                           capture_output=True, text=True, timeout=30, env=build_env(opts, wq=wq), cwd=wq)
         return r.stdout.strip() == "1"
     except Exception:
         return False
@@ -142,7 +158,7 @@ def start_reply_shadow():
 class Health(BaseHTTPRequestHandler):
     def do_GET(self):
         ok = self.path.startswith("/healthz") or self.path.startswith("/status")
-        body = json.dumps({"ok": True, "mode": STATE["mode"], "paused": STATE["paused"], "last_pass": STATE["last_pass"], "last_result": STATE["last_result"],
+        body = json.dumps({"ok": True, "mode": STATE["mode"], "worker_code": STATE.get("worker_code", "host"), "paused": STATE["paused"], "last_pass": STATE["last_pass"], "last_result": STATE["last_result"],
                            "problems": STATE["problems"], "pr_guard": STATE["pr_guard"], "reply_shadow": reply_shadow_status()} if ok else {"error": "not found"}).encode()
         self.send_response(200 if ok else 404); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
 
@@ -182,7 +198,7 @@ def main():
         opts = read_options()
         mcp = install_mcp_config(opts)
         push_manifest(opts)
-        STATE["problems"] = preflight(opts) + ([mcp] if mcp else []); STATE["mode"] = opts["mode"]; STATE["paused"] = pause_reason(opts)
+        STATE["problems"] = preflight(opts) + ([mcp] if mcp else []); STATE["mode"] = opts["mode"]; STATE["worker_code"] = opts["worker_code"]; STATE["paused"] = pause_reason(opts)
         try:
             if STATE["paused"]: STATE["last_result"] = "paused: " + STATE["paused"]
             elif any(x.startswith(("missing", "claude not", "python3 not")) for x in STATE["problems"]): STATE["last_result"] = "not ready: " + STATE["problems"][0]

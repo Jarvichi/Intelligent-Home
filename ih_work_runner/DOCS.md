@@ -1,10 +1,12 @@
 # Work Runner
 
-Supervises the worker (`queue_worker.py`) in a loop: one pass (claim a job from the Work add-on, run it with the Claude CLI, report on the task), then wait up to `idle_max_s`, waking early when a job is queued and nothing runs.
+Supervises the worker (`queue_worker.py`, see "Worker code") in a loop: one pass (claim a job from the Work add-on, run it with the Claude CLI, report on the task), then wait up to `idle_max_s`, waking early when a job is queued and nothing runs.
 
 ## Options
 | Option | Meaning |
 |---|---|
+| `worker_code` | `host` (default): run the worker scripts in the mapped `work_queue` folder. `image`: run the copy in the add-on (see "Worker code"). |
+| `merge_ack_message_id` | Only with `image`. Message id of your standing OK to answer "merge this pull request?" yes once it is merged. Empty: the worker only comments. |
 | `mode` | `dry` (default, claims nothing) or `live`. Live also needs the file `work_queue/LIVE`. |
 | `stop` | Pause without stopping the add-on. The file `work_queue/STOP` does the same. |
 | `work_token` | API token of the Work add-on. |
@@ -27,13 +29,21 @@ Why the broker: `hassio_api` would let the runner control every add-on. The brok
 2. Add one `broker_secrets` entry per add-on, `{name: ih_email_token, from: ih_email.api_token, allow: ih_work_runner}` (same for `ih_assistant_token`). Check the real option name of each add-on.
 3. Work Runner options: set `module_key` (same key) and `ingest_token` (orchestrator's). Restart the runner. The manifest declares `ih_email_token` and `ih_assistant_token`; to allow another add-on, add `<addon>_token` to `declares_secrets` in `app/manifest.json`.
 4. Check: `python3 /app/addon_call.py ih_email GET /health`.
-The worker's Bash allow-list must point at `/app/addon_call.py` (queue_worker.py, host side).
+With `worker_code: image` the worker's Bash allow-list points at `/app/addon_call.py`; with `host`, at whatever the host scripts name.
 
 ## Supervisor access
 Since 0.5.0 the add-on has `hassio_api` with the `manager` role, so workers can read add-on info, options and logs (and set options when a task approved by the owner needs it). Secrets are never printed.
 
 ## Mapped folders
-`/homeassistant` and `/share`, read-write. The worker scripts are read from `/homeassistant/claude_scripts/work_queue`; they are not copied into the image.
+`/homeassistant` and `/share`, read-write. In both `worker_code` modes the state, log, lock, `LIVE` and `STOP` files are in `/homeassistant/claude_scripts/work_queue`.
+
+## Worker code
+`app/worker` holds the worker: `queue_worker`, `task_flow`, `tasks_api`, `work_queue`, `wait_for_work`, `done_check`, `worker_stage`, `model_tag`, `gate_rule`, `pr_merge_ack` and `rules.py` (the standing rules).
+- **Switch:** set `worker_code: image` while no job is running, restart the add-on, check `worker_code` in `/healthz`, then watch one full task. Roll back with `host`.
+- **Fixes:** with `image`, a worker fix needs a pull request, a merge and an add-on update. The runner no longer reads the host copies, but other tools on the host may still use them.
+- **Optional extras**, used from `/homeassistant/claude_scripts` when present and skipped when not: outside-AI planner and answer review, the review page backend, assistant hand-off results, usage trace.
+- **Still needed on the host:** the Claude token file (or the option), the `gh` login folder, the Tasks token folder, and `ih/ih_work.sh` for building add-on pull requests.
+- Tests: `python3 -m unittest discover -s ih_work_runner/tests`.
 
 ## Only one runner may be live
 The worker takes the lock `work_queue/.worker.lock`, so a second runner (for example the old host loop) is refused, but switch the old one off before going live here.

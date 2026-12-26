@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0] - 2026-12-26
+- The worker scripts now ship inside the add-on (`app/worker`), with their tests. New option `worker_code`: `host` (default, runs the scripts in the mapped folder as before) or `image` (runs the copy in the add-on). Nothing changes until you set `image`.
+- With `image`, state, log and lock files stay in the mapped `work_queue` folder. The worker's standing rules are in `app/worker/rules.py`, and it calls other add-ons with `app/addon_call.py`.
+- With `image`, tasks whose pull request merged still get a comment. A "merge this pull request?" question is only answered for you when the new option `merge_ack_message_id` holds the message id of your standing OK.
+- The copy leaves out the old, unused to-do tag reporting.
+
 ## [0.8.3] - 2026-12-24
 - A live pass now runs one job, like a dry pass. Before, the worker kept claiming queued jobs until the queue was empty, so the `stop` option, the `STOP` file, `mode: dry` and removing `LIVE` only took effect after that. With more jobs queued, the next one starts after `idle_check_s` (15 s by default).
 
