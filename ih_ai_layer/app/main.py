@@ -1,9 +1,10 @@
 """Intelligent Home - AI Layer (ih_ai_layer): HTTP front for ailayer.Layer. Not connected to Discord or any chat."""
-import json, logging, os, sys, threading, urllib.parse
+import json, logging, os, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ailayer, job_history, trust_store
+import brokerlookup
 from providers import art
 
 PORT = 8801
@@ -116,16 +117,33 @@ def make_handler(layer):
     return H
 
 
+def apply_hub(layer, opts):
+    """Give the IH Data hub client (one object shared by the providers) the address and token now in opts."""
+    for p in layer.providers.values():
+        if p.hub is not None:
+            p.hub.url, p.hub.token = str(opts.get('data_url') or '').rstrip('/'), str(opts.get('data_token') or '')
+
+
+def follow_broker(layer, opts, link, every=60):
+    while True:
+        time.sleep(every)
+        link.refresh()
+        apply_hub(layer, opts)
+
+
 def main():
     lg = logging.getLogger('ih_ai_layer'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     opts = ailayer.load_options(os.environ.get('IHA_OPTIONS', '/data/options.json'))
+    link = brokerlookup.Lookup(opts, lg.info)
+    link.refresh()      # updates opts in place: broker first, own options as fallback
     layer = ailayer.Layer(opts, data=os.environ.get('IHA_DATA', '/data'), log=lg.info)
     lg.info('ih_ai_layer %s starting: %s; api %s; agent link %s; payload logging %s', ailayer.VERSION, 'SHADOW (agents not called)' if opts['shadow'] else 'LIVE',
             'on' if opts['api_token'] else 'OFF (no api_token: everything refused)', 'on' if opts['register_key'] else 'OFF (no register_key)', 'ON' if opts['log_payloads'] else 'off')
     for n, p in sorted(layer.providers.items()):
         lg.info('provider %s %s: %s; model %s; cap %d/day', n, p.VERSION, 'configured' if p.configured() else 'NOT configured (no key)', p.opts['model'] if p.HAS_MODELS else '-', p.opts['daily_cap'])
     threading.Thread(target=layer.store.upkeep_forever, daemon=True).start()
+    threading.Thread(target=follow_broker, args=(layer, opts, link), daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), make_handler(layer)).serve_forever()
 
 
