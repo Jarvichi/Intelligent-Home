@@ -32,3 +32,7 @@ With `ollama_url` empty (the default) the agent is off: it registers as not heal
 | `shadow` | No | true = answer a dry note, send nothing. |
 | `max_chars` | No | Longest answer kept. |
 | `log_payloads` | No | Log the first 200 characters of questions and answers. A picture is never logged. |
+
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to read the AI Layer register key and address from the broker. The Orchestrator must also allow this add-on the secret name `ai_layer_register_key`, and the add-on's registration must declare it. The broker value is used only when it matches your own option, or your option is empty. If it differs, your option is used and the log says `differs`. An address is taken from the broker only when its key is. Leave both options empty to keep things as they are.

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.0] - 2026-12-26
+- New optional `broker_url` and `broker_key`: ask the Orchestrator broker for the AI Layer register key and address first (secret name `ai_layer_register_key`). The broker value is used only when it matches your option, or your option is empty; otherwise your option stays. The log says `broker`, `option` or `differs`, never a value. Empty broker options = no change. (task #624)
+
 ## [0.1.6] - 2026-12-07
 - Status page: the Check button moved into a burger menu (top right, no shadow) as "Check again". Same shared page as the other add-ons; no other change. (task #505)
 

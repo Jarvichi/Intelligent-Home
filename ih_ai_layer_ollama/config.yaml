@@ -1,5 +1,5 @@
 name: "Intelligent Home - AI Layer - Ollama Agent"
-version: "0.1.6"
+version: "0.2.0"
 slug: ih_ai_layer_ollama
 image: "ghcr.io/jarvichi/{arch}-ih_ai_layer_ollama"
 description: "Agent of Intelligent Home - AI Layer. Answers general questions, summaries and picture questions by calling an Ollama server on ANOTHER machine in the house (never on the Raspberry Pi). Nothing leaves the home network. ollama_url empty = off. No Home Assistant access. Maps no folders."
@@ -21,6 +21,8 @@ ports:
 ports_description:
   8817/tcp: "Signed /ask from the parent, plus /healthz and /status"
 options:
+  broker_url: ""
+  broker_key: ""
   register_key: ""
   parent_url: "http://172.30.32.1:8801"
   callback_url: ""
@@ -33,6 +35,8 @@ options:
   max_chars: 1900
   log_payloads: false
 schema:
+  broker_url: str?
+  broker_key: password?
   register_key: password
   parent_url: str
   callback_url: str?

@@ -53,7 +53,8 @@ def load_options(path):
     def mdl(k, d):
         m = str(o.get(k) or d).strip()
         return m if _MODEL.fullmatch(m) else d
-    return {'register_key': str(o.get('register_key') or '').strip(),
+    return {'broker_url': str(o.get('broker_url') or '').strip(), 'broker_key': str(o.get('broker_key') or '').strip(),
+            'register_key': str(o.get('register_key') or '').strip(),
             'parent_url': str(o.get('parent_url') or 'http://172.30.32.1:8801').strip().rstrip('/'),
             'callback_url': str(o.get('callback_url') or '').strip().rstrip('/'), 'ollama_url': clean_url(o.get('ollama_url')),
             'model': mdl('model', 'llama3.2:3b'), 'vision_model': mdl('vision_model', 'llava:7b'),
