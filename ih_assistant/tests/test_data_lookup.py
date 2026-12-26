@@ -145,7 +145,8 @@ class ScopeTests(unittest.TestCase):
         self.assertNotIn('car', [t['topic'] for t in a.data_topics_view('robin')[1]['topics']])
 
     def test_every_spec_topic_is_in_default_or_private(self):
-        self.assertTrue(set(DATA_SPECS) <= set(DEFAULT_DATA_TOPICS))
+        self.assertTrue(set(DATA_SPECS) - {'bus_times'} <= set(DEFAULT_DATA_TOPICS))
+        self.assertNotIn('bus_times', DEFAULT_DATA_TOPICS)      # only a persona the owner lists it for
 
 
 if __name__ == '__main__':

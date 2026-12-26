@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.32.0] - 2026-12-27
+- New topic `bus_times`: `GET /data/bus_times?from=<place or stop>&to=<place or stop>&date=YYYY-MM-DD` lists the scheduled DIRECT buses (route, operator, leave and arrive times). Source: the free Bus Open Data regional timetable file (no key), fetched at night about weekly; only stops within `bus_times_radius_km` (30) of the home zone are kept, in `/data/bus_times.sqlite` (left out of backups). The download is about 300 MB and needs 2 GB free disk; it is removed after use. The answer says "no buses" only when the data covers that date and that pair; otherwise `known: false`. Holiday periods carry a "check the operator" note. Place names are looked up with the same OpenStreetMap service as `places`. New options `bus_times_region` (`south_west`; `off` turns it off) and `bus_times_radius_km`. Until the first night's download the answer is "not downloaded yet".
+
 ## [0.31.0] - 2026-12-26
 - New option `car_basic_clients` (list of client names, default empty): a client named there still sees every car in the `car` topic, but ONLY battery, fuel, range and charging (plus the car id and fuel type). Other mapped entities (locks, doors, windows, boot, bonnet, odometer, status and the rest) are not read for it, and its answers are cached and kept apart from full answers. Such answers carry `limited: true`. Clients not named are unchanged. Nothing is switched by this release.
 

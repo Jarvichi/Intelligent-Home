@@ -11,9 +11,9 @@ import hmac, json, re, time
 import health
 from ihlib import log as ihlog
 from sources import SOURCES, ready
-from providers import apple_music_playlists, apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus, parcels, places, playing, rail, route, sensors, showtimes, streaming, weather, metoffice
+from providers import apple_music_playlists, apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus, parcels, places, playing, rail, route, sensors, showtimes, streaming, weather, metoffice, bus_times
 
-PROVIDERS = {apple_music_playlists.TOPIC: apple_music_playlists, parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search, playing.TOPIC: playing, octopus.TOPIC: octopus, sensors.TOPIC: sensors}
+PROVIDERS = {apple_music_playlists.TOPIC: apple_music_playlists, parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search, playing.TOPIC: playing, octopus.TOPIC: octopus, sensors.TOPIC: sensors, bus_times.TOPIC: bus_times}
 PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'name', 'player', 'q', 'radius', 'room', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
 CACHE_S = 30
 STALE_KEEP_S = 6 * 3600
@@ -51,7 +51,7 @@ def parse_client_topics(raw):
 
 
 class Hub:
-    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None, streaming_opener=None, streaming_cache=None, apple_music_opener=None, apple_music_cache=None, apple_playlists_opener=None, property_opener=None, property_cache=None):
+    def __init__(self, db, ha, opts, clock=time.time, log=lambda *a: None, rail_db=None, rail_opener=None, bus_opener=None, news_opener=None, showtimes_opener=None, showtimes_cache=None, places_opener=None, places_cache=None, places_sleep=time.sleep, fires_opener=None, flights_opener=None, flight_schedule_opener=None, lookup_opener=None, lookup_cache=None, games_opener=None, games_psn=None, metoffice_opener=None, metoffice_path=None, streaming_opener=None, streaming_cache=None, apple_music_opener=None, apple_music_cache=None, apple_playlists_opener=None, property_opener=None, property_cache=None, bus_times_path=None, bus_times_opener=None):
         self.db, self.ha, self.clock, self.log = db, ha, clock, log
         self.opts = opts
         self.clients = parse_clients(opts.get('clients'))
@@ -76,6 +76,7 @@ class Hub:
         self.news = news.News(opts, clock=clock, opener=news_opener)
         self.showtimes = showtimes.Showtimes(opts, clock=clock, opener=showtimes_opener, cache_path=showtimes_cache)
         self.geo = places.Geo(opts, clock=clock, opener=places_opener, cache_path=places_cache, sleep=places_sleep)
+        self.bus_times = bus_times.BusTimes(opts, ha=ha, path=bus_times_path, geo=self.geo, clock=clock, opener=bus_times_opener, log=log)
         self.lookup = lookup.Lookup(opts, clock=clock, opener=lookup_opener, cache_path=lookup_cache)
         self.bus = bus.Bus(opts, clock=clock, opener=bus_opener)
         self.bus_admins = {str(c).strip().lower() for c in opts.get('bus_admin_clients') or [] if str(c).strip()}     # empty = nobody may write bus windows
@@ -220,6 +221,8 @@ class Hub:
                 data = p.get(self.rail, clean, now)
             elif topic == 'bus':
                 data = p.get(self.bus, clean, now)     # the provider applies its own poll window (bus.window) before calling out
+            elif topic == 'bus_times':
+                data = p.get(self.bus_times, clean, now)
             elif topic == 'news':
                 data = p.get(self.news, clean, now)
             elif topic == 'showtimes':
@@ -267,7 +270,7 @@ class Hub:
                 ihlog.report(self.log, 'last_good save', e)
             return 200, body
         except ValueError as e:
-            if topic in ('rail', 'bus', 'car', 'fires', 'flights', 'flight_schedule', 'costs', 'sensors', 'news', 'showtimes', 'places', 'route', 'lookup', 'games', 'streaming', 'apple_music_search', 'apple_music_playlists', 'property_search'):
+            if topic in ('rail', 'bus', 'bus_times', 'car', 'fires', 'flights', 'flight_schedule', 'costs', 'sensors', 'news', 'showtimes', 'places', 'route', 'lookup', 'games', 'streaming', 'apple_music_search', 'apple_music_playlists', 'property_search'):
                 return (404 if str(e) == 'unknown car' else 400), {'topic': topic, 'ok': False, 'error': str(e)}
             ihlog.report(self.log, topic, e)
             self.health.error(topic, e)
