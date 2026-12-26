@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.81.2] - 2026-12-26
+- New bundled picture `clara-portrait-cutout.png`: the everyday portrait with a transparent background.
+
 ## [0.81.1] - 2026-12-26
 - New bundled picture `clara-festive-cutout.png`: the festive portrait with a transparent background.
 - The version written in the start-up log matches the add-on again.
