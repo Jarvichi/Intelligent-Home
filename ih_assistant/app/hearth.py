@@ -6,6 +6,7 @@ Everything outside is injectable for tests: ha (get, calendar_events), speak (ca
 import datetime
 import json
 import random
+import os
 import re
 import threading
 import urllib.parse
@@ -114,8 +115,8 @@ def clock_words(hhmm):
     return '%d%s' % (h % 12 or 12, ':%02d' % m if m else '')
 
 
-SEASONAL = {(10, 31): 'Happy Halloween.', (11, 5): 'Happy bonfire night.', (12, 24): 'Happy Christmas Eve.', (12, 25): 'Hope Christmas was a good one.',
-            (12, 26): "Hope Boxing Day's been a good one.", (12, 31): 'Happy New Year for later.', (1, 1): 'Happy New Year.'}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hearth_lines.json'), encoding='utf-8') as _f:
+    LINES = json.load(_f)          # everything Hearth says at bedtime; a list means one is picked at random
 
 
 def join_and(items):
@@ -249,17 +250,17 @@ class Hearth:
         out = []
         for e, n in self.cfg['locks']:
             if self._state(e) not in ('locked', 'unavailable', 'unknown', None):
-                out.append('%s is unlocked' % n)
+                out.append(LINES['unlocked'].format(name=n))
         for e, n in self.cfg['doors']:
             if self._on(e):
-                out.append('%s is open' % n)
+                out.append(LINES['open'].format(name=n))
         for key, where in (('lights_downstairs', 'downstairs'), ('lights_outside', 'outside')):
             k = sum(1 for e in self.cfg[key] if self._on(e))
             if k:
-                out.append('%s still on %s' % ('a light is' if k == 1 else '%d lights are' % k, where))
+                out.append(LINES['one_light' if k == 1 else 'lights'].format(count=k, where=where))
         ds, ub = self.cfg['dishwasher_state_entity'], self.cfg['dishwasher_unload_entity']
         if ds and ub and str(self._state(ds) or '').split('.')[-1] in DISHWASHER_READY and self._state(ub) == 'off':
-            out.append("you haven't scheduled the dishwasher")
+            out.append(LINES['dishwasher'])
         return out
 
     def frost_low(self):
@@ -309,12 +310,13 @@ class Hearth:
         if work and not off_day:
             wake = str(self._state(c['wake_up_entity']) or '')[:5] if c['wake_up_entity'] else ''
             if not HHMM.match(wake):
-                return 'Work tomorrow.'
-            return self._pick("Up at %s, so don't stay up.", 'Work tomorrow, the alarm goes at %s.') % clock_words(wake)
+                return LINES['work_no_time']
+            return self._pick(*LINES['work']).format(time=clock_words(wake))
         if first:
             t, name = first
-            return 'No alarm tomorrow, but you need to be up for %s at %d%s %s.' % (name, t.hour % 12 or 12, ':%02d' % t.minute if t.minute else '', 'am' if t.hour < 12 else 'pm')
-        return self._pick('No alarm tomorrow, enjoy the lie in.', 'No alarm tomorrow, have a lie in.')
+            at = '%d%s %s' % (t.hour % 12 or 12, ':%02d' % t.minute if t.minute else '', 'am' if t.hour < 12 else 'pm')
+            return LINES['lie_in_event'].format(name=name, time=at)
+        return self._pick(*LINES['lie_in'])
 
     def _pick(self, *choices):
         roll = (self.rng or random.random)()          # rng: callable -> [0, 1), as in the rest of the add-on
@@ -349,57 +351,53 @@ class Hearth:
         return h >= 19 or h < 5
 
     def greeting(self, names):
-        word = 'Night' if self.evening() else 'Right'
-        if len(names) == 1:
-            return '%s, %s.' % (word, names[0].capitalize())
-        if len(names) == 2:
-            return '%s, you two.' % word
-        return word + '.'
+        word = LINES['greeting_evening' if self.evening() else 'greeting_day']
+        key = {1: 'greeting_one', 2: 'greeting_two'}.get(len(names), 'greeting_none')
+        return LINES[key].format(word=word, name=names[0].capitalize() if names else '')
 
     def seasonal(self):
         """A touch of the day: the date's own line, or now and then a Friday one. Evenings only."""
-        n = self.now()
         if not self.evening():
             return ''
-        d = n - datetime.timedelta(hours=5)     # after midnight still counts as the day before
-        line = SEASONAL.get((d.month, d.day), '')
+        d = self.now() - datetime.timedelta(hours=5)     # after midnight still counts as the day before
+        line = LINES['dates'].get(d.strftime('%m-%d'), '')
         if not line and d.weekday() == 4 and self._pick(True, False, False):
-            line = 'Happy Friday.'
+            line = LINES['friday']
         return line
 
     def nudge(self, items):
         """One thing to act on, most important first (doors and locks come before lights and the dishwasher)."""
         first = items[0]
-        text = self._pick('%s, worth a look.', 'Just one thing: %s.')
-        text = text % (first[0].upper() + first[1:] if text.startswith('%s') else first)
-        if any(i.endswith((' is unlocked', ' is open')) for i in items[1:]):
-            text += " That's not the only door, so have a check round."
+        text = self._pick(*LINES['nudge']).format(item=first, Item=first[0].upper() + first[1:])
+        doors = tuple(LINES[k].format(name='') for k in ('unlocked', 'open'))
+        if any(i.endswith(doors) for i in items[1:]):
+            text += ' ' + LINES['more_doors']
         return text
 
     def build(self, event, checked=False):
         """The spoken text. checked = the 'just checking' two-step was done, so say what the check found."""
         if event == 'failed':
-            return 'Arming the alarm failed. Please check the doors and windows.'
+            return LINES['arming_failed']
         items = self.items()
         names = self.in_room()
         parts = [self.greeting(names)]
         if checked:
             label = self.cfg['check_door_label']
             sus_names = {n for e, n in self.cfg['doors'] if e in {b for _, b in self.cfg['lock_door_pairs']}}
-            still = [i for i in items if i in ['%s is open' % n for n in sus_names]]
+            still = [i for i in items if i in [LINES['open'].format(name=n) for n in sus_names]]
             items = [i for i in items if i not in still]
-            parts.append('I checked to see if %s was open, and %s.' % (label, 'it is still open' if still else "it's ok"))
+            parts.append(LINES['checked_still_open' if still else 'checked_ok'].format(door=label))
             if items:
                 parts.append(self.nudge(items))
         elif not items:
-            parts.append(self._pick("Alarm's on and the house is shut up.", "Alarm's on and everything's locked up.", "Alarm's set, all shut up for you."))
+            parts.append(self._pick(*LINES['all_good']))
         else:
-            parts.append(self._pick("Alarm's on.", "Alarm's set."))
+            parts.append(self._pick(*LINES['armed']))
             parts.append(self.nudge(items))
         low = self.frost_low()
         if low is not None:
             d = int(round(low))
-            parts.append("There's a frost tonight, going down to %d %s." % (d, 'degree' if d == 1 else 'degrees'))
+            parts.append(LINES['frost'].format(degrees=LINES['one_degree' if d == 1 else 'degrees'].format(count=d)))
         owner = self.cfg['diary_owner']
         if not (owner and names and owner not in names):    # someone else's wake-up is no use to this room
             parts.append(self.tomorrow_line())
@@ -421,7 +419,7 @@ class Hearth:
             checked = False
             if event != 'failed' and self.suspect():
                 t0 = self.now()
-                first = self._say('Alarm armed, just checking a few other things.', dry, urgency='normal')
+                first = self._say(LINES['just_checking'], dry, urgency='normal')
                 if not dry and first.get('status') in ('spoken',):
                     checked = True
                     waited = (self.now() - t0).total_seconds()

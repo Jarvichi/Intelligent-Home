@@ -1,0 +1,53 @@
+{
+  "arming_failed": "Arming the alarm failed. Please check the doors and windows.",
+  "just_checking": "Alarm armed, just checking a few other things.",
+  "greeting_evening": "Night",
+  "greeting_day": "Right",
+  "greeting_one": "{word}, {name}.",
+  "greeting_two": "{word}, you two.",
+  "greeting_none": "{word}.",
+  "all_good": [
+    "Alarm's on and the house is shut up.",
+    "Alarm's on and everything's locked up.",
+    "Alarm's set, all shut up for you."
+  ],
+  "armed": [
+    "Alarm's on.",
+    "Alarm's set."
+  ],
+  "nudge": [
+    "{Item}, worth a look.",
+    "Just one thing: {item}."
+  ],
+  "more_doors": "That's not the only door, so have a check round.",
+  "unlocked": "{name} is unlocked",
+  "open": "{name} is open",
+  "one_light": "a light is still on {where}",
+  "lights": "{count} lights are still on {where}",
+  "dishwasher": "you haven't scheduled the dishwasher",
+  "checked_still_open": "I checked to see if {door} was open, and it is still open.",
+  "checked_ok": "I checked to see if {door} was open, and it's ok.",
+  "frost": "There's a frost tonight, going down to {degrees}.",
+  "one_degree": "1 degree",
+  "degrees": "{count} degrees",
+  "work_no_time": "Work tomorrow.",
+  "work": [
+    "Up at {time}, so don't stay up.",
+    "Work tomorrow, the alarm goes at {time}."
+  ],
+  "lie_in_event": "No alarm tomorrow, but you need to be up for {name} at {time}.",
+  "lie_in": [
+    "No alarm tomorrow, enjoy the lie in.",
+    "No alarm tomorrow, have a lie in."
+  ],
+  "friday": "Happy Friday.",
+  "dates": {
+    "10-31": "Happy Halloween.",
+    "11-05": "Happy bonfire night.",
+    "12-24": "Happy Christmas Eve.",
+    "12-25": "Hope Christmas was a good one.",
+    "12-26": "Hope Boxing Day's been a good one.",
+    "12-31": "Happy New Year for later.",
+    "01-01": "Happy New Year."
+  }
+}
