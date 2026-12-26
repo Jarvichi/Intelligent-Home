@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.81.0] - 2026-12-26
+- Clara can switch lights and light plugs (task 780). New MCP tools `lights_list` and `lights_set`, Clara only, limited to the entities in the new option `light_entities` (`light.*` and `switch.*` ids; on and off only; empty = off). `lights_set` works only in a turn that came from the person's own chat or spoken screen words, with no hand-over result, forwarded message, attachment or outside content; an item that is not on the list refuses the whole call. 0.79.0 is taken by the open trophy lookup change. Tested with a fake house; not tried on real lights.
+
 ## [0.80.0] - 2026-12-26
 - Follow-up talk on the screen (task 773): `POST /voice/ask` also answers `continue`. It is true after a spoken answer, at most 3 times in a row for one screen, so the caller can open the microphone again without the wake word. A late answer never continues. 0.79.0 is taken by the open trophy lookup change.
 
