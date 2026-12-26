@@ -19,16 +19,16 @@ import schedule_client
 from ihlib import log as ihlog
 import jobs_link
 import pluginhost
-from jobs import common, backupstore, metoffice
+from jobs import common, backupstore, metoffice, backupaddons
 
 VERSION = '0.16.2'
 DEFAULT_INGEST_URL = 'http://172.30.32.1:8790'   # the Supervisor gateway seen from an add-on; the orchestrator add-on listens there
 SOURCE = 'ih_jobs'
-JOBS = ('backupstore', 'metoffice')   # built-in jobs
+JOBS = ('backupstore', 'metoffice', 'backupaddons')   # built-in jobs
 RUN_NOW_GAP_S = 30     # POST /run/<job>: at most one manual run per job in this time
 # 0.15.3: any Jobs child add-on may register its own job name, not only the built-in ones.
 CHILD_JOB_RE = re.compile(r'^[a-z][a-z0-9_]{1,31}$')
-RUNNERS = {'backupstore': backupstore.run, 'metoffice': metoffice.run}
+RUNNERS = {'backupstore': backupstore.run, 'metoffice': metoffice.run, 'backupaddons': backupaddons.run}
 STOP_FILE = 'STOP_LIVE'   # kill switch: create /data/STOP_LIVE and every job goes dry on its next run
 OPTIONS = os.environ.get('IHJ_OPTIONS', '/data/options.json')
 DATA = os.environ.get('IHJ_DATA', '/data')
@@ -92,6 +92,7 @@ def load_options(path=None):
             'signing_key': str(o.get('signing_key') or '').strip(),
             'disk_used_entity': str(o.get('disk_used_entity') or '').strip(), 'disk_total_entity': str(o.get('disk_total_entity') or '').strip(),
             'host_info': bool(o.get('host_info', True)),
+            'skip_addons': str(o.get('skip_addons') or '').strip(),
             'register_key': str(o.get('register_key') or '').strip(), 'run_builtin_jobs': bool(o.get('run_builtin_jobs', True)),
             'log_payloads': o.get('log_payloads') is True,
             'discord_token': str(o.get('discord_token') or '').strip(), 'files_token': str(o.get('files_token') or '').strip(),

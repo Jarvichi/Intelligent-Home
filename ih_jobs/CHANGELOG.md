@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.59.0] - 2026-12-26
+- New built-in job `backupaddons` (daily 04:30, and once after start): compares the installed add-ons with the Home Assistant backup add-on list and publishes `sensor.backup_addons_list`. Home Assistant can only back up all add-ons or a fixed list, so a new add-on could be left out without notice.
+- Report only until `backupaddons` is added to `live_jobs`; then it writes the list when it differs.
+- New option `skip_addons` (comma list, default `playwright-browser,ytuner`).
+- Brings back the job of the removed `ih_jobs_backup` child add-on, inside the parent. Tested with fakes only; not tested against the real Supervisor or backup settings.
+
 ## [0.58.2] - 2026-12-25
 - Privacy: household names and a host folder name removed from the changelog, docs, comments and test fixtures. No behaviour change.
 
