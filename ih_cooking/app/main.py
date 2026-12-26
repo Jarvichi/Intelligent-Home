@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
 from ihlib import log as ihlog
-import cooking, recipeadmin, staples, usual_week, display_menu, shoppingaction
+import access, cooking, recipeadmin, staples, usual_week, display_menu, shoppingaction
 
 PORT = int(os.environ.get('IHC_PORT', '8809'))
 INGRESS_PORT = int(os.environ.get('IHC_INGRESS_PORT', '8810'))
@@ -146,8 +146,14 @@ def make_handler(st, ingress=False, ingress_ips=SUPERVISOR_IPS):
                 body = self._body() if method in ('PUT', 'POST') else {}
             except Exception as ex:
                 self._why = 'bad_body'; return self._send(400, {'errors': [str(ex)]})
+            route = p[4:]
             try:
-                code, obj = ingress_api(st, method, p[4:], body)
+                if method == 'GET' and route == '/me':
+                    code, obj = 200, {'admin': access.is_admin(self.headers)}
+                elif not access.family_allowed(method, route) and not access.is_admin(self.headers):
+                    code, obj = 403, {'errors': ['Only an administrator can do this.']}
+                else:
+                    code, obj = ingress_api(st, method, route, body)
             except Exception as ex:
                 ihlog.report(st.log, 'page request', ex, secrets=st.secrets)
                 self._why = type(ex).__name__; return self._send(500, {'error': 'failed'})

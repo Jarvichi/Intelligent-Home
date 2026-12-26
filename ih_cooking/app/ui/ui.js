@@ -1,7 +1,7 @@
 /* Recipes (list, view, editor, cook start), the cooking status, the tools menu and the tabs. */
 'use strict';
 const RK='ro'+'b_';
-const $=s=>document.querySelector(s);let ALL=[],CUR=null,STEP_DRAFT=[];
+const $=s=>document.querySelector(s);let ALL=[],CUR=null,STEP_DRAFT=[],ADMIN=false;
 const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(p,o){const r=await fetch(p,o);const j=await r.json();if(!r.ok)throw j;return j}
 
@@ -80,8 +80,8 @@ function show(){
     <h3>Food reminder note</h3><p>${esc(r[RK+'note']||'Standard message')}</p>
     <h3>Prep</h3>${bullets(r.prep)}
     <h3>Shopping</h3>${bullets(r.shopping)}
-    <div class="ck-bar"><button id="ed" class="btn btn-outline" type="button" aria-haspopup="dialog">Edit</button><button id="cook" class="btn" type="button">Cook this now</button></div><div id="msg" class="ck-msg" role="status" aria-live="polite"></div></div>`;
-  $('#ed').onclick=edit;$('#cook').onclick=cook;trail();
+    ${ADMIN?'<div class="ck-bar"><button id="ed" class="btn btn-outline" type="button" aria-haspopup="dialog">Edit</button><button id="cook" class="btn" type="button">Cook this now</button></div>':''}<div id="msg" class="ck-msg" role="status" aria-live="polite"></div></div>`;
+  if(ADMIN){$('#ed').onclick=edit;$('#cook').onclick=cook}trail();
 }
 
 /* Editor (modal). Only Cancel closes it: a stray tap outside must not lose typed text. */
@@ -160,4 +160,10 @@ async function publication(){
   try{const state=await api('api/publication');$('#notes-status').textContent='Recipe notes: '+(words[state.state]||'publishing is ready.')}
   catch(e){$('#notes-status').textContent='Recipe notes: status unavailable.'}
 }
-init();session();publication();
+/* Family get the week, the recipes and the shopping list; the add-on refuses the rest, so the page does not offer it. */
+const ready=api('api/me').then(j=>{ADMIN=j.admin===true}).catch(()=>{}).then(()=>{
+  if(!ADMIN){document.querySelector('ih-nav').removeAttribute('data-home-href');return}
+  $('#new').hidden=false;$('#notes-status').hidden=false;session();publication();
+  if(CUR&&!$('#view').hidden)show();
+});
+init();

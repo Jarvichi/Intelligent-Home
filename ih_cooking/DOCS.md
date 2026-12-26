@@ -138,7 +138,13 @@ canonical recipe. The Brain API has no compare-and-swap: simultaneous external e
 and write are not atomic; Brain history remains available. No note content or credentials appear in status.
 
 
-The rich Cooking interface can open directly from the Home Assistant sidebar. Enable **Show in sidebar** on the app page. Its title is **Cooking** and access is restricted to administrators. This does not change other dashboard access or the app options. Background-worker reports stay inside Intelligent Home Manager.
+The rich Cooking interface can open directly from the Home Assistant sidebar. Enable **Show in sidebar** on the app page. Its title is **Cooking** and every household user can open it. The add-on checks who is signed in (the `X-Remote-User-Id` header the Supervisor adds, against the Home Assistant user list); if it cannot tell, the user counts as family.
+
+| Family | Administrators only |
+| --- | --- |
+| See recipes and the week; change the week and staple switches; preview and add to the shopping list | Start or stop cooking, cooking status, add or edit recipes, save the usual week, recipe note status, everything else |
+
+If family cannot see the page after an update, switch **Show in sidebar** off and on. This does not change other dashboard access or the app options. Background-worker reports stay inside Intelligent Home Manager.
 
 ## Shopping list action (0.11.7)
 On the Meal planner tab, **Preview shopping list** shows what the planned meals and the switched-on staples would add. **Add to shopping list** applies it through the Shopping add-on (`/meal/apply`: it checks the plan and list have not changed and records the ledger). The same Discord message the old `script.meal_shopping_list` sent goes to `discord_owner_id` after a successful apply.
