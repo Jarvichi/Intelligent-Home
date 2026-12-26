@@ -6,16 +6,21 @@ waiting slots in memory; the spoken words are an ordinary inbox event, like a Di
 import re
 import secrets
 import threading
+import time
 
 PERSONAS = {'clara'}      # who may be spoken to (one screen so far)
 WAIT_S = 60
 TEXT_MAX = 500
 LATE = 'Sorry, I took too long. I will send my answer in our chat.'
+FOLLOW_MAX = 3        # task 773: the screen reopens its mic after an answer, this many times in a row, so a TV cannot keep it going
+FOLLOW_GAP_S = 45     # a next question this soon after the answer (plus the time to say it) belongs to the same chain
+SPEECH_CPS = 12       # rough spoken characters per second
 
 
 class VoiceChat:
-    def __init__(self, app, wait_s=WAIT_S):
-        self.app, self.wait_s = app, wait_s
+    def __init__(self, app, wait_s=WAIT_S, clock=time.monotonic):
+        self.app, self.wait_s, self.clock = app, wait_s, clock
+        self.chains = {}      # (persona, device) -> (follow-ups offered so far, when the chain lapses)
         self.lock = threading.Lock()
         self.slots = {}
 
@@ -28,6 +33,10 @@ class VoiceChat:
             return 404, {'ok': False, 'why': 'this persona cannot be spoken to'}
         if not text:
             return 400, {'ok': False, 'why': 'text is required'}
+        with self.lock:
+            used, until = self.chains.pop((key, device), (0, 0))
+        if self.clock() > until:
+            used = 0
         vid = secrets.token_hex(6)
         evt = threading.Event()
         with self.lock:
@@ -40,8 +49,12 @@ class VoiceChat:
                 slot = self.slots.pop(vid, None)
         reply = (slot or {}).get('reply')
         if answered and reply:
-            return 200, {'ok': True, 'answered': True, 'reply': reply}
-        return 200, {'ok': True, 'answered': False, 'reply': LATE}
+            follow = used < FOLLOW_MAX
+            if follow:
+                with self.lock:
+                    self.chains[(key, device)] = (used + 1, self.clock() + FOLLOW_GAP_S + len(reply) / SPEECH_CPS)
+            return 200, {'ok': True, 'answered': True, 'reply': reply, 'continue': follow}
+        return 200, {'ok': True, 'answered': False, 'reply': LATE, 'continue': False}
 
     def reply(self, key, vid, text):
         """-> (message, is_error) for the MCP tool."""

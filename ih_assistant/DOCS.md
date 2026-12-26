@@ -80,7 +80,7 @@ A new persona has an empty profile (no name, no tone). Before its first outgoing
 | `GET /healthz` | `ok` |
 | `GET /status` | mode and per-persona counts (no ids, no text) |
 | `GET /screen/journal?n=0` | Clara's screen only (task 760), with `Authorization: Bearer <screen_token>` (not the api token): her newest journal entry (n = entries back) as plain text. |
-| `POST /voice/ask` | spoken chat from a house screen (task 760): `{persona, text, device}`; waits up to 60 s for the persona's `voice_reply` and answers `{answered, reply}`. Clara only. |
+| `POST /voice/ask` | spoken chat from a house screen (task 760): `{persona, text, device}`; waits up to 60 s for the persona's `voice_reply` and answers `{answered, reply, continue}` (`continue` = open the mic again for a follow-up; at most 3 in a row). Clara only. |
 | `GET /persona/<key>/inbox?after=<id>&limit=<n>` | events after an id: `message`, `checkin_due`, `intro_due`, `from_persona`, `reaction`, `still_waiting` |
 | `POST /persona/<key>/reply` | `{text, reply_to?}` sends as that persona's bot (live) or only logs `[DRY] would send N chars` |
 | `POST /persona/<key>/complete` | `{event_id}` records a completed bridge-command outcome for a tracked direct message; it never sends or replays. A normal reply is recorded only after Discord confirms a send that includes the matching `reply_to`. |
