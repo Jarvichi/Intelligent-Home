@@ -24,6 +24,8 @@ FILLER_START_S = 8        # a filler must start within this time, else it is ski
 OBTAIN_WAIT_S = 90        # longest wait for the real clip to be rendered
 DEFAULT_VOLUME = 0.2
 START_TIMEOUT_S = 20      # the speaker must be 'playing' within this time, else the caller plays the old clip
+RECONNECT_WAIT_S = 12        # time for a reloaded speaker to come back
+STREAM_FAILED = 'Failed to stream media'
 LONG_TEXT = 120           # longer text is never streamed through tts.speak (the speaker cannot decode a clip that is still being made)
 PREPARE_WAIT_S = 120      # /prepare waits this long for a render that another request already started
 ERROR_MAX = 200
@@ -462,16 +464,22 @@ class Speaker:
                 return self._done('error', p)
             if url:
                 p['via'] = 'cached clip'
-                self.ha.call_service('media_player', 'play_media', {'entity_id': entity, 'media_content_id': url, 'media_content_type': 'music'})
             else:
                 p['via'] = 'tts.speak'
                 if why:
                     p['clip_note'] = why
-                data = {'entity_id': engine, 'media_player_entity_id': entity, 'message': text}
-                if engine == 'tts.piper' and p['voice']:
-                    data['options'] = {'voice': p['voice']}
-                self.ha.call_service('tts', 'speak', data)
-            started = self._wait_for(entity, 'playing', START_TIMEOUT_S)
+            try:
+                started = self._start(p, url)
+            except Exception as e:
+                why_failed = describe_error(e, self._secrets())   # once only: the HTTP error body can be read only once
+                if STREAM_FAILED not in why_failed:
+                    p['error'] = why_failed
+                    p['reason'] = 'Home Assistant call failed: %s' % why_failed
+                    return self._done('error', p)
+                started = False
+            if not started:
+                self._reconnect(p)
+                started = self._start(p, url)
             if not started:
                 p['reason'] = 'the speaker never started playing: play the old clip'
                 return self._done('fallback', p)
@@ -488,6 +496,34 @@ class Speaker:
                     self.ha.call_service('media_player', 'volume_set', {'entity_id': entity, 'volume_level': before})
                 except Exception:
                     self.log('volume restore failed', speaker=p['speaker'])
+
+    def _start(self, p, url):
+        """Send the message to the speaker. True once it is playing."""
+        entity, engine = p['entity'], p['engine']
+        if url:
+            self.ha.call_service('media_player', 'play_media', {'entity_id': entity, 'media_content_id': url, 'media_content_type': 'music'})
+        else:
+            data = {'entity_id': engine, 'media_player_entity_id': entity, 'message': p['text']}
+            if engine == 'tts.piper' and p['voice']:
+                data['options'] = {'voice': p['voice']}
+            self.ha.call_service('tts', 'speak', data)
+        return self._wait_for(entity, 'playing', START_TIMEOUT_S)
+
+    def _reconnect(self, p):
+        """A HomePod's AirPlay link can die without Home Assistant noticing: reloading its config entry reconnects it."""
+        self.log('speaker not playing: reconnecting', speaker=p['speaker'])
+        p['reconnected'] = True
+        try:
+            self.ha.call_service('homeassistant', 'reload_config_entry', {'entity_id': p['entity']})
+        except Exception as e:
+            self.log('reconnect failed', speaker=p['speaker'], error=type(e).__name__)
+            return
+        self.sleep(RECONNECT_WAIT_S)
+        if p['volume']['set'] is not None:
+            try:
+                self.ha.call_service('media_player', 'volume_set', {'entity_id': p['entity'], 'volume_level': p['volume']['set']})
+            except Exception as e:
+                self.log('volume set after reconnect failed', speaker=p['speaker'], error=type(e).__name__)
 
     def _secrets(self):
         return (self.cfg['api_token'], getattr(self.ha, '_token', None) or '')
