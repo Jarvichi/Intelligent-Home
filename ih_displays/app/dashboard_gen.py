@@ -4,7 +4,7 @@ The generic code ships with the add-on. Everything house specific (entity ids, t
 lives in one JSON config stored in the add-on's private data folder, imported and edited from the admin page.
 This module only builds dashboard JSON (Lovelace views). It never deploys and never talks to Home Assistant.
 
-Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs, sections_view, zigbee_panel (games and heating_tabs build several views: {'views': [...]}).
+Config shape: {"generators": {"<name>": {...params...}}}. Names: assets, family, spend, share, static_view, recipes, meal_plan, games, heating_tabs, sections_view, zigbee_panel, heat_panel, energy_panel (games and heating_tabs build several views: {'views': [...]}).
 """
 import base64
 import binascii
@@ -14,6 +14,8 @@ import re
 import tempfile
 import threading
 from pathlib import Path
+
+import panels_gen
 
 ENTITY = re.compile(r'^[a-z][a-z0-9_]*\.[a-z0-9_]+$')
 PATH = re.compile(r'^[a-z][a-z0-9_-]{0,63}$')
@@ -638,7 +640,12 @@ GENERATORS = {'assets': (assets_valid, assets_build), 'family': (family_valid, f
               'recipes': (recipes_valid, recipes_build), 'meal_plan': (meal_plan_valid, meal_plan_build),
               'games': (games_valid, games_build), 'heating_tabs': (heating_tabs_valid, heating_tabs_build),
               'sections_view': (sections_view_valid, sections_view_build),
-              'zigbee_panel': (zigbee_panel_valid, zigbee_panel_build)}
+              'zigbee_panel': (zigbee_panel_valid, zigbee_panel_build),
+              'heat_panel': (panels_gen.heat_valid, panels_gen.heat_build),
+              'energy_panel': (panels_gen.energy_valid, panels_gen.energy_build)}
+
+# generators whose view needs SVG/CSS files placed under asset_base
+ASSET_BUILDERS = {'zigbee_panel': zigbee_panel_assets, 'heat_panel': panels_gen.heat_assets, 'energy_panel': panels_gen.energy_assets}
 
 
 def validate(value):
@@ -656,6 +663,13 @@ def build(value, name):
     if not validate(value) or name not in value['generators']:
         raise ValueError('Invalid dashboard config')
     return GENERATORS[name][1](value['generators'][name])
+
+
+def assets(value, name):
+    """{file name: text} for one panel generator. Raises ValueError when it has no files or the config is invalid."""
+    if name not in ASSET_BUILDERS or not validate(value) or name not in value['generators']:
+        raise ValueError('No files for that generator')
+    return ASSET_BUILDERS[name](value['generators'][name])
 
 
 def paths(value):
