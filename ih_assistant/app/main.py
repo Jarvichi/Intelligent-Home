@@ -65,6 +65,7 @@ SEASON_PROMPT_ID = 'season_change'
 OWN_EVENTS = ('message', 'button', 'reaction', 'still_waiting')      # things only the person's own private chat produces
 PICTURE_ASK_RE = re.compile(r'\b(?:pictures?|pics?|photos?|avatars?|pfp|portraits?|images?|icon)\b', re.I)
 PICTURE_ASK_S = 1800         # "yes, that one" still counts this long after the person mentioned the picture
+ASK_EVENTS = ('message', 'voice', 'button', 'reaction')   # the person doing or saying something themselves (lights, task 780)
 AVATAR_FILE_RE = re.compile(r'^[A-Za-z0-9_.-]{1,80}\.(png|jpe?g)$', re.I)   # 0.25.0: a picture in the approved folder (IHP_AVATARS, default /data/avatars)
 TEXT_MAX = 4000
 TELL_MAX = 2000
@@ -392,6 +393,7 @@ def load_options(path):
             'email_url': str(o.get('email_url') or 'http://172.30.32.1:8845').strip().rstrip('/'), 'email_token': str(o.get('email_token') or '').strip(),
             'email_enabled': [str(x).strip() for x in (o.get('email_enabled') or []) if isinstance(x, str) and str(x).strip()],
             'serper_key': str(o.get('serper_key') or '').strip(),
+            'light_entities': [str(x).strip() for x in (o.get('light_entities') or []) if isinstance(x, str) and str(x).strip()],
             'jobs_url': str(o.get('jobs_url') or 'http://172.30.32.1:8792').strip().rstrip('/'), 'jobs_token': str(o.get('jobs_token') or '').strip(),
             'health_url': str(o.get('health_url') or 'http://172.30.32.1:8790').strip().rstrip('/'), 'health_token': str(o.get('health_token') or '').strip(),
             'diary_past_days': max(0, min(365, int(o.get('diary_past_days') if o.get('diary_past_days') is not None else diarymod.PAST))),
@@ -784,7 +786,15 @@ class Assistant:
                 except (ValueError, KeyError, TypeError):
                     continue
             asked = any(PICTURE_ASK_RE.search(str(e.get('text') or '')) for e in own + recent)
-        return {'asked': asked, 'private': any(e.get('type') == 'self_prompt' for e in evs)}
+        # lights (task 780): the person's own chat or spoken words, and nothing from anywhere else in the same turn
+        own_ask = (not handoff_results and any(e.get('type') in ASK_EVENTS for e in evs) and all(e.get('type') in OWN_EVENTS + ASK_EVENTS for e in evs)
+                   and not any(e.get('forwarded') or e.get('attachments') for e in evs))
+        return {'asked': asked, 'private': any(e.get('type') == 'self_prompt' for e in evs), 'own_ask': own_ask}
+
+    def asked_in_own_words(self, key):
+        """True while the open turn came only from the person and has read no outside content. No open turn = False."""
+        turn = self.work.state(key).get('inflight') or {}
+        return bool(turn.get('own_ask') and not turn.get('outside') and self.clock() - turn.get('at', 0) < persona_work.CLAIM_TTL_S)
 
     def picture_source(self, key):
         """The ONE gate for changing the picture: 'chat' (the person asked in their own chat), 'private' (a private prompt is open) or '' (no)."""
