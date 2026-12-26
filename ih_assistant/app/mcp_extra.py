@@ -193,7 +193,7 @@ class ExtraTools:
         ref = re.sub(r'[^a-z0-9]+', '-', str(a.get('game') or '')[:120].lower()).strip('-')   # ih_games matches title slugs
         if not ref:
             return 'game is required', True
-        player = {'clara': 'andrew', 'rob': 'rob', 'claire': 'claire'}[key]   # the person in this private chat, never an argument
+        player = PERSON[key].lower()   # the person in this private chat, never an argument
         req = urllib.request.Request('%s/games/%s/trophies?player=%s' % (url, ref, player), headers={'Authorization': 'Bearer ' + tok})
         try:
             with self.opener(req, timeout=30) as r:

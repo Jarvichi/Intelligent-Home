@@ -42,10 +42,10 @@ class T(unittest.TestCase):
         self.assertEqual(len(lines), 21)
         self.assertIn('25 earned', lines[0])
         self.assertEqual(lines[1], '- T24 (bronze) on 2026-01-25')
-        self.assertEqual(self.sent[0], ('GET', 'http://games.test/games/some-game-vi/trophies?player=andrew', 'Bearer read-tok'))
+        self.assertEqual(self.sent[0], ('GET', 'http://games.test/games/some-game-vi/trophies?player=' + M.mcp_extra.PERSON['clara'].lower(), 'Bearer read-tok'))
 
     def test_recent_is_five_and_player_follows_the_persona(self):
-        text, _ = self.run_tool('rob', {'game': 'x', 'which': 'recent', 'player': 'andrew'}, {'game': 'X', 'trophies': rows(9), 'complete': False})
+        text, _ = self.run_tool('rob', {'game': 'x', 'which': 'recent', 'player': 'someone-else'}, {'game': 'X', 'trophies': rows(9), 'complete': False})
         self.assertEqual(sum(1 for l in text.split(chr(10)) if l.startswith('- ')), 5)
         self.assertIn('incomplete', text)
         self.assertTrue(self.sent[0][1].endswith('player=rob'))
