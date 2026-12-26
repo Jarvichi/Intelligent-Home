@@ -15,4 +15,7 @@ Known gaps before retirement of the old dashboard include family access, live va
 ## Receipts and tick log (0.2.0)
 - `POST /receipts/apply` with `{"result": <result.json>, "dry": false}` ticks matching open items by uid, returns `summary` text for the caller to post, writes the shop log (`shop_log_path`) and posts the ledger to Groceries (`groceries_url` + `groceries_api_token`). `dry: true` only reports. Live runs need `list_writes_enabled`.
 - Reading receipt photos stays outside the add-on; the caller sends the finished result.
-- `tick_log_enabled` logs each newly ticked item to `/data/tick_log` and relearns aisle order and item ranks (layouts document, and `aisles_path` when set).
+- `tick_log_enabled` allows trip logging. `POST /ticklog/start` (`{"minutes": 120}`) starts a trip; ticks during it go to `/data/tick_log` and relearn aisle order and item ranks (layouts document, and `aisles_path` when set). `POST /ticklog/stop`, a real receipt apply or the time limit ends it. `GET /ticklog` shows whether one is running.
+- `POST /ticklog/import` (`{"date": "YYYY-MM-DD", "text": "HH:MM:SS<tab>item lines"}`) adds an older log.
+- `GET /aisles` returns the learned `order`, `rank` and `match` rules.
+- Set `shop_log_path` to a file under `/share` to have receipts written to a shop log.
