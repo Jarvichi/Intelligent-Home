@@ -41,7 +41,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.81.2'
+VERSION = '0.82.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -389,6 +389,7 @@ def load_options(path):
             'data_url': str(o.get('data_url') or o.get('weather_url') or WEATHER_DEFAULT_URL).strip().rstrip('/'), 'data_tokens': parse_data_tokens(o.get('data_tokens')), 'data_topics': parse_data_topics(o.get('data_topics')),
             'phone_url': str(o.get('phone_url') or PHONE_DEFAULT_URL).strip().rstrip('/'), 'phone_tokens': parse_phone_tokens(o.get('phone_tokens')),
             'news_url': str(o.get('news_url') or NEWS_DEFAULT_URL).strip().rstrip('/'), 'news_token': str(o.get('news_token') or '').strip(),
+            'games_url': str(o.get('games_url') or 'http://172.30.32.1:8794').strip().rstrip('/'), 'games_token': str(o.get('games_token') or '').strip(),
             'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(), 'brain_persona_token': str(o.get('brain_persona_token') or '').strip(),
             'email_url': str(o.get('email_url') or 'http://172.30.32.1:8845').strip().rstrip('/'), 'email_token': str(o.get('email_token') or '').strip(),
             'email_enabled': [str(x).strip() for x in (o.get('email_enabled') or []) if isinstance(x, str) and str(x).strip()],
@@ -4545,7 +4546,7 @@ def worker(app, key):
 
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
-    secrets = [opts['api_token'], opts.get('screen_token', ''), opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['facts_token'], opts['jobs_token'], opts['health_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
+    secrets = [opts['api_token'], opts.get('screen_token', ''), opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['facts_token'], opts['jobs_token'], opts['health_token'], opts['games_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])

@@ -108,6 +108,8 @@ Game data is read from Home Assistant sensors. If the Destiny provider is on, pu
 Set `mode: "live"` in options. By default, `ih_games` runs in `dry` mode (logs actions without emitting external events). Creating `/data/STOP_LIVE` acts as an instant kill-switch forcing dry mode.
 
 ### Library API (bearer `admin_token`)
+
+`read_token` (optional) is a second, read-only token: it opens only `GET /games/<id>/summary` and `GET /games/<id>/trophies`. Give it to anything that only looks things up. Empty = off.
 - `GET /library?player=<key>`: the player's games. Each game has `card_stat`: `{"kind": "quests", "done", "total", "label"}`, `{"kind": "trophies", "earned", "total"}`, `{"kind": "playtime", "minutes", "tracked", "since"}` or `null`.
 - `POST /library/requeue` (admin token): body `{"player": "<key>", "titles": ["Game one", ...]}`. Clears the "handled" mark on those games (exact title, games with a tool are skipped) so the next research sync, or `POST /library/sync-todos`, lists them in IH Tasks again. Reply: `cleared`, `not_found`.
 - `POST /library/recheck` (admin token): body `{"player": "<key>", "title": "..."}`. Queues a re-check task now for a game that already has a research task. Reply: `task`. Games first seen in the last 90 days and still played are re-checked automatically every 3 weeks, up to 4 times.

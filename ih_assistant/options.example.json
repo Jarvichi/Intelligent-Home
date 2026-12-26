@@ -39,6 +39,8 @@
   "phone_tokens": [],
   "news_url": "http://172.30.32.1:8860",
   "news_token": "",
+  "games_url": "http://172.30.32.1:8794",
+  "games_token": "",
   "where_url": "http://172.30.32.1:8862",
   "where_token": "",
   "brain_url": "http://172.30.32.1:8820",

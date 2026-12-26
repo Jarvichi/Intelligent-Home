@@ -53,6 +53,7 @@
   "steam_api_key": "",
   "destiny_poll_s": 900,
   "admin_token": "",
+  "read_token": "",
   "arc_data_dir": "",
   "destiny_reset_utc_hour": 17,
   "destiny_block_files": [],

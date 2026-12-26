@@ -12,7 +12,7 @@ from jobs import common
 from providers import psn_trophies, psn_trophy_names, psn_trophy_titles, psn_sessions, xbox_gamerscore, destiny, steam_presence, steam_achievements, steam_library, discord_presence
 import store
 
-VERSION = "0.35.0"
+VERSION = "0.36.0"
 DEFAULT_INGEST_URL = "http://172.30.32.1:8790"
 SOURCE = "ih_games"
 JOBS = ("providers", "orchestrate")
@@ -73,6 +73,7 @@ def load_options(path=None):
         "destiny_poll_s": int(o.get("destiny_poll_s") or 900),
         "log_payloads": o.get("log_payloads") is True,
         "admin_token": str(o.get("admin_token") or "").strip(),
+        "read_token": str(o.get("read_token") or "").strip(),
         "arc_data_dir": str(o.get("arc_data_dir") or "").strip(),
         "destiny_block_files": {str(x.get("player")): str(x.get("path")) for x in (o.get("destiny_block_files") or []) if isinstance(x, dict) and x.get("player") and x.get("path")},
         "destiny_reset_utc_hour": int(o.get("destiny_reset_utc_hour") if o.get("destiny_reset_utc_hour") is not None else 17),
@@ -135,6 +136,14 @@ class Module:
     def api_authorised(self, header):
         t = self.opts.get("admin_token", "")
         return bool(t) and hmac.compare_digest(str(header or ""), "Bearer " + t)
+
+    def read_authorised(self, header, method, path):
+        """The read_token opens GET /games/<id>/summary and /games/<id>/trophies, nothing else."""
+        t = self.opts.get("read_token", "")
+        parts = [urllib.parse.unquote(x) for x in path.strip("/").split("/") if x]
+        if not t or method != "GET" or len(parts) != 3 or parts[0] != "games" or parts[2] not in ("summary", "trophies"):
+            return False
+        return hmac.compare_digest(str(header or "").encode("utf-8", "replace"), ("Bearer " + t).encode())
 
     def todo_sync(self):
         """Create the 'research a tracker' to-dos for games without a tool (live only; dry logs)."""
@@ -540,9 +549,10 @@ def make_handler(mod):
             import urllib.parse
             u = urllib.parse.urlparse(self.path)
             q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-            if not mod.opts.get("admin_token"):
+            if not (mod.opts.get("admin_token") or mod.opts.get("read_token")):
                 return 503, b'{"ok": false, "why": "api off: set admin_token"}'
-            if not mod.api_authorised(self.headers.get("Authorization")):
+            auth = self.headers.get("Authorization")
+            if not (mod.api_authorised(auth) or mod.read_authorised(auth, method, u.path)):
                 return 401, b'{"ok": false, "why": "bearer admin_token required"}'
             body = {}
             if method == "POST" and u.path.rstrip("/").endswith("/" + UPLOAD_ROUTE):

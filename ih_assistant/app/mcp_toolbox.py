@@ -123,7 +123,7 @@ def tools_for(key):
             if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))]
 
 
-OUTSIDE_TOOLS = ('fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read')   # they bring outside text into the turn
+OUTSIDE_TOOLS = ('game_trophies', 'fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read')   # they bring outside text into the turn
 
 
 class Toolbox(mcp_extra.ExtraTools):
