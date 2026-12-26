@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.79.0] - 2026-12-26
+- New tool `game_trophies` for the clara, rob and claire personas (task #548): names, tier and date of the trophies their own person has earned in a game, newest first (`earned` up to 20, `recent` the last 5). Unearned trophies are never returned. It reads ih_games with its read-only token (needs ih_games 0.36.0; new options `games_url`, `games_token`; empty token = off). Tested with a fake ih_games only.
+
 ## [0.78.1] - 2026-12-26
 - Fix: asking `set_picture` what there is listed only the saved files, so a persona did not realise it can describe a new picture. The answer now says so.
 - New bundled picture `clara-festive.png`: the everyday portrait with a drawn Santa hat.

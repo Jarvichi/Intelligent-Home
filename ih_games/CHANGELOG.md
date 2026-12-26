@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.36.0] - 2026-12-26
+- New option `read_token` (task #548): a second token that opens only `GET /games/<id>/summary` and `GET /games/<id>/trophies`. It cannot change the library or run commands. For assistants that only need to look things up (needs the same value in ih_assistant `games_token`). Empty = off.
+
 ## [0.35.0] - 2026-12-25
 - Steam update notes for Lost Ark and Nosgoth (task #746): at the daily library sync, a newer official Steam post gives one "New Steam update post" note. The first check is silent. Nosgoth is closed, so it is unlikely to post.
 

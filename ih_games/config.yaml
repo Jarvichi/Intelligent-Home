@@ -1,6 +1,6 @@
 
 name: "Intelligent Home - Games"
-version: "0.35.0"
+version: "0.36.0"
 slug: ih_games
 image: "ghcr.io/jarvichi/{arch}-ih_games"
 description: "Game activity facts feeds and chat message orchestrator. DRY-RUN by default."
@@ -22,7 +22,7 @@ map:
 ports:
   8794/tcp: 8794
 ports_description:
-  8794/tcp: "Health and status (/healthz, /status); library and game tool API (/library, /games/<id>/..., bearer admin_token)"
+  8794/tcp: "Health and status (/healthz, /status); library and game tool API (/library, /games/<id>/..., bearer admin_token; read_token for summary and trophies only)"
 options:
   log_payloads: false
   mode: "dry"
@@ -68,6 +68,7 @@ options:
   discord_presence_token: ""
   destiny_poll_s: 900
   admin_token: ""
+  read_token: ""
   arc_data_dir: ""
   destiny_reset_utc_hour: 17
   destiny_block_files: []
@@ -128,6 +129,7 @@ schema:
   discord_presence_token: password?
   destiny_poll_s: int(60,86400)
   admin_token: password?
+  read_token: password?
   arc_data_dir: str?
   destiny_reset_utc_hour: int(0,23)?
   destiny_block_files:
