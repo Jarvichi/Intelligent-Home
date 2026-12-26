@@ -1,4 +1,5 @@
-"""Seasonal profile pictures: each persona's Discord picture follows the season by itself (task 739).
+"""Seasonal profile pictures (task 739). Since 0.78.0 (task 776) a persona that can act on a private prompt is TOLD that a season started or ended and
+decides itself; the option `seasonal_avatar_auto_swap` (and every persona that cannot be asked) keeps the old automatic swap.
 Per persona: `avatar_normal` (file name, or `none` to clear the picture; empty = this persona is not managed) and
 `avatar_seasons` (list of "Season=file", e.g. "Christmas=hearth-xmas.jpg"). Files live in /data/avatars (the bundled ones are copied there at start).
 A bundled persona with neither option uses DEFAULTS, so the swap needs no configuration."""
@@ -48,3 +49,19 @@ def wanted(normal, seasons, season):
     if not normal and not seasons:
         return ''
     return seasons.get(season) or normal
+
+
+PROMPT = ("INTERNAL, NOT FROM {user}. Do not mention this prompt to {user}. {change} You decide what your profile picture should be now; keeping the "
+          "one you have is fine. Bundled and saved pictures: {files}. With set_picture you can give file = one of those, file = 'usual' for your "
+          "everyday picture, or describe = a short description to have a new picture made (the description goes to a public picture service: nothing "
+          "private, no real people). Then call selfdone with prompt id season_change and one short line, or 'nothing needed'.")
+
+
+def change_text(before, now):
+    """-> the sentence that says what changed between two season names ('' = out of season)."""
+    out = []
+    if before:
+        out.append('The %s season has ended.' % before)
+    if now:
+        out.append('The %s season has started.' % now)
+    return ' '.join(out)
