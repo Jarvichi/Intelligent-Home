@@ -1,5 +1,5 @@
 name: "Intelligent Home - Jobs - AI Trust Test"
-version: "0.4.8"
+version: "0.5.0"
 slug: ih_jobs_trust
 image: "ghcr.io/jarvichi/{arch}-ih_jobs_trust"
 description: "Child of Intelligent Home - Jobs. Monthly test of the outside AIs through the AI layer (fixed non-private questions, scored), then a review to-do. Shadow (dry) by default. Registers with the parent."
@@ -22,6 +22,8 @@ ports:
 ports_description:
   8810/tcp: "Health, status and signed run requests (/healthz, /status, /run)"
 options:
+  broker_url: ""
+  broker_key: ""
   log_payloads: false
   mode: "dry"
   old_loops_disabled: false
@@ -39,6 +41,8 @@ options:
   keep_answers: false
   timezone: "Europe/London"
 schema:
+  broker_url: str?
+  broker_key: password?
   log_payloads: bool?
   mode: list(dry|live)
   old_loops_disabled: bool

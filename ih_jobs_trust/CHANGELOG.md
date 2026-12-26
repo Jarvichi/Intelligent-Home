@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-12-26
+- New optional `broker_url` and `broker_key`: ask the Orchestrator broker for the Jobs register key and the AI Layer token and address first (secret names `jobs_register_key`, `ai_layer_api_token`). The broker value is used only when it matches your option, or your option is empty; otherwise your option stays. The log says `broker`, `option` or `differs`, never a value. Empty broker options = no change. (task #624)
+
 ## [0.4.8] - 2026-12-14
 - Database helper (`ihlib/db.py`): a thread's connection is closed automatically once the thread has finished, so a server that starts one thread per request no longer runs out of open files ('Too many open files', 'unable to open database file'). No other change.
 

@@ -95,3 +95,7 @@ OpenAI is left out by default because its billing is not known. Eight calls a mo
 The run waits `pause_s` seconds between calls and retries once after a rate-limit answer. If the layer keeps refusing (3 in a row), the run stops and keeps what it has (marked "stopped early"). A bad token or a stopped layer ends the run at once. An AI the layer cannot serve is skipped.
 
 Scores are 0-100 per AI with the same marking as the old script. A question with no usable answer (error, misroute) gets no mark and is not counted as zero. Run records (table `trust_runs`, one row per month, `format` 2) hold `results[ai][question]`; records from before (one AI per question) are still read. Question and answer text is never logged.
+
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to read the Jobs register key and the AI Layer token and address from the broker. The Orchestrator must also allow this add-on the secret names `jobs_register_key`, `ai_layer_api_token`, and the add-on's registration must declare them. The broker value is used only when it matches your own option, or your option is empty. If it differs, your option is used and the log says `differs`. An address is taken from the broker only when its key is. Leave both options empty to keep things as they are.
