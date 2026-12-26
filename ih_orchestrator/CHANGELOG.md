@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.1] - 2026-12-26
+- SSD wear fix: the watchdog database (`watchdog.db`) now uses WAL with synchronous NORMAL, and a value that did not change is not written again. Before, every check saved every add-on's state in rollback-journal mode: several forced disk syncs plus a journal file created and deleted per save. A kernel trace on the Pi showed this was the largest source of forced syncs (about 2.7 a second of about 3.9). Measured: 300 saves write 0.4 MB in 0.01 s instead of 9.8 MB in 1.6 s. New tests in `tests/test_watchdog_db_wear.py`.
+
 ## [0.20.0] - 2026-12-25
 - Stored state (pushed status snapshot, facts, consumer progress, schedule state, request traces and usage counts) moved to `/data/ih.db` (SQLite). Only changed rows are written, not whole files.
 - The first start imports the old JSON files and moves them to `/data/trash` (deleted after 30 days). A snapshot is kept in `/data/backup` (at start and at 04:00, 3 kept).
