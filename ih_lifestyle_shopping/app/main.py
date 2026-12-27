@@ -6,6 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+import brokerlookup
 import ha_client
 import cooking_client
 import groceries_client
@@ -85,6 +86,14 @@ def make_handler(app, token, ingress=False, peer=PEER):
     return Handler
 
 
+def peer_clients(opts, link):
+    """The Cooking, Groceries and ledger clients. Each asks `link` for the address and token when it is used."""
+    cooking = cooking_client.Cooking(opts.get('cooking_url') or '', opts.get('cooking_api_token') or '', resolve=lambda: link.pair('cooking'))
+    groceries = groceries_client.Groceries(opts.get('groceries_url') or '', resolve=lambda: link.pair('groceries'))
+    ledger = receipts.Ledger(opts.get('groceries_url'), opts.get('groceries_api_token'), resolve=lambda: link.pair('groceries'))
+    return cooking, groceries, ledger
+
+
 def main():
     data = os.environ.get('IHA_DATA', '/data')
     try:
@@ -95,9 +104,9 @@ def main():
     token = opts.get('api_token') or ''
     entity = opts.get('shopping_list_entity') or 'todo.shopping_list'
     shopping = list_bridge.ShoppingList(ha_client.HA(os.environ.get('SUPERVISOR_TOKEN','')), entity)
-    meals = meal_merge.MealShopping(cooking_client.Cooking(opts.get('cooking_url') or '', opts.get('cooking_api_token') or ''), shopping)
-    groceries = groceries_client.Groceries(opts.get('groceries_url') or '')
-    receipt = receipts.Receipts(shopping, receipts.Ledger(opts.get('groceries_url'), opts.get('groceries_api_token')), opts.get('shop_log_path') or '')
+    cooking, groceries, ledger = peer_clients(opts, brokerlookup.Lookup(opts, lambda line: print(line, flush=True)))
+    meals = meal_merge.MealShopping(cooking, shopping)
+    receipt = receipts.Receipts(shopping, ledger, opts.get('shop_log_path') or '')
     log = None
     if os.environ.get('SUPERVISOR_TOKEN') and opts.get('tick_log_enabled'):
         log = ticklog.TickLog(shopping, os.path.join(data,'tick_log'), layouts.connect(os.path.join(data,'shopping.db')), opts.get('aisles_path') or '')

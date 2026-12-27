@@ -12,6 +12,14 @@ To validate the private existing store and aisle files without changes, run `pyt
 
 Known gaps before retirement of the old dashboard include family access, live validation of the integrations, reconciliation of staple data, existing receipt intake and notification workflows, and a coordinated switch of all writers. No dry-run or local test proves a live shopping action.
 
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to read the Cooking and Groceries tokens and addresses from the broker. The Orchestrator must also:
+- allow this add-on the secret names `ih_cooking_token` (from `ih_cooking.api_token`) and `ih_groceries_token` (from `ih_lifestyle_groceries.api_token`);
+- hold this add-on's registration (`app/manifest.json`, which declares those names). The add-on does not send the registration itself.
+
+A broker token is used only when it matches your option, or your option is empty. If it differs, your options are used and the log says `differs`. The address is taken from the broker only when the token is, and only when it is on the API port (Cooking 8809, Groceries 8801). Keep `cooking_url` and `groceries_url` set: the broker may not know the API port, and then your address is used. With the broker off or not answering, the options are used. Leave `broker_url` and `broker_key` empty to keep things as they are.
+
 ## Receipts and tick log (0.2.0)
 - `POST /receipts/apply` with `{"result": <result.json>, "dry": false}` ticks matching open items by uid, returns `summary` text for the caller to post, writes the shop log (`shop_log_path`) and posts the ledger to Groceries (`groceries_url` + `groceries_api_token`). `dry: true` only reports. Live runs need `list_writes_enabled`.
 - Reading receipt photos stays outside the add-on; the caller sends the finished result.
