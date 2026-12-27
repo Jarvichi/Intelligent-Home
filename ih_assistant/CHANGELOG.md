@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.85.0] - 2026-12-27
+- Clara has a layered character (task #861, step 2): slots head, left eye, right eye, brows, mouth (with a talking set), face (expressions), hair (behind and in front), neck, torso (clothes) and accessories. Head, eyes, mouth, hair and head accessories move as one around a neck pivot. New tools for Clara only: `character_look`, `character_wear`, `character_new` (preview), `character_keep`, `character_picture` (saves a profile picture file; it never sets it). SVG is rebuilt from a short allowlist: no scripts, links, files or text. The art is not in the add-on: load it once with `POST /persona/clara/character/import`. The image gets `resvg-py` 0.6.0. Tested with unit tests and placeholder drawings only; the renderer itself and the built image are not tried.
+
 ## [0.84.0] - 2026-12-27
 - New pictures a persona has made (`set_picture` with `describe`) get a transparent background, head and torso (task #783). It runs inside the add-on with the isnet model; nothing is uploaded. New option `cutout_personas` (default `clara`; empty = off). The picture service is now also asked for "head and torso, plain background" for these personas. If the cut-out fails, takes over 90 s, finds nearly nothing, makes a file over 1 MiB or the machine has under 1200 MB of memory free, the picture is kept as made. Pictures made before are not changed. The add-on image is larger by a few hundred MB. Tried on a Raspberry Pi 5 with the same base image and package versions: about 10 s and 750 MB peak memory per picture. The built add-on itself is not tried yet.
 

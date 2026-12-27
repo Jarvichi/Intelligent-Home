@@ -27,6 +27,7 @@ import seasons
 import seasonal_avatars
 import avatar_art
 import cutout
+import character as charmod
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -42,7 +43,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.83.0'
+VERSION = '0.85.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -432,6 +433,7 @@ class Assistant:
         self.data_opener = None      # urlopen-like for the generic data lookup (tests inject a fake)
         self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
         self.cutout_run = None        # subprocess.run-like for the background cut-out (tests inject a fake)
+        self.character = charmod.Character(self)   # task 861: Clara's layered character (kept in the database)
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -759,7 +761,7 @@ class Assistant:
         c, st, now = self.cfg[key], self.stores[key], self.now()
         if in_quiet(now.hour * 60 + now.minute, c['quiet_start'], c['quiet_end']) or self.self_open(key):
             return
-        own = [f for f in self.picture_files(key) if f.startswith((key + '-', 'made-'))]
+        own = [f for f in self.picture_files(key) if f.startswith((key + '-', 'made-', 'character-'))]
         user = st.profile().get('person_name') or 'the person you chat with'
         text = seasonal_avatars.PROMPT.replace('{change}', seasonal_avatars.change_text(before, season)).replace('{user}', user).replace('{files}', ', '.join(own) or 'none')
         if c.get('fixed_rule'):
@@ -922,7 +924,7 @@ class Assistant:
         if code == 200:
             r = dict(r, file=name)
         keep = st.state().get('avatar_chosen')
-        for old in [f for f in self.picture_files(key) if avatar_art.made_by(f) == key and f != keep][:-avatar_art.KEEP]:
+        for old in [f for f in self.picture_files(key) if f.startswith('made-') and avatar_art.made_by(f) == key and f != keep][:-avatar_art.KEEP]:
             try:
                 os.remove(os.path.join(folder, old))
             except OSError:
@@ -4530,6 +4532,11 @@ def make_handler(app):
                 return self._send(*app.unagree(key, body))
             if act == 'tell' and len(parts) == 4:
                 return self._send(*app.tell(key, parts[3], body))
+            if act == 'character' and len(parts) == 4 and parts[3] == 'import':   # task 861: the owner's one-off load of the art (api token)
+                try:
+                    return self._send(200, {'ok': True, 'parts': app.character.import_bundle(key, body)})
+                except charmod.CharacterError as e:
+                    return self._send(400, {'ok': False, 'why': str(e)})
             if act == 'profile' and len(parts) == 3:
                 try:
                     prof, ign = app.stores[key].merge_profile(body)

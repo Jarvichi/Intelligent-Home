@@ -47,6 +47,30 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `inbox_token` | Needed for live | The inbox add-on's `api_token` (secret). |
 | `personas` | No | One entry per person: `key`, `user_id`, `bot_token`, `quiet_start`, `quiet_end`, `max_per_day`, `checkins`, `can_tell`, `live`, `inbox_reactions` (post this person's reactions to the inbox), and the optional planner settings... |
 
+## Character
+
+Clara only. A drawing made of named parts, kept in the add-on database (`/data/ih.db`, so it is in the nightly snapshots and add-on backups). No art comes with the add-on.
+
+| Slot | What a part holds |
+|---|---|
+| `head` | layer `main` |
+| `eye_left`, `eye_right` | layer `main` (left and right as seen, so one eye can wink) |
+| `brows` | layer `main` |
+| `mouth` | layer `main`; optional `viseme` = `closed`, `small`, `wide` or `round` (the talking set) |
+| `face` (expressions) | `parts` = names of `eye_left`, `eye_right`, `mouth`, optional `brows`; optional layer `extra`, `pose` = `{tilt, lift}` |
+| `hair` | layers `back`, `front` |
+| `neck` | layer `main` |
+| `torso` (clothes) | layers `under`, `main`, `front` |
+| `accessory` | layers `back`, `main`; `anchor` = `head` or `body` |
+
+A combination names one part per slot; eyes, brows and mouth given directly win over the face. The head group (head, eyes, brows, mouth, hair, head accessories) moves as one around `neck_pivot`. Tools: `character_look` (preview, nothing saved), `character_wear`, `character_new` then `character_keep`, and `character_picture` (saves a 512 x 512 PNG among the saved pictures; setting it still follows the rules of `set_picture`). In dry mode nothing is saved.
+
+SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon` with geometry, plain colours, stroke and `transform` attributes. No text, links, images, gradients or styles.
+
+**Load the art once** (owner, `api_token`): `POST http://<home-assistant>:8830/persona/clara/character/import` with
+`{"slots": {"head": {"plain": {"layers": {"main": "<circle .../>"}}}, ...}, "default": {"head": "plain", "accessories": []}, "viewbox": [-20, -40, 552, 552], "neck_pivot": [260, 300]}`.
+All or nothing; parts with the same name are replaced, other parts stay. At most 2 MiB a call.
+
 ## Usage auto-reply
 
 For every persona. A message from the person that is still unanswered after 60 seconds (the persona has sent nothing since) while Claude usage is out gets one automatic message through the persona's own bot: "I cannot read your message right now: I am out of Claude usage until HH:MM. Your message is saved here. I answer when it resets." The time is London time, `Day HH:MM` when more than 12 hours away, "until it resets" when unknown. At most one such message per persona per 10 minutes. Out = session or week sensor at 99 percent or more (default sensors `sensor.claude_usage_andrew_pro_*`, changeable with the `usage_sensor_*` options), unless extra usage is enabled and below 98 percent of its limit; unavailable or unknown sensors count as not out. The reset time is the session one, the week one when only the week is out, the later one when both are. Dry-run only logs. The message stays in the inbox and is answered after the reset. Messages older than 1 hour unanswered get no late notice. Kill switch: file `STOP_AUTOREPLY` in `/data`. <!-- privacy-scan: ignore LOCAL_TERM -->
