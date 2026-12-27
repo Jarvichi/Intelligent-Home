@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 import provisioner
 import wizard
+import logfail
 
 INGRESS_IP = "172.30.32.2"   # the Supervisor ingress gateway; host_network means the port is open to the LAN, so every other client is refused
 ACTIONS = ("install", "start", "stop", "restart", "update")
@@ -298,7 +299,7 @@ class Manager:
             except OSError as e:
                 if name and os.path.exists(name):
                     os.unlink(name)
-                self.log('theme save failed (%s)' % type(e).__name__)
+                logfail.report(self.log, 'theme save', e)
                 return 500, {'error': 'Could not save the theme.'}
         return 200, {'palette': data['palette'], 'mode': data['mode']}
 
@@ -407,12 +408,12 @@ class Manager:
             try:
                 self.rows(force=True)
             except Exception as e:
-                self.log("manager warm: %s" % type(e).__name__)
+                logfail.report(self.log, 'manager warm', e)
             if self.clock() - self.usage_t >= USAGE_EVERY:
                 try:
                     self.collect_usage()
                 except Exception as e:
-                    self.log("manager usage: %s" % type(e).__name__)
+                    logfail.report(self.log, 'manager usage', e)
             sleep(every)
 
     def _rows(self):
@@ -548,7 +549,7 @@ class Manager:
         try:
             self._usage_table().save(orchstore.usage_rows(self.usage["days"]))
         except Exception as e:
-            self.log("manager usage save: %s" % type(e).__name__)
+            logfail.report(self.log, 'manager usage save', e)
 
     def collect_usage(self):
         """Read each installed catalogue add-on's log tail once, add NEW invocation lines to the day buckets, save. Returns lines added."""

@@ -1,5 +1,5 @@
 name: "Intelligent Home - Parcel check"
-version: "0.8.2"
+version: "0.9.0"
 slug: ih_parcel_check
 image: "ghcr.io/jarvichi/{arch}-ih_parcel_check"
 description: "Looks at saved doorstep pictures through the Intelligent Home AI layer (capability vision) and says whether a parcel was left. DRY by default: it only writes verdicts to its own log and posts nothing. The AI layer decides which provider sees the picture; if that is an outside one (Gemini), the picture leaves the house."
@@ -22,6 +22,8 @@ ports:
 ports_description:
   8816/tcp: "Health and status (/healthz, /status)"
 options:
+  broker_url: ""
+  broker_key: ""
   dry: true
   snapshot_dir: "/media/eufy_snapshots"
   cameras: "front_door,side_door"
@@ -36,6 +38,8 @@ options:
   max_calls_per_day: 30
   checks: []
 schema:
+  broker_url: str?
+  broker_key: password?
   dry: bool
   snapshot_dir: str
   cameras: str

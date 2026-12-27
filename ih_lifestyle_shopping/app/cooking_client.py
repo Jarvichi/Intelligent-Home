@@ -4,15 +4,18 @@ import urllib.request
 
 
 class Cooking:
-    def __init__(self, url, token, opener=urllib.request.urlopen):
+    def __init__(self, url, token, opener=urllib.request.urlopen, resolve=None):
         self.url, self.token, self.opener = url.rstrip('/'), token, opener
+        self.resolve = resolve   # -> (url, token) to use for this request
 
     def _request(self, method, path, body=None):
-        if not self.url or not self.token:
+        url, token = self.resolve() if self.resolve else (self.url, self.token)
+        url = url.rstrip('/')
+        if not url or not token:
             raise RuntimeError('Cooking is not configured')
         raw = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(self.url + path, data=raw, method=method,
-            headers={'Authorization':'Bearer '+self.token,'Content-Type':'application/json'})
+        req = urllib.request.Request(url + path, data=raw, method=method,
+            headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
         with self.opener(req,timeout=15) as response:
             return json.load(response)
 

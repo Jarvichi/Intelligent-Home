@@ -147,20 +147,6 @@
 
   /* ---------- reader ---------- */
   function cancelNoteRequest() { ++noteRequest; reader.removeAttribute('aria-busy'); reader.querySelector('.note-pending')?.remove(); }
-  function resolveNote(target, currentPath) {
-    let text; try { text = decodeURIComponent(target).trim(); } catch (_) { return null; }
-    const normalize = path => { const parts = []; for (const part of path.split('/')) { if (!part || part === '.') continue; if (part === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(part); } return parts.join('/'); };
-    const parent = currentPath.split('/').slice(0, -1).join('/');
-    const candidates = [normalize(parent + '/' + text), normalize(text)];
-    for (const value of candidates) {
-      if (!value) continue;
-      const path = /\.md$/i.test(value) ? value : value + '.md', row = allNotes.find(note => note.path.toLowerCase() === path.toLowerCase());
-      if (row) return row.path;
-    }
-    const key = text.replace(/\.md$/i, '').toLowerCase();
-    const matches = allNotes.filter(note => note.title.toLowerCase() === key || note.path.split('/').pop().replace(/\.md$/i, '').toLowerCase() === key);
-    return matches.length === 1 ? matches[0].path : null;
-  }
   function linkChips(title, rows) {
     const block = h('div', 'links-block'); block.append(h('p', 'day', title));
     const chips = h('div', 'chips');
@@ -198,7 +184,7 @@
     if (n.private || row.private) chips.append(h('span', 'chip private', 'private'));
     reader.append(chips);
     if (noteHistory.length) { const back = h('button', 'previous-note', '‹ Previous note'); back.type = 'button'; back.dataset.previousNote = 'true'; reader.append(back); }
-    reader.append(window.IHBrainMarkdown.render(n.content, {title:n.title, resolveNote:target => resolveNote(target, n.path), imageURL:p => `api/image?path=${encodeURIComponent(p)}`, fileURL:(p, open) => `api/file?path=${encodeURIComponent(p)}${open ? '&open=1' : ''}`}));
+    reader.append(window.IHBrainMarkdown.render(n.content, {title:n.title, resolveNote:target => L.resolveNote(allNotes, target, n.path), imageURL:p => `api/image?path=${encodeURIComponent(p)}`, fileURL:(p, open) => `api/file?path=${encodeURIComponent(p)}${open ? '&open=1' : ''}`}));
     const source = h('details', 'note-source'); source.append(h('summary', '', 'Exact source (Markdown)'));
     const pre = h('pre'); pre.textContent = n.content; source.append(pre); reader.append(source);
     results.querySelectorAll('.note-row').forEach((b) => b.setAttribute('aria-current', String(b.dataset.path === selected)));
@@ -214,7 +200,7 @@
       const d = await api(`read?path=${encodeURIComponent(path)}`); if (requestId !== noteRequest) return;
       if (!back) { if (remember && selected && selected !== path) noteHistory.push(selected); else if (!remember) noteHistory = []; }
       renderNote(d, requestId);
-      if (heading) reader.querySelector('[id="' + CSS.escape(heading) + '"]')?.scrollIntoView({block:'start', behavior:'auto'});
+      if (heading) scrollToId(heading);
     } catch (e) {
       if (requestId !== noteRequest) return;
       reader.querySelector('.note-error')?.remove();
@@ -225,9 +211,28 @@
   reader.addEventListener('click', e => {
     const previous = e.target.closest('[data-previous-note]');
     if (previous) { const path = noteHistory.pop(); if (path) fetchNote(path, {back:true}); return; }
-    const link = e.target.closest('a[data-note-path]'); if (!link) return;
-    e.preventDefault(); fetchNote(link.dataset.notePath, {remember:true, heading:link.dataset.noteHeading || ''});
+    const link = e.target.closest('a'); if (!link) return;
+    if (link.dataset.notePath) { e.preventDefault(); fetchNote(link.dataset.notePath, {remember:true, heading:link.dataset.noteHeading || ''}); }
+    else if (link.dataset.noteChoices) { e.preventDefault(); toggleChooser(link); }
+    else { const hash = link.getAttribute('href') || ''; if (hash.startsWith('#') && hash.length > 1) { e.preventDefault(); scrollToId(hash.slice(1)); } }
   });
+  // Scroll inside the note without changing the page address; opens any folded callout around the target.
+  function scrollToId(id) {
+    const target = reader.querySelector('[id="' + CSS.escape(id) + '"]'); if (!target) return;
+    for (let box = target.closest('details'); box; box = box.parentElement.closest('details')) box.open = true;
+    target.scrollIntoView({block:'start', behavior:'auto'});
+  }
+  function toggleChooser(link) {
+    if (link.nextElementSibling?.classList.contains('note-chooser')) { link.nextElementSibling.remove(); return; }
+    const box = h('span', 'note-chooser'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Choose a note');
+    box.append(h('span', 'meta', 'Several notes have this name. Which one?'));
+    for (const path of JSON.parse(link.dataset.noteChoices)) {
+      const choice = h('a', '', allNotes.find(x => x.path === path)?.title || path); choice.href = '#'; choice.dataset.notePath = path;
+      if (link.dataset.noteHeading) choice.dataset.noteHeading = link.dataset.noteHeading;
+      choice.append(h('small', '', path)); box.append(choice);
+    }
+    link.after(box); box.querySelector('a').focus({preventScroll:true});
+  }
   function openNote(path, map) {
     listScroll = results.scrollTop; pageScroll = window.scrollY;
     setReading(true, map);

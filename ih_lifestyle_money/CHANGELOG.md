@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the Assistant token and address are asked from the Orchestrator broker first (secret name `ih_assistant_token`). The broker token is used only when it matches `assistant_token`, or that option is empty. Otherwise, and when the broker is off or gives no answer, the options are used as before. The log says only `broker`, `option` or `differs`. The add-on's own `api_token` does not change.
+
 ## [0.8.3] - 2026-12-24
 - Fix: a renewed contract (end date moved on) is reminded again. Before, the first term's reminder stopped every later one. Moving an end date by up to 14 days still counts as the same term. Existing reminder history is kept, including for contracts already renewed before this update. Terms are kept in a new table, so rolling back to 0.8.2 still works with the same database.
 

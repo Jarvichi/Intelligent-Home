@@ -20,6 +20,8 @@
   "bus_speed_kmh": 35,
   "bus_windows": [],
   "bus_admin_clients": [],
+  "bus_times_region": "south_west",
+  "bus_times_radius_km": 30,
   "bus_closed": [],
   "bus_window_before_min": 25,
   "bus_window_after_min": 10,

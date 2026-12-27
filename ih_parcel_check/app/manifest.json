@@ -1,0 +1,27 @@
+{
+ "name": "ih_parcel_check",
+ "version": "0.9.0",
+ "kind": "addon",
+ "description": "Checks saved doorstep pictures through the AI layer and says whether a parcel was left. Dry by default.",
+ "owner": "local add-on ih_parcel_check",
+ "start": "Supervisor add-on ih_parcel_check (boot manual)",
+ "health": [
+  {
+   "type": "http",
+   "url": "http://172.30.32.1:8816/healthz",
+   "timeout": 3,
+   "ok_status": [
+    200
+   ]
+  }
+ ],
+ "port": 8816,
+ "schedules": [],
+ "declares_secrets": [
+  "discord_bot_token"
+ ],
+ "restore": "Stop the add-on. Uninstall to remove (this deletes its data).",
+ "requires": [
+  "ih_ai_layer"
+ ]
+}

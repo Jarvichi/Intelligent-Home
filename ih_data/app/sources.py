@@ -70,6 +70,10 @@ SOURCES = {
                 holds='Buses on a line with a rough distance and ETA to a configured stop.',
                 params=[('route', 'line (required)'), ('stop', 'configured stop code'), ('direction', 'inbound or outbound'), ('limit', '1 to 20'), ('all', '1 = every bus')],
                 example='/data/bus?route=<line>&stop=<code>', preview=None, option='bods_api_key, bus_stops'),
+    'bus_times': dict(title='Bus timetables', source='Bus Open Data Service timetables (GTFS, free; fetched at night about weekly)', safe=False,
+                      holds='Scheduled direct buses between two places or stops near home on a date. No changes of bus.',
+                      params=[('from', 'place or stop name (required)'), ('to', 'place or stop name (required)'), ('date', 'YYYY-MM-DD, default today')],
+                      example='/data/bus_times?from=<place>&to=<place>&date=<YYYY-MM-DD>', preview=None, option='bus_times_region, bus_times_radius_km'),
     'showtimes': dict(title='Cinema showtimes', source='SerpApi (cached hard, daily call cap)', safe=False,
                       holds='Films and times at a cinema.',
                       params=[('cinema', 'name, or the configured default'), ('film', 'optional'), ('date', 'YYYY-MM-DD, optional')],
@@ -105,6 +109,8 @@ def ready(topic, hub):
         return hub.rail is not None and bool(o.get('rtt_api_token'))
     if topic == 'bus':
         return bool(o.get('bods_api_key'))
+    if topic == 'bus_times':
+        return hub.bus_times.configured()
     if topic == 'showtimes':
         return bool(o.get('serpapi_key'))
     if topic == 'flight_schedule':

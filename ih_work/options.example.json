@@ -17,6 +17,8 @@
   "feed_backlog": false,
   "tasks_api_url": "http://32c8114c-ih-tasks:8818",
   "tasks_api_token": "",
+  "broker_url": "",
+  "broker_key": "",
   "feed_prefixes": [
     "IH:",
     "Check:",

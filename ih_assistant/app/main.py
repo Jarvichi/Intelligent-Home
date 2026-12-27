@@ -41,7 +41,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.82.0'
+VERSION = '0.83.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -187,6 +187,8 @@ DATA_SPECS = {
     'news': ({'topic': r'[a-z]{2,20}', 'source': r'bbc|guardian', 'limit': r'\d{1,2}'}, (), 'topic=uk|world|technology|business, limit=1..30'),
     'rail': ({'from': r'[A-Za-z]{3}', 'station': r'[A-Za-z]{3}', 'to': r'[A-Za-z]{3}', 'when': r'[0-9T:+-]{10,25}'}, (), 'from=<3-letter station code>, to=<code> optional'),
     'bus': ({'route': r'[A-Za-z0-9]{1,6}', 'stop': r'[A-Za-z0-9_-]{1,20}', 'direction': r'inbound|outbound', 'limit': r'\d{1,2}', 'all': r'1'}, ('route',), 'route=<line>, stop=<configured stop>'),
+    'bus_times': ({'from': r"[\w .,'&()/-]{1,80}", 'to': r"[\w .,'&()/-]{1,80}", 'date': _DAY}, ('from', 'to'),
+                  'from=<place or "stop name, town">, to=<same>, date=<YYYY-MM-DD>: scheduled direct buses. known=false means say you do not know, never "no buses"; pass on check_operator and data_fetched'),
     'flights': ({'callsign': _CODE, 'flight': _CODE}, (), 'callsign=<BAW123 or flight number BA123>: live position only'),
     'flight_schedule': ({'flight': _CODE, 'date': _DAY}, ('flight', 'date'), 'flight=<BA2037>, date=<YYYY-MM-DD>: times, terminal, gate, status'),
     'streaming': ({'title': r"[\w .,:'&!?-]{1,100}", 'country': r'[a-z]{2}'}, ('title',), 'title=<film or series>, country=gb'),

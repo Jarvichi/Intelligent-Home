@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the IH Tasks token and address are asked from the Orchestrator broker first (secret name `ih_tasks_api_token`). The broker token is used only when it matches `tasks_api_token`, or that option is empty. Otherwise, and when the broker is off or gives no answer, the options are used as before. The log says only `broker`, `option` or `differs`. The add-on's own `api_token` does not change.
+
 ## [0.19.4] - 2026-12-24
 - The page's "stop after the current items" button now works. `POST /runs/stop` refused the `graceful` field with 400, so the run kept feeding new tasks.
 - A claim that ends a finishing (or finished) run and cancels the last queued jobs now answers "queue empty" instead of failing with 500.

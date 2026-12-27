@@ -74,7 +74,8 @@ def load_options(path=None, log=print):
     runs_options = {k: o[k] for k in o if re.match(r'^(night|day)_run_(enabled|start|stop_by|pace_target|max_items|block_size|review_batch_size)$', k)}
     return dict(runs_options=runs_options, mode='live' if o.get('mode') == 'live' else 'dry', api_token=text('api_token'), lease_s=int(_num(o, 'lease_minutes', 20, 1, 120) * 60),
                 stop=bool(o.get('stop')), bands=bands, tz=tz, feed_backlog=bool(o.get('feed_backlog')), feed_prefixes=prefixes,
-                tasks_api_url=text('tasks_api_url'), tasks_api_token=text('tasks_api_token'), week_entity=text('week_usage_entity'),
+                tasks_api_url=text('tasks_api_url'), tasks_api_token=text('tasks_api_token'),
+                broker_url=text('broker_url'), broker_key=text('broker_key'), week_entity=text('week_usage_entity'),
                 session_entity=text('session_usage_entity'), reset_entity=text('weekly_reset_entity'),
                 workers_sensor=text('workers_sensor', 'off') if text('workers_sensor', 'off') in ('off', 'dry', 'live') else 'off', workers_entity=text('workers_entity'))
 
@@ -230,9 +231,11 @@ def main():
     from ihlib.ha import HA
     from pace import PaceReader
     ha = HA()
-    from tasks_client import TasksClient
-    tasks = TasksClient(opts['tasks_api_url'], opts['tasks_api_token'])
-    svc = Service(DATA, opts, PaceReader(ha, opts['week_entity'], opts['session_entity'], opts['reset_entity']), tasks if tasks.configured else None, log=lg.info)
+    from brokerlookup import LinkedTasksClient
+    tasks = LinkedTasksClient(opts, log=lg.info, secrets=SECRETS)
+    tasks.refresh()
+    wanted = tasks.configured or tasks.linked   # with a broker set up, the token may arrive later
+    svc = Service(DATA, opts, PaceReader(ha, opts['week_entity'], opts['session_entity'], opts['reset_entity']), tasks if wanted else None, log=lg.info)
     if not tasks.configured:
         lg.info('WARNING: tasks_api_url / tasks_api_token are not set: no task is handed out (IH Work takes its tasks only from IH Tasks)')
     ihlog.startup(lg.info, 'ih_work', VERSION, secrets=SECRETS, data=DATA, port=PORT,

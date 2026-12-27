@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.83.0] - 2026-12-27
+- New data topic `bus_times` (needs ih_data 0.32.0): scheduled direct buses between two places on a date (`from`, `to`, `date`). It is NOT in the default topic list: only a persona whose `data_topics` line names `bus_times` may ask it. Tested with unit tests only.
+
 ## [0.82.0] - 2026-12-26
 - New tool `game_trophies` for the clara, rob and claire personas (task #548): names, tier and date of the trophies their own person has earned in a game, newest first (`earned` up to 20, `recent` the last 5). Unearned trophies are never returned. It reads ih_games with its read-only token (needs ih_games 0.36.0; new options `games_url`, `games_token`; empty token = off). Tested with a fake ih_games only.
 

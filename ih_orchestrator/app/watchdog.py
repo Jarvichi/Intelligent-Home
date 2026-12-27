@@ -4,6 +4,7 @@ Restarts go through the manager's restart action (one code path). Everything out
 Why: the HA Codex terminal hung on 22 Nov 2026 and nothing restarted it; Andrew asked (task #236) for ONE place for add-on health, not a second add-on."""
 import json, re, sqlite3, struct, threading, time, urllib.request, wave, os
 import healthlib
+import logfail
 
 REDACT = [
     (re.compile(r'(?i)(authorization|bearer)[:= ]+\S+'), r'\1 [secret]'),
@@ -391,7 +392,7 @@ def loop(wd, get_opts, stop=lambda: False, sleep=time.sleep, log=print):
                 wd.cycle()
                 wd.media_cycle()
             except Exception as e:
-                log('watchdog: %s' % type(e).__name__)
+                logfail.report(log, 'watchdog', e)
             if time.time() - last_prune > 86400:
                 wd.prune(); last_prune = time.time()
         sleep(max(10, int(o['watchdog_interval_seconds'])))

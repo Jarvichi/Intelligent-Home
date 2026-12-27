@@ -73,6 +73,11 @@ Everything stays on your network, except optional calls to the services you give
 
 ## More details
 
+### Backup add-on list (job `backupaddons`, 0.59.0)
+Home Assistant backs up all add-ons or a fixed list. This job keeps the fixed list equal to the installed add-ons, less the ones in `skip_addons` (comma separated, slug with or without the repository prefix; default `playwright-browser,ytuner`). It runs daily at 04:30 and once after start.
+
+Until `backupaddons` is in `live_jobs` (with the other gates under "Going live") it only reports: the log shows what it would add or remove, and nothing is written. When live it writes the list to the backup settings and publishes `sensor.backup_addons_list` (`ok` or `changed`). Stop any older script that writes the same list first.
+
 ### Parent and children (0.3.0)
 This add-on is the **parent**, "Intelligent Home - Jobs". The Backup and Met Office jobs run built in. (The separate `ih_jobs_backup` and `ih_jobs_metoffice` child add-ons were removed on 12 Dec 2026; the child link below is for other children such as `ih_jobs_trust`.)
 - Set the same `register_key` here and in each child. Each child posts a signed registration every 30 s (`POST /register`, HMAC-SHA256 of the body, 5-minute freshness window). Empty key = link off, every registration refused.
@@ -359,7 +364,7 @@ Both plugins must use the same `media_out`, `share_out` and `skip_name_regex` va
 
 **Plugin files.** Set the option `files_token` to let the host read and seed plugin state under `/data/<plugin>/`. Empty means off (403). Send `Authorization: Bearer <files_token>` (wrong token: 401). `GET /plugin/<name>/files` lists `{"files": {name: bytes}}`; `GET /plugin/<name>/file/<file>` returns the raw file (404 if missing); `POST /plugin/<name>/import` with `{"files": {name: text}, "overwrite": false}` writes files atomically (mode 0600) and answers `{"ok": true, "written": [...], "skipped": [...]}`. Only plugin names that exist and file names matching `[A-Za-z0-9_][A-Za-z0-9_.-]*.json` or `.jsonl` are accepted. Every file is checked first (valid JSON, every `.jsonl` line valid JSON); one bad file rejects the whole request (400) and nothing is written. Body limit 1 MiB (413). Without `overwrite`, existing files are skipped.
 
-**Run a job now (0.47.0).** `POST /run/<job>` with `Authorization: Bearer <files_token>` runs one built-in job (`backupstore`, `metoffice`) or a registered child add-on once, in its current mode, and answers `{"ok", "job", "mode"}`. Unknown job: 400. Same job again within 30 s: 429. A test-mode job stays in test mode. The Jobs page uses it for the Retry (failed jobs) and Run now buttons through its own `POST api/run`.
+**Run a job now (0.47.0).** `POST /run/<job>` with `Authorization: Bearer <files_token>` runs one built-in job (`backupstore`, `metoffice`, `backupaddons`) or a registered child add-on once, in its current mode, and answers `{"ok", "job", "mode"}`. Unknown job: 400. Same job again within 30 s: 429. A test-mode job stays in test mode. The Jobs page uses it for the Retry (failed jobs) and Run now buttons through its own `POST api/run`.
 
 **Read playlists (0.51.0).** A plugin that defines `http_playlists(folder, rest, query)` answers `GET /plugin/<name>/playlists...` (same `files_token` rules). For `apple_music`: `GET /plugin/apple_music/playlists` gives `{"playlists": [{"name", "songs", "updated"}]}`; `GET /plugin/apple_music/playlists/<name>?offset=0&limit=50` (name URL-encoded, max 200 characters; limit max 500) gives `{"name", "total", "tracks": [[title, artist]]}`. Unknown playlist: 404. Read-only: it never creates the database and never logs names.
 

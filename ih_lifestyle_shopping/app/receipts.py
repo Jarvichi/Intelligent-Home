@@ -65,14 +65,17 @@ def ledger_body(res):
 
 class Ledger:
     """Posts to the groceries add-on (the ledger owner). No url or token = skipped."""
-    def __init__(self, url, token, opener=urllib.request.urlopen):
+    def __init__(self, url, token, opener=urllib.request.urlopen, resolve=None):
         self.url, self.token, self.opener = (url or '').rstrip('/'), token or '', opener
+        self.resolve = resolve   # -> (url, token) to use for this post
 
     def post(self, body):
-        if not self.url or not self.token:
+        url, token = self.resolve() if self.resolve else (self.url, self.token)
+        url = (url or '').rstrip('/')
+        if not url or not token:
             return 'skipped'
-        req = urllib.request.Request(self.url + '/receipts', data=json.dumps(body).encode(), method='POST',
-                                     headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
+        req = urllib.request.Request(url + '/receipts', data=json.dumps(body).encode(), method='POST',
+                                     headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
         with self.opener(req, timeout=20) as r:
             r.read()
         return 'posted'

@@ -46,6 +46,16 @@ A small tool that speaks a message on a house speaker (HomePod) through Home Ass
 
 Example entries (placeholders): `discord_users: ["alex=123456789012345678"]`, `discord_permissions: ["hearth=alex"]`, `speakers: ["bedroom=media_player.bedroom_speaker"]`, `voices: ["hearth=voice_id_here"]`, `permissions: ["hearth=*", "guest=kitchen"]`, `night_deny: ["guest=bedroom"]`.
 
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to ask the broker for the shared Discord bot token. The Orchestrator must also allow this add-on the secret name `discord_bot_token`, and must hold this add-on's registration (`app/manifest.json`, which declares that name). The add-on does not send the registration itself.
+
+- The broker token is used only when it matches your `discord_token` option, or the option is empty. If it differs, your option is used and the log says `differs`.
+- With the broker off, unset or not answering, the option is used. It is asked again every minute.
+- `discord_tokens` (per persona) and `api_token` are never asked from the broker.
+
+Leave `broker_url` and `broker_key` empty to keep things as they are.
+
 ## Calling it
 
 `POST http://<host>:8831/speak` with header `Authorization: Bearer <api_token>` and a JSON body:

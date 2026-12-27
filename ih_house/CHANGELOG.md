@@ -3,6 +3,9 @@
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 
+## [0.15.0] - 2026-12-27
+- New **Today** tab: one to-do list with the same conditions as the Overview dashboard's to-do rows (bins, dishwasher, free electricity, robots not run or parts worn, batteries, smoke alarm, backup, frost, Pi-hole, Home Assistant health, Kindle, tomorrow's first event, House Bot messages, oven clean, wheel spin). Robot faults and smoke or CO alarms from the urgent panel are included. Tap a row for its detail. Built in the add-on (`app/today.py`), read only. Part of the House parity work (3/7).
+
 ## [0.14.1] - 2026-12-24
 - Example names in comments, tests and changelog are now neutral placeholders (task 629). No behaviour change.
 

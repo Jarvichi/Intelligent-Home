@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ihlib import db as ihdb
 from ihlib import log as ihlog
 import core, clients
+import brokerlookup
 
 DATA = os.environ.get('IHWD_DATA', '/data')
 UI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ui', 'index.html')
@@ -14,14 +15,15 @@ PEER = '172.30.32.2'
 DEFAULTS = {'mode': 'dry', 'interval_seconds': 60, 'failed_probes': 3, 'cooldown_minutes': 10, 'max_restarts_per_hour': 3, 'http_timeout_seconds': 5,
             'never_restart': [], 'media_players': [], 'media_probe_enabled': True, 'media_probe_clip': '', 'tasks_url': '', 'tasks_token': '',
             'discord_bot_token': '', 'discord_channel_id': '', 'claude_channel_id': '', 'claude_unanswered_minutes': 5, 'claude_dm_chats': [],
-            'dm_bots': []}
-VERSION = '0.4.1'
+            'dm_bots': [], 'broker_url': '', 'broker_key': ''}
+VERSION = '0.5.0'
 STATE = {'last_cycle': 0, 'error': ''}
 
 
 def make(data=DATA):
     d = ihdb.open_db(os.path.join(data, 'ih.db'), core.MIGRATIONS, snapshot_dir=os.path.join(data, 'backup'))
     kv = ihdb.KV(d, 'watchdog')
+    link = brokerlookup.Lookup(lambda line: print(line, flush=True))  # broker first, else the options
 
     def get_opts():
         o = dict(DEFAULTS)
@@ -32,7 +34,7 @@ def make(data=DATA):
         ov = kv.load('settings', {})
         if ov.get('mode') in ('dry', 'live'):
             o['mode'] = ov['mode']          # the page switch wins over the option
-        return o
+        return link.apply(o)
     sup = clients.Supervisor()
     wd = core.Watchdog(d, kv, sup, lambda u: clients.http_probe(u, get_opts()['http_timeout_seconds']), clients.Tasks(get_opts),
                        clients.discord_notifier(get_opts), clients.Media(get_opts), get_opts, discord=clients.Discord(), host=clients.Host(), incident=clients.claude_incident)
