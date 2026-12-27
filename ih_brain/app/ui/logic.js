@@ -123,6 +123,20 @@
     const ids = new Set(nodes.filter((n) => (n.g || '') === area).map((n) => n.id));
     return { nodes: nodes.filter((n) => ids.has(n.id)), links: links.filter((l) => ids.has(l.s) && ids.has(l.t)) };
   }
-  return { areaOf, folderOf, folderView, areaCards, formatDate, dayLabel, groupByDay, searchTerms, plainText, snippetParts,
+  // Where a link in the note `currentPath` points: one path, a list when several notes share the name, or null.
+  function resolveNote(notes, target, currentPath) {
+    let text; try { text = decodeURIComponent(target).trim(); } catch (_) { return null; }
+    const normalize = path => { const parts = []; for (const part of path.split('/')) { if (!part || part === '.') continue; if (part === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(part); } return parts.join('/'); };
+    const parent = currentPath.split('/').slice(0, -1).join('/');
+    for (const value of [normalize(parent + '/' + text), normalize(text)]) {
+      if (!value) continue;
+      const path = /\.md$/i.test(value) ? value : value + '.md', row = notes.find(note => note.path.toLowerCase() === path.toLowerCase());
+      if (row) return row.path;
+    }
+    const key = text.replace(/\.md$/i, '').toLowerCase();
+    const matches = notes.filter(note => note.title.toLowerCase() === key || note.path.split('/').pop().replace(/\.md$/i, '').toLowerCase() === key).map(note => note.path).sort();
+    return matches.length > 1 ? matches : matches[0] || null;
+  }
+  return { resolveNote, areaOf, folderOf, folderView, areaCards, formatDate, dayLabel, groupByDay, searchTerms, plainText, snippetParts,
            degrees, mostConnected, showLabel, filterGraph };
 });

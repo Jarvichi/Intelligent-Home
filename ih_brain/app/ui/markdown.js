@@ -5,6 +5,34 @@
   const element = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
   function slug(text) { return 'note-' + text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-'); }
   function body(source) { return source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/^---\n[\s\S]*?\n---(?:\n|$)/, ''); }
+  // Heading text without footnote numbers, so links to a heading with a footnote still work.
+  function headingText(node) {
+    if (node.className === 'note-fnref') return '';
+    if (!node.childNodes || !node.childNodes.length) return node.textContent;
+    return Array.from(node.childNodes, headingText).join('');
+  }
+  // Takes footnote definitions ([^id]: text, plus indented lines) out of the note. Code fences are left alone.
+  function takeFootnotes(lines) {
+    const notes = new Map(); let open = null;
+    for (let i = 0; i < lines.length; i++) {
+      const fenced = lines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (open) { if (fenced && fenced[1][0] === open[0] && fenced[1].length >= open.length && !fenced[2].trim()) open = null; continue; }
+      if (fenced) { open = fenced[1]; continue; }
+      const match = lines[i].match(/^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/);
+      if (!match) continue;
+      const content = [match[2]]; lines[i] = '';
+      let j = i + 1;
+      for (; j < lines.length; j++) {
+        if (/^(?: {2,}|\t)/.test(lines[j])) content.push(lines[j].replace(/^(?: {1,4}|\t)/, ''));
+        else if (!lines[j].trim() && /^(?: {2,}|\t)/.test(lines[j + 1] || '')) content.push('');
+        else break;
+        lines[j] = '';
+      }
+      const key = match[1].toLowerCase(); if (!notes.has(key)) notes.set(key, content);
+      i = j - 1;
+    }
+    return notes;
+  }
   function safeURL(value) {
     const raw = value.trim().replace(/^<|>$/g, '');
     if (/[\u0000-\u0020\u007f]/.test(raw)) return null;
@@ -25,15 +53,32 @@
   function render(source, options = {}) {
     const article = element('article'); article.className = 'note-markdown';
     const lines = body(source).split('\n'), references = new Map(), headingCounts = new Map();
+    const footnotes = takeFootnotes(lines), cited = [], citations = new Map();
+    function citation(key) {
+      if (!citations.has(key)) { cited.push(key); citations.set(key, 0); }
+      const number = cited.indexOf(key) + 1, use = citations.get(key) + 1; citations.set(key, use);
+      const sup = element('sup'), a = element('a', String(number)); sup.className = 'note-fnref'; a.id = 'fnref-' + number + '-' + use; a.href = '#fn-' + number; a.setAttribute('aria-label', 'Footnote ' + number); sup.append(a); return sup;
+    }
     for (let i = 0; i < lines.length; i++) {
       const match = lines[i].match(/^ {0,3}\[([^\]^]+)\]:\s*(\S+)(?:\s+["'].*["'])?\s*$/);
       if (match) { references.set(match[1].toLowerCase(), match[2]); lines[i] = ''; }
     }
+    function fragmentId(fragment) {
+      let text = fragment.split('#').pop();
+      try { text = decodeURIComponent(text); } catch (_) { /* a plain % in a heading */ }
+      return text.startsWith('^') ? '' : slug(text); // block references open the note only
+    }
     function noteLink(target, label) {
-      const parts = target.split('#'), path = parts.shift(), fragment = parts.join('#');
-      if (!path && fragment) { const a = element('a', label); a.href = '#' + slug(fragment); return a; }
+      const parts = target.split('#'), path = parts.shift(), id = fragmentId(parts.join('#'));
+      if (!path && id) { const a = element('a', label); a.href = '#' + id; return a; }
       const resolved = options.resolveNote?.(path);
-      if (resolved) { const a = element('a', label); a.href = '#'; a.dataset.notePath = resolved; if (fragment) a.dataset.noteHeading = slug(fragment); return a; }
+      if (resolved && resolved.length) {
+        const a = element('a', label); a.href = '#'; if (id) a.dataset.noteHeading = id;
+        // A list means several notes share this name: the reader asks which one.
+        if (Array.isArray(resolved)) { a.dataset.noteChoices = JSON.stringify(resolved); a.className = 'ambiguous-note'; a.title = 'Several notes have this name'; }
+        else a.dataset.notePath = resolved;
+        return a;
+      }
       const span = element('span', label); span.className = 'unresolved-note'; span.title = 'Note reference: ' + target; return span;
     }
     // Attachments: relative paths only (no scheme, no '..'), types as the server allows. The server checks again.
@@ -63,7 +108,7 @@
         if (kind && options.fileURL) return fileRow(clean);
         const span = element('span', 'Image: ' + (label || target)); span.className = 'note-attachment'; span.title = target; return span;
       }
-      if (/^#/.test(target)) { const a = element('a', label); a.href = '#' + slug(target.slice(1)); return a; }
+      if (/^#/.test(target)) { const a = element('a', label); a.href = '#' + fragmentId(target.slice(1)); return a; }
       if (!/^[a-z][a-z\d+.-]*:/i.test(target) && /\.md(?:#|$)/i.test(target)) return noteLink(target, label);
       const attached = options.fileURL && attachmentPath(target);
       if (attached && attachmentKind(attached)) return fileRow(attached, label);
@@ -81,7 +126,9 @@
           if (end >= 0) { flush(); parent.append(element('code', text.slice(i + fence.length, end))); i = end + fence.length; continue; }
         }
         const wiki = text.slice(i).match(/^(!?)\[\[([^\]\n]+)\]\]/);
-        if (wiki) { flush(); const [target, ...aliases] = wiki[2].split('|'), label = aliases.join('|') || target.replace(/\.md(?:#|$)/i, ''); parent.append(wiki[1] ? link(target, label, true) : noteLink(target, label)); i += wiki[0].length; continue; }
+        if (wiki) { flush(); const [first, ...aliases] = wiki[2].split('|'), target = first.replace(/\\$/, '').trim(), label = aliases.join('|').trim() || target.replace(/\.md(?=#|$)/i, '').split('#').filter(Boolean).join(' › '); parent.append(wiki[1] ? link(target, label, true) : noteLink(target, label)); i += wiki[0].length; continue; }
+        const footnote = text.slice(i).match(/^\[\^([^\]\s]+)\]/);
+        if (footnote && footnotes.has(footnote[1].toLowerCase())) { flush(); parent.append(citation(footnote[1].toLowerCase())); i += footnote[0].length; continue; }
         const opening = text[i] === '!' && text[i + 1] === '[' ? i + 1 : text[i] === '[' ? i : -1;
         if (opening >= 0) {
           const end = text.indexOf(']', opening + 1), label = end < 0 ? '' : text.slice(opening + 1, end); let target = '', consumed = 0;
@@ -111,6 +158,14 @@
     const item = line => line.match(/^(\s*)([-+*]|\d+[.)])\s+(.*)$/);
     const tableRule = line => tableCells(line).every(cell => /^:?-{3,}:?$/.test(cell)) && line.includes('-');
     const blockStart = (rows, i) => /^\s*$|^ {0,3}#{1,6}\s|^ {0,3}>|^ {0,3}(?:\*\s*){3,}$|^ {0,3}(?:-\s*){3,}$|^ {0,3}(?:_\s*){3,}$/.test(rows[i]) || fence(rows[i]) || item(rows[i]) || (rows[i + 1] && rows[i].includes('|') && tableRule(rows[i + 1]));
+    // > [!type]+ Title : '+' folds and starts open, '-' starts closed, no sign never folds.
+    function callout([, type, fold, title], rows, level) {
+      const box = element(fold ? 'details' : 'div'), head = element(fold ? 'summary' : 'p'), content = element('div');
+      box.className = 'note-callout'; box.dataset.callout = type.toLowerCase(); if (fold === '+') box.open = true;
+      head.className = 'note-callout-title'; content.className = 'note-callout-body';
+      inline(head, title?.trim() || type[0].toUpperCase() + type.slice(1).toLowerCase());
+      blocks(content, rows, level + 1); box.append(head, content); return box;
+    }
     function blocks(parent, rows, level = 0) {
       if (level > 20) { parent.append(element('pre', rows.join('\n'))); return; }
       for (let i = 0; i < rows.length;) {
@@ -122,14 +177,14 @@
           if (i < rows.length) i++; const pre = element('pre'), code = element('code', content.join('\n')); pre.append(code); parent.append(pre); continue;
         }
         if (/^(?: {4}|\t)/.test(line)) { const content = []; while (i < rows.length && (/^(?: {4}|\t)/.test(rows[i]) || !rows[i].trim())) content.push(rows[i++].replace(/^(?: {4}|\t)/, '')); const pre = element('pre'); pre.append(element('code', content.join('\n').replace(/\n+$/, ''))); parent.append(pre); continue; }
-        if (i + 1 < rows.length && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(rows[i + 1]) && !blockStart(rows, i)) { const node = element('h3'); inline(node, line.trim()); node.id = slug(node.textContent); parent.append(node); i += 2; continue; }
+        if (i + 1 < rows.length && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(rows[i + 1]) && !blockStart(rows, i)) { const node = element('h3'); inline(node, line.trim()); node.id = slug(headingText(node)); parent.append(node); i += 2; continue; }
         const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/);
         if (heading) {
           if (parent === article && !parent.childNodes.length && heading[1].length === 1 && heading[2].trim() === options.title) { i++; continue; }
-          const node = element('h' + Math.min(6, Math.max(3, heading[1].length + 1))); inline(node, heading[2]); const key = slug(node.textContent), count = headingCounts.get(key) || 0; headingCounts.set(key, count + 1); node.id = key + (count ? '-' + count : ''); parent.append(node); i++; continue;
+          const node = element('h' + Math.min(6, Math.max(3, heading[1].length + 1))); inline(node, heading[2]); const key = slug(headingText(node)), count = headingCounts.get(key) || 0; headingCounts.set(key, count + 1); node.id = key + (count ? '-' + count : ''); parent.append(node); i++; continue;
         }
         if (/^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/.test(line)) { parent.append(element('hr')); i++; continue; }
-        if (/^ {0,3}>/.test(line)) { const quote = []; while (i < rows.length && /^ {0,3}>/.test(rows[i])) quote.push(rows[i++].replace(/^ {0,3}> ?/, '')); const node = element('blockquote'); blocks(node, quote, level + 1); parent.append(node); continue; }
+        if (/^ {0,3}>/.test(line)) { const quote = []; while (i < rows.length && /^ {0,3}>/.test(rows[i])) quote.push(rows[i++].replace(/^ {0,3}> ?/, '')); const call = quote[0].match(/^\[!([A-Za-z][\w-]*)\]([+-]?)(?:[ \t]+(.*))?$/); if (call) { parent.append(callout(call, quote.slice(1), level)); continue; } const node = element('blockquote'); blocks(node, quote, level + 1); parent.append(node); continue; }
         const first = item(line);
         if (first) {
           const ordered = /^\d/.test(first[2]), list = element(ordered ? 'ol' : 'ul'), indent = first[1].length;
@@ -159,7 +214,22 @@
         const node = element('p'), text = paragraph.map((value, index) => value.replace(/(?: {2,}|\\)$/, '\n') + (index < paragraph.length - 1 && !/(?: {2,}|\\)$/.test(value) ? ' ' : '')).join(''); inline(node, text); parent.append(node);
       }
     }
-    blocks(article, lines); return article;
+    blocks(article, lines);
+    if (footnotes.size) {
+      const section = element('section'), list = element('ol'); section.className = 'note-footnotes'; section.setAttribute('aria-label', 'Footnotes');
+      // Cited notes first, in reading order (the list can grow while notes cite notes), then any never cited so nothing is hidden.
+      const items = [], renderItem = key => { const node = element('li'); blocks(node, footnotes.get(key), 1); items.push([key, node]); list.append(node); };
+      let done = 0;
+      while (done < cited.length) renderItem(cited[done++]);
+      const unused = [...footnotes.keys()].filter(key => !citations.has(key));
+      unused.forEach(renderItem);
+      for (const [key, node] of items) {
+        const number = cited.indexOf(key) + 1; if (!number) continue; node.id = 'fn-' + number;
+        for (let use = 1; use <= citations.get(key); use++) { const back = element('a', '↩'); back.href = '#fnref-' + number + '-' + use; back.className = 'note-fnback'; back.setAttribute('aria-label', 'Back to the text'); node.append(back); }
+      }
+      section.append(element('hr'), list); article.append(section);
+    }
+    return article;
   }
   window.IHBrainMarkdown = Object.freeze({render, body, slug});
 })();

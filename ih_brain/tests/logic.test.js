@@ -51,6 +51,16 @@ test('filterGraph keeps only links inside the area', () => {
   const f = L.filterGraph(nodes, links, 'x'); assert.strictEqual(f.nodes.length, 2); assert.strictEqual(f.links.length, 1);
   assert.strictEqual(L.filterGraph(nodes, links, '').links.length, 2);
 });
+test('resolveNote: exact path first, a list when notes share a name', () => {
+  const n = [{path: 'a/plan.md', title: 'Plan'}, {path: 'b/plan.md', title: 'Plan'}, {path: 'b/hub.md', title: 'Hub'}, {path: 'c/x.md', title: 'Other'}];
+  assert.deepStrictEqual(L.resolveNote(n, 'plan', 'c/x.md'), ['a/plan.md', 'b/plan.md']);
+  assert.strictEqual(L.resolveNote(n, 'plan', 'b/hub.md'), 'b/plan.md');
+  assert.strictEqual(L.resolveNote(n, 'a/plan', 'c/x.md'), 'a/plan.md');
+  assert.strictEqual(L.resolveNote(n, '../a/plan.md', 'b/hub.md'), 'a/plan.md');
+  assert.strictEqual(L.resolveNote(n, 'hub', 'c/x.md'), 'b/hub.md');
+  assert.strictEqual(L.resolveNote(n, 'missing', 'c/x.md'), null);
+  assert.strictEqual(L.resolveNote(n, '%', 'c/x.md'), null);
+});
 test('plainText drops headings, code and link brackets', () => {
   assert.strictEqual(L.plainText('# Title\n\nSee [[a/b|Bee]] and **bold**.\n```\nhidden\n```\nEnd'), 'See Bee and bold. End');
 });
