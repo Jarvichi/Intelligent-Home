@@ -61,6 +61,8 @@ def load_catalogue(path):
 
 SHORT_RE = re.compile(r"^ih_[a-z0-9_]{1,40}$")
 STORE_TTL_S = 60
+INFO_TTL_S = 600           # how long an add-on's /info answer is reused while its state and version in the /addons list stay the same
+LIST_FRESH_S = 90          # an /addons list older than this is not used to vouch for a cached /info answer
 META_TTL_S = 3600          # how long an add-on's ih_meta file is trusted before it is read again
 META_WORKERS = 8
 META_DIR = "ih_meta/"      # repository folder holding <slug>.json per add-on (outside the add-on folders: a metadata change must not need an add-on version bump)
@@ -267,6 +269,7 @@ class Manager:
         self.health_src, self.http = health, http or http_json
         self.jobs, self.busy, self.lock = Jobs(), set(), threading.Lock()
         self.cache = (0, None)
+        self._info, self._list, self.info_lock = {}, (0, {}), threading.Lock()
         self.usage_path, self.clock, self.ulock = usage_path or os.environ.get("IH_USAGE", "/data/usage.json"), clock, threading.Lock()
         self.usage, self.usage_t, self.usage_err = self._usage_load(), 0, {}
         self.trace_src = traces
@@ -382,6 +385,8 @@ class Manager:
         """{short: {state, version, latest, update, repository}} for installed add-ons (+ external names like mqtt)."""
         lst = self.sup("GET", "/addons")
         items = lst.get("addons") if isinstance(lst, dict) else lst
+        self._list = (self.clock(), {x["slug"]: (x.get("state"), x.get("version")) for x in items if isinstance(x, dict) and isinstance(x.get("slug"), str)}
+                      if isinstance(items, list) else {})
         out = {}
         for x in items if isinstance(items, list) else []:
             if not isinstance(x, dict) or not isinstance(x.get("slug"), str):
@@ -393,6 +398,24 @@ class Manager:
                               "update": bool(x.get("update_available")), "slug": s}
         return out
 
+    def addon_info(self, full, fresh=False):
+        """/addons/<full>/info, reused for up to INFO_TTL_S while the add-on's state and version in a recent /addons list are unchanged.
+        SSD wear (27 Dec 2026): the Supervisor logs one line per API call into the system journal, and asking every add-on for its
+        /info every 20 s was about 60% of all Supervisor log lines (~290k a day). fresh=True always asks the Supervisor."""
+        now = self.clock()
+        t, lst = self._list
+        key = lst.get(full) if now - t < LIST_FRESH_S else None
+        with self.info_lock:
+            hit = self._info.get(full)
+        if not fresh and hit and key is not None and hit[1] == key and now - hit[0] < INFO_TTL_S:
+            return dict(hit[2])
+        info = self.sup("GET", "/addons/%s/info" % full) or {}
+        if isinstance(info, dict):
+            with self.info_lock:
+                self._info[full] = (now, (info.get("state"), info.get("version")), info)
+            return dict(info)
+        return info
+
     def rows(self, force=False):
         t, cached = self.cache
         if cached is not None and not force and time.time() - t < self.ttl:
@@ -401,7 +424,7 @@ class Manager:
         self.cache = (time.time(), data)
         return data
 
-    def warm(self, every=20, stop=lambda: False, sleep=time.sleep):
+    def warm(self, every=60, stop=lambda: False, sleep=time.sleep):
         """Background refresher (28 Oct): ~24 sequential stats calls take longer than the page waits,
         so a cold request left the table empty. Keeps the cache fresh; page requests then answer at once."""
         while not stop():
@@ -447,7 +470,7 @@ class Manager:
 
     def _live(self, full, r):
         try:
-            info = self.sup("GET", "/addons/%s/info" % full) or {}
+            info = self.addon_info(full)
             r["boot"] = info.get("boot")
             # Keep the ingress token/URL inside Supervisor. The UI only needs to know
             # whether Home Assistant's authenticated /app/<slug> route is available.

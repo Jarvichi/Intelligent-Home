@@ -27,7 +27,7 @@ WATCHDOG = None   # watchdog.Watchdog (IH add-ons only; started by init_manager)
 PROV = None   # provisioner.Provisioner when option provision is true
 LOG_PAYLOADS = False   # option log_payloads: invocation lines also hold 200 chars of the request and reply (never for /admin)
 LOG = logfail.emit   # secret option values never reach a log line
-VERSION = '0.20.2'   # same as config.yaml (a test checks it)
+VERSION = '0.20.3'   # same as config.yaml (a test checks it)
 PORT = int(os.environ.get("IH_PORT", "8790"))
 MANAGER_PORT = int(os.environ.get("IH_MANAGER_PORT", "8789"))   # ingress only (manager.py refuses every client but the Supervisor gateway)
 PROBE_MAX_AGE = 180  # host probe results older than this count as unknown
@@ -422,7 +422,7 @@ def init_watchdog(mgr):
         o = watchdog_options
         WATCHDOG = watchdog.Watchdog(watchdog.DB(os.path.join(DATA, "watchdog.db")), lambda m, p: mgr.sup(m, p), targets, lambda short: mgr.act("restart", short),
                                      lambda short: "\n".join(mgr.logs(short)[1].get("lines") or []), watchdog.Tasks(o), watchdog.discord_notifier(o),
-                                     watchdog.Media(o), o)
+                                     watchdog.Media(o), o, info=mgr.addon_info)
         threading.Thread(target=watchdog.loop, args=(WATCHDOG, o), kwargs={"log": LOG}, daemon=True).start()
     except Exception as e:
         WATCHDOG = None

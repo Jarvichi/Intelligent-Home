@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.20.3] - 2026-12-27
+- SSD wear fix: far fewer Supervisor API calls. The Supervisor writes one line to the system journal for every API call, and journald was the largest single writer on the Pi (about 8.6 GB/day, measured with a kernel trace). The Orchestrator made about 11,900 calls an hour, 60% of all Supervisor log lines: the manager page's background refresher asked every add-on for `/info` and `/stats` every 20 seconds, and the watchdog asked for `/info` every minute.
+- Now an add-on's `/info` answer is reused for up to 10 minutes while the `/addons` list (one call) shows the same state and version. A state or version change asks again at once. The refresher runs every 60 seconds instead of 20 (CPU and memory figures on the page are up to a minute old).
+- The watchdog never counts a failure from a reused answer: a failed check is repeated with a fresh `/info` first (a restarted add-on can get a new address). New tests in `tests/test_info_cache.py`.
+
 ## [0.20.2] - 2026-12-27
 
 - Failure lines in the log now show the error type and a short reason, with passwords, tokens and keys removed. A repeated failure is logged once a minute. Added the standard startup line.
