@@ -12,13 +12,14 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ihlib import log as loglib   # noqa: E402
 from ihlib.ha import HA           # noqa: E402
+import brokerlookup               # noqa: E402
 import cache as cachelib          # noqa: E402
 import speaker as sp              # noqa: E402
 import ui_server                  # noqa: E402
 import voice                      # noqa: E402
 from ihlib import db as ihdb     # noqa: E402
 
-VERSION = '0.6.3'
+VERSION = '0.7.0'
 MAX_BODY = 8192
 DATA = os.environ.get('IHS_DATA', '/data')
 
@@ -132,6 +133,7 @@ def main():
     cache = cachelib.Cache(os.path.join(DATA, 'cache'), database, max_bytes=cfg['cache_mb'] * 1024 * 1024, days=cfg['cache_days'],
                              auto_pin_uses=cfg['auto_pin_uses'], auto_pin_days=cfg['auto_pin_days'])
     spk = sp.Speaker(HA(), opts, log=log, cache=cache)
+    brokerlookup.Lookup(opts, spk.cfg, log).start()   # shared discord_token: broker first, else the option
     cache.expire()
     cache.evict()
     if cfg['seed_fillers'] and cfg['mode'] == 'live':

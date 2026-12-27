@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "mode": "dry",
   "api_token": "",
   "timezone": "Europe/London",
