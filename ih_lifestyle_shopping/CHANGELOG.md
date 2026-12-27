@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the Cooking and Groceries tokens and addresses are asked from the Orchestrator broker first (secret names `ih_cooking_token` and `ih_groceries_token`). A broker token is used only when it matches the option (`cooking_api_token`, `groceries_api_token`), or that option is empty. Otherwise, and when the broker is off or gives no answer, the options are used as before. A broker address is used only with a broker token and only on the API port (8809, 8801). The log says only `broker`, `option` or `differs`. The add-on's own `api_token` does not change.
+
 ## [0.3.0] - 2026-12-26
 - The tick log now records only during a shop trip: `POST /ticklog/start` (`minutes`, default 120), `POST /ticklog/stop`, `GET /ticklog`. A real receipt apply ends the trip first, so its bulk ticks are not logged. With `tick_log_enabled` alone nothing is logged any more.
 - Fix: a trip of fewer than 3 ticks with no earlier history no longer blanks the saved item order, and items not in the logged trips keep their rank.

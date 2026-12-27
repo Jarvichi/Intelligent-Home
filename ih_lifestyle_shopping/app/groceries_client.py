@@ -4,12 +4,14 @@ import urllib.request
 
 
 class Groceries:
-    def __init__(self, url, opener=urllib.request.urlopen):
+    def __init__(self, url, opener=urllib.request.urlopen, resolve=None):
         self.url, self.opener = url.rstrip('/'), opener
+        self.resolve = resolve   # -> (url, token) to use for this request
 
     def _get(self,path):
-        if not self.url: raise RuntimeError('Groceries is not configured')
-        with self.opener(self.url+path,timeout=15) as result:
+        url = (self.resolve()[0] if self.resolve else self.url).rstrip('/')
+        if not url: raise RuntimeError('Groceries is not configured')
+        with self.opener(url+path,timeout=15) as result:
             return json.load(result)
 
     def stats(self):

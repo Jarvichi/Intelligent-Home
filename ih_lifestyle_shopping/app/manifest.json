@@ -1,0 +1,26 @@
+{
+ "name": "ih_lifestyle_shopping",
+ "version": "0.4.0",
+ "kind": "addon",
+ "description": "Shopping list, store layouts, staples and spending.",
+ "owner": "local add-on ih_lifestyle_shopping",
+ "start": "Supervisor add-on ih_lifestyle_shopping (boot manual)",
+ "health": [
+  {
+   "type": "http",
+   "url": "http://172.30.32.1:8804/healthz",
+   "timeout": 3,
+   "ok_status": [
+    200
+   ]
+  }
+ ],
+ "port": 8804,
+ "schedules": [],
+ "declares_secrets": [
+  "ih_cooking_token",
+  "ih_groceries_token"
+ ],
+ "restore": "Stop the add-on. Uninstall to remove (this deletes its data).",
+ "requires": []
+}

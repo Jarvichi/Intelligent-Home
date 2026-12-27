@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "api_token": "",
   "shopping_list_entity": "todo.shopping_list",
   "list_writes_enabled": false,
