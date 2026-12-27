@@ -1,0 +1,25 @@
+{
+ "name": "ih_lifestyle_money",
+ "version": "0.9.0",
+ "kind": "addon",
+ "description": "Private contracts, leases and loan records with calculated balances.",
+ "owner": "local add-on ih_lifestyle_money",
+ "start": "Supervisor add-on ih_lifestyle_money (boot manual)",
+ "health": [
+  {
+   "type": "http",
+   "url": "http://172.30.32.1:8818/healthz",
+   "timeout": 3,
+   "ok_status": [
+    200
+   ]
+  }
+ ],
+ "port": 8818,
+ "schedules": [],
+ "declares_secrets": [
+  "ih_assistant_token"
+ ],
+ "restore": "Stop the add-on. Uninstall to remove (this deletes its data).",
+ "requires": []
+}
