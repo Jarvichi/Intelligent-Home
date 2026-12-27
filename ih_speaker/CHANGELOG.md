@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the shared Discord bot token is asked from the Orchestrator broker first (secret name `discord_bot_token`). The broker token is used only when it matches `discord_token`, or that option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the option is used as before. The log says only `broker`, `option` or `differs`. `discord_tokens` (per persona) and `api_token` do not change.
+
 ## [0.6.3] - 2026-12-26
 - Fix: 0.6.2 could play a message twice on a HomePod. It now resends only when Home Assistant says the stream failed, not when the speaker was never seen 'playing'.
 - Fix: a speaker stuck on 'playing' long after its clip ended no longer causes messages to be skipped.
