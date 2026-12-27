@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.20.2] - 2026-12-27
+
+- Failure lines in the log now show the error type and a short reason, with passwords, tokens and keys removed. A repeated failure is logged once a minute. Added the standard startup line.
+
 ## [0.20.1] - 2026-12-26
 - SSD wear fix: the watchdog database (`watchdog.db`) now uses WAL with synchronous NORMAL, and a value that did not change is not written again. Before, every check saved every add-on's state in rollback-journal mode: several forced disk syncs plus a journal file created and deleted per save. A kernel trace on the Pi showed this was the largest source of forced syncs (about 2.7 a second of about 3.9). Measured: 300 saves write 0.4 MB in 0.01 s instead of 9.8 MB in 1.6 s. New tests in `tests/test_watchdog_db_wear.py`.
 

@@ -8,6 +8,7 @@ import json
 import os
 import time
 import urllib.request
+import logfail
 
 REST = "http://supervisor/core/api/"
 
@@ -58,6 +59,6 @@ def loop(snapshot, mode, entity, seconds, log, poster=post_state, sleep=time.sle
             failed = False
         except Exception as e:
             if not failed:   # log the first failure of a run only
-                log("ih_status publish failed (%s)" % type(e).__name__)
+                logfail.report(log, 'ih_status publish', e)
             failed = True
         sleep(max(10, int(seconds)))

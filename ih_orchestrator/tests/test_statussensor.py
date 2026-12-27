@@ -36,11 +36,12 @@ class T(unittest.TestCase):
         self.assertEqual(posts, [('sensor.ih_status_ih', '2 OK, 1 FAIL, 1 unknown')])
 
     def test_loop_survives_errors_and_logs_once(self):
+        S.logfail.ihlog._last.clear()   # report() holds back repeats of the same place
         logs, n = [], [0]
         def boom(e, s, a): raise OSError('x')
         def sleep(s): n[0] += 1
         S.loop(lambda: SNAP, 'live', 'sensor.x', 60, logs.append, boom, sleep, lambda: n[0] >= 3)
-        self.assertEqual(logs, ['ih_status publish failed (OSError)'])
+        self.assertEqual(logs, ['ih_status publish failed: OSError: x'])
 
     def test_post_state_needs_token(self):
         with self.assertRaises(RuntimeError):
