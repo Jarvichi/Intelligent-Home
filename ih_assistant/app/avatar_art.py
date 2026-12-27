@@ -7,7 +7,7 @@ MAX_DESC = 400
 DAILY_MAX = 3               # pictures a persona may have made in one day
 TIMEOUT_S = 120             # the layer allows the service 90 s
 KEEP = 6                    # made pictures kept per persona
-MADE_RE = re.compile(r'^made-(.+)-\d{14}\.(png|jpg)$')
+MADE_RE = re.compile(r'^(?:made|character)-(.+)-\d{14}\.(png|jpg)$')   # character- = drawn from its own character (task 861)
 WHY = {'busy': 'the picture service is busy (free tier: one picture per 45 seconds): try again in a minute', 'cap': 'the daily limit of the picture service is reached',
        'not_available': 'the picture maker is not set up', 'spend_cap': 'the picture maker may not make paid calls'}
 
