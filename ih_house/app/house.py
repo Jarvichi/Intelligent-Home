@@ -4,6 +4,8 @@ import json as _json
 import re
 from datetime import date, datetime, timezone
 
+import today as today_list
+
 STOCK_PREFIX = 'input_number.battery_stock_'
 BATT_DUE_DAYS = 21
 BATT_DUE_PCT = 25
@@ -702,9 +704,14 @@ def _b_status(c):
     return status_payload(d['heating'], d['where'], d['batteries'], d.get('security'), d.get('energy'), d.get('networks'))
 
 
+def _b_today(c):
+    return today_list.build(c['by_id'], c.get('now'), c.get('reg'))
+
+
 # Status must stay last in build order because it reads the others; it is shown first.
 TABS = [
     {'slug': 'status', 'title': 'Status', 'icon': 'mdi:view-dashboard', 'build': _b_status, 'last': True},
+    {'slug': 'today', 'title': 'Today', 'icon': 'mdi:format-list-checks', 'build': _b_today},
     {'slug': 'floor', 'title': 'Floor plan', 'icon': 'mdi:floor-plan', 'build': _b_floor, 'last': True},
     {'slug': 'heating', 'title': 'Heating', 'icon': 'mdi:radiator', 'build': _b_heating},
     {'slug': 'where', 'title': 'Where', 'icon': 'mdi:map-marker-account', 'build': _b_where},

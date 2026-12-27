@@ -419,7 +419,24 @@
     return wrap;
   }
 
-  const RENDER = { floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
+  // Today: one to-do list; a tap on a row shows its detail (kept open across the refresh)
+  function today(d) {
+    if (!d || !d.available) return unavailable('The to-do list');
+    const c = card('To do', d.rows.length ? 'Tap a row for its detail.' : 'Nothing to do.');
+    for (const r of d.rows) {
+      const key = 'today:' + r.kind + ':' + r.title, box = el('details'), head = el('summary'), tag = el('span', r.urgent ? 'hs-tag warn' : 'hs-tag', r.urgent ? 'Now' : 'To do');
+      tagIcon(tag); head.append(tag, el('b', '', ' ' + r.title));
+      if (r.detail) head.append(el('span', 'hs-muted', ' · ' + r.detail));
+      box.open = open.has(key); box.append(head);
+      box.addEventListener('toggle', () => { if (box.open) open.add(key); else open.delete(key); });
+      for (const line of r.more) box.append(el('p', 'hs-sub', line));
+      c.append(box);
+    }
+    for (const i of d.issues) c.append(el('p', 'hs-muted', i));
+    return c;
+  }
+
+  const RENDER = { today, floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
 
   function drawTabs() {
     const nav = $('tabs'); nav.replaceChildren();
