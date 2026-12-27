@@ -31,7 +31,7 @@ def read_options(path=None):
             "ingest_token": str(o.get("ingest_token") or "").strip(),
             "pr_guard": o.get("pr_guard") if o.get("pr_guard") in ("off", "live") else "dry", "github_token": str(o.get("github_token") or "").strip(),
             "orchestrator_url": str(o.get("orchestrator_url") or DEFAULT_ORCH).rstrip("/"),
-            "reply_shadow": "rob" if o.get("reply_shadow") == "rob" else "off",
+            "reply_shadow": str(o.get("reply_shadow") or "off"),   # reply_shadow.persona_key() checks it
             "worker_code": "image" if o.get("worker_code") == "image" else "host",
             "merge_ack_message_id": str(o.get("merge_ack_message_id") or "").strip()}
     # module_key is deliberately NOT read here: only app/addon_call.py reads it from the options file, so it never reaches the worker's environment.
