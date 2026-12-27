@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.84.0] - 2026-12-27
+- New pictures a persona has made (`set_picture` with `describe`) get a transparent background, head and torso (task #783). It runs inside the add-on with the isnet model; nothing is uploaded. New option `cutout_personas` (default `clara`; empty = off). The picture service is now also asked for "head and torso, plain background" for these personas. If the cut-out fails, takes over 90 s, finds nearly nothing, makes a file over 1 MiB or the machine has under 1200 MB of memory free, the picture is kept as made. Pictures made before are not changed. The add-on image is larger by a few hundred MB. Tried on a Raspberry Pi 5 with the same base image and package versions: about 10 s and 750 MB peak memory per picture. The built add-on itself is not tried yet.
+
 ## [0.83.0] - 2026-12-27
 - New data topic `bus_times` (needs ih_data 0.32.0): scheduled direct buses between two places on a date (`from`, `to`, `date`). It is NOT in the default topic list: only a persona whose `data_topics` line names `bus_times` may ask it. Tested with unit tests only.
 
