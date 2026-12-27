@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "api_token": "",
   "publish_sensor": false,
   "reminders_enabled": false,

@@ -10,6 +10,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import store
 import delivery
+import brokerlookup
 import ui_server
 
 
@@ -106,6 +107,26 @@ def make_server(app, port=8818):
     return HTTPServer(('0.0.0.0', port), Handler)
 
 
+def send_reminders(data, opts, link, today):
+    """One reminder pass. Skipped, with nothing recorded, while there is no Assistant address or token."""
+    link.refresh()
+    url, token = opts.get('assistant_url'), opts.get('assistant_token')
+    if not (url and token):
+        return
+    personas = dict(item.split('=', 1) for item in opts.get('recipient_personas', []) if '=' in item)
+    connection = store.open_store(os.path.join(data, 'money.db'))
+    try:
+        delivery.run(connection, today, personas, lambda persona, text: delivery.send(url, token, persona, text))
+    finally:
+        connection.close()
+
+
+def reminders_wanted(opts):
+    """With a broker set up, the address and token may arrive later, so the thread starts without them."""
+    return bool(opts.get('reminders_enabled') and ((opts.get('assistant_url') and opts.get('assistant_token'))
+                                                   or (opts.get('broker_url') and opts.get('broker_key'))))
+
+
 def main():
     data = os.environ.get('IHA_DATA', '/data')
     try:
@@ -117,19 +138,15 @@ def main():
     ui_db = store.open_store(os.path.join(data, 'money.db'))
     recipients = [item.split('=', 1)[0] for item in opts.get('recipient_personas', []) if '=' in item and item.split('=', 1)[0]]
     threading.Thread(target=ui_server.make_server(ui_db, recipients).serve_forever, daemon=True).start()
-    if opts.get('reminders_enabled') and opts.get('assistant_url') and opts.get('assistant_token'):
+    if reminders_wanted(opts):
+        link = brokerlookup.Lookup(opts, lambda line: print(line, flush=True))
+
         def reminders():
             while True:
                 try:
                     now = dt.datetime.now()
                     if now.hour >= 8:
-                        personas = dict(item.split('=', 1) for item in opts.get('recipient_personas', []) if '=' in item)
-                        connection = store.open_store(os.path.join(data, 'money.db'))
-                        try:
-                            delivery.run(connection, now.date(), personas, lambda persona, text:
-                                delivery.send(opts['assistant_url'], opts['assistant_token'], persona, text))
-                        finally:
-                            connection.close()
+                        send_reminders(data, opts, link, now.date())
                 except Exception:
                     print('reminder check failed', flush=True)
                 time.sleep(3600)
