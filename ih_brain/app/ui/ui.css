@@ -121,6 +121,17 @@ body[data-reading="true"][data-view="map"] .page-head, body[data-reading="true"]
 .note-markdown pre { padding:var(--ih-space-4); background:var(--ih-bg); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); }
 .note-markdown pre code { background:transparent; padding:0; white-space:pre-wrap; }
 .note-markdown hr { border:0; border-top:1px solid var(--ih-line); margin:var(--ih-space-6) 0; }
+.note-callout { margin:0 0 var(--ih-space-4); border:1px solid var(--ih-line); border-left:4px solid var(--ih-link); border-radius:var(--ih-radius-control); }
+.note-markdown .note-callout-title { margin:0; padding:var(--ih-space-2) var(--ih-space-3); font-weight:700; overflow-wrap:anywhere; }
+summary.note-callout-title { min-height:44px; cursor:pointer; }
+.note-callout-body { padding:0 var(--ih-space-3); } .note-callout-body>:last-child { margin-bottom:var(--ih-space-2); }
+.note-callout:is([data-callout="warning"],[data-callout="caution"],[data-callout="attention"],[data-callout="question"]) { border-left-color:var(--ih-warn); }
+.note-callout:is([data-callout="danger"],[data-callout="error"],[data-callout="bug"],[data-callout="failure"]) { border-left-color:var(--ih-danger); }
+.note-callout:is([data-callout="tip"],[data-callout="success"],[data-callout="check"],[data-callout="done"]) { border-left-color:var(--ih-ok); }
+.note-footnotes { font-size:14px; color:var(--ih-muted); }
+.note-fnref { line-height:0; } .note-fnback { margin-left:var(--ih-space-2); }
+.note-chooser { display:flex; flex-direction:column; gap:var(--ih-space-1); margin:var(--ih-space-2) 0; padding:var(--ih-space-2) var(--ih-space-3); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); background:var(--ih-surface); font-size:14px; font-weight:400; }
+.note-chooser a { display:block; min-height:44px; } .note-chooser small { display:block; color:var(--ih-muted); }
 .note-task { list-style:none; position:relative; }.note-task>input { position:absolute; left:-22px; top:6px; accent-color:var(--ih-link); }
 .note-image { display:block; max-width:100%; height:auto; margin:var(--ih-space-2) 0; border-radius:var(--ih-radius-control); }
 .note-file { display:inline-flex; flex-wrap:wrap; gap:var(--ih-space-2); align-items:center; padding:var(--ih-space-1) var(--ih-space-2); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); overflow-wrap:anywhere; }
