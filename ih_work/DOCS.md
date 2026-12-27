@@ -76,7 +76,12 @@ The top of the page has a **Working now** card: one row for each Claude worker t
 | `feed_backlog` | No | Off by default. On = see "Backlog feeder". |
 | `tasks_api_url` | Yes, to hand out work | Address of the IH Tasks API (the worker port of the IH Tasks add-on). |
 | `tasks_api_token` | Yes, to hand out work | The IH Tasks `api_token` (the worker token, never the owner token). |
+| `broker_url`, `broker_key` | No | Orchestrator address and this add-on's module key. Both empty (default) = broker not used. See "Broker (optional)". |
 | `feed_prefixes` | No | Titles that start with one of these are work for Claude. Default `IH:`, `Check:`, `Review:`. |
+
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to read the IH Tasks token and address from the broker. The Orchestrator must also allow this add-on the secret name `ih_tasks_api_token` (from `ih_tasks.api_token`), and must hold this add-on's registration (`app/manifest.json`, which declares that name). The add-on does not send the registration itself. The broker token is used only when it matches `tasks_api_token`, or `tasks_api_token` is empty. If it differs, your options are used and the log says `differs`. The address is taken from the broker only when the token is. With the broker off or not answering, the options are used. Leave both options empty to keep things as they are.
 
 ## The pace gate
 
