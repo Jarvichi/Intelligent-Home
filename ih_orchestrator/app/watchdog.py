@@ -99,12 +99,14 @@ class DB:
 
 
 class Watchdog:
-    def __init__(self, db, sup, targets, restart, logs, tasks, notify, media, get_opts, clock=time.time, http=healthlib.check_http):
+    def __init__(self, db, sup, targets, restart, logs, tasks, notify, media, get_opts, clock=time.time, http=healthlib.check_http, info=None):
         """sup(method, path) -> dict. targets() -> [(short, full slug, name)] of installed IH catalogue add-ons (never the orchestrator).
         restart(short) -> (code, obj) = the manager's restart action. logs(short) -> text."""
         self.db, self.sup, self.targets, self.restart, self.logs = db, sup, targets, restart, logs
         self.tasks, self.notify, self.media, self.opts, self.clock, self.http = tasks, notify, media, get_opts, clock, http
         self.health = {}          # short -> row shown on the Health page
+        # info(full, fresh=False) -> the add-on's /info (the manager's cached copy); default: ask the Supervisor every time
+        self.info = info or (lambda full, fresh=False: self.sup('GET', '/addons/%s/info' % full))
 
     # ---- state ----
     def st(self, short):
@@ -166,9 +168,12 @@ class Watchdog:
         return rows
 
     def check(self, short, full, name, opts):
-        info = self.sup('GET', '/addons/%s/info' % full)
+        info = self.info(full)
         s = self.st(short)
         res = self.probe(full, info)
+        if res['state'] == 'FAIL':           # a cached answer may hold an old address (restart, update): check again with a fresh one before counting it
+            info = self.info(full, fresh=True)
+            res = self.probe(full, info)
         astate = info.get('state')
         text = '; '.join(str(c.get('detail') or '') for c in res['checks'])
         state = res['state']
