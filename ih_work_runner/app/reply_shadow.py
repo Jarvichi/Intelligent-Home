@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Reply job, SHADOW mode (slice 1). For one persona (rob) it peeks at the ih_assistant inbox, asks Claude for the reply the persona would write
+"""Reply job, SHADOW mode (slice 1). For one persona (the option value is its key) it peeks at the ih_assistant inbox, asks Claude for the reply the persona would write
 and saves it to a private work file. It NEVER posts, never consumes the inbox, never gives Claude any tool (no send, no brain, no files).
-The host persona_runner keeps answering; the saved files are only for comparing. Option reply_shadow: off (default) or rob.
+The host persona_runner keeps answering; the saved files are only for comparing. Option reply_shadow: off (default) or a persona key.
 Privacy: logs and status hold ids, counts and outcomes only. Message and reply text live only in <data>/reply_shadow/<key>/<event id>.json (mode 0600)."""
 import json, os, re, subprocess, time, uuid
 
 import addon_call
 
 DATA = os.environ.get("IHWR_DATA", "/data")
-PERSONAS = ("rob",)
+KEY_RE = re.compile(r"[a-z][a-z0-9_-]{0,30}")   # a persona key; it goes into file and URL paths
 PERSONA_FILE = "/homeassistant/claude_scripts/house_bot/persona_sessions/%s.persona.txt"   # built by the host runner every 6 h; read only here
 MODEL = "sonnet"
 KEEP = 200
 STATE = {"on": False, "key": "", "seen": 0, "replied": 0, "failed": 0, "last_id": 0, "last_at": None}
 SYSTEM_RULES = ("SHADOW TEST: you are writing the reply you would send, as plain text only. You have no tools and cannot send anything. "
                 "Output ONLY the reply message text, nothing else. Never mention this test.")
+
+
+def persona_key(value):
+    """-> the persona key in the option value, or "off" when it is off, empty or not a safe key."""
+    v = str(value or "").strip()
+    return v if KEY_RE.fullmatch(v) else "off"
 
 
 def folder(key, data=None):
@@ -118,8 +124,8 @@ def loop(read_options, sleep=time.sleep, once=False, **kw):
     """Own thread. Waits quietly when the option is off. Never raises."""
     while True:
         try:
-            key = read_options().get("reply_shadow", "off")
-            if key in PERSONAS:
+            key = persona_key(read_options().get("reply_shadow"))
+            if key != "off":
                 out = step(key, **kw)
                 if out == "failed": sleep(60)
             else:

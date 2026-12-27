@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR guard: every commit on an IH branch gets a pull request (Andrew 9 Dec 2026, after three finished games branches sat unpushed overnight).
+"""PR guard: every commit on an IH branch gets a pull request (owner decision 9 Dec 2026, after three finished games branches sat unpushed overnight).
 Once an hour (and on demand) it looks at the IH clone and its worktrees under /share/ih-work:
   * a local branch with commits that are not on origin/main and no open or merged PR  -> push it and open a PR (live mode only);
     unless its content is already in main (cherry shows all applied, no diff on its files, or same-title merged PR): then report 'already merged: delete branch';
