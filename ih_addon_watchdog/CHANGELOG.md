@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the IH Tasks token and address (secret name `ih_tasks_api_token`) and the Discord bot token (`discord_bot_token`) are asked from the Orchestrator broker first. A broker token is used only when it matches your option, or the option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the options are used as before. The log says only `broker`, `option` or `differs`. The `dm_bots` tokens do not change. Tested with fakes; not tested against a live broker.
+
 ## [0.4.1] - 2026-12-24
 - Fix: a media check that raised (the player service returned an error or timed out) stopped the whole cycle before the Discord session check, on every cycle. It now counts as a failed check. A player that keeps failing (error or not) gets one incident, message and task: the message is sent only on the first failure (at most one a day per player), an open task is reused, and reloads back off (1 h, doubling, at most 24 h apart) until a check works first time. A failed reload or task filing is logged and does not stop the cycle. The three checks (add-ons, media, Discord session) now run independently. Tested with fakes; not tested on the live add-on.
 
