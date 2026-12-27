@@ -10,6 +10,7 @@ Safety-critical timers (oven alerts etc.) keep their OWN backup timer: this sche
 Stdlib only, except the optional paho-mqtt import in PahoBus. The only network target is the broker host option."""
 import hashlib, hmac, json, os, re, time, threading
 import orchstore
+import logfail
 from collections import OrderedDict
 from datetime import datetime, timedelta, time as dtime
 
@@ -440,7 +441,7 @@ class Scheduler:
                 self.sync(get_manifests())
                 self.tick()
             except Exception as e:
-                self.log("scheduler loop error: %s" % type(e).__name__)
+                logfail.report(self.log, 'scheduler loop', e)
             time.sleep(every)
 
 
@@ -489,14 +490,14 @@ class PahoBus:
                         if topic_matches(f, msg.topic):
                             h(msg.topic, text)
                 except Exception as e:
-                    self._say("mqtt handler error: %s" % type(e).__name__)
+                    logfail.report(self.log, 'mqtt handler', e)
             c.on_connect, c.on_disconnect, c.on_message = on_connect, on_disconnect, on_message
             self._client = c
             c.connect_async(self.host, self.port, keepalive=60)
             c.loop_start()
             return True
         except Exception as e:
-            self._say("mqtt start failed: %s" % type(e).__name__)
+            logfail.report(self.log, 'mqtt start', e)
             return False
 
     def publish(self, topic, payload):

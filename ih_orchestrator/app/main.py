@@ -5,7 +5,8 @@ Reads manifests (IH_MANIFESTS), runs the checks a container can run (http, file_
 import html, json, os, sys, time, glob, hmac, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import statussensor, healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi, orchstore
+import statussensor, healthsummary, healthlib, scheduler, provisioner, manager, facts, consumer_progress, trace_store, ui_contribution, watchdog, brokerapi, orchstore, logfail
+from ihlib import log as ihlog
 from urllib.parse import urlparse, parse_qs
 
 MANIFESTS = os.environ.get("IH_MANIFESTS", "")  # only for --once on the host; the add-on maps no folders
@@ -25,7 +26,8 @@ TRACES = None
 WATCHDOG = None   # watchdog.Watchdog (IH add-ons only; started by init_manager)
 PROV = None   # provisioner.Provisioner when option provision is true
 LOG_PAYLOADS = False   # option log_payloads: invocation lines also hold 200 chars of the request and reply (never for /admin)
-LOG = lambda m: print(m, flush=True)
+LOG = logfail.emit   # secret option values never reach a log line
+VERSION = '0.20.2'   # same as config.yaml (a test checks it)
 PORT = int(os.environ.get("IH_PORT", "8790"))
 MANAGER_PORT = int(os.environ.get("IH_MANAGER_PORT", "8789"))   # ingress only (manager.py refuses every client but the Supervisor gateway)
 PROBE_MAX_AGE = 180  # host probe results older than this count as unknown
@@ -312,7 +314,7 @@ def init_broker():
     """Parked feature: imports broker.py only when enable_broker is true."""
     global BROKER
     import broker
-    BROKER = broker.Broker(SECRETS, DATA, log=lambda m: print(m, flush=True))
+    BROKER = broker.Broker(SECRETS, DATA, log=LOG)
     return BROKER
 
 
@@ -325,14 +327,14 @@ def init_brokerapi(o):
                                       audit_path=os.path.join(DATA, "broker_audit.log"), log=LOG)
     except Exception as e:
         BROKERAPI = None
-        print("broker api failed to start:", type(e).__name__, flush=True)
+        logfail.report(LOG, 'broker api start', e)
 
 
 def init_scheduler(o):
     """Start the scheduler when enabled and configured. Never raises; failure leaves it off with a reason."""
     global SCHED, SCHED_REASON
     try:
-        s, why = scheduler.build(o, DATA, log=lambda m: print(m, flush=True))
+        s, why = scheduler.build(o, DATA, log=LOG)
         if s is None:
             SCHED, SCHED_REASON = None, why; return
         s.sync(all_manifests())
@@ -341,6 +343,7 @@ def init_scheduler(o):
         SCHED, SCHED_REASON = s, ""
     except Exception as e:
         SCHED, SCHED_REASON = None, "scheduler failed to start: %s" % type(e).__name__
+        logfail.report(LOG, 'scheduler start', e)
 
 
 def init_provisioner(o):
@@ -349,11 +352,11 @@ def init_provisioner(o):
     if o.get("provision") is not True:
         PROV = None; return
     try:
-        PROV = provisioner.Provisioner(DATA, log=lambda m: print(m, flush=True), options=lambda: getattr(load_options, "last", {}))
+        PROV = provisioner.Provisioner(DATA, log=LOG, options=lambda: getattr(load_options, "last", {}))
         threading.Thread(target=provisioner.loop, args=(PROV, lambda: getattr(load_options, "last", {}).get("provision_interval_min", 10)), daemon=True).start()
     except Exception as e:
         PROV = None
-        print("provisioner failed to start:", type(e).__name__, flush=True)
+        logfail.report(LOG, 'provisioner start', e)
 
 
 def seen_map(now=None):
@@ -391,14 +394,14 @@ def register(raw):
 def init_manager():
     """Start the ingress-only manager page server on its own port. Never raises."""
     try:
-        mgr = manager.Manager([], prov=lambda: PROV, seen=seen_map, health=snapshot, traces=lambda: TRACES, log=lambda m: print(m, flush=True), registered=lambda: STATE.get("registered") or {},
+        mgr = manager.Manager([], prov=lambda: PROV, seen=seen_map, health=snapshot, traces=lambda: TRACES, log=LOG, registered=lambda: STATE.get("registered") or {},
                               wd=lambda: WATCHDOG)
         threading.Thread(target=mgr.warm, daemon=True).start()
         threading.Thread(target=manager.serve, args=(mgr, MANAGER_PORT), daemon=True).start()
         init_watchdog(mgr)
         return mgr
     except Exception as e:
-        print("manager failed to start:", type(e).__name__, flush=True)
+        logfail.report(LOG, 'manager start', e)
 
 
 def watchdog_options():
@@ -423,7 +426,7 @@ def init_watchdog(mgr):
         threading.Thread(target=watchdog.loop, args=(WATCHDOG, o), kwargs={"log": LOG}, daemon=True).start()
     except Exception as e:
         WATCHDOG = None
-        print("watchdog failed to start:", type(e).__name__, flush=True)
+        logfail.report(LOG, 'watchdog start', e)
 
 
 def init_status_sensor(o):
@@ -435,7 +438,7 @@ def init_status_sensor(o):
             return
         threading.Thread(target=statussensor.loop, args=(snapshot, mode, entity, o.get("status_sensor_seconds") or 60, LOG), daemon=True).start()
     except Exception as e:
-        print("status sensor failed to start:", type(e).__name__, flush=True)
+        logfail.report(LOG, 'status sensor start', e)
 
 
 def load_options(path=None):
@@ -445,6 +448,7 @@ def load_options(path=None):
     except Exception:
         o = {}
     load_options.last = o
+    logfail.set_secrets(o)
     TOKEN = str(o.get("ingest_token") or "").strip()
     ENABLE_BROKER = False   # the parked register/approve broker has no option any more (removed 0.18.3)
     LOG_PAYLOADS = o.get("log_payloads") is True
@@ -713,8 +717,9 @@ if __name__ == "__main__":
     if "--once" in sys.argv:
         print(json.dumps(snapshot(MANIFESTS, STATUS), indent=1)); sys.exit(0)
     load_options()
+    ihlog.startup(LOG, 'ih_orchestrator', VERSION, secrets=logfail.secrets(), data=DATA, port=PORT)
     load_state()
-    threading.Thread(target=orchstore.get(DATA).upkeep_forever, daemon=True).start()
+    threading.Thread(target=orchstore.get(DATA, log=LOG).upkeep_forever, daemon=True).start()
     if ENABLE_BROKER:
         init_broker()
     init_brokerapi(load_options.last)

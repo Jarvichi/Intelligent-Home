@@ -7,6 +7,7 @@ If ih.db cannot be used (damaged, or written by a newer version), <data>/degrade
 import json, os, threading, time
 
 from ihlib import db
+import logfail
 
 FOLDER_TRASH, FOLDER_BACKUP, FOLDER_DEGRADED = 'trash', 'backup', 'degraded'
 SNAPSHOT_HOUR = 4                       # local time
@@ -149,11 +150,11 @@ class Store:
             return db.open_db(os.path.join(self.data, db.DB_FILE_NAME), MIGRATIONS, snapshot_dir=self.backup)
         except Exception as e:
             self.degraded, self.error = True, type(e).__name__
-            self.log('database unavailable (%s): stored state starts empty' % type(e).__name__)
+            logfail.report(self.log, 'database open (stored state starts empty)', e)
         try:
             return db.open_db(os.path.join(self.data, FOLDER_DEGRADED, db.DB_FILE_NAME), MIGRATIONS, accept_fresh=True)
         except Exception as e:
-            self.log('no database at all (%s): state is kept in memory only' % type(e).__name__)
+            logfail.report(self.log, 'memory database (state is not kept)', e)
             return None
 
     def _import_legacy(self):
@@ -167,7 +168,7 @@ class Store:
             except Exception as e:
                 self.failed_imports.add(table)
                 self.import_errors.append(name)
-                self.log('import of %s failed, file left in place (%s)' % (name, type(e).__name__))
+                logfail.report(self.log, 'import of %s (file left in place)' % name, e)
                 continue
             if r['status'] == 'imported':
                 self.log('imported %s (%d rows)' % (name, r['rows']))
@@ -198,7 +199,7 @@ class Store:
             self.log('snapshot %s: restore check %s' % (self.last_snapshot, self.last_check.upper()))
         except Exception as e:
             self.last_check = 'failed'
-            self.log('snapshot failed (%s)' % type(e).__name__)
+            logfail.report(self.log, 'snapshot', e)
 
     def upkeep_forever(self, sleep=time.sleep):
         """Snapshot at start, then every night at SNAPSHOT_HOUR (with the trash purge)."""
