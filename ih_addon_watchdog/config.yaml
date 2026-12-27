@@ -1,5 +1,5 @@
 name: "Intelligent Home - Add-on Watchdog"
-version: "0.4.1"
+version: "0.5.0"
 slug: ih_addon_watchdog
 description: "Watches every add-on: finds stopped or hung ones, restarts them safely (cool-down, hourly limit, never-restart list), saves the log lines and files one high-priority task. Also checks that a HomePod AirPlay link still plays, and looks after the Discord Claude session (frozen, login expired, unanswered messages: retry, then fresh start). DRY mode by default: it only logs what it would do."
 arch:
@@ -25,6 +25,8 @@ ports_description:
   8851/tcp: "Health check for the Supervisor watchdog (/healthz)"
 watchdog: "http://[HOST]:[PORT:8851]/healthz"
 options:
+  broker_url: ""
+  broker_key: ""
   mode: "dry"
   interval_seconds: 60
   failed_probes: 3
@@ -50,6 +52,8 @@ options:
   claude_dm_chats: []
   dm_bots: []
 schema:
+  broker_url: str?
+  broker_key: password?
   mode: list(dry|live)
   interval_seconds: int(15,3600)
   failed_probes: int(1,20)

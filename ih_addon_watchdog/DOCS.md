@@ -17,6 +17,15 @@ Replaces the Pi script's brain. Needs `claude_channel_id` (#claude; the `discord
 
 **Host helper (required).** An add-on cannot see tmux. `discord_watchdog/hands.py on the host` (tmux `discordwd`) writes `/share/ih_discord_watchdog/status.json` every 5 s (pane text, session start, persona runner list) and runs two commands from `cmd.json`: `retry` and `fresh`. It has no decision logic. If its status is older than 2 min the add-on says so and cannot act. The old `watchdog.py` must not run at the same time (it is no longer started).
 
+## Broker (optional)
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to ask the broker first. The Orchestrator must hold this add-on's registration (`app/manifest.json`; the add-on does not send it itself) and allow it the secret names `ih_tasks_api_token` (the IH Tasks worker `api_token`) and `discord_bot_token`.
+
+- A broker token is used only when it matches your `tasks_token` / `discord_bot_token` option, or the option is empty. If it differs, your option is used and the log says `differs`.
+- The Tasks address comes from the broker only together with the Tasks token; otherwise `tasks_url` is used.
+- With the broker off, unset or not answering, the options are used. The `dm_bots` tokens are never asked from the broker.
+
+Leave `broker_url` and `broker_key` empty to keep things as they are.
+
 ## DRY and LIVE
 Starts in DRY: logs and files tasks marked `[DRY]`, restarts nothing, no media check. The page has a DRY/LIVE switch (it overrides the `mode` option).
 
