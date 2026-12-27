@@ -1,5 +1,5 @@
 name: "Intelligent Home - Work"
-version: "0.19.4"
+version: "0.20.0"
 slug: ih_work
 image: "ghcr.io/jarvichi/{arch}-ih_work"
 description: "The work queue for Claude: one line of jobs (first in, first out) with leases, the pace gate (day and night levels) and a task view. A helper claims a job over a token-protected local API and must report it done. Scheduled night and day runs and a Run now button (set in the page; they feed the Claude to-do list while a run is active). Optional always-on backlog feeder (off by default). TEST MODE by default: the line is kept, nothing is handed out."
@@ -40,6 +40,8 @@ options:
   feed_backlog: false
   tasks_api_url: "http://32c8114c-ih-tasks:8818"
   tasks_api_token: ""
+  broker_url: ""
+  broker_key: ""
   feed_prefixes:
     - "IH:"
     - "Check:"
@@ -79,6 +81,8 @@ schema:
   workers_entity: str?
   tasks_api_url: str
   tasks_api_token: password?
+  broker_url: str?
+  broker_key: password?
   feed_prefixes:
     - str
   night_run_enabled: bool

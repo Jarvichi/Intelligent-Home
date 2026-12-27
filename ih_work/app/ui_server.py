@@ -60,11 +60,11 @@ class Handler(BaseHTTPRequestHandler):
    return self.reply(200,json.dumps(data).encode(),'application/json; charset=utf-8')
   if path=='/api/dayplan':
    try:
-    import day_plan, today, tasks_client
+    import day_plan, today, brokerlookup
     from ihlib.ha import HA
     with open(os.path.join(DATA,'options.json')) as f: o=json.load(f)
     items,_=today.fetch(DATA)
-    tc=tasks_client.TasksClient(o.get('tasks_api_url'),o.get('tasks_api_token'))
+    tc=brokerlookup.LinkedTasksClient(o,log=lambda line:None)
     data=day_plan.fetch_all(HA(),lambda:(tc._call('GET','/tasks') or {}).get('tasks') or [],items,today._tz(o.get('timezone') or 'Europe/London'))
    except Exception: data=None
    if data is None: return self.send_error(503)

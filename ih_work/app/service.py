@@ -13,7 +13,7 @@ from store import ACTIVE, OPEN, STATUSES, CONSUMER_RE, FileStore, StoreError, is
 from workdb import WorkStore
 from ihlib import log as ihlog
 
-VERSION = '0.19.4'
+VERSION = '0.20.0'
 READING_TTL_S = 30
 FEED_CHECK_S = 300
 FED_KEEP_DAYS = 30
