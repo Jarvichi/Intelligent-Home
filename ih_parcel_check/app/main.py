@@ -6,10 +6,11 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import db as ihdb
+import brokerlookup
 
 PROMPT = "Is there a parcel, package or cardboard box on the ground or doorstep in this picture? Answer only yes or no."
 STATE = {"seen": 0, "last": None, "ai_layer_ok": None, "dry": True, "checks": {}}
-VERSION = "0.8.2"
+VERSION = "0.9.0"
 # Whole words only ("cap" is not in "capability"); "_" and digits next to a word do not hide it ("spend_cap").
 CAP_WORDS = re.compile(r"(?<![a-z])(caps?|capped|quotas?|limits?|limited|budgets?|spend|429|exhausted)(?![a-z])")
 PORT = int(os.environ.get("PC_PORT", "8816"))
@@ -506,7 +507,9 @@ def main():
         STATE["last_error"] = "database not available: " + type(e).__name__
     for port, ui in ((PORT, False), (UI_PORT, True)):
         threading.Thread(target=QuietServer(("0.0.0.0", port), make_handler(ui)).serve_forever, daemon=True).start()
+    link = brokerlookup.Lookup(opts, lambda line: print(line, flush=True))  # updates opts in place (broker first, else the options)
     while True:
+        link.refresh()
         scan(opts, done, log_path)
         time.sleep(opts["poll_seconds"])
 
