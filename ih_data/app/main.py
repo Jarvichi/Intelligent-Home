@@ -106,7 +106,8 @@ def main():
     d = ihdb.open(os.path.join(DATA, 'ih.db'), H.MIGRATIONS, snapshot_dir=os.path.join(DATA, 'backup'))
     hub = H.Hub(d, HA(), opts, log=lg.info, rail_db=os.path.join(DATA, 'rail.sqlite'), showtimes_cache=os.path.join(DATA, 'showtimes.json'),
                  places_cache=os.path.join(DATA, 'places.json'), lookup_cache=os.path.join(DATA, 'lookup.json'),
-                 metoffice_path=os.path.join(DATA, 'metoffice_shadow.json'), streaming_cache=os.path.join(DATA, 'streaming.json'), apple_music_cache=os.path.join(DATA, 'apple_music.json'), property_cache=os.path.join(DATA, 'property_search.json'))
+                 metoffice_path=os.path.join(DATA, 'metoffice_shadow.json'), streaming_cache=os.path.join(DATA, 'streaming.json'), apple_music_cache=os.path.join(DATA, 'apple_music.json'), property_cache=os.path.join(DATA, 'property_search.json'),
+                 bus_times_path=os.path.join(DATA, 'bus_times.sqlite'))
     ihlog.startup(lg.info, 'ih_data', VERSION, data=DATA, db=os.path.join(DATA, 'ih.db'), clients=len(hub.clients), topics=','.join(t['topic'] for t in hub.topics()))
 
     def nightly():
@@ -128,6 +129,18 @@ def main():
                 ihlog.report(lg.info, 'costs collect', e)
             time.sleep(900)
     threading.Thread(target=collect_costs, daemon=True).start()
+
+    def fetch_bus_times():
+        while True:     # night hours only, about weekly (bus_times.due); a failure waits for the next night
+            try:
+                if hub.bus_times.due():
+                    lg.info('bus timetables rebuilt: %d trips near home', hub.bus_times.refresh())
+                    hub.health.ok('bus_times')
+            except Exception as e:
+                hub.health.error('bus_times', e)
+                ihlog.report(lg.info, 'bus timetables', e)
+            time.sleep(900)
+    threading.Thread(target=fetch_bus_times, daemon=True).start()
 
     def watch_stale():
         while True:     # quiet stale alerts: does nothing unless stale_alerts is on and the bot token and channel are set

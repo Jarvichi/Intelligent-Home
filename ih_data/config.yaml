@@ -1,8 +1,8 @@
 name: "Intelligent Home - Data"
-version: "0.31.0"
+version: "0.32.0"
 slug: ih_data
 image: "ghcr.io/jarvichi/{arch}-ih_data"
-description: "Read-only data hub: one interface for weather, rail, bus, car, costs, fires, flights, streaming availability, Apple Music artists and playlists, a property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
+description: "Read-only data hub: one interface for weather, rail, bus, car, costs, bus timetables, fires, flights, streaming availability, Apple Music artists and playlists, a property search, news, showtimes, places, route and games (more topics later) that assistants, jobs and displays all use, so they get the same answer from the same source. Each client has its own token. Answers only: no notifications, no automations, no service calls that change anything."
 arch:
   - aarch64
   - amd64
@@ -17,6 +17,9 @@ panel_title: "IH · Data"
 panel_icon: mdi:database-eye
 panel_admin: true
 homeassistant_api: true
+# the timetable database is a cache that is downloaded again: keep it out of backups
+backup_exclude:
+  - "bus_times*"
 ports:
   8870/tcp: 8870
 ports_description:
@@ -51,6 +54,8 @@ options:
   sensors_entities: []
   parcels_clients: []
   bus_admin_clients: []
+  bus_times_region: south_west
+  bus_times_radius_km: 30
   fires_url: ""
   fires_token: ""
   apple_playlists_url: ""
@@ -120,6 +125,8 @@ schema:
   bus_fleet_url: str?
   bus_deck_types:
     - str
+  bus_times_region: list(off|south_west|south_east|london|east_anglia|east_midlands|west_midlands|yorkshire|north_east|north_west|wales|scotland)?
+  bus_times_radius_km: float(5,60)?
   cars:
     - str
   car_basic_clients:
