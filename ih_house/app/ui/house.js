@@ -390,7 +390,55 @@
       g.rows.forEach((r) => { const row = el('div', 'hs-row'); row.append(el('span', '', r.name), el('b', '', r.value === null ? '-' : EF[r.fmt](r.value))); c.append(row); });
       wrap.append(c);
     }
+    if ((d.sessions || []).length) wrap.append(sessionsCard(d.sessions));
+    if (d.prices && d.prices.slots.length) wrap.append(pricesCard(d.prices));
+    (d.graphs || []).forEach((g) => wrap.append(graphCard(g)));
     return wrap;
+  }
+  const clock = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const when = (s) => new Date(s.start * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + clock(s.start) + ' to ' + clock(s.end);
+  const openTables = new Set();   // the page redraws every minute: keep opened lists open
+  function sessionsCard(list) {
+    const c = card('Saving and free electricity sessions');
+    for (const s of list) {
+      const row = el('div', 'hs-row');
+      const text = s.now ? 'On now until ' + clock(s.now.end) : s.next ? when(s.next) : s.known ? 'None coming up' : 'Not available';
+      row.append(el('span', '', s.title), el('b', '', text)); c.append(row);
+    }
+    return c;
+  }
+  function pricesCard(p) {
+    const cheap = p.cheap, isCheap = (s) => !!cheap && s.start >= cheap.start && s.end <= cheap.end;
+    const c = card('Electricity price, next 24 hours', cheap ? 'Cheap slot: ' + clock(cheap.start) + ' to ' + clock(cheap.end) + ' at ' + EF.rate(cheap.price) : 'The same price all the time.');
+    const top = Math.max.apply(null, p.slots.map((s) => s.price).concat(0.01)), W = 480, H = 120, step = W / p.slots.length;
+    const g = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'en-chart', preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Electricity price for each slot in the next 24 hours' });
+    p.slots.forEach((s, i) => { const h = Math.max(2, Math.max(0, s.price) / top * (H - 4));
+      const r = svg('rect', { class: 'en-bar' + (isCheap(s) ? ' cheap' : ''), x: i * step + 1, y: H - h, width: Math.max(1, step - 2), height: h });
+      r.append(svg('title', {}, clock(s.start) + ': ' + EF.rate(s.price) + (isCheap(s) ? ' (cheap slot)' : ''))); g.append(r); });
+    c.append(g, axis(p.slots[0].start, p.slots[p.slots.length - 1].end, '0 to ' + EF.rate(top)));
+    c.append(listBox('Prices as a list', 'Price', p.slots.map((s) => [clock(s.start), EF.rate(s.price) + (isCheap(s) ? ' (cheap)' : '')])));
+    return c;
+  }
+  function graphCard(g) {
+    const show = (v) => (g.unit === 'W' ? Math.round(v) + ' W' : fmt(v, ' ' + g.unit));
+    const vals = g.points.map((p) => p[1]), high = Math.max.apply(null, vals), top = Math.max(high, 1), W = 480, H = 120;
+    const x = (t) => (t - g.from) / (g.to - g.from) * W, y = (v) => H - 2 - Math.max(0, v) / top * (H - 4);
+    const c = card(g.title, 'Latest ' + show(vals[vals.length - 1]) + ', highest ' + show(high));
+    const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'en-chart', preserveAspectRatio: 'none', role: 'img', 'aria-label': g.title });
+    s.append(svg('polyline', { class: 'en-line', points: g.points.map((p) => x(p[0] + 450).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ') }));
+    g.points.forEach((p) => { const r = svg('rect', { class: 'en-hit', x: x(p[0]), y: 0, width: W / 96, height: H }); r.append(svg('title', {}, clock(p[0]) + ': ' + show(p[1]))); s.append(r); });
+    c.append(s, axis(g.from, g.to, '0 to ' + show(top)));
+    c.append(listBox(g.title + ' as a list', g.unit, g.points.map((p) => [clock(p[0]), show(p[1])])));
+    return c;
+  }
+  function axis(from, to, scale) { const a = el('div', 'en-axis'); a.append(el('span', '', clock(from)), el('span', '', scale), el('span', '', clock(to))); return a; }
+  function listBox(title, head, rows) {
+    const det = el('details', 'en-table'), t = el('table', 'table'), hr = el('tr'), th = el('thead'), body = el('tbody');
+    det.open = openTables.has(title);
+    det.addEventListener('toggle', () => { if (det.open) openTables.add(title); else openTables.delete(title); });
+    hr.append(el('th', '', 'From'), el('th', '', head)); th.append(hr);
+    rows.forEach((r) => { const tr = el('tr'); r.forEach((v) => tr.append(el('td', '', v))); body.append(tr); });
+    t.append(th, body); det.append(el('summary', '', title), t); return det;
   }
 
   /* ---- Networks (Zigbee, Wi-Fi, Matter, Thread) ---- */

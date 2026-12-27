@@ -12,7 +12,7 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 | Where | Who is home and in which room | Where add-on `/where` (options below); falls back to `person.*` (home or away only) |
 | Batteries | Forecast (search, Area, Kind, Clear), audit (tap a row), spare stock steppers, swap log | `sensor.battery_forecast`, `battery_audit`, `battery_swap_log`, `input_number.battery_stock_*` |
 | Security | Locks, door/window contacts, alarm panels | `lock.*`, `binary_sensor` door/window/garage_door/opening, `alarm_control_panel.*` |
-| Energy | PLACEHOLDER: power now, daily energy, cost, rates, found by sensor type and name words | `sensor.*` by device class |
+| Energy | Power now, electricity and gas used and cost today, week and month cost, current price, next 24 hours of prices and the cheap slot, saving and free electricity sessions, 24 hour demand and gas graphs. Read only | Octopus Energy entities found by name pattern (export meters skipped); recorder history, re-read every 5 minutes |
 | Networks | Zigbee device count, offline devices, weakest signal; connectivity sensors. WiFi, Thread and Matter are placeholders | entities with `linkquality`/`lqi`; `binary_sensor` connectivity |
 
 ## The one write
@@ -31,7 +31,7 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 Set `where_token`, turn on auto_update in the Supervisor page of the add-on. Boot auto and the watchdog are in config.yaml.
 
 ## Not done
-Cars, Weather and Buses are out of scope. Heating has no controls and no history charts. Energy and the non-Zigbee networks are placeholders. The Jobs Batteries page stays until parity is proven.
+Cars, Weather and Buses are out of scope. Heating has no controls and no history charts. The non-Zigbee networks are placeholders. The Jobs Batteries page stays until parity is proven.
 
 ## Restore
 Nothing to restore: the add-on keeps no data. Uninstall to remove.

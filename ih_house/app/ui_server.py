@@ -6,11 +6,12 @@ import os
 import time
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import editor
+import energy
 import house
 
 ROOT = Path(__file__).with_name('ui')
@@ -79,6 +80,29 @@ def fetch_registry(ha, by_id):
         out['thread'] = (ha or get_ha()).ws({'type': 'thread/list_datasets'}).get('datasets') or []
     except Exception:
         pass
+    return out
+
+
+_history = {}
+HISTORY_TTL = 300
+
+
+def fetch_history(ha, by_id, now=None):
+    """Last 24 hours of the two Energy graph sensors, kept for 5 minutes. A failed read gives the last good rows (or none)."""
+    now = time.time() if now is None else now
+    out = {}
+    for key, eid in energy.graph_entities(by_id).items():
+        hit = _history.get(eid)
+        if not hit or now - hit[0] > HISTORY_TTL:
+            start = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime('%Y-%m-%dT%H:%M:%SZ')
+            try:
+                rows = (ha or get_ha()).get('history/period/%s?%s&minimal_response&no_attributes&significant_changes_only=0'
+                                            % (start, urllib.parse.urlencode({'filter_entity_id': eid})))
+                hit = (now, rows[0] if rows else [])
+            except Exception:
+                hit = (now, hit[1] if hit else [])
+            _history[eid] = hit
+        out[key] = hit[1]
     return out
 
 
@@ -161,7 +185,7 @@ def load_all(ha=None, opts=None, now=None, where=None):
     except Exception:
         zha = None
     reg = fetch_registry(ha, by_id)
-    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg, plan=plan())
+    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg, plan=plan(), history=fetch_history(ha, by_id))
     out['ha_ok'] = bool(by_id)
     return out
 
