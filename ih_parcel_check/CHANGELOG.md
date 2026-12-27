@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.9.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the Discord bot token and the AI layer address are asked from the Orchestrator broker first (secret name `discord_bot_token`). The broker token is used only when it matches `discord_bot_token`, or that option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the options are used as before. The log says only `broker`, `option` or `differs`. The add-on's own `api_token` does not change.
+
 ## [0.8.2] - 2026-12-26
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
 

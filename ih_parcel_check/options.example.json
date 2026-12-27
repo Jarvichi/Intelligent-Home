@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "dry": true,
   "snapshot_dir": "/media/eufy_snapshots",
   "cameras": "front_door,side_door",
