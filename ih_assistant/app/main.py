@@ -26,6 +26,7 @@ import dates as datesmod
 import seasons
 import seasonal_avatars
 import avatar_art
+import cutout
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -380,7 +381,9 @@ def load_options(path):
     for uk, ak in (('usage_sensor_session', 'session'), ('usage_sensor_week', 'week'), ('usage_sensor_session_reset', 'session_reset'), ('usage_sensor_week_reset', 'week_reset'), ('usage_sensor_extra_enabled', 'extra_enabled'), ('usage_sensor_extra', 'extra_pct')):
         if isinstance(o.get(uk), str) and ENTITY_RE.match(o[uk].strip()):
             USAGE_SENSORS[ak] = o[uk].strip()
-    return {'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    cp = o.get('cutout_personas')
+    cutout_personas = [k for k in cp if valid_key(k)] if isinstance(cp, list) else ['clara']   # task 783: absent = Clara only, [] = off
+    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -428,6 +431,7 @@ class Assistant:
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)
         self.data_opener = None      # urlopen-like for the generic data lookup (tests inject a fake)
         self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
+        self.cutout_run = None        # subprocess.run-like for the background cut-out (tests inject a fake)
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -891,13 +895,21 @@ class Assistant:
             if n >= avatar_art.DAILY_MAX:
                 return 429, {'ok': False, 'why': 'that is %d new pictures today: try another day' % n}
             st.update_state(lambda s: s.__setitem__('avatar_made', {'day': day, 'n': n + 1}))
-        raw, why = avatar_art.fetch(url, tok, desc + ', square profile picture', 'avatar-%s-%d' % (key, int(self.clock())), AVATAR_MAX, self.image_opener)
+        cut = key in (self.opts.get('cutout_personas') or [])
+        framing = ', head and torso, plain background' if cut else ''      # a plain background gives a cleaner edge
+        raw, why = avatar_art.fetch(url, tok, desc + framing + ', square profile picture', 'avatar-%s-%d' % (key, int(self.clock())), AVATAR_MAX, self.image_opener)
         if raw is None:
             if why in ('dry', 'busy', 'not_available'):          # nothing was made: not counted
                 st.update_state(lambda s: s.__setitem__('avatar_made', {'day': day, 'n': n}))
             if why == 'dry':
                 return 200, {'ok': True, 'dry': True, 'changed': [], 'note': 'the picture maker is in test mode'}
             return 502, {'ok': False, 'why': 'the picture maker refused that description as private' if why == 'guard' else avatar_art.WHY.get(why, 'no picture was made')}
+        if cut:
+            out, why = cutout.apply(raw, AVATAR_MAX, self.cutout_run)
+            if out is None:
+                self.log('persona %s: background not cut out (%s), the picture is kept as made' % (key, why))
+            else:
+                raw = out
         folder = os.environ.get('IHP_AVATARS', '/data/avatars')
         name = 'made-%s-%s.%s' % (key, time.strftime('%Y%m%d%H%M%S', time.gmtime(self.clock())), avatar_art.image_ext(raw))
         try:
