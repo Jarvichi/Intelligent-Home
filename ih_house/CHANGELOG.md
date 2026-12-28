@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.0] - 2026-12-28
+- Security tab: new **Activity** section (part of #772), like the Overview Activity view: motion in the last 3 hours and how recent per room, grouped by floor-plan floor, with motion detected now and the room doors. Read only. Uses `sensor.activity_*`, `sensor.motion_recency_*`, motion/occupancy detectors and door sensors. The Kindle page data is unchanged.
+
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 

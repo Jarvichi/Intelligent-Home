@@ -371,12 +371,31 @@
   }
 
   /* ---- Security ---- */
+  const RECENT = { active: ['Now', 'warn'], recent: ['Recent', 'warn'], fading: ['Earlier', ''], idle: ['Quiet', 'ok'] };
+  function activity(a, wrap) {
+    const head = card('Activity', a.total + ' motion event' + (a.total === 1 ? '' : 's') + ' in the last 3 hours. ' + (a.now.length ? 'Now: ' + a.now.join(', ') + '.' : 'Quiet right now.'));
+    for (const f of a.floors) {
+      head.append(el('h3', '', f.title));
+      for (const r of f.rooms) {
+        const row = el('div', 'hs-row'), l = el('div'); l.append(el('span', '', r.name));
+        if (r.count !== null) l.append(el('div', 'hs-muted', r.count + ' in 3 hours'));
+        r.doors.forEach((x) => l.append(el('div', 'hs-muted', x.name + ': ' + (x.open ? 'open' : 'closed'))));
+        row.append(l);
+        const t = r.now ? RECENT.active : RECENT[r.recency];
+        if (t) row.append(tagIcon(el('span', 'hs-tag ' + t[1], t[0])));
+        head.append(row);
+      }
+    }
+    wrap.append(head);
+  }
   function security(d) {
-    if (!d.available) return unavailable('Security');
+    const a = d.activity && d.activity.available ? d.activity : null;
+    if (!d.available && !a) return unavailable('Security');
     const wrap = el('div', 'hs-view');
     const list = (title, items, good) => { if (!items.length) return; const c = card(title);
       for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable'))); c.append(row); } wrap.append(c); };
     list('Alarm', d.alarms); list('Locks', d.locks); list('Doors and windows', d.contacts);
+    if (a) activity(a, wrap);
     wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors). Read-only.')); return wrap;
   }
 

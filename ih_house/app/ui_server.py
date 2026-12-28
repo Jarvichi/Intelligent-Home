@@ -331,7 +331,10 @@ def kindle_payload(full):
     """The /api/house body for the Kindle page: the floor plan overlay and the alarm panels only."""
     full = full if isinstance(full, dict) else {}
     data = full.get('data') or {}
-    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': {k: data[k] for k in KINDLE_DATA if k in data}}
+    out = {k: data[k] for k in KINDLE_DATA if k in data}
+    if isinstance(out.get('security'), dict):
+        out['security'] = {k: v for k, v in out['security'].items() if k != 'activity'}   # the Kindle shows alarm panels only, not motion
+    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': out}
 
 
 def kindle_token_ok(given, wanted):

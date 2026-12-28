@@ -339,6 +339,86 @@ def security_payload(by_id):
             'summary': {'unlocked': len(unlocked), 'open': len(open_c), 'locks': len(locks), 'contacts': len(contacts)}}
 
 
+# ---------------------------------------------------------------- activity (shown on the Security tab, read only)
+# Rooms come from sensor.motion_recency_<room> (active/recent/fading/idle) and sensor.activity_<room>[_<extra>] (motion starts in the last 3 hours).
+RECENCY = ('active', 'recent', 'fading', 'idle')
+APPLIANCE_DOORS = ('fridge', 'freezer', 'oven', 'dishwasher', 'washer', 'washing', 'dryer', 'bsh_', 'doorstate')
+
+
+def _activity_room(key, plan):
+    """Plan room for a sensor's room word, or None. A short word ('top_floor') also matches the only plan room that starts with it."""
+    hit = _room_key(key, plan)
+    if hit:
+        return hit
+    near = [k for k in ((plan or {}).get('rooms') or {}) if k.startswith(key + '_')]
+    return near[0] if len(near) == 1 else None
+
+
+def activity_payload(by_id, areas=None, plan=None):
+    """Per-room motion (3 hour count, how recent, detector on now, doors), grouped by the floor-plan floor. Rooms not on the plan go under 'Other'."""
+    areas = areas or {}
+    recency, counts = 'sensor.motion_recency_', 'sensor.activity_'
+    keys = {e[len(recency):] for e in by_id if e.startswith(recency)}
+    found = {}   # room word -> count sensors
+    for eid in sorted(by_id):
+        if not eid.startswith(counts):
+            continue
+        tail = eid[len(counts):]
+        # activity_<room>_<extra> (a second sensor) counts towards <room>
+        key = tail if tail in keys else next((k for k in sorted(keys, key=len, reverse=True) if tail.startswith(k + '_')), tail)
+        # without a recency sensor, only a motion counter (history_stats has no device class or unit) is a room
+        if key not in keys and (_attrs(by_id[eid]).get('unit_of_measurement') or _num(by_id[eid].get('state')) is None):
+            continue
+        found.setdefault(key, []).append(eid)
+    rooms = {}
+    for key in sorted(keys | set(found)):
+        values = [_num(by_id[e].get('state')) for e in found.get(key, [])]
+        values = [v for v in values if v is not None and v >= 0]
+        seen = str((by_id.get(recency + key) or {}).get('state'))
+        plan_key = _activity_room(key, plan)
+        name = ((((plan or {}).get('rooms') or {}).get(plan_key) or {}).get('name')) or key.replace('_', ' ').title()
+        rooms[plan_key or key] = {'name': str(name)[:40], 'count': int(sum(values)) if values else None,
+                                  'recency': seen if seen in RECENCY else None, 'now': False, 'doors': [], 'plan_key': plan_key}
+    for eid in sorted(by_id):
+        st = by_id[eid]
+        a = _attrs(st)
+        cls = a.get('device_class')
+        if not eid.startswith('binary_sensor.') or cls not in ('motion', 'occupancy', 'door'):
+            continue
+        k = _entity_room(eid, plan) or _room_key(areas.get(eid), plan)
+        room = rooms.get(k) if k else None
+        if cls != 'door':
+            if room and st.get('state') == 'on':
+                room['now'] = True
+            continue
+        name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' ')).strip()[:50]
+        if not k or not _state_ok(st) or _is_car(name) or any(w in eid.lower() for w in APPLIANCE_DOORS):
+            continue
+        if not room:
+            label = ((plan or {}).get('rooms') or {}).get(k, {}).get('name') or k.replace('_', ' ').title()
+            room = rooms[k] = {'name': str(label)[:40], 'count': None, 'recency': None, 'now': False, 'doors': [], 'plan_key': k, 'door_only': True}
+        same = next((d for d in room['doors'] if d['name'] == name), None)   # two integrations can report one door under one name
+        if same:
+            same['open'] = same['open'] or st.get('state') == 'on'
+        else:
+            room['doors'].append({'name': name, 'open': st.get('state') == 'on'})
+    floors, placed = [], set()
+    order = lambda r: (r.get('door_only', False), -(r['count'] or 0), r['name'].lower())
+    clean = lambda rs: [{k: r[k] for k in ('name', 'count', 'recency', 'now', 'doors')} for r in sorted(rs, key=order)]
+    for f in (plan or {}).get('floors') or []:
+        on_floor = set(re.findall(r'data-room=["\']([^"\']+)', f.get('svg') or '')) - placed
+        here = [r for r in rooms.values() if r['plan_key'] in on_floor]
+        placed |= on_floor
+        if here:
+            floors.append({'title': str(f.get('title') or '')[:40], 'rooms': clean(here)})
+    other = [r for r in rooms.values() if r['plan_key'] not in placed]
+    if other:
+        floors.append({'title': 'Other', 'rooms': clean(other)})
+    motion = [r for r in rooms.values() if not r.get('door_only')]
+    return {'available': bool(motion), 'floors': floors if motion else [], 'total': sum(r['count'] or 0 for r in motion),
+            'now': [r['name'] for r in motion if r['now'] or r['recency'] == 'active']}
+
+
 # ---------------------------------------------------------------- energy: named sources (the Octopus Energy integration, the same ones the HA Energy dashboard uses)
 # Each row: (label, kind, name suffix, format). The meter / MPAN part of the entity id is found at run time, so no meter ids are stored here.
 ENERGY_GROUPS = [
@@ -389,7 +469,7 @@ def _b_batteries(c):
 
 
 def _b_security(c):
-    return security_payload(c['by_id'])
+    return dict(security_payload(c['by_id']), activity=activity_payload(c['by_id'], (c.get('reg') or {}).get('areas'), c.get('plan')))
 
 
 def _b_energy(c):
