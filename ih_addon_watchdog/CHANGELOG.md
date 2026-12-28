@@ -1,7 +1,10 @@
 # Changelog
 
-## [0.5.1] - 2026-12-28
+## [0.5.2] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
+## [0.5.1] - 2026-12-28
+- A failed media check now says why, in the log, the incident, the message and the task: the error (HTTP error or timeout), or the player state before and after when it did not react. Both the first try and the try after the reload are shown. Why: a task that only said "did not play" could not be diagnosed. No change to when a check passes or fails. Tested with fakes; not tested on the live add-on.
 
 ## [0.5.0] - 2026-12-27
 - New optional `broker_url` and `broker_key` options: the IH Tasks token and address (secret name `ih_tasks_api_token`) and the Discord bot token (`discord_bot_token`) are asked from the Orchestrator broker first. A broker token is used only when it matches your option, or the option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the options are used as before. The log says only `broker`, `option` or `differs`. The `dm_bots` tokens do not change. Tested with fakes; not tested against a live broker.

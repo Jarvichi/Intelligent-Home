@@ -52,11 +52,13 @@ class Detail(unittest.TestCase):
         self.assertTrue(d['plan'].endswith('[... cut]'))
         self.assertEqual(d['description'], '(none)')
         self.assertEqual(len(d['history'].splitlines()), 15)
-        self.assertNotIn('Andrew', d['history'])   # the 16th-last line is the cut-off one
+        self.assertNotIn('Owner', d['history'])   # the 16th-last line is the cut-off one
 
-    def test_andrew_label(self):
+    def test_owner_label(self):
         d = dash.detail(T(1), [dict(at='2026-12-03T10:00:00', actor='owner', kind='moved', to='approved')], M.STAGE_LABELS)
-        self.assertIn('Andrew moved to Approved', d['history'])
+        self.assertIn('Owner moved to Approved', d['history'])
+        d = dash.detail(T(1), [dict(at='2026-12-03T10:00:00', actor='owner', kind='moved', to='approved')], M.STAGE_LABELS, 'Alex')
+        self.assertIn('Alex moved to Approved', d['history'])
 
 
 class Run(unittest.TestCase):

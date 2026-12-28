@@ -11,7 +11,7 @@ import instructions_api
 import diary
 import inbox_add
 
-VERSION = '0.12.0'
+VERSION = '0.13.0'
 MAX_BODY = 512 * 1024
 
 

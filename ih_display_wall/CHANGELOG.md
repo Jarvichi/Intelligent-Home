@@ -1,7 +1,10 @@
 # Changelog
 
-## [0.17.1] - 2026-12-28
+## [0.18.1] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the preview "Refresh" button. No other change.
+
+## [0.18.0] - 2026-12-28
+- The Cooking and IH Displays tokens can now come from the Orchestrator broker (task #823, part of #625). New options `broker_url` and `broker_key`, empty by default: nothing changes until both are set. A broker token is used only when it matches the option or the option is empty; a broker address only when the address option is empty. The log says `broker`, `option` or `differs`, never a value. `image_api_token` stays an option. New `app/manifest.json`. Tested with a fake broker; not tested against the live broker or a display.
 
 ## [0.17.0] - 2026-12-25
 - The generated wall card now takes its to-do rows and warnings from this add-on (`GET /api/rows` through ingress). It no longer runs the `todo_js` and `urgent_js` scripts. Saved configs that still hold those keys stay valid; the keys are ignored. Generate the card again to use this.

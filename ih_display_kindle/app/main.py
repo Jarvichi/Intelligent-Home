@@ -26,6 +26,7 @@ import jobs_client
 import news_pages
 import news_speaker
 import house_floors
+import brokerlookup
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
@@ -189,12 +190,17 @@ def main():
                 variants[name]=frames.Frames(urlunsplit((parts.scheme,parts.netloc,path,'','')))
     data=Path(os.environ.get('IHA_DATA','/data'));sources=source_settings.SourceSettings(data/'kindle-source-overrides.json')
     ha=render.HA(os.environ.get('SUPERVISOR_TOKEN',''))
+    link=brokerlookup.Lookup(opts,lambda text:print(text,flush=True))
+    link.refresh()   # updates opts in place: broker first, own options as fallback
     cooking=cooking_client.CookingClient(opts.get('cooking_url',''),opts.get('cooking_token',''))
     news=news_client.NewsClient(opts.get('news_url',''),opts.get('news_token',''))
     house=house_floors.HouseFloors(opts.get('house_url',''),opts.get('house_token',''))   # the floor plans behind the ALARM, DOORS and HEAT tiles (off without both)
     speaker=news_speaker.NewsSpeaker(opts.get('speaker_url',''),opts.get('speaker_token',''),opts.get('news_voice','en_gb-jarvis-high'),opts.get('news_persona','hearth'))
     jobs=jobs_client.JobsClient(opts.get('jobs_url',''),opts.get('jobs_token',''))   # birthdays from the ih_jobs data source (off without both)
     shared=profile_client.ProfileClient(opts.get('displays_url',''),opts.get('displays_token',''),'')
+    if link.configured:
+        def apply_broker(now):brokerlookup.apply(now,cooking=cooking,displays=shared,news=news,speaker=speaker)
+        threading.Thread(target=link.follow,args=(apply_broker,),daemon=True).start()
     def snapshot():
         cfg=sources.read()
         result=ha.snapshot(cfg.get('render_entities',[]),'','',shared.message_tasks if opts.get('render_shared_messages') is True else None,cfg.get('weather_forecast_entity',''),cfg.get('weather_forecast_fallback_entity',''),cfg.get('render_media_entities',[]),cfg.get('render_overlay_entities',[]),cfg.get('render_cooking_entity',''),{'alert':cfg.get('render_intrusion_alert',''),'log':cfg.get('render_intrusion_log',''),'presence':cfg.get('render_intrusion_presence',[])},{'boiler':cfg.get('render_heat_boiler',''),'thermostat':cfg.get('render_heat_thermostat',''),'floors':cfg.get('render_heat_floors',[])},cfg.get('render_doors',[]),cfg.get('render_energy',{}),cfg.get('render_alarm',''),cfg.get('render_presence',[]),cfg.get('render_lights',[]),cfg.get('render_game_entities',[]),cfg.get('weather_current_entity',''),None,cfg.get('render_rooms',[]),cfg.get('render_sun_entity',''),'light',{'birthdays':cfg.get('render_birthdays_entity',''),'halloween':cfg.get('render_halloween_entity',''),'fixed':cfg.get('render_birthdays_fixed',[])})

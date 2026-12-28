@@ -1,5 +1,5 @@
 name: "Intelligent Home - Jobs"
-version: "0.59.0"
+version: "0.60.0"
 slug: ih_jobs
 image: "ghcr.io/jarvichi/{arch}-ih_jobs"
 description: "PARENT of the Jobs family. Lists and triggers the child job add-ons (Jobs - Backup, Jobs - Met Office), hosts plugins (app/plugins, option plugins) and still runs the built-in jobs itself until you turn that off. All local details are options. DRY-RUN by default (logs what it would set); a job goes live per job (live_jobs) after any older loop is switched off. Maps the media and share folders (read-write) for the photo, receipt and inbox plugins; the brain_stats plugin only reads the brain folder in share."
@@ -27,6 +27,8 @@ ports:
 ports_description:
   8792/tcp: "Health and status (/healthz, /status)"
 options:
+  broker_url: ""
+  broker_key: ""
   log_payloads: false
   mode: "dry"
   live_jobs: []
@@ -68,6 +70,8 @@ options:
   tasks_token: ""
   plugins: []
 schema:
+  broker_url: str?
+  broker_key: password?
   log_payloads: bool?
   mode: list(dry|live)
   live_jobs:

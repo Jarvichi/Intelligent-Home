@@ -146,7 +146,7 @@ class QuestionsFlag(Case):
         self.assertEqual(t['stage'], 'approved')
         h = t['history'][-1]
         self.assertEqual(h['actor'], 'worker')
-        self.assertIn("Approved by Claude on Andrew's instruction (discord message 123456789012345)", h['text'])
+        self.assertIn("Approved by Claude on the owner's instruction (discord message 123456789012345)", h['text'])
         self.refused('conflict', self.s.approve_on_instruction, a, 'worker', ins)            # already approved
         c = self.new('Game: three'); self.to_planning(c)
         t = self.s.approve_on_instruction(c, 'worker', {'via': 'terminal'})

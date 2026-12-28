@@ -61,11 +61,11 @@ def build(tasks, today, now, labels, open_stages):
     return out
 
 
-def detail(t, history, labels):
+def detail(t, history, labels, owner='Owner'):
     """Drill-down for one task (t = full task, history = list of events)."""
     def cut(x, cap=CAP):
         return x if len(x) <= cap else x[:cap] + '\n[... cut]'
-    hist = '\n'.join('%s %s %s%s%s' % ((h.get('at') or '')[:16].replace('T', ' '), 'Andrew' if h.get('actor') == 'owner' else h.get('actor', ''), h.get('kind', ''),
+    hist = '\n'.join('%s %s %s%s%s' % ((h.get('at') or '')[:16].replace('T', ' '), owner if h.get('actor') == 'owner' else h.get('actor', ''), h.get('kind', ''),
                                       ' to ' + labels.get(h['to'], h['to']) if h.get('to') else '', ': ' + h['text'][:300] if h.get('text') else '') for h in (history or [])[-15:])
     who = {'owner': 'you', 'worker': 'a worker', 'check': 'a check', 'tasks': 'other tasks', 'interactive': 'a daytime session'}.get(t.get('waiting_on'), 'nobody')
     return {'summary': 'Task #%d: %s' % (t['id'], t['title']),

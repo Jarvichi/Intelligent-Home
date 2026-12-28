@@ -59,6 +59,7 @@ The `api_token` can never act as the owner. If both tokens are set to the same t
 | Option | Default | Meaning |
 |---|---|---|
 | `api_token` | empty | Bearer token for workers and checks. Empty = the API refuses everything except `/healthz`. |
+| `owner_name` | empty | How the history and the task drill-down name the owner. Empty = "the owner". |
 | `owner_token` | empty | Bearer token that acts as the owner. Empty = only the page can approve. |
 | `clara_token` | empty | Limited token for the assistant Clara (see "Who is who"). Empty = she has no access. |
 | `mirror` | `off` | `off`, `dry` (log what would change) or `live`. See "Mirror". |

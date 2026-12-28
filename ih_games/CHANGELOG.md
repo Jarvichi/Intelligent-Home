@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.37.0] - 2026-12-28
+- New optional `broker_url` and `broker_key` (broker migration 5/5): ask the Orchestrator broker first for the Assistant, AI Layer art and IH Tasks tokens. A broker value is used only when it equals the option or the option is empty; if it differs the option stays. An address is taken from the broker only when the address option is empty. The log says `broker`, `option` or `differs`, never a value. With both new options empty nothing changes.
+
 ## [0.36.0] - 2026-12-26
 - New option `read_token` (task #548): a second token that opens only `GET /games/<id>/summary` and `GET /games/<id>/trophies`. It cannot change the library or run commands. For assistants that only need to look things up (needs the same value in ih_assistant `games_token`). Empty = off.
 

@@ -83,16 +83,16 @@ class Api(unittest.TestCase):
         call(self.p, 'POST', '/tasks', {'title': 'Ask me', 'due': '2026-12-01'}, WORKER)
         call(self.p, 'POST', '/tasks/1/ask', {'questions': [{'text': 'Done?', 'type': 'yesno'}], 'after': 'carry on'}, WORKER)
         a = {'answers': {'q1': True}}
-        bad = [{'via': 'discord'}, {'via': 'discord', 'message_id': 'abc'}, {'via': 'email', 'message_id': '123456'}, {'via': 'discord', 'message_id': '1578728635723161675', 'x': 1}, 'yes']
+        bad = [{'via': 'discord'}, {'via': 'discord', 'message_id': 'abc'}, {'via': 'email', 'message_id': '123456'}, {'via': 'discord', 'message_id': '123456789012345', 'x': 1}, 'yes']
         for ins in bad:
             self.assertEqual(call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction=ins), WORKER)[0], 400)
         self.assertEqual(call(self.p, 'POST', '/tasks/1/answer', a, WORKER)[0], 403)
-        code, r = call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction={'via': 'discord', 'message_id': '1578728635723161675'}), WORKER)
+        code, r = call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction={'via': 'discord', 'message_id': '123456789012345'}), WORKER)
         self.assertEqual(code, 200)
         h = [e for e in r['history'] if e['kind'] == 'answered'][0]
         self.assertEqual(h['actor'], 'worker')
-        self.assertIn("on Andrew's instruction (discord message 1578728635723161675)", h['text'])
-        self.assertEqual(h['data']['on_instruction']['message_id'], '1578728635723161675')
+        self.assertIn("on the owner's instruction (discord message 123456789012345)", h['text'])
+        self.assertEqual(h['data']['on_instruction']['message_id'], '123456789012345')
         self.assertEqual(call(self.p, 'POST', '/tasks/1/answer', dict(a, instruction={'via': 'terminal'}), WORKER)[0], 409)   # nothing open now
 
     def test_whole_flow_over_http(self):

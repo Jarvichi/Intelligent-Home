@@ -5,6 +5,7 @@ import re
 from datetime import date, datetime, timezone
 
 import energy
+import household
 import today as today_list
 
 STOCK_PREFIX = 'input_number.battery_stock_'
@@ -335,7 +336,8 @@ def security_payload(by_id):
                              'ok': s == 'off', 'available': _state_ok(st), 'kind': a.get('device_class')})
     unlocked = [x for x in locks if x['available'] and not x['ok']]
     open_c = [x for x in contacts if x['available'] and not x['ok']]
-    return {'available': bool(locks or contacts or alarms), 'locks': locks, 'contacts': contacts, 'alarms': alarms,
+    away = household.away_motion(by_id)
+    return {'available': bool(locks or contacts or alarms or away), 'away': away, 'locks': locks, 'contacts': contacts, 'alarms': alarms,
             'summary': {'unlocked': len(unlocked), 'open': len(open_c), 'locks': len(locks), 'contacts': len(contacts)}}
 
 
@@ -707,6 +709,10 @@ def _b_status(c):
     return status_payload(d['heating'], d['where'], d['batteries'], d.get('security'), d.get('energy'), d.get('networks'))
 
 
+def _b_bedtime(c):
+    return household.bedtime_payload(c['by_id'], c['today'])
+
+
 def _b_today(c):
     return today_list.build(c['by_id'], c.get('now'), c.get('reg'))
 
@@ -715,6 +721,7 @@ def _b_today(c):
 TABS = [
     {'slug': 'status', 'title': 'Status', 'icon': 'mdi:view-dashboard', 'build': _b_status, 'last': True},
     {'slug': 'today', 'title': 'Today', 'icon': 'mdi:format-list-checks', 'build': _b_today},
+    {'slug': 'bedtime', 'title': 'Bedtime', 'icon': 'mdi:weather-night', 'build': _b_bedtime},
     {'slug': 'floor', 'title': 'Floor plan', 'icon': 'mdi:floor-plan', 'build': _b_floor, 'last': True},
     {'slug': 'heating', 'title': 'Heating', 'icon': 'mdi:radiator', 'build': _b_heating},
     {'slug': 'where', 'title': 'Where', 'icon': 'mdi:map-marker-account', 'build': _b_where},

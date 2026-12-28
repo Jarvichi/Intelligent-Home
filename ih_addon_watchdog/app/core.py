@@ -407,17 +407,27 @@ class Watchdog:
 
     # ---- media probe (live mode only, once per 30 min) ----
     def _play(self, ent):
-        """A probe that raises (HTTP error, timeout) is a failed probe."""
+        """A probe that raises (HTTP error, timeout) is a failed probe. The reason is kept in self.why."""
+        self.why = ''
         try:
-            return self.media.play_probe(ent)
+            if self.media.play_probe(ent):
+                return True
+            self.why = getattr(self.media, 'why', '') or 'no reaction from the player'
+            self.log('media probe of %s failed: %s' % (ent, self.why))
         except Exception as e:
             self.fail_log('media probe of %s' % ent, e)
-            return False
+            try:
+                secrets = ihlog.secret_values(self.opts())
+            except Exception:
+                secrets = ()
+            self.why = ihlog.one_line(ihlog.scrub('%s: %s' % (type(e).__name__, e), secrets), 200)
+        return False
 
     def _media_failed(self, ent, k):
         """One failed probe. Reloads back off (1 h, doubling, at most 24 h apart) until a probe works first time.
         One incident and message per failure, at most one a day per player; an open task is reused."""
         now = self.clock()
+        why = 'First try: %s.' % self.why
         ok2, res = False, 'failed; reload backing off'
         if now >= k.get('reload_at', 0):
             k['reload_gap'] = min(k.get('reload_gap', 1800) * 2, 86400)
@@ -428,11 +438,13 @@ class Watchdog:
                 self.fail_log('reload of %s' % ent, e)
             ok2 = self._play(ent)
             res = 'failed; reloaded the config entry; retry %s' % ('ok' if ok2 else 'failed')
+            if not ok2:
+                why += ' After reload: %s.' % self.why
             if not k.get('down') and now - k.get('alerted', 0) >= 86400:
                 k['alerted'] = now
                 self.db.execute('INSERT INTO incidents(at,slug,name,probe,action,dry,task,excerpt) VALUES(?,?,?,?,?,?,?,?)',
-                                (now, 'media.' + ent, ent, 'did not reach playing within 10 s', res, 0, None, ''))
-                self.notify('Add-on watchdog: %s did not play the silent clip; %s.' % (ent, res))
+                                (now, 'media.' + ent, ent, 'silent clip did not play', res, 0, None, why))
+                self.notify('Add-on watchdog: %s did not play the silent clip; %s. %s' % (ent, res, why))
         k['down'] = not ok2
         if ok2:
             k.pop('filed', None)
@@ -440,10 +452,10 @@ class Watchdog:
             try:
                 if k.get('task') and self.tasks.is_open(k['task']):
                     if now - k.get('commented', 0) >= 86400:
-                        self.tasks.comment(k['task'], 'Again: the silent-clip probe fails after a reload.')
+                        self.tasks.comment(k['task'], 'Again: the silent-clip probe fails after a reload. ' + why)
                         k['commented'] = now
                 else:
-                    k['task'] = self.tasks.add('Media player %s does not play after a reload' % ent, 'The silent-clip probe failed twice, even after reloading its config entry.')
+                    k['task'] = self.tasks.add('Media player %s does not play after a reload' % ent, 'The silent-clip probe failed twice, even after reloading its config entry. ' + why)
                 k['filed'] = True
             except Exception as e:
                 self.fail_log('file task for %s' % ent, e)

@@ -15,7 +15,7 @@ import json
 import re
 import time
 
-MSG = re.compile(r'notify\.|dm_send|house_bot|discord|kindle_message|persistent_notification|tts\.')
+MSG = re.compile(r'notify\.|dm_send|house_bot|discord|kindle_message|persistent_notification|tts\.')   # house action names; privacy-scan: ignore LOCAL_TERM
 CACHE_S = 3600
 
 

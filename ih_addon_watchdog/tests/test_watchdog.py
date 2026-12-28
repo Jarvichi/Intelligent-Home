@@ -210,6 +210,23 @@ class T(unittest.TestCase):
             self.now[0] += 60; self.assertEqual(self.wd.media_cycle(), [])
         self.assertEqual((self.media.reloaded, len(self.notes), len(self.tasks.added)), (1, 1, 1))
 
+    def test_media_failure_says_why(self):
+        def probe(e):
+            self.media.why = 'no reaction within 10 s (state before: unavailable, after: unavailable)'
+            return False
+        self.media.play_probe = probe
+        said = []; self.tasks.add = lambda title, desc: said.append(desc) or 1
+        self.wd.media_cycle()
+        excerpt = self.db.query("SELECT excerpt FROM incidents WHERE slug LIKE 'media.%'")[0][0]
+        for text in (said[0], excerpt, self.notes[0]):
+            self.assertIn('First try: no reaction', text); self.assertIn('After reload:', text)
+
+    def test_media_error_reason_is_kept(self):
+        self.media.play_probe = self.boom
+        said = []; self.tasks.add = lambda title, desc: said.append(desc) or 1
+        self.wd.media_cycle()
+        self.assertRegex(said[0], r'First try: \w+(Error|Exception): ')
+
     def test_media_reload_and_task_errors_do_not_repeat(self):
         self.opts['media_players'] = ['media_player.b2', 'media_player.b3']
         self.media.play_probe = self.media.reload_entry = self.tasks.add = self.boom

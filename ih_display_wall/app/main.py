@@ -17,6 +17,7 @@ import wall_tv
 import wallpaper_feed
 import source_settings
 import wall_card
+import brokerlookup
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
@@ -128,14 +129,20 @@ def main():
     try:opts=json.loads((data/'options.json').read_text())
     except (OSError,ValueError):opts={}
     store=frames.Frames(opts.get('source_url',''))
+    own_cooking_token=opts.get('cooking_token')
+    link=brokerlookup.Lookup(opts,lambda text:print(text,flush=True))
+    link.refresh()   # updates opts in place: broker first, own options as fallback
     profile=profile_client.ProfileClient(opts.get('displays_url',''),opts.get('displays_token',''),opts.get('profile_id',''))
     ha=render.HA(os.environ.get('SUPERVISOR_TOKEN',''))
     cooking=cooking_client.CookingClient(opts.get('cooking_url',''),opts.get('cooking_token',''))
+    if link.configured:
+        def apply_broker(now):brokerlookup.apply(now,cooking=cooking,displays=profile)
+        threading.Thread(target=link.follow,args=(apply_broker,),daemon=True).start()
     sources=source_settings.SourceSettings(data/'wall-source-overrides.json')
     wallcard=wall_card.WallCardConfig(data/'wall-card-config.json')
     def snapshot():
         cfg=dict(opts);updates=sources.read();energy=dict(cfg.get('render_energy') or {});energy.update(updates.get('render_energy') or {});cfg.update(updates);cfg['render_energy']=energy
-        return ha.snapshot(cfg.get('render_entities',[]),cfg.get('render_todo_entity',''),cfg.get('render_task_feed_entity',''),profile.message_tasks if cfg.get('render_shared_messages') is True else None,cfg.get('weather_forecast_entity',''),cfg.get('weather_forecast_fallback_entity',''),cfg.get('render_media_entities',[]),cfg.get('render_overlay_entities',[]),cfg.get('render_cooking_entity',''),{'alert':cfg.get('render_intrusion_alert',''),'log':cfg.get('render_intrusion_log',''),'presence':cfg.get('render_intrusion_presence',[])},{'boiler':cfg.get('render_heat_boiler',''),'thermostat':cfg.get('render_heat_thermostat',''),'floors':cfg.get('render_heat_floors',[])},cfg.get('render_doors',[]),cfg.get('render_energy',{}),cfg.get('render_alarm',''),cfg.get('render_presence',[]),cfg.get('render_lights',[]),cfg.get('render_game_entities',[]),cfg.get('weather_current_entity',''),cooking.read if cfg.get('cooking_url') or cfg.get('cooking_token') else None,cfg.get('render_rooms',[]),cfg.get('render_sun_entity',''),cfg.get('render_night_mode','auto'),{'birthdays':cfg.get('render_birthdays_entity',''),'halloween':cfg.get('render_halloween_entity',''),'fixed':cfg.get('render_birthdays_fixed',[])},cfg.get('render_background_path',''))
+        return ha.snapshot(cfg.get('render_entities',[]),cfg.get('render_todo_entity',''),cfg.get('render_task_feed_entity',''),profile.message_tasks if cfg.get('render_shared_messages') is True else None,cfg.get('weather_forecast_entity',''),cfg.get('weather_forecast_fallback_entity',''),cfg.get('render_media_entities',[]),cfg.get('render_overlay_entities',[]),cfg.get('render_cooking_entity',''),{'alert':cfg.get('render_intrusion_alert',''),'log':cfg.get('render_intrusion_log',''),'presence':cfg.get('render_intrusion_presence',[])},{'boiler':cfg.get('render_heat_boiler',''),'thermostat':cfg.get('render_heat_thermostat',''),'floors':cfg.get('render_heat_floors',[])},cfg.get('render_doors',[]),cfg.get('render_energy',{}),cfg.get('render_alarm',''),cfg.get('render_presence',[]),cfg.get('render_lights',[]),cfg.get('render_game_entities',[]),cfg.get('weather_current_entity',''),cooking.read if cfg.get('cooking_url') or own_cooking_token else None,cfg.get('render_rooms',[]),cfg.get('render_sun_entity',''),cfg.get('render_night_mode','auto'),{'birthdays':cfg.get('render_birthdays_entity',''),'halloween':cfg.get('render_halloween_entity',''),'fixed':cfg.get('render_birthdays_fixed',[])},cfg.get('render_background_path',''))
     def proxy_render():
         p=profile.read()
         warnings=(profile.alerts() or {'configured':True,'complete':False,'alerts':[]}) if opts.get('render_shared_alerts') is True else None

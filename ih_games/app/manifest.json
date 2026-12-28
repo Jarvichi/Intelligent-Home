@@ -1,6 +1,6 @@
 {
  "name": "ih_games",
- "version": "0.36.0",
+ "version": "0.37.0",
  "kind": "addon",
  "description": "Turns game activity (PlayStation trophies, Xbox gamerscore, Steam, Destiny 2) into friendly chat: decides what is worth saying and queues messages for the chat bots. Dry-run by default; limits per player per day, quiet at night.",
  "owner": "local add-on ih_games",
@@ -37,7 +37,10 @@
   "assistant_token",
   "ai_layer_art_token",
   "psn_npsso",
-  "steam_api_key"
+  "steam_api_key",
+  "ih_assistant_token",
+  "games_art_token",
+  "ih_tasks_api_token"
  ],
  "restore": "Stop the add-on. Uninstall to remove.",
  "requires": [

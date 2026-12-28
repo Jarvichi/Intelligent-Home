@@ -88,3 +88,18 @@ The admin page has a **Wall card config** box. It holds one JSON document, store
 The card takes its to-do rows and warnings from this add-on, so set `displays_url` and `displays_token`, and set up tasks and alerts in IH Displays. It reads them every 10 seconds through Home Assistant ingress, so the dashboard user must be an administrator and the add-on must be running. A row has a tap button only when IH Displays marks it as a message (under `msg_prefix`), the dishwasher or the wheel. Older configs may still hold `todo_js` and `urgent_js`; they are ignored.
 
 Import a file or edit the JSON and press Save; invalid shapes are refused. **Check** lists rule ids the card expects but the config lacks. **Open generated card** shows the generated module. The config contains code that runs in the admin's browser, so only import files you trust. Deploying the card to Home Assistant is not part of this version.
+
+## Broker (optional)
+
+With `broker_url` (Orchestrator address) and `broker_key` (this add-on's module key) set, the add-on asks the Orchestrator broker first for these shared values, at start and every minute. The Orchestrator must hold this add-on's registration (`app/manifest.json`), list each name in `broker_secrets` (source below) and allow `ih_display_wall`. Both options empty (default) = broker not used.
+
+| Option | Broker secret name | Source | Address option |
+|---|---|---|---|
+| `cooking_token` | `ih_cooking_token` | `ih_cooking.api_token` | `cooking_url` |
+| `displays_token` | `ih_displays_api_token` | `ih_displays.api_token` | `displays_url` |
+
+- A broker value is used only when it equals the option, or the option is empty. If it differs the option stays and the log says `differs`.
+- An address is taken from the broker only when the address option is empty, the token is the broker's and the port is the peer's API port.
+- With the broker on, empty tokens and addresses are filled, so features that were off for lack of them start to work. A broker Cooking token without any Cooking address does not replace the `render_cooking_entity` sensor.
+- `image_api_token` stays as an option.
+- Broker off, not answering or not allowed: the options are used, as before.

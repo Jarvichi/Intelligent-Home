@@ -1,0 +1,19 @@
+{
+ "name": "ih_display_kindle",
+ "version": "0.20.1",
+ "kind": "addon",
+ "description": "Intelligent Home - Kindle Display: draws the Kindle screens.",
+ "owner": "local add-on ih_display_kindle",
+ "start": "Supervisor add-on ih_display_kindle (boot manual)",
+ "health": [],
+ "port": 8841,
+ "schedules": [],
+ "declares_secrets": [
+  "ih_cooking_token",
+  "ih_displays_api_token",
+  "ih_news_api_token",
+  "ih_speaker_api_token"
+ ],
+ "restore": "Stop the add-on. Uninstall to remove.",
+ "requires": []
+}

@@ -255,13 +255,22 @@ class Files(unittest.TestCase):
         self.assertEqual((self.UI / 'ih-patterns.css').read_text(), (ROOT / 'ih_ui' / 'patterns.css').read_text())
         self.assertEqual((self.UI / 'ih-elements.js').read_text(), (ROOT / 'ih_ui' / 'elements.js').read_text())
         self.assertEqual((self.UI / 'ih-elements.css').read_text(), (ROOT / 'ih_ui' / 'elements.css').read_text())
-        for part in ('<ih-filter-panel id="events-filter"', '<ih-filter-panel id="plan-filter"', '<ih-table id="plan-table"', '<ih-table id="events"',
+        for part in ('<ih-filter-panel id="events-filter"', '<ih-table id="events"',
                      '<ih-table id="jumps"', '<ih-segmented id="sections"', 'variant="mode"', 'src="ih-elements.js"'): self.assertIn(part, page)
         for hook in ('id="clock"', 'role="timer"'): self.assertIn(hook, page)
         for asset in ('/ih-elements.js', '/ih-elements.css'): self.assertIn(asset, (ADDON / 'app' / 'main.py').read_text())
         for gone in ('<table', 'f-clear', 'u-tabs'): self.assertNotIn(gone, page)
         self.assertIn('/countdown', js)
         for bad in ('innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'confirm(', 'alert('): self.assertNotIn(bad, js)
+
+    def test_day_plan_view_is_gone_and_tabs_match_panels(self):
+        page = (self.UI / 'index.html').read_text(); js = (self.UI / 'dashboard.js').read_text()
+        for gone in ('panel-today', 'data-value="today"', 'plan-table', 'plan-filter'): self.assertNotIn(gone, page)
+        for gone in ('claude_day_plan', 'updatePlan', 'planTable', "'today'"): self.assertNotIn(gone, js)
+        tabs = re.findall(r'<button data-value="([a-z]+)">', page)
+        self.assertEqual(tabs, ['usage', 'traces', 'weekly'])
+        self.assertEqual(tabs, re.findall(r'id="panel-([a-z]+)"', page))
+        self.assertIn('[%s].forEach' % ', '.join("'%s'" % t for t in tabs), js)
 
     def test_zoom_page_wiring_and_node_maths(self):
         page = (self.UI / 'index.html').read_text(); js = (self.UI / 'ui.js').read_text()
