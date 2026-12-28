@@ -7,6 +7,7 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 
 | Tab | Shows | Source |
 |---|---|---|
+| Today (first tab) | Date and festive line, weather (now, 6 hours, 2 days), birthdays in 14 days, lights on per floor with links to the Floorplan dashboard, link to IH Transport (admins only), the to-do list | `sensor.weather_forecast_best` or `sensor.weather_forecast`, `weather.forecast_home`, IH Jobs `/plugin/birthdays_feed`, `light.*` with the floor registry |
 | Status | Needs-a-look list and one card per other tab (who is home, heating headline, batteries due, security, networks, energy). Cards open their tab. | the other tabs |
 | Heating | A card per room: temperature, target, heating / below target / check valve, minutes to target, mould and stuck-valve headline | `climate.*`, Room Insights sensors (`sensor.ih_warmup_*`, `ih_mould_risk`, `ih_frozen_valves`) |
 | Where | Who is home and in which room | Where add-on `/where` (options below); falls back to `person.*` (home or away only) |
@@ -22,16 +23,18 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 - `exclude`: words; a climate whose entity id contains one is left out of Heating (for example the car climate).
 - `where_url` (default the Where add-on's internal address) and `where_token` (its `api_token`). Empty token = the Where tab shows home/away from `person.*` only.
 
+- `jobs_url` (default the IH Jobs internal address) and `jobs_token` (its `files_token`), for birthdays on Today. Empty token = "not available". Note that `files_token` also lets its holder run IH Jobs tasks and write plugin files; this add-on only reads the birthdays feed.
+
 - `kindle_token` (optional password). Empty = the Kindle page is off (port 8882 not opened). Set it to any long random string; the display add-on sends it as `?t=` or a bearer header.
 
 ## Kindle page
 `http://<this add-on>:8882/kindle?mode=heat|doors|alarm&floor=ground|first|second&t=<kindle_token>` (floor slugs come from the plan file; `floor=all` shows every floor exploded). One isometric floor, rotation locked, black on white, with one summary row per room under it; the floor buttons and Back are drawn by the display add-on. Read-only: the port answers GET for `/kindle`, three assets and `/api/house` (floor plan overlay and alarm panels only). Keep the port on the home network; never forward it.
 
 ## After install
-Set `where_token`, turn on auto_update in the Supervisor page of the add-on. Boot auto and the watchdog are in config.yaml.
+Set `where_token` and `jobs_token`, turn on auto_update in the Supervisor page of the add-on. Boot auto and the watchdog are in config.yaml.
 
 ## Not done
-Cars, Weather and Buses are out of scope. Heating has no controls and no history charts. The non-Zigbee networks are placeholders. The Jobs Batteries page stays until parity is proven.
+Cars and Buses are out of scope (IH Transport has them). Heating has no controls and no history charts. The non-Zigbee networks are placeholders. The Jobs Batteries page stays until parity is proven.
 
 ## Restore
 Nothing to restore: the add-on keeps no data. Uninstall to remove.

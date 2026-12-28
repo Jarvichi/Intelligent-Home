@@ -5,6 +5,7 @@ import re
 from datetime import date, datetime, timezone
 
 import energy
+import glance
 import today as today_list
 
 STOCK_PREFIX = 'input_number.battery_stock_'
@@ -708,13 +709,15 @@ def _b_status(c):
 
 
 def _b_today(c):
-    return today_list.build(c['by_id'], c.get('now'), c.get('reg'))
+    out = today_list.build(c['by_id'], c.get('now'), c.get('reg'))
+    out['glance'] = glance.build(c['by_id'], c.get('now'), c.get('reg'), c.get('birthdays'))
+    return out
 
 
 # Status must stay last in build order because it reads the others; it is shown first.
 TABS = [
+    {'slug': 'today', 'title': 'Today', 'icon': 'mdi:calendar-today', 'build': _b_today},
     {'slug': 'status', 'title': 'Status', 'icon': 'mdi:view-dashboard', 'build': _b_status, 'last': True},
-    {'slug': 'today', 'title': 'Today', 'icon': 'mdi:format-list-checks', 'build': _b_today},
     {'slug': 'floor', 'title': 'Floor plan', 'icon': 'mdi:floor-plan', 'build': _b_floor, 'last': True},
     {'slug': 'heating', 'title': 'Heating', 'icon': 'mdi:radiator', 'build': _b_heating},
     {'slug': 'where', 'title': 'Where', 'icon': 'mdi:map-marker-account', 'build': _b_where},
@@ -726,10 +729,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None, history=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None, history=None, birthdays=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'history': history, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'history': history, 'birthdays': birthdays, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)

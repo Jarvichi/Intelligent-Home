@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.18.0] - 2026-12-28
+- **Today** is now the first tab and the one the page opens on. Above the to-do list: date and festive line, weather now, next 6 hours and next 2 days, birthdays in the next 14 days, and lights on per floor (tap a floor to open the Floorplan dashboard). Admins also get a link to IH Transport (cars and buses). Part of the House parity work (2/7).
+- New options `jobs_url` and `jobs_token`. **Set `jobs_token` to the IH Jobs `files_token`** (needs ih_jobs 0.56.0 or newer); until then birthdays show "not available".
+
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 
