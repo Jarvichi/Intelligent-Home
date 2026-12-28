@@ -1,5 +1,5 @@
 name: "Intelligent Home - Kindle Display"
-version: "0.19.0"
+version: "0.20.0"
 slug: ih_display_kindle
 image: "ghcr.io/jarvichi/{arch}-ih_display_kindle"
 description: "Preview an existing Kindle display picture."
@@ -43,6 +43,8 @@ options:
   jobs_token: ""
   device_enabled: false
   device_token: ""
+  broker_url: ""
+  broker_key: ""
 schema:
   source_url: str?
   cooking_url: str?
@@ -64,3 +66,5 @@ schema:
   jobs_token: password?
   device_enabled: bool
   device_token: password?
+  broker_url: str?
+  broker_key: password?
