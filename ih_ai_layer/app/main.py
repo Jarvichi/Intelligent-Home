@@ -8,7 +8,7 @@ import brokerlookup
 from providers import art
 
 PORT = 8801
-MAX_BODY = 16384
+MAX_BODY = 512 * 1024   # room for a prompt of providers.base.MAX_IN characters with every one JSON-escaped (6 bytes each)
 MAX_BODY_INGEST = 1500000  # /jobs/ingest: one record, or a one-off import of the old audit log
 MAX_BODY_IMAGE = 1600000   # /request only: room for one base64 picture (capability 'vision')
 

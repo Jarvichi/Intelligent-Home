@@ -9,10 +9,11 @@ import guard
 import health
 import jobs_link
 import providers as provmod
+from providers.base import MAX_IN
 
 STOP_FILE = 'STOP'
 AGENT_LIVE_S = 120          # an agent that has not re-registered for this long is not used
-MAX_TEXT = 1000000   # effectively no cap (Andrew 15 Dec 2026): the request body limit in main.py (1.6 MB) is the real bound
+MAX_TEXT = 1000000   # above this the request is malformed (400). The working limit is providers.base.MAX_IN (413 too_long)
 MAX_IMAGE_B64 = 1500000   # 0.6.0: a picture is base64 text (about 1.1 MB of JPEG/PNG); only for capability 'vision'
 B64_RE = re.compile(r'^[A-Za-z0-9+/=\s]+$')
 ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,64}$')
@@ -21,7 +22,7 @@ CAP_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 MODEL_RE = re.compile(r'^[A-Za-z0-9._:/-]{1,60}$')
 TRACE_ID_RE = re.compile(r'^[a-f0-9]{32}$')
 SPAN_ID_RE = re.compile(r'^[a-f0-9]{16}$')
-VERSION = '0.19.0'
+VERSION = '0.20.0'
 MAX_IMAGE_PROMPT = 600  # /image: the prompt travels in the address of a public service
 IMAGE_SIDE = (64, 1024, 512)   # smallest, largest, default width and height of a generated picture
 MAX_FANOUT = 6          # most providers one /ask_many call may name
@@ -471,6 +472,8 @@ class Layer:
         trace_spans, route_span_id = [], uuid.uuid4().hex[:16]
         self.counts['requests'] += 1
         caller = obj.get('caller') or (ctx or {}).get('caller')
+        if len(text.strip()) > MAX_IN:
+            return self._too_long('request', rid, caller, cap, text, t0)
 
         route = {}   # routing facts for the trace (content-free): score, candidates, tries
 
@@ -493,6 +496,8 @@ class Layer:
                  'took_ms': int((self.clock() - t0) * 1000), 'request_id': rid}
             r.update(extra or {})
             m = self.meta.pop(rid, {})
+            if ok and m.get('cut'):
+                r['answer_cut'] = True
             used = r.get('model') or m.get('model') or model
             if used and not r.get('model'):
                 r['model'] = used   # 0.4.7: the scored (non-forced) route now reports the model that answered
@@ -692,6 +697,15 @@ class Layer:
             out['error'] = why
         return 200, out
 
+    def _too_long(self, kind, rid, caller, cap, text, t0):
+        """Refuse, never cut: -> (413, response). Nothing is sent and no provider is marked as failed."""
+        ms = int((self.clock() - t0) * 1000)
+        self.counts['too_long'] += 1
+        self._logline(kind, rid, caller, None, cap, None, text, False, '', ms, 'too_long', None)
+        self._usage(caller, None, cap, None, False, ms)
+        return 413, {'ok': False, 'error': 'too_long', 'max_chars': MAX_IN, 'chars': len(text.strip()), 'request_id': rid,
+                     'answer': 'The text is too long (%d characters, the limit is %d). Nothing was sent.' % (len(text.strip()), MAX_IN)}
+
     @staticmethod
     def _local_only(name, a):
         """True for an agent that keeps the prompt in the house (a local model): the guard is skipped for it."""
@@ -718,6 +732,8 @@ class Layer:
         except (TypeError, ValueError):
             return 400, {'ok': False, 'error': 'bad timeout_s'}
         caller = obj.get('caller') or (ctx or {}).get('caller')
+        if len(text.strip()) > MAX_IN:
+            return self._too_long('ask_many', rid, caller, cap, text, t0)
         tbl = self.table()
         full, seen = [], set()
         for n in names:
@@ -746,8 +762,7 @@ class Layer:
             a0 = self.clock()
             ans = self._ask(f, text, cap, ctx or {}, sub, None, caller)
             ms = int((self.clock() - a0) * 1000)
-            results[short] = (ans, ms, self.agent_why.pop(sub, None))
-            self.meta.pop(sub, None)
+            results[short] = (ans, ms, self.agent_why.pop(sub, None), self.meta.pop(sub, {}).get('cut'))
             self._record(cap, f, ans is not None, ms)
             self._usage(caller, f, cap, None, ans is not None, ms)
         if todo:
@@ -762,11 +777,11 @@ class Layer:
                 if fu.exception():
                     errors[short] = 'error'
                     continue
-                ans, ms, why = results[short]
+                ans, ms, why, cut = results[short]
                 if ans is None:
                     errors[short] = why or 'failed'
                 else:
-                    answers[short] = {'answer': ans, 'ms': ms}
+                    answers[short] = dict({'answer': ans, 'ms': ms}, **({'answer_cut': True} if cut else {}))
         took = int((self.clock() - t0) * 1000)
         self._logline('ask_many', rid, caller, '%d/%d' % (len(answers), len(full)), cap, None, text, bool(answers), '', took, None, None)
         return 200, {'ok': bool(answers), 'answers': answers, 'errors': errors, 'capability': cap, 'took_ms': took, 'request_id': rid}
@@ -800,6 +815,8 @@ class Layer:
             if obj is not None:
                 meta = {'free': obj.get('free') if isinstance(obj.get('free'), bool) else None,
                         'model': obj.get('model') if isinstance(obj.get('model'), str) and MODEL_RE.match(obj.get('model')) else None}
+                if obj.get('cut') is True:
+                    meta['cut'] = True
                 self.meta[rid] = meta
                 while len(self.meta) > 100:
                     self.meta.pop(next(iter(self.meta)))
@@ -820,7 +837,7 @@ class Layer:
             return None
         finally:
             ms = max(0, int((self.clock() - t0) * 1000))
-            if ok or why not in ('cap', 'spend_cap'):   # a daily-limit refusal is not a failure of the provider
+            if ok or why not in ('cap', 'spend_cap', 'too_long'):   # a daily-limit or size refusal is not a failure of the provider
                 self.health.record(name, ok, why)
             self._logline('try', rid, caller, name, cap, meta.get('model') or model, text, ok, ans, ms, why, meta.get('free'))
             if trace_spans is not None:

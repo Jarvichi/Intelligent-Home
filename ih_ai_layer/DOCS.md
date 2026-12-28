@@ -79,6 +79,12 @@ Each request goes to a built-in provider you enabled, or to an agent add-on you 
 
 ## More details
 
+### Size limits
+- Prompt: 64,000 characters. A longer one is refused (413, `error: too_long`); it is never cut.
+- Request body: 512 KB (`/request`: 1.6 MB, for a picture).
+- Answer: `max_chars` of the provider (see "The `providers` option"). A cut answer is marked `answer_cut: true`.
+- A service can have a smaller limit of its own (for example a free plan's tokens per minute). Then it answers with an error.
+
 ### API (port 8801)
 All except `/healthz` and `/register` need the header `Authorization: Bearer <api_token>`. With an empty `api_token` everything is refused.
 
@@ -142,7 +148,7 @@ Ten providers run inside this add-on (Phase 4). Each does what the old agent add
 A provider is used only when it has an entry in `providers` with `enabled` true and a key (`publicapis` needs no key) (the entry `key`, or the flat key option above). Paid calls need `spend_cap` above 0 in the `settings`.
 
 #### The `providers` option
-One entry per provider: `name`, `enabled`, `key` (optional: empty = use the flat key option), `model` (optional: empty = default) and `settings` (optional JSON text). Example settings: `{"daily_cap": 50, "spend_cap": 0, "free_tier": true, "timeout_s": 30, "max_chars": 4000, "max_tokens": 4096, "shadow": false, "log_payloads": false}`. Extra settings: `base_url` (ollama: `http://<host>:11434`; a home-network IP or `.local` name only, anything else is refused; empty = off), `agent_id` (mistral, required), `cache_hours` and `default_cinema` (serpapi), `cache_hours` (serper, default 6), `cache_hours` (publicapis, default 24). `max_tokens` (default 4096) is the output budget per answer; thinking models use part of it for reasoning, so do not set it low. `max_chars` (default 4000, at most 8000) cuts the returned answer. The daily cap counts calls per day, before the call. A provider-level `shadow` is off by default; the router `shadow` option already stops every call.
+One entry per provider: `name`, `enabled`, `key` (optional: empty = use the flat key option), `model` (optional: empty = default) and `settings` (optional JSON text). Example settings: `{"daily_cap": 50, "spend_cap": 0, "free_tier": true, "timeout_s": 30, "max_chars": 12000, "max_tokens": 4096, "shadow": false, "log_payloads": false}`. Extra settings: `base_url` (ollama: `http://<host>:11434`; a home-network IP or `.local` name only, anything else is refused; empty = off), `agent_id` (mistral, required), `cache_hours` and `default_cinema` (serpapi), `cache_hours` (serper, default 6), `cache_hours` (publicapis, default 24). `max_tokens` (default 4096) is the output budget per answer; thinking models use part of it for reasoning, so do not set it low. `max_chars` (default 12000, at most 20000) cuts the returned answer; a cut answer is logged and marked `answer_cut: true`. The daily cap counts calls per day, before the call. A provider-level `shadow` is off by default; the router `shadow` option already stops every call.
 
 #### How the router uses them
 Built-in providers join the same scoring and learning as agents, under the same names as the old add-ons (`ih_ai_layer_groq` and so on), so earlier scores still count. If an external agent add-on with the same name is live and healthy, it wins; when it stops registering (for example it is stopped or uninstalled), the built-in provider answers. Both could exist during the move. The separate provider add-ons were removed from the repository on 28 Oct 2026; uninstall any you still have. A file `/data/providers/<name>/STOP` stops one provider.
