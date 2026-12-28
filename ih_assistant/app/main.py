@@ -25,6 +25,7 @@ import caldav as caldavmod
 import dates as datesmod
 import seasons
 import seasonal_avatars
+import screen_face
 import avatar_art
 import cutout
 import character as charmod
@@ -32,6 +33,7 @@ import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
 import inbox_events as inboxmod
+import brokerlookup
 import ownermsg as ownermsgmod
 import diary as diarymod
 import journal as journalmod
@@ -43,7 +45,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.85.1'
+VERSION = '0.88.1'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -413,6 +415,8 @@ def load_options(path):
             'speaker_url': str(o.get('speaker_url') or '').strip().rstrip('/'), 'speaker_token': str(o.get('speaker_token') or '').strip(),
             'hearth': hearthmod.parse_options(o.get('hearth')),
             'inbox_live': o.get('inbox_events') == 'live', 'inbox_url': str(o.get('inbox_url') or 'http://172.30.32.1:8800').strip().rstrip('/'), 'inbox_token': str(o.get('inbox_token') or '').strip(),
+            'broker_url': str(o.get('broker_url') or '').strip(), 'broker_key': str(o.get('broker_key') or '').strip(),
+            'address_unset': [k for k in brokerlookup.ADDRESS_OPTIONS if not str(o.get(k) or '').strip()],
             'personas': personas}, problems
 
 
@@ -471,7 +475,7 @@ class Assistant:
         self.hearth = self.make_hearth()
         self.import_chat_memory()
         self.inbox = None
-        if any(c.get('inbox_reactions') for c in self.cfg.values()) and (opts.get('inbox_token') or not opts.get('inbox_live')):
+        if any(c.get('inbox_reactions') for c in self.cfg.values()) and (opts.get('inbox_token') or not opts.get('inbox_live') or (opts.get('broker_url') and opts.get('broker_key'))):
             self.inbox = inboxmod.InboxEvents(opts.get('inbox_url'), opts.get('inbox_token'), opts.get('inbox_live'), data_dir, log, clock=clock)
             self.inbox_at = {}
 
@@ -539,6 +543,16 @@ class Assistant:
         hz.where = where
         hz.news = hearthmod.make_news_client(self.opts.get('news_url'), self.opts.get('news_token'), self.news_opener, NEWS_TIMEOUT_S)
         return hz
+
+    def apply_links(self):
+        """Hand changed broker tokens and addresses to the clients that were built once at start (inbox events, Hearth)."""
+        if self.inbox is not None:
+            self.inbox.url, self.inbox.token = str(self.opts.get('inbox_url') or '').rstrip('/'), str(self.opts.get('inbox_token') or '')
+        hz = self.hearth
+        if hz is not None:
+            hz.speak = hearthmod.make_speaker_client(self.opts.get('speaker_url'), self.opts.get('speaker_token'))
+            hz.ai = welcomemod.make_ai_client(self.opts.get('ai_layer_url'), self.opts.get('ai_layer_token'))
+            hz.news = hearthmod.make_news_client(self.opts.get('news_url'), self.opts.get('news_token'), self.news_opener, NEWS_TIMEOUT_S)
 
     def start_hearth(self):
         """Follow Home Assistant state changes for the alarm and the kitchen door. -> the thread, or None."""
@@ -3921,7 +3935,7 @@ class Assistant:
 
     def tick_inbox(self, key):
         """0.24.0: post the person's new emoji reactions on the persona bot's messages to the orchestration inbox (SHADOW = log only). -> number handled."""
-        if self.inbox is None or not self.cfg[key].get('inbox_reactions') or key not in self.discord:
+        if self.inbox is None or not self.inbox.ready() or not self.cfg[key].get('inbox_reactions') or key not in self.discord:
             return 0
         now = self.clock()
         if now - self.inbox_at.get(key, 0) < REACT_EVERY_S:
@@ -4292,10 +4306,17 @@ def make_handler(app):
                     msg = None
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
-            if method == 'GET' and parts == ['screen', 'journal']:   # task 760: Clara's screen, swiped; its own read-only token, her journal only
+            if method == 'GET' and parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info']):   # tasks 760/776: Clara's screen; its own read-only token, her journal and current picture only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                if parts[1] == 'face':
+                    if screen_face.KEY not in app.stores:
+                        return self._send(404, {'ok': False, 'why': 'no picture'})
+                    if len(parts) == 3:
+                        return self._send(200, screen_face.info(app))
+                    pic = screen_face.png(app, AVATAR_MAX)
+                    return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no picture'})
                 try:
                     idx = max(0, min(50, int((parse_qs(u.query).get('n') or ['0'])[0])))
                 except ValueError:
@@ -4565,12 +4586,32 @@ def worker(app, key):
         app.wait_tick(key)
 
 
+def follow_broker(app, link, every=60, sleep=time.sleep):
+    """Keep the broker answers current; the clients are rebuilt only when something changed."""
+    last = {k: app.opts.get(k) for k in link.own}
+    while True:
+        sleep(every)
+        try:
+            link.refresh()
+            now = {k: app.opts.get(k) for k in link.own}
+            if now != last:
+                app.apply_links()
+                last = now
+        except Exception as e:
+            ihlog.report(app.log, 'broker refresh', e)
+
+
 def main():
     opts, problems = load_options(os.environ.get('IHP_OPTIONS', '/data/options.json'))
     secrets = [opts['api_token'], opts.get('screen_token', ''), opts['speaker_token'], opts['weather_token'], *opts['data_tokens'].values(), *[t for _, t in opts['phone_tokens'].values()], opts['news_token'], opts['where_token'], opts['brain_token'], opts['inbox_add_token'], opts['brain_persona_token'], opts['email_token'], opts['serper_key'], opts['facts_token'], opts['jobs_token'], opts['health_token'], opts['games_token'], opts['facts_key'], opts.get('giphy_api_key', ''), opts.get('caldav_password', '')] + [p['bot_token'] for p in opts['personas']] + [p['user_id'] for p in opts['personas']]
     lg = logging.getLogger('ih_assistant'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
-    log = ihlog.Logger(lg.info, [s for s in secrets if len(s) >= 4])
+    log = ihlog.Logger(lg.info, [s for s in secrets + [opts['broker_key']] if len(s) >= 4])
+    def scrub_too(value):
+        if len(value) >= 4 and value not in log.secrets:
+            log.secrets.append(value)
+    link = brokerlookup.Lookup(opts, log, remember=scrub_too)
+    link.refresh()      # updates opts in place before anything is built: broker first, own options as fallback
     tz = None
     try:
         import zoneinfo
@@ -4591,6 +4632,8 @@ def main():
     app.adb.start_maintenance(opts['timezone'])   # nightly snapshot + restore check + trash purge
     app.start_gateways()
     app.start_hearth()
+    if link.configured:
+        threading.Thread(target=follow_broker, args=(app, link), daemon=True).start()
     def on_term(signum, frame):
         raise SystemExit(0)
     signal.signal(signal.SIGTERM, on_term)   # Supervisor stop: leave serve_forever so the gateways close cleanly

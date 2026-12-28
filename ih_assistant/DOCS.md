@@ -27,6 +27,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `api_token` | Yes | Bearer token callers must send. Empty = everything refused. |
 | `timezone` | No | Time zone for check-ins and quiet hours. Default: `Europe/London`. |
 | `facts_url` | No | Setting `facts_url`. |
+| `broker_url`, `broker_key` | No | Orchestrator broker address and this add-on's module key. Empty (default) = broker not used. See "Broker". |
 | `facts_key` | No | Setting `facts_key`. |
 | `giphy_api_key` | No | GIPHY key. With it, a reply that carries `gif` search words also sends one PG GIF picture (attached, not a link), if the persona's gif level allows and none went out in the last `gif_gap_minutes`. Half the time a fitting picture from the cache is reused (70% when one marked good fits). The person rates a sent GIF with a thumbs up / heart (good) or thumbs down / cross (bad) reaction, or by replying "use again" / "never again" within 30 minutes; a bad GIF is never sent again. Manual: `POST /gif/<id>/verdict` with `{"verdict": "good"|"bad"|"clear"}` and `GET /gif/ratings` (bearer token). |
 | `gif_gap_minutes` | No | Minimum minutes between two GIFs in one chat. Default 10. |
@@ -105,6 +106,8 @@ A new persona has an empty profile (no name, no tone). Before its first outgoing
 | `GET /healthz` | `ok` |
 | `GET /status` | mode and per-persona counts (no ids, no text) |
 | `GET /screen/journal?n=0` | Clara's screen only (task 760), with `Authorization: Bearer <screen_token>` (not the api token): her newest journal entry (n = entries back) as plain text. |
+| `GET /screen/face/info` | Clara's screen only (task 776), `screen_token`: `{name, usual}` for Clara's current profile picture. `usual` = her portrait, her drawn character or no picture: the screen shows its own face. |
+| `GET /screen/face` | Clara's screen only, `screen_token`: her current profile picture as a PNG of at most 300 x 300. 404 when there is none. |
 | `POST /voice/ask` | spoken chat from a house screen (task 760): `{persona, text, device}`; waits up to 60 s for the persona's `voice_reply` and answers `{answered, reply, continue}` (`continue` = open the mic again for a follow-up; at most 3 in a row). Clara only. |
 | `GET /persona/<key>/inbox?after=<id>&limit=<n>` | events after an id: `message`, `checkin_due`, `intro_due`, `from_persona`, `reaction`, `still_waiting` |
 | `POST /persona/<key>/reply` | `{text, reply_to?}` sends as that persona's bot (live) or only logs `[DRY] would send N chars` |
@@ -308,6 +311,10 @@ Weekly private prompts `new_releases`, `taste_followup`, `taste_use` (group `dis
 
 **Buttons (0.33.0).** `POST /persona/<key>/ask` with `"buttons": true` posts the question with Yes / No / Not sure buttons instead of emoji reactions. A tap arrives on the Gateway (no new intent or permission), is answered within 3 s and becomes an inbox event `{type: "button", msg_id, value: yes|no|unsure}`. Only the persona's own person counts; the button data holds the option only, never chat text. If buttons cannot be sent, the emoji ask is used. Private chats only.
 
+### Screen face (0.86.0)
+
+Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake, tilt, laugh, wink, wink_left, bounce, eyebrow, surprise. Moods: auto, normal, happy, sarcastic, sleepy, thinking, surprised; a mood stays until changed. The tool calls only `esphome.clara_screen_gesture` and `select.select_option` on `select.clara_screen_clara_mood`. Other assistants do not have it. Dry mode changes nothing. There is no option: rollback is the previous add-on version.
+
 ### Lights (0.81.0)
 
 Option `light_entities`: one `light.*` or `switch.*` entity id per line. Clara gets `lights_list` (name, id, state) and `lights_set` (`items`, `state` on or off). Nothing outside the list can be switched, an unknown item refuses the whole call, and other assistants and Hearth do not have the tools. An empty list turns it off. `lights_set` needs a turn that came only from the person's own chat (message, reaction, button) or spoken words on the screen, with no hand-over result, forwarded message or attachment, and no tool that reads outside content used in that turn. Dry mode switches nothing. Simple commands that Home Assistant handles itself on the screen are not limited by this list. Rollback: empty the option.
@@ -328,3 +335,24 @@ Option `light_entities`: one `light.*` or `switch.*` entity id per line. Clara g
 **Fact check (0.69.0, task 634).** Tool `fact_check(question)` / `POST /persona/<key>/fact_check {question}` returns `{ok, text}`: an answer from ih_ai_layer `current_facts` with source links, or a plain sentence when it could not check (then the persona must not call the answer current). Options: `ai_layer_url` (shared), `ai_layer_facts_token` (the AI Layer `assistant_facts_token`; empty = off), `fact_block_words` (comma-separated extra words that must never be searched), `fact_sources` (comma-separated allowed link domains; empty = all). Public facts only: emails, IP/MAC, links, entity ids, long numbers, postcodes, street addresses and persona/person names are refused before anything is sent; 120 characters at most.
 
 **Private heart rate (0.49.0, task 653).** `GET /persona/<key>/phone/heart` (read only) asks ih_phone `GET <phone_url>/phone/<person>/latest` with the persona's own token (option `phone_tokens`, lines `persona:person:token`) and returns only `heart_rate`, `resting_heart_rate`, `walking_heart_rate` and `heart_pulse` as `{value, unit, at}`. A persona with no token, and a household persona (Hearth), gets `{"ok": false, "available": false}`. ih_phone is the second lock (its token reads one person only, every read is audited). The numbers are never logged and never sent to ih_ai_layer; the persona says them in the private chat only.
+
+## Broker
+
+With `broker_url` and `broker_key` set, the add-on asks the Orchestrator broker first for these shared values, at start and every minute. The Orchestrator must list each name in `broker_secrets` (source below) and allow `ih_assistant`.
+
+| Option | Broker secret name | Source |
+|---|---|---|
+| `ai_layer_token` | `ai_layer_api_token` | `ih_ai_layer.api_token` |
+| `brain_token` | `ih_brain_api_token` | `ih_brain.api_token` |
+| `inbox_token` | `ih_tasks_inbox_token` | `ih_orchestration_inbox.api_token` |
+| `tasks_token` | `ih_tasks_clara_token` | `ih_tasks.clara_token` |
+| `speaker_token` | `ih_speaker_api_token` | `ih_speaker.api_token` |
+| `news_token` | `ih_news_api_token` | `ih_news.api_token` |
+| `where_token` | `ih_where_api_token` | `ih_where.api_token` |
+| `email_token` | `ih_email_token` | `ih_email.api_token` |
+| `giphy_api_key` | `giphy_api_key` | `ih_discord.giphy_api_key` |
+
+- A broker token is used only when it equals the option, or the option is empty. If it differs the option stays and the log says `differs`.
+- An address (`ai_layer_url`, `brain_url`, `inbox_url`, `tasks_url`, `speaker_url`, `news_url`, `where_url`, `email_url`) is taken from the broker only when that option is empty and the token is the broker's. A filled address option is never replaced.
+- Broker off, unreachable or not allowed: the options are used, as before. No value is ever logged.
+- If the broker is down when the add-on starts and a token option is empty, that feature starts off and picks the token up when the broker answers.

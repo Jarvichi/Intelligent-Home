@@ -1,7 +1,12 @@
 # Changelog
 
-## [0.16.1] - 2026-12-28
+## [0.17.1] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
+## [0.17.0] - 2026-12-28
+- New **Bedtime** tab: a house check (lights, doors, alarm, TVs and music, plugs, oven, bins, from `sensor.bedtime_check`) and controls: lights off and lock up, set alarm night (both ask first), wake-up time and on/off, pause ads, and Halloween mode (October and 1 November, or while on).
+- **Security** tab: "Motion while you were out" warning with Dismiss. Not sent to the Kindle page.
+- **Access change:** every signed-in household user, not only admins, can use these controls. New endpoint `POST /api/action` runs only a fixed list of named actions. Battery stock and the floor plan stay admin only. Part of the House parity work (1/7).
 
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.

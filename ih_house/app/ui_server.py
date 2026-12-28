@@ -1,4 +1,5 @@
-"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock (admins only; family users can view).
+"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states. Writes: the fixed household actions (household.ACTIONS, any signed-in user);
+battery stock and the floor plan (admins only).
 A second, read-only listener (KindleHandler, option kindle_token) serves the Kindle page to a trusted network."""
 import hmac
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 import editor
 import energy
 import house
+import household
 
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
@@ -266,6 +268,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_address[0] != PEER:
             return self.send_error(403)
         route = self.path.split('?', 1)[0]
+        if route == '/api/action':
+            return self.action_post()
         if route not in ('/api/battery/stock', '/api/floorplan'):
             return self.send_error(404)
         if not is_admin(self.headers):
@@ -280,6 +284,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
         code, out = house.stock_change(body, get_ha())
+        _cache['v'] = None
+        self.reply(code, json.dumps(out).encode(), JSON)
+
+    def action_post(self):
+        """A named household action for any signed-in user. JSON only, so a plain cross-site form cannot send it."""
+        uid = (self.headers.get(USER_HEADER) or '').strip()
+        if not uid or len(uid) > 64:
+            return self.reply(403, b'{"ok":false,"error":"Sign in to Home Assistant to do this."}', JSON)
+        try:
+            if (self.headers.get('Content-Type') or '').split(';')[0].strip().lower() != 'application/json':
+                raise ValueError
+            n = int(self.headers.get('Content-Length') or 0)
+            if n <= 0 or n > 1024:
+                raise ValueError
+            body = json.loads(self.rfile.read(n))
+        except Exception:
+            return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
+        code, out = household.run_action(body, get_ha())
         _cache['v'] = None
         self.reply(code, json.dumps(out).encode(), JSON)
 
@@ -332,7 +354,10 @@ def kindle_payload(full):
     """The /api/house body for the Kindle page: the floor plan overlay and the alarm panels only."""
     full = full if isinstance(full, dict) else {}
     data = full.get('data') or {}
-    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': {k: data[k] for k in KINDLE_DATA if k in data}}
+    out = {k: data[k] for k in KINDLE_DATA if k in data}
+    if isinstance(out.get('security'), dict):   # the away-motion warning stays on the signed-in page
+        out['security'] = {k: v for k, v in out['security'].items() if k != 'away'}
+    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': out}
 
 
 def kindle_token_ok(given, wanted):
