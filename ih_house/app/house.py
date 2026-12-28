@@ -4,6 +4,7 @@ import json as _json
 import re
 from datetime import date, datetime, timezone
 
+import appliances
 import energy
 import today as today_list
 
@@ -371,7 +372,8 @@ def energy_payload(by_id, history=None, moment=None):
     groups = [g for g in groups if any(r['value'] is not None for r in g['rows'])]
     now = next((r for g in groups for r in g['rows'] if r['name'] == 'Using now' and r['value'] is not None), None)
     more = energy.extras(by_id, history, moment)
-    return dict(more, available=bool(groups or more['prices']['slots'] or more['graphs']), groups=groups,
+    machines = appliances.payload(by_id, moment)
+    return dict(more, appliances=machines, available=bool(groups or more['prices']['slots'] or more['graphs'] or machines['cards']), groups=groups,
                 power=[{'name': 'Using now', 'value': now['value'], 'unit': 'W'}] if now else [])
 
 

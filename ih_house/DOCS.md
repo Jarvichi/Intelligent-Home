@@ -12,11 +12,13 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 | Where | Who is home and in which room | Where add-on `/where` (options below); falls back to `person.*` (home or away only) |
 | Batteries | Forecast (search, Area, Kind, Clear), audit (tap a row), spare stock steppers, swap log | `sensor.battery_forecast`, `battery_audit`, `battery_swap_log`, `input_number.battery_stock_*` |
 | Security | Locks, door/window contacts, alarm panels | `lock.*`, `binary_sensor` door/window/garage_door/opening, `alarm_control_panel.*` |
-| Energy | Power now, electricity and gas used and cost today, week and month cost, current price, next 24 hours of prices and the cheap slot, saving and free electricity sessions, 24 hour demand and gas graphs. Read only | Octopus Energy entities found by name pattern (export meters skipped); recorder history, re-read every 5 minutes |
+| Energy | Power now, electricity and gas used and cost today, week and month cost, current price, next 24 hours of prices and the cheap slot, saving and free electricity sessions, 24 hour demand and gas graphs. Dishwasher and oven cards (state, programme, progress, time left, door, oven temperature). Admins also get **Start overnight wash** (asks first) | Octopus Energy entities found by name pattern (export meters skipped); recorder history, re-read every 5 minutes; Home Connect dishwasher and oven entities; `script.overnight_wash` |
 | Networks | Zigbee device count, offline devices, weakest signal; connectivity sensors. WiFi, Thread and Matter are placeholders | entities with `linkquality`/`lqi`; `binary_sensor` connectivity |
 
 ## The one write
 `POST /api/battery/stock {type, delta}` moves `input_number.battery_stock_<type>` by an integer delta (not 0, within 50), never below 0 or above the helper's max. It touches no other entity and answers only the ingress peer and only for admins (403 otherwise). Admin = owner or the system-admin group, looked up with `config/auth/list` and cached 60 s; if the lookup fails nobody new is treated as admin. Non-admins also do not get the Networks tab.
+
+`POST /api/overnight_wash {confirm: true}` runs `script.overnight_wash` and nothing else. Same rules: ingress peer and admins only.
 
 ## Options
 - `exclude`: words; a climate whose entity id contains one is left out of Heating (for example the car climate).

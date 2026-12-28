@@ -384,7 +384,9 @@
   const EF = { w: (v) => Math.round(v) + ' W', kwh: (v) => fmt(v, ' kWh'), gbp: (v) => '\u00A3' + v.toFixed(2), rate: (v) => fmt(v * 100, 'p/kWh') };
   function energy(d) {
     if (!d.available) return unavailable('Energy');
-    const wrap = el('div', 'hs-view');
+    const wrap = el('div', 'hs-view'), ap = d.appliances || { cards: [] };
+    ap.cards.forEach((a) => wrap.append(applianceCard(a)));
+    if (ap.wash && isAdmin()) wrap.append(washCard());
     for (const g of d.groups) {
       const c = card(g.title);
       g.rows.forEach((r) => { const row = el('div', 'hs-row'); row.append(el('span', '', r.name), el('b', '', r.value === null ? '-' : EF[r.fmt](r.value))); c.append(row); });
@@ -394,6 +396,33 @@
     if (d.prices && d.prices.slots.length) wrap.append(pricesCard(d.prices));
     (d.graphs || []).forEach((g) => wrap.append(graphCard(g)));
     return wrap;
+  }
+  function applianceCard(a) {
+    const c = card(a.title);
+    const add = (k, v) => { const row = el('div', 'hs-row'); row.append(el('span', '', k), el('b', '', v)); c.append(row); };
+    const temp = (v) => (v === null ? '-' : v + ' \u00b0C');
+    add('State', a.state || 'Not available');
+    if (a.program) add('Programme', a.program);
+    if (a.progress !== null) add('Progress', a.progress + '%');
+    if (a.left_min !== null) add('Time left', (a.left_min >= 60 ? Math.floor(a.left_min / 60) + ' h ' : '') + (a.left_min % 60) + ' min, ends ' + clock(a.finish));
+    add('Door', a.door || 'Not available');
+    if (a.kind === 'oven') { add('Oven temperature', temp(a.temp)); if (a.target !== null) add('Set to', temp(a.target)); }
+    return c;
+  }
+  function washCard() {
+    const c = card('Overnight wash'), b = el('button', 'hs-btn hs-btn-text', 'Start overnight wash'), msg = el('p', 'hs-muted', '');
+    b.type = 'button'; msg.setAttribute('aria-live', 'polite');
+    b.addEventListener('click', async () => {
+      if (!window.confirm('Start the overnight wash on the dishwasher?')) return;
+      b.disabled = true; msg.textContent = '';
+      try {
+        const r = await fetch(base + 'api/overnight_wash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
+        const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || 'failed');
+        msg.textContent = 'Sent. Check the dishwasher state above.';
+      } catch (e) { msg.textContent = 'Could not start the overnight wash.'; b.disabled = false; }
+    });
+    c.append(b, msg);
+    return c;
   }
   const clock = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const when = (s) => new Date(s.start * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + clock(s.start) + ' to ' + clock(s.end);

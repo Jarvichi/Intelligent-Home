@@ -1,4 +1,4 @@
-"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock (admins only; family users can view).
+"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the writes are battery stock, the floor plan and the overnight wash (admins only; family users can view).
 A second, read-only listener (KindleHandler, option kindle_token) serves the Kindle page to a trusted network."""
 import hmac
 import json
@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import appliances
 import editor
 import energy
 import house
@@ -265,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_address[0] != PEER:
             return self.send_error(403)
         route = self.path.split('?', 1)[0]
-        if route not in ('/api/battery/stock', '/api/floorplan'):
+        if route not in ('/api/battery/stock', '/api/floorplan', '/api/overnight_wash'):
             return self.send_error(404)
         if not is_admin(self.headers):
             return self.reply(403, b'{"ok":false,"error":"Only an admin can change this."}', JSON)
@@ -278,7 +279,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n))
         except Exception:
             return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
-        code, out = house.stock_change(body, get_ha())
+        change = appliances.start_wash if route == '/api/overnight_wash' else house.stock_change
+        code, out = change(body, get_ha())
         _cache['v'] = None
         self.reply(code, json.dumps(out).encode(), JSON)
 

@@ -4,6 +4,6 @@ PROTOTYPE. One read-mostly page for the house: Status, Heating, Where, Batteries
 
 - **Family:** House. Standalone.
 - **Needs:** nothing (reads Home Assistant; optionally the Where add-on)
-- **Starts safe:** read-only except the spare battery stock buttons
+- **Starts safe:** read-only except admin actions (spare battery stock, floor plan editor, overnight wash)
 - Set-up and options: [DOCS.md](DOCS.md)
 - Version history: [CHANGELOG.md](CHANGELOG.md)

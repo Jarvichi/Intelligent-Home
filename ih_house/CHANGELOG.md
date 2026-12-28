@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.20.0] - 2026-12-28
+- Energy tab (part of #772): dishwasher and oven cards (state, programme, progress, time left, door, oven temperature). Appliances are found by the kind of entities they have; no serial numbers in the code.
+- **New write, admins only:** a "Start overnight wash" button that asks first. `POST /api/overnight_wash` can only run `script.overnight_wash`. Part of the House parity work (6/7).
+
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 
