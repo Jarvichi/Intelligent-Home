@@ -4,6 +4,7 @@ add-on options, returns signed `res`, tracks which module owns which Discord mes
 reaction events for watched messages to the owner only, tracks module heartbeats (`hello`), redelivers after a module restart, and posts
 the optional "module is offline" line. The effective right of a module = what it REQUESTS in hello AND what the options GRANT.
 Writes to Discord happen only when is_live(module) says so (dry-run, live_modules, kill switch files). A module never sees a channel number."""
+import logfail
 import json, os, re, time, threading, collections
 from urllib.parse import quote
 import bus_client as B
@@ -121,7 +122,7 @@ class BusTransport:
                     self.cv.wait(1.0)
                 f = self.q.popleft()
             try: f()
-            except Exception as e: self.log('bus: op worker error (%s)' % type(e).__name__)
+            except Exception as e: logfail.report(self.log, 'bus: op worker', e)
 
     def _later(self, fn):
         if self.threaded:
@@ -161,7 +162,7 @@ class BusTransport:
         try:
             self.state_kv.save('state', {'last_acked': self.last_acked})
         except Exception as e:
-            self.log('bus: state not stored (%s)' % type(e).__name__)
+            logfail.report(self.log, 'bus: storing state', e)
 
     # ---- hello ----
     def _on_hello(self, topic, raw):
@@ -189,7 +190,7 @@ class BusTransport:
                 self.router.add_claim(module, ck, c.get('match') or [{'any': True}], pub, self._deliverer(module), shadow=g.shadow)
                 granted.append(ck)
             except Exception as e:
-                denied.append(ck[:60]); self.log('bus: claim refused for module %s (%s)' % (module, type(e).__name__))
+                denied.append(ck[:60]); logfail.report(self.log, 'bus: claim for module %s' % module, e)
         m['granted'], m['denied'] = granted, denied
         restart = d.get('restart') is True
         if restart or not was_alive:
@@ -334,7 +335,7 @@ class BusTransport:
         try:
             res = self._execute(module, g, d)
         except Exception as e:   # never leave the module without an answer; the detail is only the error type
-            self.log('bus: op failed inside the transport (%s)' % type(e).__name__)
+            logfail.report(self.log, 'bus: op inside the transport', e)
             res = self._fail('discord_error', 'internal error')
         res['op_id'] = oid
         if sp is not None:
@@ -545,7 +546,7 @@ class BusTransport:
                 self.pending.pop((m, pid), None); self.stats['expired_held'] += 1
         self.poll_watches()
         try: self.admin.tick()
-        except Exception as e: self.log('admin: reconcile failed (%s)' % type(e).__name__)
+        except Exception as e: logfail.report(self.log, 'admin: reconcile', e)
         if now - self.last_hb_pub >= B.HEARTBEAT_S:
             self.last_hb_pub = now
             try: self.bus.publish('ih/discord/hb/transport', json.dumps({'v': 1, 'ts': int(now), 'state': 'up'}), retain=True)   # unsigned: a status light only

@@ -374,7 +374,7 @@ class TaskStore:
                 raise M.RuleError('conflict', 'only a task in Planning can be approved on instruction (the task is in %s)' % M.STAGE_LABELS[t['stage']])
             M.check_transition(t, 'approved', 'owner', '', '', '', self._open_question(con, task_id) is not None)
             con.execute("UPDATE tasks SET stage = 'approved', run_now = 0 WHERE id = ?", (task_id,))
-            text = 'Approved by Claude on Andrew\'s instruction (%s%s).' % (instruction['via'], ' message ' + instruction['message_id'] if instruction['message_id'] else '')
+            text = 'Approved by Claude on %s\'s instruction (%s%s).' % (M.owner_name(), instruction['via'], ' message ' + instruction['message_id'] if instruction['message_id'] else '')
             self._event(con, task_id, actor, 'moved', 'planning', 'approved', text, {'on_instruction': instruction})
         return self.get(task_id)
 
@@ -656,7 +656,7 @@ class TaskStore:
                 raise M.RuleError('forbidden', 'only the owner answers (a worker needs the owner\'s instruction)')
             instruction = M.clean_instruction(instruction)
             note = M.clean_text(note, COMMENT_MAX, 'note')
-            note = ('Answered by Claude on Andrew\'s instruction (%s%s). %s' % (instruction['via'], ' message ' + instruction['message_id'] if instruction['message_id'] else '', note)).strip()
+            note = ('Answered by Claude on %s\'s instruction (%s%s). %s' % (M.owner_name(), instruction['via'], ' message ' + instruction['message_id'] if instruction['message_id'] else '', note)).strip()
         else:
             instruction = None
         note = M.clean_text(note, COMMENT_MAX, 'note')

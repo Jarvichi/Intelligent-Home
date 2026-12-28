@@ -23,7 +23,7 @@ If the default sensor IDs do not exist, the add-on can discover one account with
 
 The Usage tab shows the current allowance and pace, reset times, the countdown and a seven-day chart using Home Assistant history when available, falling back to recorded samples. When using the samples, the even-pace series is calculated from the recorded week and pace values. The Events tab keeps the usage/event timeline, filters and unattributed jumps.
 
-Today reads the Home Assistant day-plan sensor and uses the same schedule status rules as the Agents dashboard. This view requires the corresponding Home Assistant sensor. Reset times are discovered from the configured usage sensor names. Historical chart coverage depends on the history available in Home Assistant or retained by Usage Trace.
+Reset times are discovered from the configured usage sensor names. Historical chart coverage depends on the history available in Home Assistant or retained by Usage Trace.
 
 ## Options
 

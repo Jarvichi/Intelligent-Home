@@ -50,5 +50,7 @@
   "render_shared_alerts": false,
   "weather_forecast_entity": "",
   "weather_forecast_fallback_entity": "",
-  "weather_current_entity": ""
+  "weather_current_entity": "",
+  "broker_url": "",
+  "broker_key": ""
 }

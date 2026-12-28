@@ -16,7 +16,7 @@ DEFAULTS = {'mode': 'dry', 'interval_seconds': 60, 'failed_probes': 3, 'cooldown
             'never_restart': [], 'media_players': [], 'media_probe_enabled': True, 'media_probe_clip': '', 'tasks_url': '', 'tasks_token': '',
             'discord_bot_token': '', 'discord_channel_id': '', 'claude_channel_id': '', 'claude_unanswered_minutes': 5, 'claude_dm_chats': [],
             'dm_bots': [], 'broker_url': '', 'broker_key': ''}
-VERSION = '0.5.0'
+VERSION = '0.5.1'
 STATE = {'last_cycle': 0, 'error': ''}
 
 
