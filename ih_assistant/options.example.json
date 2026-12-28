@@ -17,6 +17,8 @@
   "discord_push": true,
   "usage_autoreply": true,
   "seasonal": true,
+  "daily_outfit": true,
+  "shopping_trip": true,
   "seasonal_avatar_auto_swap": false,
   "cutout_personas": ["clara"],
   "presence_entities": [

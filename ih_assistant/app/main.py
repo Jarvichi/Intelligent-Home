@@ -29,6 +29,7 @@ import screen_face
 import avatar_art
 import cutout
 import character as charmod
+import outfit
 import reminders as remmod
 import gateway as gatewaymod
 import hearth as hearthmod
@@ -45,7 +46,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.88.1'
+VERSION = '0.89.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -386,7 +387,7 @@ def load_options(path):
             USAGE_SENSORS[ak] = o[uk].strip()
     cp = o.get('cutout_personas')
     cutout_personas = [k for k in cp if valid_key(k)] if isinstance(cp, list) else ['clara']   # task 783: absent = Clara only, [] = off
-    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -427,7 +428,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant:
+class Assistant(outfit.Wardrobe):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
@@ -438,6 +439,7 @@ class Assistant:
         self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
         self.cutout_run = None        # subprocess.run-like for the background cut-out (tests inject a fake)
         self.character = charmod.Character(self)   # task 861: Clara's layered character (kept in the database)
+        self.screen_outfit, self.outfit_at = outfit.Screen(self.character), {}   # task 879
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -1202,6 +1204,9 @@ class Assistant:
         rows = [{'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(e['at'])), 'prompt_id': e.get('prompt_id'), 'status': e.get('status'), 'action': e.get('action'), 'outcome': e.get('outcome')}
                 for e in (s.get('self_log') or []) if isinstance(e, dict) and isinstance(e.get('at'), (int, float))]
         return 200, {'ok': True, 'autonomy_level': self.cfg[key]['autonomy_level'], 'log': rows[-50:]}
+
+    def quiet_now(self, key, now):
+        return in_quiet(now.hour * 60 + now.minute, self.cfg[key]['quiet_start'], self.cfg[key]['quiet_end'])
 
     def tick_bedtime(self, key):
         """0.21.0: bedtime nudge. Inside bedtime_start..bedtime_end, one slot every bedtime_every_min minutes, only while the
@@ -2771,6 +2776,10 @@ class Assistant:
         except Exception as e:
             ihlog.report(self.log, 'persona %s: seasonal avatar' % key, e)
         try:
+            self.tick_outfit(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: outfit' % key, e)
+        try:
             self.tick_dates(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: dates' % key, e)
@@ -4306,10 +4315,18 @@ def make_handler(app):
                     msg = None
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
-            if method == 'GET' and parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info']):   # tasks 760/776: Clara's screen; its own read-only token, her journal and current picture only
+            outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in ('body.png', 'head.png', 'back.png'))
+            if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'])):   # tasks 760/776/879: Clara's screen; its own read-only token, her journal, current picture and saved outfit only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                if parts[1] == 'outfit':
+                    if outfit.KEY not in app.stores:
+                        return self._send(404, {'ok': False, 'why': 'no outfit'})
+                    got = app.screen_outfit.info() if len(parts) == 2 else app.screen_outfit.png(parts[2][:-4])
+                    if not got:
+                        return self._send(404, {'ok': False, 'why': 'no outfit'})
+                    return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
                 if parts[1] == 'face':
                     if screen_face.KEY not in app.stores:
                         return self._send(404, {'ok': False, 'why': 'no picture'})
@@ -4558,6 +4575,8 @@ def make_handler(app):
                     return self._send(200, {'ok': True, 'parts': app.character.import_bundle(key, body)})
                 except charmod.CharacterError as e:
                     return self._send(400, {'ok': False, 'why': str(e)})
+            if act == 'character' and len(parts) == 4 and parts[3] == 'shop':   # task 879: send her shopping now (api token)
+                return self._send(*app.shop_now(key))
             if act == 'profile' and len(parts) == 3:
                 try:
                     prof, ign = app.stores[key].merge_profile(body)

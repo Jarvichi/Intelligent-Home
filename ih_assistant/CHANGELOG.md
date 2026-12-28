@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.89.0] - 2026-12-28
+- Clara's screen can show what her character has on (task 879): new read-only `GET /screen/outfit` and `/screen/outfit/{body,head,back}.png`, transparent layers in the screen's 300 px coordinates, with the existing `screen_token` (which until now opened only her journal and profile picture). Nothing changes on the screen until its firmware asks.
+- A new outfit each morning from 06:00, by fixed season rules (no model call), not the one from yesterday. Something put on during a day stays until the next morning. New option `daily_outfit` (default on).
+- Her profile picture follows the outfit (transparent cut-out), only over the everyday picture, her drawn character, an automatic season picture or none. A picture somebody chose on purpose is left alone.
+- Weekly shopping trip (Saturday or Sunday from 11:00, one silent private prompt; not in quiet hours, without model usage or at `autonomy_level` 0): she draws one or two new outfits or accessories and keeps them without asking; the add-on sends each picture to her person. New option `shopping_trip` (default on), tools `character_shop` and `character_remove` (only things she drew), `POST /persona/clara/character/shop`, a limit of 80 outfits and accessories, and `seasons` on new parts.
+- Tested with fakes and placeholder drawings only; the built add-on is not tried.
+
 ## [0.88.1] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the "Check" button in the status card. No other change.
 

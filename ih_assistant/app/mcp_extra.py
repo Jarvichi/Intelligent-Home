@@ -119,7 +119,7 @@ EXTRA_TOOLS = [
      _obj({'file': S, 'describe': S})),
     ('character_look', 'Your drawn character: the parts you have in each slot and a picture of what you have on. Give parts to preview another combination without saving it. eye_left, eye_right, brows and mouth win over the face (wink: one eye another shape); the word face puts one back.',
      _obj(dict(COMBO_PROPS))),
-    ('character_wear', 'Choose what your character has on (only the parts you give change; accessories replaces the whole list, [] takes all off) and save it. Returns the picture. It does not change your Discord picture.',
+    ('character_wear', 'Choose what your character has on (only the parts you give change; accessories replaces the whole list, [] takes all off) and save it. Returns the picture. It stays until tomorrow morning, when a new daily outfit is chosen. Your profile picture follows it unless a picture was chosen on purpose.',
      _obj(dict(COMBO_PROPS))),
     ('character_new', 'Draw a NEW part for your character: a face (expression), eyes, brows, a mouth, hair, a torso (outfit) or an accessory. You get a preview and an id; nothing is kept until character_keep. '
      'A face takes parts = {eye_left, eye_right, mouth, brows} (names you already have), optional tilt (-15..15), lift (-30..30) and layer extra. Others take layers = object of SVG elements '
@@ -128,13 +128,17 @@ EXTRA_TOOLS = [
      'Canvas: face centred about x=260, eyes at (216,175) and (303,175) (left and right as seen), mouth about y=250, neck to torso about y=340, bottom y=512.',
      _obj({'slot': {'type': 'string', 'enum': list(character.SLOTS)}, 'name': S, 'layers': {'type': 'object', 'additionalProperties': S},
            'parts': {'type': 'object', 'additionalProperties': S}, 'anchor': {'type': 'string', 'enum': list(character.ANCHORS)},
-           'viseme': {'type': 'string', 'enum': list(character.VISEMES)}, 'tilt': {'type': 'number'}, 'lift': {'type': 'number'}}, ['slot', 'name'])),
-    ('character_keep', 'Keep (keep=true) or drop (keep=false) the part you just previewed with character_new. Look at the preview first.',
+           'viseme': {'type': 'string', 'enum': list(character.VISEMES)}, 'tilt': {'type': 'number'}, 'lift': {'type': 'number'},
+           'seasons': {'type': 'array', 'items': {'type': 'string', 'enum': list(character.SEASON_TAGS)}}}, ['slot', 'name'])),
+    ('character_keep', 'Keep (keep=true) or drop (keep=false) the part you just previewed with character_new. Look at the preview first. You do not need to ask anyone to keep it.',
      _obj({'id': S, 'keep': {'type': 'boolean'}}, ['id', 'keep'])),
+    ('character_shop', 'Start a shopping trip now, for example when your person asks you to go shopping: it tells you what to do (draw one or two new outfits or accessories and keep them). No money, no web.', _obj({})),
+    ('character_remove', 'Take an outfit (slot torso) or accessory that YOU drew out of your wardrobe, for example when your person does not like it. Things that came with your character stay.',
+     _obj({'slot': {'type': 'string', 'enum': list(character.WARDROBE_SLOTS)}, 'name': S}, ['slot', 'name'])),
     ('character_picture', 'Save what your character has on now as a square profile picture file (transparent, or background = a colour). It only saves the file: set_picture still needs your person to ask, or a private prompt.',
      _obj({'background': S})),
 ]
-ALLOWED = {'game_trophies': set(VOICE_KEYS), **{n: {'clara'} for n in ('job_raise', 'job_list', 'job_status', 'job_comment', 'job_remind')}, 'voice_reply': {'clara'}, 'screen_face': {'clara'}, 'lights_list': LIGHT_PERSONAS, 'lights_set': LIGHT_PERSONAS, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON), **{'character_' + n: set(character.PERSONAS) for n in ('look', 'wear', 'new', 'keep', 'picture')}}
+ALLOWED = {'game_trophies': set(VOICE_KEYS), **{n: {'clara'} for n in ('job_raise', 'job_list', 'job_status', 'job_comment', 'job_remind')}, 'voice_reply': {'clara'}, 'screen_face': {'clara'}, 'lights_list': LIGHT_PERSONAS, 'lights_set': LIGHT_PERSONAS, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON), **{'character_' + n: set(character.PERSONAS) for n in ('look', 'wear', 'new', 'keep', 'picture', 'shop', 'remove')}}
 
 
 class ExtraTools:
@@ -641,7 +645,7 @@ class ExtraTools:
         def run():
             if not self.app.is_live(key):
                 return '[dry] nothing saved', False
-            part = {k: a.get(k) for k in ('layers', 'parts', 'anchor', 'viseme')}
+            part = {k: a.get(k) for k in ('layers', 'parts', 'anchor', 'viseme', 'seasons')}
             part['pose'] = {'tilt': a.get('tilt'), 'lift': a.get('lift')}
             png, pid = self.app.character.propose(key, str(a.get('slot') or ''), a.get('name'), part)
             return character.image_content(png, 'preview only, not kept yet. id = %s: call character_keep with keep true or false.' % pid), False
@@ -653,7 +657,31 @@ class ExtraTools:
                 return 'keep is true or false', True
             if not self.app.is_live(key):
                 return '[dry] nothing saved', False
-            return self.app.character.decide(key, str(a.get('id') or ''), a['keep']), False
+            pid = str(a.get('id') or '')
+            part = self.app.character.pending_part(key, pid)
+            if a['keep'] and part and part[0] in character.WARDROBE_SLOTS and self.app.shop_full(key):
+                return 'you have your two new things for this shopping trip: drop this one', True
+            said = self.app.character.decide(key, pid, a['keep'])
+            return said + (self.app.shop_kept(key, *part) if a['keep'] and part else ''), False
+        return self._character(run)
+
+    def t_character_shop(self, key, a):
+        def run():
+            if not self.app.is_live(key):
+                return '[dry] no shopping', False
+            if not self.app.shop_open(key):
+                why = self.app.shop_blocked(key, quiet=False)
+                if why:
+                    return 'not now: ' + why, True
+                self.app.shop_start(key)
+            return self.app.shop_text(key), False
+        return self._character(run)
+
+    def t_character_remove(self, key, a):
+        def run():
+            if not self.app.is_live(key):
+                return '[dry] nothing removed', False
+            return self.app.character.remove(key, str(a.get('slot') or ''), a.get('name')), False
         return self._character(run)
 
     def t_character_picture(self, key, a):
