@@ -4329,7 +4329,7 @@ def make_handler(app):
                         return self._send(404, {'ok': False, 'why': 'no outfit'})
                     return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
                 if parts[1] == 'moves':
-                    return self._send(200, screen_moves.answer(app))
+                    return self._send(200, json.dumps(screen_moves.answer(app), separators=(',', ':')))   # compact: the screen's buffer is 8 KB
                 if parts[1] == 'face':
                     if screen_face.KEY not in app.stores:
                         return self._send(404, {'ok': False, 'why': 'no picture'})
