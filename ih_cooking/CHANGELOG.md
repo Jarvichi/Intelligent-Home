@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.16.0] - 2026-12-28
+- New optional `broker_url` and `broker_key` options: the shared Discord bot token is asked from the Orchestrator broker first (secret name `discord_bot_token`). The broker token is used only when it matches `discord_token`, or that option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the option is used as before. The log says only `broker`, `option` or `differs`.
+- The add-on now sends its registration (`app/manifest.json`) and status to the Orchestrator every minute when `ingest_url` and `ingest_token` are set.
+- Tested with fakes only; not tested against a live broker.
+
 ## [0.15.0] - 2026-12-26
 - **The Cooking page is open to the family.** Family (non-administrator) users can see the recipes and the week, change the week and the staple switches, and preview and add to the shopping list.
 - Administrators only: starting or stopping cooking, cooking status, adding or editing recipes, saving the usual week, recipe note status and anything else. The add-on refuses these requests itself; the page also hides the buttons. If it cannot tell who is signed in, it treats the user as family.

@@ -171,7 +171,9 @@ class Media:
 
     def play_probe(self, entity):
         self.ensure_clip()
-        before = self._c('GET', '/states/' + entity).get('last_updated')
+        self.why = ''
+        start = self._c('GET', '/states/' + entity)
+        before = start.get('last_updated')
         self._c('POST', '/services/media_player/play_media', {'entity_id': entity, 'media_content_id': self.o()['media_probe_clip'], 'media_content_type': 'music'})
         for _ in range(40):                      # up to 10 s, polled every 0.25 s
             self.sleep(0.25)
@@ -179,6 +181,7 @@ class Media:
             # playing, or the player reacted at all (state changed since before the call): it took the clip
             if d.get('state') == 'playing' or (d.get('last_updated') != before and d.get('state') not in ('unavailable', 'unknown')):
                 return True
+        self.why = 'no reaction within 10 s (state before: %s, after: %s)' % (start.get('state'), d.get('state'))
         return False
 
     def reload_entry(self, entity):

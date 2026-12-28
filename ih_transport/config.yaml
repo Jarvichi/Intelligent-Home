@@ -1,5 +1,5 @@
 name: "Intelligent Home - Transport"
-version: "0.17.1"
+version: "0.18.0"
 slug: ih_transport
 image: "ghcr.io/jarvichi/{arch}-ih_transport"
 description: "Buses, trains, cars and selected flight information in one place."
@@ -33,6 +33,8 @@ options:
   data_token: ""
   map_enabled: true
   map_tile_url: ""
+  broker_url: ""
+  broker_key: ""
 schema:
   api_token: password
   api_admin_token: password?
@@ -48,3 +50,5 @@ schema:
   data_token: password?
   map_enabled: bool?
   map_tile_url: str?
+  broker_url: str?
+  broker_key: password?

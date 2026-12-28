@@ -11,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urlparse
 
+import brokerlookup
 import bus
 import busplan
 import buswindows
@@ -316,7 +317,10 @@ def main():
         opts=json.loads((root/'options.json').read_text())
         if not isinstance(opts,dict): opts={}
     except (OSError,ValueError): opts={}
+    link=brokerlookup.Lookup(opts,lambda line: print(line,flush=True))
+    link.refresh()   # updates opts in place before anything is built: broker first, own options as fallback
     svc=Services(root,opts)
+    if link.configured: threading.Thread(target=link.follow,daemon=True,name='broker').start()
     threading.Thread(target=svc.windows_sync,daemon=True,name='bus-windows').start()
     threading.Thread(target=svc.bus.loop,daemon=True,name='bus').start()
     threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',8865),make_handler(svc,True)).serve_forever,daemon=True).start()

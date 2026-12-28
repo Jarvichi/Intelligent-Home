@@ -10,7 +10,7 @@
   const unavailable = (what) => el('div', 'hs-placeholder', what + ' is not available yet. Nothing is wrong with this page; the data was not found in Home Assistant.');
   const day = (iso) => { const t = Date.parse(iso + 'T12:00:00'); return isNaN(t) ? iso : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
   const fmt = (n, u) => (n === null || n === undefined ? '-' : (Math.round(n * 10) / 10) + (u || ''));
-  let model = null, current = 'status';
+  let model = null, current = 'today';
   const open = new Set();
   const view = $('view');
   // the status pill lives in the top bar (the bar draws itself once; put the pill in after it is defined)
@@ -370,6 +370,56 @@
     wrap.append(c); return wrap;
   }
 
+  /* ---- Household actions: the server has the fixed list; the page only sends a name ---- */
+  let asking = null;   // the action waiting for "Yes" (kept across the refresh)
+  async function act(name, extra) {
+    let out = null;
+    try {
+      const r = await fetch(base + 'api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: name }, extra || {})) });
+      out = await r.json();
+    } catch (e) { out = null; }
+    if (window.IHToast) window.IHToast.show(out && out.ok ? 'Sent to the house' : (out && out.error) || 'That did not work');
+    if (document.activeElement) document.activeElement.blur();
+    refresh(); setTimeout(refresh, 4000);   // the house takes a moment to change
+  }
+  function button(label, onClick) { const b = el('button', 'hs-btn hs-btn-text', label); b.type = 'button'; b.addEventListener('click', onClick); return b; }
+  function actionRow(text, label, onClick) { const row = el('div', 'hs-row'); row.append(el('span', '', text), button(label, onClick)); return row; }
+  function confirmRow(name, text, label, question) {
+    if (asking !== name) return actionRow(text, label, () => { asking = name; drawView(); });
+    const row = el('div', 'hs-row'), yes = button('Yes, ' + label.toLowerCase(), () => { asking = null; drawView(); act(name, { confirm: true }); }), no = button('Cancel', () => { asking = null; drawView(); });
+    row.append(el('span', '', question), yes, no); return row;
+  }
+
+  /* ---- Bedtime ---- */
+  function bedtime(d) {
+    if (!d || !d.available) return unavailable('The bedtime check');
+    const wrap = el('div', 'hs-view');
+    if (d.fire) wrap.append(tagIcon(el('span', 'hs-tag bad', 'Smoke or CO alarm is on')));
+    const check = card('House check');
+    if (!d.checks.length) check.append(el('p', 'hs-muted', 'The check is not available.'));
+    for (const x of d.checks) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (x.ok === null ? 'bad' : x.ok ? 'ok' : 'warn'), x.text))); check.append(row); }
+    wrap.append(check);
+    const k = d.controls, c = card('Controls');
+    if (k.lock_up.available) c.append(confirmRow('lock_up', 'Downstairs and doors', 'Lights off and lock up', 'Turn off the downstairs and outside lights, the snug plug and TVs, pause downstairs music, and lock the kitchen and utility doors (only if they are shut)?'));
+    if (k.alarm.available) c.append(confirmRow('alarm_night', 'Alarm: ' + k.alarm.state.replace(/_/g, ' '), 'Set alarm night', 'Arm the alarm in Partial protection?'));
+    if (k.wake_time.available) {
+      const row = el('div', 'hs-row'), input = el('input'); input.type = 'time'; input.value = k.wake_time.time; input.setAttribute('aria-label', 'Wake-up time');
+      row.append(el('span', '', 'Wake-up time'), input, button('Save', () => { if (input.value) act('wake_time', { value: input.value.slice(0, 5) }); })); c.append(row);
+    }
+    if (k.wake_on.available) c.append(actionRow('Wake-up light is ' + (k.wake_on.on ? 'on' : 'off'), k.wake_on.on ? 'Turn off' : 'Turn on', () => act(k.wake_on.on ? 'wake_off' : 'wake_on')));
+    if (k.pause_ads.available) c.append(actionRow(k.pause_ads.paused ? 'Ad blocking is paused' : 'Ad blocking is on', k.pause_ads.paused ? 'Resume' : 'Pause ads 10 min', () => act('pause_ads')));
+    if (k.halloween.available) c.append(actionRow('Halloween mode is ' + (k.halloween.on ? 'on' : 'off'), k.halloween.on ? 'Turn off' : 'Turn on', () => act(k.halloween.on ? 'halloween_off' : 'halloween_on')));
+    wrap.append(c);
+    return wrap;
+  }
+
+  function awayCard(list) {
+    const c = card('Motion while you were out');
+    for (const x of list) { const row = el('div', 'hs-row'), t = x.when.split(' '); row.append(el('span', '', x.room), tagIcon(el('span', 'hs-tag warn', day(new Date().getFullYear() + '-' + t[0]) + ' ' + (t[1] || '')))); c.append(row); }
+    c.append(button('Dismiss', () => act('dismiss_motion')));
+    return c;
+  }
+
   /* ---- Security ---- */
   const RECENT = { active: ['Now', 'warn'], recent: ['Recent', 'warn'], fading: ['Earlier', ''], idle: ['Quiet', 'ok'] };
   function activity(a, wrap) {
@@ -394,9 +444,10 @@
     const wrap = el('div', 'hs-view');
     const list = (title, items, good) => { if (!items.length) return; const c = card(title);
       for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable'))); c.append(row); } wrap.append(c); };
+    if ((d.away || []).length) wrap.append(awayCard(d.away));
     list('Alarm', d.alarms); list('Locks', d.locks); list('Doors and windows', d.contacts);
     if (a) activity(a, wrap);
-    wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors). Read-only.')); return wrap;
+    wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors).')); return wrap;
   }
 
   /* ---- Energy (named Octopus sources, see ENERGY_GROUPS in house.py) ---- */
@@ -486,9 +537,45 @@
     return wrap;
   }
 
-  // Today: one to-do list; a tap on a row shows its detail (kept open across the refresh)
+  // Today: date, weather, birthdays, lights on and links, around one to-do list
+  const WEATHER = { 'clear-night': ['\u{1F319}', 'Clear'], cloudy: ['\u2601\uFE0F', 'Cloudy'], fog: ['\u{1F32B}\uFE0F', 'Fog'], hail: ['\u{1F328}\uFE0F', 'Hail'], lightning: ['\u{1F329}\uFE0F', 'Lightning'],
+    'lightning-rainy': ['\u26C8\uFE0F', 'Thunder and rain'], partlycloudy: ['\u26C5', 'Partly cloudy'], pouring: ['\u{1F327}\uFE0F', 'Pouring'], rainy: ['\u{1F327}\uFE0F', 'Rain'], snowy: ['\u2744\uFE0F', 'Snow'],
+    'snowy-rainy': ['\u{1F328}\uFE0F', 'Sleet'], sunny: ['\u2600\uFE0F', 'Sunny'], windy: ['\u{1F32C}\uFE0F', 'Windy'], 'windy-variant': ['\u{1F32C}\uFE0F', 'Windy'], exceptional: ['\u26A0\uFE0F', 'Severe'] };
+  const sky = (c) => WEATHER[c] || ['', String(c || '')];
+  const degrees = (n) => (n === null || n === undefined ? '-' : Math.round(n) + '\u00b0');
+  const plainRow = (left, right) => { const r = el('div', 'hs-row'); r.append(el('span', '', left), el('span', 'hs-muted', right)); return r; };
+  const topLink = (cls, href, text) => { const a = el('a', cls, text); a.href = href; a.target = '_top'; return a; };
+  function weatherCard(w) {
+    const c = card('Weather');
+    if (!w.available) { c.append(el('p', 'hs-sub', 'Not available.')); return c; }
+    if (w.now) c.append(el('span', 'hs-big', sky(w.now.condition)[0] + ' ' + degrees(w.now.temp)), el('span', 'hs-muted', sky(w.now.condition)[1]));
+    if (w.hours.length) { const g = el('div', 'td-hours'); for (const h of w.hours) { const b = el('div'); b.title = sky(h.condition)[1]; b.append(el('span', 'hs-muted', h.time), el('span', '', sky(h.condition)[0]), el('b', '', degrees(h.temp))); g.append(b); } c.append(g); }
+    for (const x of w.days) c.append(plainRow(x.day + ' ' + sky(x.condition)[0] + ' ' + sky(x.condition)[1], degrees(x.high) + ' / ' + degrees(x.low)));
+    return c;
+  }
+  function birthdayCard(b) {
+    const c = card('Birthdays');
+    if (!b.available) c.append(el('p', 'hs-sub', 'Birthdays are not available.'));
+    else if (!b.rows.length) c.append(el('p', 'hs-sub', 'None in the next two weeks.'));
+    else for (const r of b.rows) c.append(plainRow(r.name + (r.age === null ? '' : ' (' + r.age + ')'), r.days === 0 ? 'Today' : r.days === 1 ? 'Tomorrow' : r.date + ', in ' + r.days + ' days'));
+    return c;
+  }
+  function lightsCard(l) {
+    const c = card('Lights on', l.available ? (l.total ? 'Tap a floor to open it.' : 'All off.') : 'Not available.');
+    if (l.available) for (const f of l.floors) { const a = topLink('hs-row td-link', f.href, ''); a.append(el('span', '', f.floor), el('b', f.on ? '' : 'hs-muted', f.on)); c.append(a); }
+    return c;
+  }
   function today(d) {
-    if (!d || !d.available) return unavailable('The to-do list');
+    const g = d && d.glance;
+    if (!g) return unavailable('Today');
+    const wrap = el('div', 'hs-view'), head = card(g.date, g.festive), grid = el('div', 'hs-grid');
+    grid.append(weatherCard(g.weather), birthdayCard(g.birthdays), lightsCard(g.lights));
+    wrap.append(head, todoCard(d), grid);
+    if (g.links.length) { const c = card('More'); for (const l of g.links) c.append(topLink('hs-row td-link', l.href, l.title)); wrap.append(c); }
+    return wrap;
+  }
+  function todoCard(d) {
+    if (!d.available) return unavailable('The to-do list');
     const c = card('To do', d.rows.length ? 'Tap a row for its detail.' : 'Nothing to do.');
     for (const r of d.rows) {
       const key = 'today:' + r.kind + ':' + r.title, box = el('details'), head = el('summary'), tag = el('span', r.urgent ? 'hs-tag warn' : 'hs-tag', r.urgent ? 'Now' : 'To do');
@@ -503,7 +590,7 @@
     return c;
   }
 
-  const RENDER = { today, floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
+  const RENDER = { today, bedtime, floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
 
   function drawTabs() {
     const nav = $('tabs'); nav.replaceChildren();
@@ -530,7 +617,8 @@
     // do not rebuild the battery page under a finger (open filters / pressed stepper); everything else refreshes quietly
     const busy = current === 'batteries' && view.contains(document.activeElement) && document.activeElement !== document.body;
     // the editor holds unsaved work: never rebuild it from the timer (that was the "page refreshes by itself" bug)
-    if (first || (!busy && current !== 'editor')) drawView();
+    const typing = current === 'bedtime' && view.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';   // do not reset a half-picked wake-up time
+    if (first || (!busy && !typing && current !== 'editor')) drawView();
   }
   refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 })();

@@ -89,6 +89,22 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `todo_sync` | No | Create the research tasks. Default: `true`. |
 | `tasks_api_url` | For game research | IH Tasks worker API address, including port. |
 | `tasks_api_token` | For game research | IH Tasks worker token. Without both options, new games remain queued and are retried. One task per game; HIGH if played in the last 30 days, else LOW. |
+| `broker_url`, `broker_key` | No | Orchestrator broker address and this add-on's module key. Empty (default) = broker not used. See "Broker". |
+
+## Broker
+
+With `broker_url` (Orchestrator address) and `broker_key` (this add-on's module key) set, the add-on asks the Orchestrator broker first for these shared values, at start and every minute. The Orchestrator must hold this add-on's registration (`app/manifest.json`), list each name in `broker_secrets` (source below) and allow `ih_games`. Both options empty (default) = broker not used.
+
+| Option | Broker secret name | Source | Address option |
+|---|---|---|---|
+| `assistant_token` | `ih_assistant_token` | `ih_assistant.api_token` | `assistant_url` |
+| `ai_layer_art_token` | `games_art_token` | `ih_ai_layer.games_art_token` | `ai_layer_url` |
+| `tasks_api_token` | `ih_tasks_api_token` | `ih_tasks.api_token` | `tasks_api_url` |
+
+- A broker token is used only when it equals the option, or the option is empty. If it differs the option stays and the log says `differs`.
+- An address is taken from the broker only when the address option is empty and the token is the broker's. A filled address option is never replaced. `ai_layer_url` has a filled default, so it stays unless you empty it.
+- With the broker on, an empty `assistant_url` is filled from the broker, so game messages then go to the Assistant and not to the outbox.
+- Broker off, not answering or not allowed: the options are used, as before. No value is ever logged.
 
 ## Troubleshooting
 

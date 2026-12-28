@@ -6,6 +6,7 @@ The first open imports the old files once and moves them to <data>/trash (purged
 If ih.db cannot be used (damaged, or written by a newer version), <data>/degraded/ih.db takes over so messages keep flowing: channels
 start at the newest message, and channel admin and approvals are off (their real state is in the database that cannot be read).
 An old file that cannot be imported is left in place; if it holds created channels or approvals, that feature stays off too."""
+import logfail
 import json, os, sqlite3, threading, time
 
 import bus_client as B
@@ -82,7 +83,7 @@ class MapTable:
                 self.cache = new
                 return True
             except (sqlite3.Error, db.DBError, OSError) as e:
-                self.log('database write of %s failed (%s)' % (self.name, type(e).__name__))
+                logfail.report(self.log, 'database write of %s' % self.name, e)
                 return False
 
 
@@ -139,7 +140,7 @@ class Store:
             return db.open_db(os.path.join(self.data, db.DB_FILE_NAME), MIGRATIONS, snapshot_dir=self.backup)
         except (db.DBError, OSError) as e:
             self.degraded, self.error = True, type(e).__name__
-            self.log('database unavailable (%s): %s. Using degraded/; channel admin and approvals are off.' % (type(e).__name__, e))
+            logfail.report(self.log, 'database open (using degraded/; channel admin and approvals are off)', e)
             return db.open_db(os.path.join(self.data, FOLDER_DEGRADED, db.DB_FILE_NAME), MIGRATIONS, accept_fresh=True)
 
     def table(self, name):
@@ -179,7 +180,7 @@ class Store:
 
     def _import_failed(self, name, e):
         self.import_errors.append(name)
-        self.log('import of %s failed, file left in place: %s' % (name, type(e).__name__))
+        logfail.report(self.log, 'import of %s (file left in place)' % name, e)
 
     def _import_legacy(self):
         def objects(value):
@@ -272,7 +273,7 @@ class Store:
             self.log('snapshot %s: restore check %s' % (self.last_snapshot, self.last_check.upper()))
         except (db.DBError, OSError) as e:
             self.last_check = 'failed'
-            self.log('snapshot failed: %s' % type(e).__name__)
+            logfail.report(self.log, 'snapshot', e)
 
     def has_snapshot(self):
         try:
