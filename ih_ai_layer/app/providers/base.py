@@ -7,7 +7,10 @@ import aistore
 import json, os, re, threading, time, urllib.request
 
 CAPS_QA = ['general_qa', 'summarize']
-MAX_IN = 8000
+# Longest prompt sent to a provider, in characters. A longer one is refused (error `too_long`), never cut: the end of a prompt usually holds the
+# question. 8000 cut planning prompts of 10,000 to 14,000 characters without any sign. Services with a smaller limit of their own answer with an error.
+MAX_IN = 64000
+MAX_ANSWER_DEFAULT, MAX_ANSWER_LIMIT = 12000, 20000   # setting max_chars: default and highest value
 SYSTEM = {'general_qa': 'You are a general assistant. Answer the question clearly and briefly in plain text. You know nothing about the asker, their home or their location; do not ask for personal details. If the question needs current information (prices, dates, news) that you cannot verify, say so instead of guessing. Never invent links.',
           'summarize': 'You are a general assistant. Summarize the text you are given clearly and briefly in plain text. Do not add facts that are not in the text.',
           'vision': 'You look at one picture and answer the question about it clearly and briefly in plain text. Describe only what is visible. Do not guess names or identify people.'}
@@ -113,7 +116,7 @@ class Provider:
              'daily_cap': num('daily_cap', cls.DEFAULT_DAILY_CAP, 0, cls.MAX_DAILY_CAP), 'timeout_s': num('timeout_s', 30, 5, 120),
              'log_payloads': _flag(s.get('log_payloads', False)),
              'shadow': sh if isinstance(sh, bool) else str(sh).lower() not in ('false', '0', 'no'),
-             'max_chars': num('max_chars', 4000, 100, 8000),
+             'max_chars': num('max_chars', MAX_ANSWER_DEFAULT, 100, MAX_ANSWER_LIMIT),
              # 0.4.5: output token budget. 1024 was too small for thinking models (gemini-3.5-flash cut answers off mid-sentence,
              # openrouter/free returned empty answers): they spend part of the budget on reasoning before the reply.
              'max_tokens': num('max_tokens', 4096, 256, 16384)}
@@ -255,6 +258,8 @@ class Provider:
         ce = self.config_error()
         if ce:
             return res(False, ce, why='not_configured')
+        if len(text) > MAX_IN:
+            return res(False, 'The text is too long (%d characters, the limit is %d). Nothing was sent.' % (len(text), MAX_IN), why='too_long', error='too_long')
         pre = self.before_call(cap, text, obj, res)
         if pre is not None:
             return pre
@@ -270,14 +275,17 @@ class Provider:
             self._count()
         to = self.opts['timeout_s'] if not timeout else max(1, min(self.opts['timeout_s'], timeout))
         try:
-            answer = self.generate(cap, scrub(text[:MAX_IN]), to, **({'image': obj['image']} if cap == 'vision' else {}))
+            answer = self.generate(cap, scrub(text), to, **({'image': obj['image']} if cap == 'vision' else {}))
         except Exception as e:
             self.log('%s failed: %s' % (self.NAME, type(e).__name__))      # type only: never the message
             return res(False, '%s did not answer.' % self.LABEL, why='upstream_error')
         self.live_calls += 1
         if not answer:
             return res(False, '%s returned no text.' % self.LABEL, why='empty')
-        return res(True, answer[:self.opts['max_chars']], cached=False)
+        if len(answer) > self.opts['max_chars']:
+            self.log('%s answer cut from %d to %d characters (setting max_chars)' % (self.NAME, len(answer), self.opts['max_chars']))
+            return res(True, answer[:self.opts['max_chars']], cached=False, cut=True, why='answer_cut')
+        return res(True, answer, cached=False)
 
     def before_call(self, cap, text, obj, res):
         """Hook before shadow/caps (SerpApi: cache). Return a result dict to stop, None to go on."""

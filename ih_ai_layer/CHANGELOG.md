@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.0] - 2026-12-28
+
+- Longer prompts and answers, and nothing is cut without saying so (task #512). Planning prompts are 10,000 to 14,000 characters; the layer cut them to 8,000 with no error, so the question at the end was lost.
+- Prompt limit 8,000 -> 64,000 characters. A longer prompt is now refused: `POST /request` and `/ask_many` answer 413 `{"error": "too_long", "max_chars": 64000}` and nothing is sent.
+- Request body limit 16 KB -> 512 KB (`/ask_many`, `/feedback`, `/register`, `/image`; `/request` and `/jobs/ingest` were already larger).
+- Answer limit (provider setting `max_chars`): default 4,000 -> 12,000, highest 8,000 -> 20,000. A cut answer is logged and marked `answer_cut: true`. A `max_chars` already written in your provider settings still wins: change or remove it to get longer answers.
+- A service can have a smaller limit of its own (for example a free plan's tokens per minute). It then answers with an error and the next provider is tried.
+
 ## [0.19.0] - 2026-12-26
 - New optional `broker_url` and `broker_key`: ask the Orchestrator broker for the Data hub token and address first (secret name `ai_layer_data_token`). The broker value is used only when it matches your option, or your option is empty; otherwise your option stays. The log says `broker`, `option` or `differs`, never a value. Empty broker options = no change. (task #624)
 
