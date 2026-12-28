@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.18.0] - 2026-12-28
 - New optional `broker_url` and `broker_key` (broker migration 5/5): ask the Orchestrator broker first for the Bus Open Data key and the AI Layer token. A broker value is used only when it equals the option or the option is empty; if it differs the option stays. The AI Layer address is taken from the broker only when `ai_layer_url` is empty. The log says `broker`, `option` or `differs`, never a value. With both new options empty nothing changes.
 

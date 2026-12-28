@@ -4,7 +4,9 @@ import json as _json
 import re
 from datetime import date, datetime, timezone
 
+import appliances
 import energy
+import glance
 import household
 import today as today_list
 
@@ -45,6 +47,31 @@ def _state_ok(st):
 # ---------------------------------------------------------------- heating
 # The car's climate control is not house heating (owner decision, 11 Dec): always skipped, whatever the exclude option says.
 CAR_CLIMATE_WORDS = ('volkswagen', 'troc', 't_roc', 'climate_control')
+
+
+def race_payload(by_id):
+    """The warm-up race from sensor.heating_race (attribute `race`): minutes from boiler on until each room reached its target.
+    None when the sensor is missing. `rooms` is empty until a room has finished warming up."""
+    st = by_id.get('sensor.heating_race')
+    if not _state_ok(st):
+        return None
+    r = _attrs(st).get('race')
+    r = r if isinstance(r, dict) else {}
+    last = r.get('last') if isinstance(r.get('last'), dict) else {}
+    avg = r.get('avg') if isinstance(r.get('avg'), dict) else {}
+    rooms = []
+    for row in (last.get('rooms') if isinstance(last.get('rooms'), list) else [])[:20]:
+        if not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str):
+            continue
+        name, mins = row[0], _num(row[1])
+        result = 'done' if mins is not None and mins >= 0 else row[1] if row[1] in ('open', 'warm') else None
+        if not result:
+            continue
+        usual = avg.get(name)
+        # an average of one run says nothing, so it is only kept from two runs up
+        usual = _num(usual[0]) if isinstance(usual, list) and len(usual) == 2 and (_num(usual[1]) or 0) > 1 else None
+        rooms.append({'name': name[:40], 'result': result, 'minutes': mins if result == 'done' else None, 'usual': usual})
+    return {'day': str(last.get('day') or '')[:10], 'start': str(last.get('start') or '')[:5], 'days': _num(r.get('days')), 'rooms': rooms}
 
 
 def heating_payload(by_id, exclude=()):
@@ -97,7 +124,7 @@ def heating_payload(by_id, exclude=()):
     coldest = min(temps, key=lambda r: r['current']) if temps else None
     return {'available': bool(rooms), 'rooms': rooms, 'mould': mould,
             'frozen_count': len([r for r in rooms if r['frozen']]),
-            'insights': bool(warm or frozen_st or mould_st),
+            'insights': bool(warm or frozen_st or mould_st), 'race': race_payload(by_id),
             'summary': {'rooms': len(rooms), 'heating': len([r for r in live if r['heating']]),
                         'cold': len([r for r in live if r['status'] == 'cold']),
                         'coldest': {'name': coldest['name'], 'temp': coldest['current']} if coldest else None}}
@@ -341,6 +368,86 @@ def security_payload(by_id):
             'summary': {'unlocked': len(unlocked), 'open': len(open_c), 'locks': len(locks), 'contacts': len(contacts)}}
 
 
+# ---------------------------------------------------------------- activity (shown on the Security tab, read only)
+# Rooms come from sensor.motion_recency_<room> (active/recent/fading/idle) and sensor.activity_<room>[_<extra>] (motion starts in the last 3 hours).
+RECENCY = ('active', 'recent', 'fading', 'idle')
+APPLIANCE_DOORS = ('fridge', 'freezer', 'oven', 'dishwasher', 'washer', 'washing', 'dryer', 'bsh_', 'doorstate')
+
+
+def _activity_room(key, plan):
+    """Plan room for a sensor's room word, or None. A short word ('top_floor') also matches the only plan room that starts with it."""
+    hit = _room_key(key, plan)
+    if hit:
+        return hit
+    near = [k for k in ((plan or {}).get('rooms') or {}) if k.startswith(key + '_')]
+    return near[0] if len(near) == 1 else None
+
+
+def activity_payload(by_id, areas=None, plan=None):
+    """Per-room motion (3 hour count, how recent, detector on now, doors), grouped by the floor-plan floor. Rooms not on the plan go under 'Other'."""
+    areas = areas or {}
+    recency, counts = 'sensor.motion_recency_', 'sensor.activity_'
+    keys = {e[len(recency):] for e in by_id if e.startswith(recency)}
+    found = {}   # room word -> count sensors
+    for eid in sorted(by_id):
+        if not eid.startswith(counts):
+            continue
+        tail = eid[len(counts):]
+        # activity_<room>_<extra> (a second sensor) counts towards <room>
+        key = tail if tail in keys else next((k for k in sorted(keys, key=len, reverse=True) if tail.startswith(k + '_')), tail)
+        # without a recency sensor, only a motion counter (history_stats has no device class or unit) is a room
+        if key not in keys and (_attrs(by_id[eid]).get('unit_of_measurement') or _num(by_id[eid].get('state')) is None):
+            continue
+        found.setdefault(key, []).append(eid)
+    rooms = {}
+    for key in sorted(keys | set(found)):
+        values = [_num(by_id[e].get('state')) for e in found.get(key, [])]
+        values = [v for v in values if v is not None and v >= 0]
+        seen = str((by_id.get(recency + key) or {}).get('state'))
+        plan_key = _activity_room(key, plan)
+        name = ((((plan or {}).get('rooms') or {}).get(plan_key) or {}).get('name')) or key.replace('_', ' ').title()
+        rooms[plan_key or key] = {'name': str(name)[:40], 'count': int(sum(values)) if values else None,
+                                  'recency': seen if seen in RECENCY else None, 'now': False, 'doors': [], 'plan_key': plan_key}
+    for eid in sorted(by_id):
+        st = by_id[eid]
+        a = _attrs(st)
+        cls = a.get('device_class')
+        if not eid.startswith('binary_sensor.') or cls not in ('motion', 'occupancy', 'door'):
+            continue
+        k = _entity_room(eid, plan) or _room_key(areas.get(eid), plan)
+        room = rooms.get(k) if k else None
+        if cls != 'door':
+            if room and st.get('state') == 'on':
+                room['now'] = True
+            continue
+        name = str(a.get('friendly_name') or eid.split('.', 1)[1].replace('_', ' ')).strip()[:50]
+        if not k or not _state_ok(st) or _is_car(name) or any(w in eid.lower() for w in APPLIANCE_DOORS):
+            continue
+        if not room:
+            label = ((plan or {}).get('rooms') or {}).get(k, {}).get('name') or k.replace('_', ' ').title()
+            room = rooms[k] = {'name': str(label)[:40], 'count': None, 'recency': None, 'now': False, 'doors': [], 'plan_key': k, 'door_only': True}
+        same = next((d for d in room['doors'] if d['name'] == name), None)   # two integrations can report one door under one name
+        if same:
+            same['open'] = same['open'] or st.get('state') == 'on'
+        else:
+            room['doors'].append({'name': name, 'open': st.get('state') == 'on'})
+    floors, placed = [], set()
+    order = lambda r: (r.get('door_only', False), -(r['count'] or 0), r['name'].lower())
+    clean = lambda rs: [{k: r[k] for k in ('name', 'count', 'recency', 'now', 'doors')} for r in sorted(rs, key=order)]
+    for f in (plan or {}).get('floors') or []:
+        on_floor = set(re.findall(r'data-room=["\']([^"\']+)', f.get('svg') or '')) - placed
+        here = [r for r in rooms.values() if r['plan_key'] in on_floor]
+        placed |= on_floor
+        if here:
+            floors.append({'title': str(f.get('title') or '')[:40], 'rooms': clean(here)})
+    other = [r for r in rooms.values() if r['plan_key'] not in placed]
+    if other:
+        floors.append({'title': 'Other', 'rooms': clean(other)})
+    motion = [r for r in rooms.values() if not r.get('door_only')]
+    return {'available': bool(motion), 'floors': floors if motion else [], 'total': sum(r['count'] or 0 for r in motion),
+            'now': [r['name'] for r in motion if r['now'] or r['recency'] == 'active']}
+
+
 # ---------------------------------------------------------------- energy: named sources (the Octopus Energy integration, the same ones the HA Energy dashboard uses)
 # Each row: (label, kind, name suffix, format). The meter / MPAN part of the entity id is found at run time, so no meter ids are stored here.
 ENERGY_GROUPS = [
@@ -373,7 +480,8 @@ def energy_payload(by_id, history=None, moment=None):
     groups = [g for g in groups if any(r['value'] is not None for r in g['rows'])]
     now = next((r for g in groups for r in g['rows'] if r['name'] == 'Using now' and r['value'] is not None), None)
     more = energy.extras(by_id, history, moment)
-    return dict(more, available=bool(groups or more['prices']['slots'] or more['graphs']), groups=groups,
+    machines = appliances.payload(by_id, moment)
+    return dict(more, appliances=machines, available=bool(groups or more['prices']['slots'] or more['graphs'] or machines['cards']), groups=groups,
                 power=[{'name': 'Using now', 'value': now['value'], 'unit': 'W'}] if now else [])
 
 
@@ -391,7 +499,7 @@ def _b_batteries(c):
 
 
 def _b_security(c):
-    return security_payload(c['by_id'])
+    return dict(security_payload(c['by_id']), activity=activity_payload(c['by_id'], (c.get('reg') or {}).get('areas'), c.get('plan')))
 
 
 def _b_energy(c):
@@ -714,13 +822,15 @@ def _b_bedtime(c):
 
 
 def _b_today(c):
-    return today_list.build(c['by_id'], c.get('now'), c.get('reg'))
+    out = today_list.build(c['by_id'], c.get('now'), c.get('reg'))
+    out['glance'] = glance.build(c['by_id'], c.get('now'), c.get('reg'), c.get('birthdays'))
+    return out
 
 
 # Status must stay last in build order because it reads the others; it is shown first.
 TABS = [
+    {'slug': 'today', 'title': 'Today', 'icon': 'mdi:calendar-today', 'build': _b_today},
     {'slug': 'status', 'title': 'Status', 'icon': 'mdi:view-dashboard', 'build': _b_status, 'last': True},
-    {'slug': 'today', 'title': 'Today', 'icon': 'mdi:format-list-checks', 'build': _b_today},
     {'slug': 'bedtime', 'title': 'Bedtime', 'icon': 'mdi:weather-night', 'build': _b_bedtime},
     {'slug': 'floor', 'title': 'Floor plan', 'icon': 'mdi:floor-plan', 'build': _b_floor, 'last': True},
     {'slug': 'heating', 'title': 'Heating', 'icon': 'mdi:radiator', 'build': _b_heating},
@@ -733,10 +843,10 @@ TABS = [
 ]
 
 
-def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None, history=None):
+def build_all(by_id, where_raw, today, exclude=(), tabs=None, zha=None, now=None, reg=None, plan=None, history=None, birthdays=None):
     """Run every registered builder. A builder that raises gives {'available': False} for that tab only."""
     tabs = TABS if tabs is None else tabs
-    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'history': history, 'done': {}}
+    ctx = {'by_id': by_id, 'where_raw': where_raw, 'today': today, 'exclude': exclude, 'zha': zha, 'now': now, 'reg': reg, 'plan': plan, 'history': history, 'birthdays': birthdays, 'done': {}}
     for t in sorted(tabs, key=lambda t: bool(t.get('last'))):
         try:
             ctx['done'][t['slug']] = t['build'](ctx)

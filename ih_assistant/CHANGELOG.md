@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.88.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the "Check" button in the status card. No other change.
+
 ## [0.88.0] - 2026-12-28
 - New optional `broker_url` and `broker_key` (broker migration 5/5): ask the Orchestrator broker first for the shared tokens of the AI Layer, Brain, inbox, Tasks, Speaker, News, Where and Email add-ons and for the GIPHY key. A broker value is used only when it equals the option or the option is empty; if it differs the option stays. An address is taken from the broker only when the address option is empty. The log says `broker`, `option` or `differs`, never a value. With both new options empty nothing changes.
 

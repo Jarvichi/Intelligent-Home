@@ -10,11 +10,11 @@
   const unavailable = (what) => el('div', 'hs-placeholder', what + ' is not available yet. Nothing is wrong with this page; the data was not found in Home Assistant.');
   const day = (iso) => { const t = Date.parse(iso + 'T12:00:00'); return isNaN(t) ? iso : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
   const fmt = (n, u) => (n === null || n === undefined ? '-' : (Math.round(n * 10) / 10) + (u || ''));
-  let model = null, current = 'status';
+  let model = null, current = 'today';
   const open = new Set();
   const view = $('view');
   // the status pill lives in the top bar (the bar draws itself once; put the pill in after it is defined)
-  customElements.whenDefined('ih-nav').then(() => { const nav = document.querySelector('ih-nav'), pl = $('pill'); if (nav && pl) nav.append(pl); });
+  customElements.whenDefined('ih-nav').then(() => { const nav = document.querySelector('ih-nav'), pl = $('pill'), menu = document.querySelector('ih-tools-menu'); if (nav && pl) nav.append(pl); if (nav && menu) nav.append(menu); });
   { const pl = $('pill'), go = () => { if (model) select('status'); window.scrollTo(0, 0); };   // tap the pill: the Status tab lists what needs checking
     pl.setAttribute('role', 'button'); pl.tabIndex = 0; pl.setAttribute('aria-label', 'Show what needs checking'); pl.addEventListener('click', go); pl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); }
 
@@ -46,6 +46,22 @@
 
   /* ---- Heating ---- */
   const STATUS_TAG = { heating: ['Heating', 'warn'], cold: ['Below target', ''], check: ['Check valve', 'bad'], unavailable: ['Unavailable', 'bad'], off: ['Off', ''], ok: ['At target', 'ok'] };
+  function raceCard(r) {
+    const c = card('Warm-up race');
+    if (!r.rooms.length) { c.append(el('p', 'hs-sub', 'No warm-up yet: the race shows once the boiler has run and a room has reached its target.')); return c; }
+    c.append(el('p', 'hs-sub', 'Boiler on ' + r.day + ' ' + r.start + ': minutes until each radiator closed (room at target).'));
+    let place = 0;
+    for (const x of r.rooms.filter((x) => x.result !== 'warm')) {
+      const row = el('div', 'hs-row'), done = x.result === 'done';
+      row.append(el('b', '', done ? (++place) + '. ' + x.name : x.name));
+      row.append(done ? el('span', '', Math.round(x.minutes) + ' min' + (x.usual !== null ? ' \u00b7 usual ' + Math.round(x.usual) : '')) : tagIcon(el('span', 'hs-tag warn', 'Still heating')));
+      c.append(row);
+    }
+    const warm = r.rooms.filter((x) => x.result === 'warm').map((x) => x.name);
+    if (warm.length) c.append(el('p', 'hs-muted', 'Already warm: ' + warm.join(', ')));
+    if (r.days) c.append(el('p', 'ih-metadata', 'Usual = average over the last ' + Math.round(r.days) + ' days. Source: sensor.heating_race.'));
+    return c;
+  }
   function heating(d) {
     if (!d.available) return unavailable('Heating');
     const wrap = el('div', 'hs-view');
@@ -60,7 +76,9 @@
       if (r.warmup_min !== null && r.warmup_min !== undefined) c.append(el('span', 'hs-muted', r.warmup_min > 0 ? 'About ' + Math.round(r.warmup_min) + ' min to reach target' : 'Target reached'));
       grid.append(c);
     }
-    wrap.append(grid, el('p', 'ih-metadata', 'Source: climate entities and Room Insights sensors. Read-only.')); return wrap;
+    wrap.append(grid, el('p', 'ih-metadata', 'Source: climate entities and Room Insights sensors. Read-only.'));
+    if (d.race) wrap.append(raceCard(d.race));
+    return wrap;
   }
 
   /* ---- Where ---- */
@@ -421,13 +439,32 @@
   }
 
   /* ---- Security ---- */
+  const RECENT = { active: ['Now', 'warn'], recent: ['Recent', 'warn'], fading: ['Earlier', ''], idle: ['Quiet', 'ok'] };
+  function activity(a, wrap) {
+    const head = card('Activity', a.total + ' motion event' + (a.total === 1 ? '' : 's') + ' in the last 3 hours. ' + (a.now.length ? 'Now: ' + a.now.join(', ') + '.' : 'Quiet right now.'));
+    for (const f of a.floors) {
+      head.append(el('h3', '', f.title));
+      for (const r of f.rooms) {
+        const row = el('div', 'hs-row'), l = el('div'); l.append(el('span', '', r.name));
+        if (r.count !== null) l.append(el('div', 'hs-muted', r.count + ' in 3 hours'));
+        r.doors.forEach((x) => l.append(el('div', 'hs-muted', x.name + ': ' + (x.open ? 'open' : 'closed'))));
+        row.append(l);
+        const t = r.now ? RECENT.active : RECENT[r.recency];
+        if (t) row.append(tagIcon(el('span', 'hs-tag ' + t[1], t[0])));
+        head.append(row);
+      }
+    }
+    wrap.append(head);
+  }
   function security(d) {
-    if (!d.available) return unavailable('Security');
+    const a = d.activity && d.activity.available ? d.activity : null;
+    if (!d.available && !a) return unavailable('Security');
     const wrap = el('div', 'hs-view');
     const list = (title, items, good) => { if (!items.length) return; const c = card(title);
       for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable'))); c.append(row); } wrap.append(c); };
     if ((d.away || []).length) wrap.append(awayCard(d.away));
     list('Alarm', d.alarms); list('Locks', d.locks); list('Doors and windows', d.contacts);
+    if (a) activity(a, wrap);
     wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors).')); return wrap;
   }
 
@@ -435,7 +472,9 @@
   const EF = { w: (v) => Math.round(v) + ' W', kwh: (v) => fmt(v, ' kWh'), gbp: (v) => '\u00A3' + v.toFixed(2), rate: (v) => fmt(v * 100, 'p/kWh') };
   function energy(d) {
     if (!d.available) return unavailable('Energy');
-    const wrap = el('div', 'hs-view');
+    const wrap = el('div', 'hs-view'), ap = d.appliances || { cards: [] };
+    ap.cards.forEach((a) => wrap.append(applianceCard(a)));
+    if (ap.wash && isAdmin()) wrap.append(washCard());
     for (const g of d.groups) {
       const c = card(g.title);
       g.rows.forEach((r) => { const row = el('div', 'hs-row'); row.append(el('span', '', r.name), el('b', '', r.value === null ? '-' : EF[r.fmt](r.value))); c.append(row); });
@@ -445,6 +484,33 @@
     if (d.prices && d.prices.slots.length) wrap.append(pricesCard(d.prices));
     (d.graphs || []).forEach((g) => wrap.append(graphCard(g)));
     return wrap;
+  }
+  function applianceCard(a) {
+    const c = card(a.title);
+    const add = (k, v) => { const row = el('div', 'hs-row'); row.append(el('span', '', k), el('b', '', v)); c.append(row); };
+    const temp = (v) => (v === null ? '-' : v + ' \u00b0C');
+    add('State', a.state || 'Not available');
+    if (a.program) add('Programme', a.program);
+    if (a.progress !== null) add('Progress', a.progress + '%');
+    if (a.left_min !== null) add('Time left', (a.left_min >= 60 ? Math.floor(a.left_min / 60) + ' h ' : '') + (a.left_min % 60) + ' min, ends ' + clock(a.finish));
+    add('Door', a.door || 'Not available');
+    if (a.kind === 'oven') { add('Oven temperature', temp(a.temp)); if (a.target !== null) add('Set to', temp(a.target)); }
+    return c;
+  }
+  function washCard() {
+    const c = card('Overnight wash'), b = el('button', 'hs-btn hs-btn-text', 'Start overnight wash'), msg = el('p', 'hs-muted', '');
+    b.type = 'button'; msg.setAttribute('aria-live', 'polite');
+    b.addEventListener('click', async () => {
+      if (!window.confirm('Start the overnight wash on the dishwasher?')) return;
+      b.disabled = true; msg.textContent = '';
+      try {
+        const r = await fetch(base + 'api/overnight_wash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
+        const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || 'failed');
+        msg.textContent = 'Sent. Check the dishwasher state above.';
+      } catch (e) { msg.textContent = 'Could not start the overnight wash.'; b.disabled = false; }
+    });
+    c.append(b, msg);
+    return c;
   }
   const clock = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const when = (s) => new Date(s.start * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + clock(s.start) + ' to ' + clock(s.end);
@@ -518,9 +584,45 @@
     return wrap;
   }
 
-  // Today: one to-do list; a tap on a row shows its detail (kept open across the refresh)
+  // Today: date, weather, birthdays, lights on and links, around one to-do list
+  const WEATHER = { 'clear-night': ['\u{1F319}', 'Clear'], cloudy: ['\u2601\uFE0F', 'Cloudy'], fog: ['\u{1F32B}\uFE0F', 'Fog'], hail: ['\u{1F328}\uFE0F', 'Hail'], lightning: ['\u{1F329}\uFE0F', 'Lightning'],
+    'lightning-rainy': ['\u26C8\uFE0F', 'Thunder and rain'], partlycloudy: ['\u26C5', 'Partly cloudy'], pouring: ['\u{1F327}\uFE0F', 'Pouring'], rainy: ['\u{1F327}\uFE0F', 'Rain'], snowy: ['\u2744\uFE0F', 'Snow'],
+    'snowy-rainy': ['\u{1F328}\uFE0F', 'Sleet'], sunny: ['\u2600\uFE0F', 'Sunny'], windy: ['\u{1F32C}\uFE0F', 'Windy'], 'windy-variant': ['\u{1F32C}\uFE0F', 'Windy'], exceptional: ['\u26A0\uFE0F', 'Severe'] };
+  const sky = (c) => WEATHER[c] || ['', String(c || '')];
+  const degrees = (n) => (n === null || n === undefined ? '-' : Math.round(n) + '\u00b0');
+  const plainRow = (left, right) => { const r = el('div', 'hs-row'); r.append(el('span', '', left), el('span', 'hs-muted', right)); return r; };
+  const topLink = (cls, href, text) => { const a = el('a', cls, text); a.href = href; a.target = '_top'; return a; };
+  function weatherCard(w) {
+    const c = card('Weather');
+    if (!w.available) { c.append(el('p', 'hs-sub', 'Not available.')); return c; }
+    if (w.now) c.append(el('span', 'hs-big', sky(w.now.condition)[0] + ' ' + degrees(w.now.temp)), el('span', 'hs-muted', sky(w.now.condition)[1]));
+    if (w.hours.length) { const g = el('div', 'td-hours'); for (const h of w.hours) { const b = el('div'); b.title = sky(h.condition)[1]; b.append(el('span', 'hs-muted', h.time), el('span', '', sky(h.condition)[0]), el('b', '', degrees(h.temp))); g.append(b); } c.append(g); }
+    for (const x of w.days) c.append(plainRow(x.day + ' ' + sky(x.condition)[0] + ' ' + sky(x.condition)[1], degrees(x.high) + ' / ' + degrees(x.low)));
+    return c;
+  }
+  function birthdayCard(b) {
+    const c = card('Birthdays');
+    if (!b.available) c.append(el('p', 'hs-sub', 'Birthdays are not available.'));
+    else if (!b.rows.length) c.append(el('p', 'hs-sub', 'None in the next two weeks.'));
+    else for (const r of b.rows) c.append(plainRow(r.name + (r.age === null ? '' : ' (' + r.age + ')'), r.days === 0 ? 'Today' : r.days === 1 ? 'Tomorrow' : r.date + ', in ' + r.days + ' days'));
+    return c;
+  }
+  function lightsCard(l) {
+    const c = card('Lights on', l.available ? (l.total ? 'Tap a floor to open it.' : 'All off.') : 'Not available.');
+    if (l.available) for (const f of l.floors) { const a = topLink('hs-row td-link', f.href, ''); a.append(el('span', '', f.floor), el('b', f.on ? '' : 'hs-muted', f.on)); c.append(a); }
+    return c;
+  }
   function today(d) {
-    if (!d || !d.available) return unavailable('The to-do list');
+    const g = d && d.glance;
+    if (!g) return unavailable('Today');
+    const wrap = el('div', 'hs-view'), head = card(g.date, g.festive), grid = el('div', 'hs-grid');
+    grid.append(weatherCard(g.weather), birthdayCard(g.birthdays), lightsCard(g.lights));
+    wrap.append(head, todoCard(d), grid);
+    if (g.links.length) { const c = card('More'); for (const l of g.links) c.append(topLink('hs-row td-link', l.href, l.title)); wrap.append(c); }
+    return wrap;
+  }
+  function todoCard(d) {
+    if (!d.available) return unavailable('The to-do list');
     const c = card('To do', d.rows.length ? 'Tap a row for its detail.' : 'Nothing to do.');
     for (const r of d.rows) {
       const key = 'today:' + r.kind + ':' + r.title, box = el('details'), head = el('summary'), tag = el('span', r.urgent ? 'hs-tag warn' : 'hs-tag', r.urgent ? 'Now' : 'To do');
@@ -565,5 +667,6 @@
     const typing = current === 'bedtime' && view.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';   // do not reset a half-picked wake-up time
     if (first || (!busy && !typing && current !== 'editor')) drawView();
   }
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') refresh(); });
   refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 })();

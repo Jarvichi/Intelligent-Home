@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.2] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.2.1] - 2026-12-01
 - New logo and icon (purple house with a brain). No code change.
 

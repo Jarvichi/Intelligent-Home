@@ -1,8 +1,8 @@
 name: "Intelligent Home - House"
-version: "0.17.0"
+version: "0.21.1"
 slug: ih_house
 image: "ghcr.io/jarvichi/{arch}-ih_house"
-description: "PROTOTYPE. One page for the house: Status, Today, Bedtime, Heating, Where and Batteries. Reads Home Assistant states and the Where add-on. Any signed-in user can run a fixed list of household controls; battery stock and the floor plan are admin only."
+description: "PROTOTYPE. One page for the house: Status, Today, Bedtime, Heating, Where and Batteries. Reads Home Assistant states and the Where add-on. Any signed-in user can run a fixed list of household controls; spare battery stock, the floor plan and the overnight wash button are admin only."
 arch:
   - aarch64
   - amd64
@@ -30,10 +30,14 @@ options:
   exclude: []
   where_url: "http://32c8114c-ih-where:8862"
   where_token: ""
+  jobs_url: "http://32c8114c-ih-jobs:8792"
+  jobs_token: ""
   kindle_token: ""
 schema:
   exclude:
     - str
   where_url: str?
   where_token: password?
+  jobs_url: str?
+  jobs_token: password?
   kindle_token: password?

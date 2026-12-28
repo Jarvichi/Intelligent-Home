@@ -393,6 +393,7 @@
     }
   }
   if (window.IHNav) IHNav.setTitle('Where');
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') { loadPlan(); load(); } });
   loadPlan();
   load();
   setInterval(load, 30000);

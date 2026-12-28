@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Speaker</title><link rel="stylesheet" href="ih-ui.css"><link rel="stylesheet" href="ui.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Speaker</title><link rel="stylesheet" href="ih-ui.css"><link rel="stylesheet" href="ih-elements.css"><link rel="stylesheet" href="ui.css"></head><body>
 <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Speaker"></ih-nav><ih-app><main>
-<header class="heading"><div><h1>Speaker clips</h1><p>Every message that is spoken is kept here, so the next time it plays at once.</p></div></header>
+<header class="heading"><div><h1>Speaker clips</h1><p>Every message that is spoken is kept here, so the next time it plays at once.</p></div><div class="ihc-heading-end"><ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu></div></header>
 <p id="mode" class="muted" role="status"></p>
 <section class="card" aria-labelledby="new-h"><h2 id="new-h">New message</h2>
 <form id="gen"><div class="grid"><label class="wide">Message<textarea name="text" rows="2" maxlength="600" required></textarea></label>
@@ -14,4 +14,4 @@
 <p id="status" role="status" aria-live="polite"></p>
 <div class="tablewrap"><table><thead><tr><th><button type="button" class="sort" data-k="pinned">Pin</button></th><th><button type="button" class="sort" data-k="text">Message</button></th><th><button type="button" class="sort" data-k="voice">Voice</button></th><th><button type="button" class="sort" data-k="size">Size</button></th><th><button type="button" class="sort" data-k="hits">Used (total)</button></th><th><button type="button" class="sort" data-k="uses_30d">Used (30 days)</button></th><th><button type="button" class="sort" data-k="last_used">Last used</button></th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p id="empty" class="empty" hidden>No clips match.</p></section>
-</main></ih-app><script src="ih-ui.js"></script><script src="ui.js"></script></body></html>
+</main></ih-app><script src="ih-ui.js"></script><script src="ih-elements.js"></script><script src="ui.js"></script></body></html>

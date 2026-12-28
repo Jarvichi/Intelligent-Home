@@ -275,6 +275,8 @@
     const result=await api('bus/import',json('POST',{settings}));message('#import-message','Imported '+result.imported_files+' files and '+result.imported_bus_types+' bus type answers. Configure the BODS key and enable the Transport bus runner in add-on settings.');await busSettings();await busTypes();await refresh();
   }catch(e){message('#import-message',e.message||'Could not import the bus job.');}};
   document.querySelectorAll('#rail-search input').forEach(stationInput);
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action !== 'check') return; refresh(); busTypes();
+    if (active === 'buses') IHBusDashboard.refresh(); if (active === 'cars') { IHCarsDashboard.refresh(); IHVehiclePanel.refresh($('#vehicle-panel')); } });
   showTab(active);refresh();busTypes();busSettings();IHCarSettings.start($('#config-car'),$('#add-car'),()=>IHVehiclePanel.refresh($('#vehicle-panel')));
   setInterval(() => { if (active === 'cars') { IHCarsDashboard.refresh(); IHVehiclePanel.tick(); if (Date.now()-vehiclePollAt >= 30000) {vehiclePollAt=Date.now(); IHVehiclePanel.refresh($('#vehicle-panel'));} } if (active === 'buses') IHBusDashboard.refresh(); if (active === 'flights' && Date.now()-flightPollAt >= 60000) { flightPollAt=Date.now(); loadFlights(); } }, 5000);
 })();

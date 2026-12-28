@@ -6,7 +6,7 @@ from functools import partial
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ui_server
 
-VERSION = "0.2.0"
+VERSION = "0.2.2"
 WYOMING_PORT = 10210
 UI_PORT = 8099
 
