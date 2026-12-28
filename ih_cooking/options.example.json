@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "log_payloads": false,
   "api_token": "",
   "ha_url": "http://supervisor/core",
