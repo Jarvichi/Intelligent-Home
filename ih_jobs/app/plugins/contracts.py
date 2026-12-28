@@ -111,6 +111,11 @@ def send(ctx, who, text, persona_map=None):
         return False
 
 
+def published_keep(settings):
+    """For pluginhost.drop_switched_off: with publish_entity empty, no saved sensor value of this plugin is posted again."""
+    return None if settings.get('publish_entity') else set()
+
+
 def run(ctx):
     s = ctx.settings
     rows_in = ctx.state.load('contracts', default=[])

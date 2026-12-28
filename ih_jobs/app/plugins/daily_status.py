@@ -1,7 +1,7 @@
 """daily_status: the 06:00 Discord morning card (port of the Home Assistant automation daily_status_message; task #633).
 One embed in a channel: weather and what to wear, yesterday's electricity and gas, bins, the car charge, dishwasher, low batteries, family calendar
-today and birthdays in the next 7 days. The weather icon is the embed thumbnail. Birthdays come from the birthdays_feed plugin's sensor attribute `week7`
-('Name|days' per line); calendar events with 'birth' in the title are added when that name is not already listed.
+today and birthdays in the next 7 days. The weather icon is the embed thumbnail. Birthdays come straight from the birthdays_feed data
+(its `folder` setting; no sensor needed); calendar events with 'birth' in the title are added when that name is not already listed.
 Every house value is a setting (JSON in plugins[].settings); an empty entity setting leaves that line out. Defaults, in brackets:
   channel_id ('')  token_option (discord_token)  at (06:00, daily)
   weather_entity (sensor.weather_forecast; attribute `daily`, first item = today)
@@ -10,18 +10,20 @@ Every house value is a setting (JSON in plugins[].settings); an empty entity set
   bins_entity ('': a calendar entity, state attributes start_time and message)
   car_history_entity ('': attribute `last` = {end, why, p, cost})   car_name (the car)
   dishwasher_entity ('': input_boolean, on = needs unloading)   low_batteries_entity ('': a count)
-  calendar_entity ('': family calendar)   birthdays_entity (sensor.upcoming_birthdays)
+  calendar_entity ('': family calendar)
 Dry (default): builds the card, logs it, posts nothing, saves nothing. Live: posts once per day (state last_day).
 SWAP: set it live only after automation.daily_status_message is switched off (never both)."""
 import datetime as dt
 import os
+
+from plugins import birthdays_feed
 
 NAME = 'daily_status'
 SCHEDULE = {'kind': 'daily', 'at': '06:00'}
 DEFAULTS = {'channel_id': '', 'token_option': 'discord_token', 'weather_entity': 'sensor.weather_forecast', 'icons_dir': '/media/weather_icons',
             'electricity_kwh_entity': '', 'electricity_cost_entity': '', 'gas_kwh_entity': '', 'gas_cost_entity': '',
             'bins_entity': '', 'car_history_entity': '', 'car_name': 'Car', 'dishwasher_entity': '', 'low_batteries_entity': '',
-            'calendar_entity': '', 'birthdays_entity': 'sensor.upcoming_birthdays'}
+            'calendar_entity': ''}
 RAINY = ('rainy', 'pouring', 'lightning-rainy', 'snowy-rainy')
 
 
@@ -77,8 +79,20 @@ def birthday_parts(week7, events, today):
     return out
 
 
-def build(states, events, now, s):
-    """-> (title, description, colour, condition). states = {entity_id: {state, attributes}}; events = calendar events (REST dicts)."""
+def week7_text(ctx):
+    """'Name|days' lines for the next 7 days from the birthdays_feed data; '' when it cannot be read."""
+    try:
+        code, data = birthdays_feed.http_data('', ctx.sibling_settings(birthdays_feed.NAME), ctx.now, [], {})
+        if code == 200:
+            return '\n'.join(data['week7'])
+        ctx.log('birthdays not available (%s), card without them' % data.get('why'))
+    except Exception as e:
+        ctx.log('birthdays failed (%s), card without them' % type(e).__name__)
+    return ''
+
+
+def build(states, events, now, s, week7=''):
+    """-> (title, description, colour, condition). states = {entity_id: {state, attributes}}; events = calendar events (REST dicts); week7 = 'Name|days' lines."""
     def st(e):
         return (states.get(e) or {}).get('state') if e else None
 
@@ -133,7 +147,7 @@ def build(states, events, now, s):
     if tev:
         L.append('\U0001F4C5 Today (family calendar): ' + '; '.join(
             '%s%s' % (e.get('summary', ''), ' at ' + event_start(e)[11:16] if 'T' in event_start(e) else '') for e in tev))
-    bd_parts = birthday_parts(at(s['birthdays_entity']).get('week7'), events, today)
+    bd_parts = birthday_parts(week7, events, today)
     if bd_parts:
         L.append('\U0001F382 ' + ' · '.join(bd_parts))
     return 'Good morning · ' + now.strftime('%A %-d %B'), '\n'.join(L), colour(hi if hi is not None else 15.0), cond or 'cloudy'
@@ -156,7 +170,7 @@ def run(ctx):
             events = ctx.ha.calendar_events(s['calendar_entity'], t0, t0 + dt.timedelta(days=8))
         except Exception as e:
             ctx.log('calendar failed (%s), card without it' % type(e).__name__)
-    title, body, col, cond = build(states, events, ctx.now, s)
+    title, body, col, cond = build(states, events, ctx.now, s, week7_text(ctx))
     icon = 'weather_%s.png' % cond
     path = os.path.join(s['icons_dir'], icon)
     if not os.path.isfile(path):
