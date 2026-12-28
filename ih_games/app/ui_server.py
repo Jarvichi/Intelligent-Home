@@ -102,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
    return self.reply(200,data,meta['content_type']) if data else self.reply(404,b'{"ok":false,"error":"No saved cover art."}','application/json; charset=utf-8')
   if path=='/api/players':
    rows=[{'key':str(p.get('key') or ''),'name':str(p.get('display_name') or p.get('key') or 'Player')} for p in players if p.get('key')]
-   return self.reply(200,json.dumps({'ok':True,'players':rows,'art_search_available':bool(opts.get('ai_layer_art_token'))}).encode(),'application/json; charset=utf-8')
+   return self.reply(200,json.dumps({'ok':True,'players':rows,'art_search_available':bool(opts.get('ai_layer_art_token') or (opts.get('broker_url') and opts.get('broker_key')))}).encode(),'application/json; charset=utf-8')
   if path=='/api/research' and method=='GET':
    if not SUPERVISOR_TOKEN:
     return self.reply(200,b'{"ok":true,"available":false,"items":[]}','application/json; charset=utf-8')
