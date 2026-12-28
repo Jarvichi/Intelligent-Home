@@ -139,3 +139,4 @@
 .iso-details{pointer-events:none}.iso-furn{fill:rgba(120,120,120,.18);stroke:var(--ih-muted,#888);stroke-width:1}.iso-darc{fill:none;stroke:var(--ih-muted,#888);stroke-width:1;stroke-dasharray:3 2}.iso-dleaf{fill:none;stroke:var(--ih-muted,#888);stroke-width:1.5}.iso-dlight{fill:#444;stroke:#999;stroke-width:1}.iso-dlight.on{fill:#f5c518;stroke:#b8930a}
 .fp-mark.way .gp{stroke:var(--ih-surface-raised);stroke-width:7;stroke-linecap:butt}.fp-mark.way .wd{stroke:var(--ih-muted,#888);stroke-width:1.5;stroke-dasharray:4 4}
 .fp-draft{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin:0 0 12px;border:1px solid var(--ih-link);border-radius:8px}
+ih-nav>ih-tools-menu{flex:none;margin-left:auto}ih-nav>.hs-pill:not([hidden])~ih-tools-menu{margin-left:8px}

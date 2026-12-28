@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.16.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 

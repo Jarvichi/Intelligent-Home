@@ -1,5 +1,8 @@
 # Changelog
 
+## [2.1.2] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [2.1.1] - 2026-12-24
 - **Room training is no longer forgotten.** The daily purge deleted all signal rows older than `training_keep_days`, including the ones under your room labels, so a month after labelling the rooms the model had no training left. The signal under a room label (the 55 s after it) is now kept until the label is deleted. Other old signal and all old motion rows are purged as before. Signal already purged cannot be brought back: label those rooms again. Also: `app/manifest.json` version now matches `config.yaml`.
 

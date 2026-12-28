@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.2] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.17.1] - 2026-12-24
 - Bus tracking no longer stops until a restart when IH Jobs sends a broken reply or a pass fails unexpectedly.
 - Fuel: miles per gallon and pence per mile now count every fill between two full tanks, including partial fills.

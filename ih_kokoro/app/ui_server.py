@@ -19,6 +19,8 @@ ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/ui.json': ('ui.json', 'application/json'),
           '/ih-ui.css': ('ih-ui.css', 'text/css; charset=utf-8'),
           '/ih-ui.js': ('ih-ui.js', 'text/javascript; charset=utf-8'),
+          '/ih-elements.js': ('ih-elements.js', 'text/javascript; charset=utf-8'),
+          '/ih-elements.css': ('ih-elements.css', 'text/css; charset=utf-8'),
           '/ui.css': ('ui.css', 'text/css; charset=utf-8'),
           '/ui.js': ('ui.js', 'text/javascript; charset=utf-8')}
 

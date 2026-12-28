@@ -14,7 +14,7 @@
   const open = new Set();
   const view = $('view');
   // the status pill lives in the top bar (the bar draws itself once; put the pill in after it is defined)
-  customElements.whenDefined('ih-nav').then(() => { const nav = document.querySelector('ih-nav'), pl = $('pill'); if (nav && pl) nav.append(pl); });
+  customElements.whenDefined('ih-nav').then(() => { const nav = document.querySelector('ih-nav'), pl = $('pill'), menu = document.querySelector('ih-tools-menu'); if (nav && pl) nav.append(pl); if (nav && menu) nav.append(menu); });
   { const pl = $('pill'), go = () => { if (model) select('status'); window.scrollTo(0, 0); };   // tap the pill: the Status tab lists what needs checking
     pl.setAttribute('role', 'button'); pl.tabIndex = 0; pl.setAttribute('aria-label', 'Show what needs checking'); pl.addEventListener('click', go); pl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); }
 
@@ -513,5 +513,6 @@
     // the editor holds unsaved work: never rebuild it from the timer (that was the "page refreshes by itself" bug)
     if (first || (!busy && current !== 'editor')) drawView();
   }
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') refresh(); });
   refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 })();

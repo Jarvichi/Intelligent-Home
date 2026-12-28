@@ -9,13 +9,14 @@ sys.path.insert(0, HERE)
 from ihlib import db as ihdb
 import effects, twinkly
 
-VERSION = "0.2.0"
+VERSION = "0.2.2"
 PORT = int(os.environ.get("TW_PORT", "8825"))
 UI_PORT = int(os.environ.get("TW_UI_PORT", "8099"))
 INGRESS_PEER = os.environ.get("TW_UI_PEER", "172.30.32.2")  # Supervisor ingress gateway ('' = allow all, tests only)
 UI_ROOT = Path(HERE) / "ui"
 ASSETS = {"/": "index.html", "/index.html": "index.html", "/ui.js": "ui.js", "/ui.css": "ui.css", "/ih-ui.js": "ih-ui.js",
-          "/ih-ui.css": "ih-ui.css", "/ih-patterns.css": "ih-patterns.css"}
+          "/ih-ui.css": "ih-ui.css", "/ih-patterns.css": "ih-patterns.css",
+          "/ih-elements.js": "ih-elements.js", "/ih-elements.css": "ih-elements.css"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 MAX_SAVED = 50
 MAX_BODY = 4096

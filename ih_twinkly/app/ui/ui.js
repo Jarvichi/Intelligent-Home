@@ -97,7 +97,7 @@
   $('smooth').oninput = () => { $('smooth-n').textContent = $('smooth').value; hint(); };
   $('pattern').onchange = hint;
   ['use2', 'use3'].forEach((id) => { $(id).onchange = hint; });
-  $('refresh').onclick = load;
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') load(); });
   $('form').onsubmit = (ev) => { ev.preventDefault(); run(() => call('api/save', spec()), 'Saved'); };
   $('preview').onclick = () => run(() => call('api/preview', spec()), 'Preview running for 1 minute');
   $('stop').onclick = () => run(() => call('api/stop-preview', {}), 'Preview stopped');

@@ -56,6 +56,7 @@
     load();
   };
   $('#t-text').oninput = () => { $('#t-left').textContent = (200 - $('#t-text').value.length) + ' characters left'; };
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') load(); });
   load();
   setInterval(load, 10000);
 })();

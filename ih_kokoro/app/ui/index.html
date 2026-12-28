@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Kokoro</title>
 <link rel="stylesheet" href="ih-ui.css">
+<link rel="stylesheet" href="ih-elements.css">
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
@@ -14,7 +15,10 @@
 <main>
   <header class="heading">
     <div><h1>Kokoro voice</h1><p>A local text-to-speech voice for Home Assistant. Nothing leaves the house.</p></div>
-    <ih-status id="service-status" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+    <div class="ihc-heading-end">
+      <ih-status id="service-status" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      <ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu>
+    </div>
   </header>
 
   <section class="card" aria-labelledby="st-h">
@@ -54,6 +58,7 @@
 </main>
 </ih-app>
 <script src="ih-ui.js"></script>
+<script src="ih-elements.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

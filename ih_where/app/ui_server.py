@@ -13,7 +13,8 @@ PLAN_DIR = Path(os.environ.get('IHWH_PLAN_DIR', '/share/ih_where'))   # private 
 AVATAR_RE = re.compile(r'^[a-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$')
 ASSETS = {'/': 'index.html', '/index.html': 'index.html', '/ui.css': 'ui.css', '/ui.js': 'ui.js',
           '/train.css': 'train.css', '/train.js': 'train.js', '/replay.css': 'replay.css', '/replay.js': 'replay.js', '/trail_copy.js': 'trail_copy.js',
-          '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css'}
+          '/ih-ui.css': 'ih-ui.css', '/ih-ui.js': 'ih-ui.js', '/ih-patterns.css': 'ih-patterns.css',
+          '/ih-elements.js': 'ih-elements.js', '/ih-elements.css': 'ih-elements.css'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
 # Only these keys are ever sent. Options and the token are never included.
 PERSON_KEYS = ('person', 'home', 'room', 'confidence', 'age_s', 'text', 'evidence', 'rooms', 'moving', 'basis', 'calibrated', 'has_device', 'trail', 'held', 'held_24h', 'why', 'pathway')

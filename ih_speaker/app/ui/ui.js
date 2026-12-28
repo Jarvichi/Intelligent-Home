@@ -77,4 +77,5 @@
     } catch (e) { st.textContent = e.message; }
   };
   loadInfo().then(load).catch(err);
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') loadInfo().then(load).catch(err); });
 })();

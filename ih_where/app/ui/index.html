@@ -7,6 +7,7 @@
   <title>Where · Intelligent Home</title>
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="train.css">
   <link rel="stylesheet" href="replay.css">
@@ -17,7 +18,10 @@
     <main class="wh-main">
       <div class="ih-page-heading">
         <h1 id="page-title">Where</h1>
-        <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+        <div class="ihc-heading-end">
+          <ih-status id="pill" class="livepill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+          <ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu>
+        </div>
       </div>
       <p class="wh-purpose">See who is home and where each person is, followed through the house by motion, signal strength and presence.</p>
       <div class="wh-tabs" role="tablist" aria-label="Views">
@@ -148,6 +152,7 @@
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-elements.js"></script>
   <script src="trail_copy.js"></script>
   <script src="ui.js"></script>
   <script src="train.js"></script>

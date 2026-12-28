@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="ih-ui.css?v=nav1">
   <link rel="stylesheet" href="ih-section-tabs.css">
   <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
   <link rel="stylesheet" href="ui.css">
 </head>
 <body>
   <ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="House"></ih-nav>
   <ih-app class="hs-app">
     <main class="hs-main">
+      <ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu>
       <ih-status id="pill" class="hs-pill" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
       <nav id="tabs" class="hs-tabs" aria-label="House sections"></nav>
       <section id="view" aria-live="polite"></section>
@@ -21,6 +23,7 @@
     </main>
   </ih-app>
   <script src="ih-ui.js?v=nav1"></script>
+  <script src="ih-elements.js"></script>
   <script src="house-sprites.js"></script>
   <script src="house-iso.js"></script>
   <script src="house-editor.js"></script>

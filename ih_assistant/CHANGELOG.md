@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.85.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the "Check" button in the status card. No other change.
+
 ## [0.85.0] - 2026-12-27
 - Clara has a layered character (task #861, step 2): slots head, left eye, right eye, brows, mouth (with a talking set), face (expressions), hair (behind and in front), neck, torso (clothes) and accessories. Head, eyes, mouth, hair and head accessories move as one around a neck pivot. New tools for Clara only: `character_look`, `character_wear`, `character_new` (preview), `character_keep`, `character_picture` (saves a profile picture file; it never sets it). SVG is rebuilt from a short allowlist: no scripts, links, files or text. The art is not in the add-on: load it once with `POST /persona/clara/character/import`. The image gets `resvg-py` 0.6.0. Tested with unit tests and placeholder drawings only; the renderer itself and the built image are not tried.
 
