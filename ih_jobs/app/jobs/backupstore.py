@@ -3,6 +3,7 @@ Entities, attributes, units and rounding follow the original script.
 Backup sizes: websocket backup/info (per agent). Drive totals: the two HA Google Drive sensors named in the options drive_used_entity / drive_total_entity (empty = the drive sensor is not published). Disk: the container cannot see the Pi disk
 (no /backup folder is mapped). Sources in order: optional HA sensors (disk_total_entity / disk_used_entity), Supervisor GET /host/info (option host_info; the Supervisor may refuse it),
 a /backup folder. If none works the sensor still publishes with the backups size only (disk_known=false); the job does not fail. Units: GiB (1024^3, same as HA's own sensors), shown as 'GB'."""
+from logfail import fail
 import asyncio, datetime, json, os, shutil
 
 G = 1024 ** 3
@@ -41,13 +42,13 @@ def disk(ctx):
         try:
             return gib(ctx, dt), gib(ctx, du), 'HA sensors ' + du
         except Exception as e:
-            ctx.log('backupstore: disk sensors failed (%s)' % type(e).__name__)
+            fail(ctx.log, 'backupstore: disk sensors', e)
     if ctx.opts.get('host_info', True):
         try:
             d = ctx.supervisor('host/info')['data']
             return float(d['disk_total']), float(d['disk_used']), 'supervisor /host/info'
         except Exception as e:
-            ctx.log('backupstore: host/info failed (%s)' % type(e).__name__)
+            fail(ctx.log, 'backupstore: host/info', e)
     if os.path.isdir('/backup'):
         du = shutil.disk_usage('/backup')
         return du.total / G, (du.total - du.free) / G, 'shutil /backup'

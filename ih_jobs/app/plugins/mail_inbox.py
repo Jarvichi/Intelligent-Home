@@ -15,6 +15,7 @@ Settings (JSON in plugins[].settings):
   minutes [30]     run interval
 The password is the add-on option `mail_password` (read with ctx.option; never logged).
 Dry: connects READ-ONLY (EXAMINE, BODY.PEEK), so nothing is marked read; logs '[DRY] would file N, would mark M read'; writes nothing. In dry the old host script still owns the mailbox."""
+from logfail import fail_private
 import email
 import email.policy
 import html
@@ -109,7 +110,7 @@ def run(ctx):
         m = IMAP_FACTORY(s['imap_host'], int(s['imap_port']))
         m.login(s['imap_user'], pw)
     except Exception as e:
-        ctx.log('could not connect or log in (%s)' % type(e).__name__)
+        fail_private(ctx.log, 'connecting or logging in', e)
         return False
     filed = skipped = errors = marked = 0
     try:
@@ -139,7 +140,7 @@ def run(ctx):
                 marked += 1
             except Exception as e:
                 errors += 1
-                ctx.log('one mail failed (%s), left unread' % type(e).__name__)
+                fail_private(ctx.log, 'one mail (left unread)', e)
     finally:
         try:
             m.logout()

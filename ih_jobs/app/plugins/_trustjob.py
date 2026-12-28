@@ -8,6 +8,7 @@ Which AIs: read at run time from the layer's /status (providers with general_qa,
 (the request field `model`; the layer then asks only the agent that serves that model, with no fallback). The answering agent in the reply must be the forced one,
 otherwise the question is marked misrouted and not scored. Option `providers` (comma list) overrides; option `exclude` (default openai) drops names.
 Stored shape (format 2): results[agent][question]; old files had results[question] (one agent each) and are still read."""
+from logfail import fail_private
 import json, os, re, time, urllib.error, urllib.request
 from . import _trustdb as trustdb
 from datetime import datetime
@@ -313,7 +314,7 @@ def publish(ctx, month, now, dry, forced, summary):
     except urllib.error.HTTPError as e:
         ctx.log('trust: push to the AI layer failed (HTTP %s)' % e.code)
     except Exception as e:
-        ctx.log('trust: push to the AI layer failed (%s)' % type(e).__name__)
+        fail_private(ctx.log, 'trust: push to the AI layer', e)
 
 # ---------------- state ----------------
 def run(ctx, now=None, sleep=time.sleep):

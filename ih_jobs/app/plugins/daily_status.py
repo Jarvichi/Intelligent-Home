@@ -13,6 +13,7 @@ Every house value is a setting (JSON in plugins[].settings); an empty entity set
   calendar_entity ('': family calendar)
 Dry (default): builds the card, logs it, posts nothing, saves nothing. Live: posts once per day (state last_day).
 SWAP: set it live only after automation.daily_status_message is switched off (never both)."""
+from logfail import fail
 import datetime as dt
 import os
 
@@ -87,7 +88,7 @@ def week7_text(ctx):
             return '\n'.join(data['week7'])
         ctx.log('birthdays not available (%s), card without them' % data.get('why'))
     except Exception as e:
-        ctx.log('birthdays failed (%s), card without them' % type(e).__name__)
+        fail(ctx.log, 'birthdays (card without them)', e)
     return ''
 
 
@@ -169,7 +170,7 @@ def run(ctx):
         try:
             events = ctx.ha.calendar_events(s['calendar_entity'], t0, t0 + dt.timedelta(days=8))
         except Exception as e:
-            ctx.log('calendar failed (%s), card without it' % type(e).__name__)
+            fail(ctx.log, 'calendar (card without it)', e)
     title, body, col, cond = build(states, events, ctx.now, s, week7_text(ctx))
     icon = 'weather_%s.png' % cond
     path = os.path.join(s['icons_dir'], icon)

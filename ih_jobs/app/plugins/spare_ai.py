@@ -17,6 +17,7 @@ Add-on options: ai_layer_url (default http://172.30.32.1:8801) and ai_layer_toke
 Queue file: <folder>/queue/<name>.json = {"id": str, "kind": "research|review|draft|summary", "text": str (max 3500 chars), "fanout": 1-4 optional, "guard": "passed"}.
 Dry (default): reads the layer's /status and the GitHub commit list, logs what WOULD run; makes no /request calls and writes/moves nothing.
 Logs hold metadata only (ids, provider names, sizes, ok, ms): never the token, the request text or any answer."""
+from logfail import fail_private
 import base64
 import json
 import os
@@ -384,7 +385,7 @@ def run(ctx):
     try:
         status = layer.status()
     except Exception as e:
-        ctx.log('error: AI layer /status failed (%s)' % type(e).__name__)
+        fail_private(ctx.log, 'AI layer /status', e)
         return False
     provs, total = budget(status, s['order'], s['reserve'], s['max_calls'])
     ctx.log('budget: %d calls (%s), max_calls=%d' % (total, ', '.join('%s=%d' % (k, v['spare']) for k, v in provs.items()) or 'no usable provider', s['max_calls']))

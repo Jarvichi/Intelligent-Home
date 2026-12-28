@@ -6,6 +6,7 @@ WHO WRITES WHAT (so the two plugins never fight over a file):
   Each only READS the other one's file (through ctx.sibling_state). Both plugins run in the same process, so the one lock below (LOCK) is held whenever either of them writes
   into the media or share folders: a nightly catalogue run and an album edit never run at the same time.
 Every house-specific word (paths, file-name filters, marker for private notes, user ids) comes from settings; the defaults below are generic."""
+from logfail import fail
 import datetime
 import os
 import re
@@ -214,7 +215,7 @@ def resize_jobs(jobs, quality=82, log=None):
             n += 1
         except Exception as e:
             if log:
-                log('resize failed for %s (%s)' % (os.path.basename(j['src']), type(e).__name__))
+                fail(log, 'resize of %s' % os.path.basename(j['src']), e)
     return n
 
 

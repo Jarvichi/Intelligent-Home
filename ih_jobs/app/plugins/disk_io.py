@@ -17,6 +17,7 @@ Sensors: write rate GB/day (24 h, whole disk if readable else container sum), to
 Alerts (DM): 24 h average over the limit; one add-on over its limit for the last hour; drive life used went up a step.
 The leftover-preview-server check from task 742 cannot be done here (an add-on cannot see host processes): that stays with the preview runner itself.
 State (state.json) holds hourly buckets for 8 days; dry: logs the numbers and the alerts it would send, publishes nothing; the counters are still tracked."""
+from logfail import fail
 import os
 import time
 
@@ -52,7 +53,7 @@ def counters(ctx):
         out['core'] = int(sup_get(ctx, 'core/stats').get('blk_write') or 0)
         names['core'] = 'Home Assistant core'
     except Exception as e:
-        ctx.log('core stats unreadable (%s)' % type(e).__name__)
+        fail(ctx.log, 'reading core stats', e)
     for a in (sup_get(ctx, 'addons').get('addons') or []):
         slug = a.get('slug')
         if not slug or a.get('state') != 'started':
@@ -61,7 +62,7 @@ def counters(ctx):
             out[slug] = int(sup_get(ctx, 'addons/%s/stats' % slug).get('blk_write') or 0)
             names[slug] = a.get('name') or slug
         except Exception as e:
-            ctx.log('stats unreadable for one add-on (%s)' % type(e).__name__)
+            fail(ctx.log, 'reading stats for one add-on (unreadable)', e)
     return out, names
 
 
@@ -157,7 +158,7 @@ def run(ctx):
     try:
         cur, names = counters(ctx)
     except Exception as e:
-        ctx.log('Supervisor not reachable (%s): skipped' % type(e).__name__)
+        fail(ctx.log, 'reaching Supervisor (skipped)', e)
         return False
     if not cur:
         ctx.log('no counters read: skipped')
@@ -217,7 +218,7 @@ def run(ctx):
             else:
                 ctx.log('[no user_id] alert: ' + text)
         except Exception as e:
-            ctx.log('alert not sent (%s)' % type(e).__name__)
+            fail(ctx.log, 'sending the alert', e)
         if sent:
             st['alerted'][key] = now
         elif key == 'life':
