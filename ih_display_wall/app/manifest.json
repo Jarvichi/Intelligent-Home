@@ -1,6 +1,6 @@
 {
  "name": "ih_display_wall",
- "version": "0.18.0",
+ "version": "0.18.1",
  "kind": "addon",
  "description": "Intelligent Home - Wall Display: draws the wall picture.",
  "owner": "local add-on ih_display_wall",

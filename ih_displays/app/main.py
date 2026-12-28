@@ -23,7 +23,7 @@ import last_good
 from urllib.parse import parse_qs
 
 ROOT = Path(__file__).parent / 'ui'
-ASSETS = {'/': ('index.html','text/html'), '/ih-ui.css': ('ih-ui.css','text/css'), '/ih-ui.js': ('ih-ui.js','text/javascript'), '/ui.css': ('ui.css','text/css'), '/ui.js': ('ui.js','text/javascript'), '/ui.json': ('ui.json','application/json'), '/dashgen.js': ('dashgen.js','text/javascript')}
+ASSETS = {'/': ('index.html','text/html'), '/ih-ui.css': ('ih-ui.css','text/css'), '/ih-ui.js': ('ih-ui.js','text/javascript'), '/ih-elements.js': ('ih-elements.js','text/javascript'), '/ih-elements.css': ('ih-elements.css','text/css'), '/ui.css': ('ui.css','text/css'), '/ui.js': ('ui.js','text/javascript'), '/ui.json': ('ui.json','application/json'), '/dashgen.js': ('dashgen.js','text/javascript')}
 PEER = '172.30.32.2'
 
 def make_handler(db_path, token, ingress=False, peer=PEER, message_feed=None, task_feed=None, alert_feed=None, dashgen=None, status_feed=None):

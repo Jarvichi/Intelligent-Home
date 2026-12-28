@@ -1,6 +1,6 @@
 {
  "name": "ih_display_kindle",
- "version": "0.20.0",
+ "version": "0.20.1",
  "kind": "addon",
  "description": "Intelligent Home - Kindle Display: draws the Kindle screens.",
  "owner": "local add-on ih_display_kindle",

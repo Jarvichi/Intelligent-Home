@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the "Refresh list" button. No other change.
+
 ## [0.6.0] - 2026-12-25
 - Stored state (the open "Which list?" question and the checklists) moved to `/data/ih.db` (SQLite). Only changed rows are written, not the whole file.
 - The first start imports `state.json` and moves it to `/data/trash` (deleted after 30 days). A snapshot is kept in `/data/backup` (at start and at 04:00, 3 kept).

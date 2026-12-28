@@ -7,6 +7,7 @@
   <title>Groceries · Intelligent Home</title>
   <link rel="stylesheet" href="ih-ui.css">
   <link rel="stylesheet" href="ih-patterns.css">
+  <link rel="stylesheet" href="ih-elements.css">
   <link rel="stylesheet" href="ui.css">
 </head>
 <body>
@@ -14,7 +15,10 @@
   <ih-app>
     <div class="ih-page-heading">
       <h1>Groceries</h1>
-      <ih-status id="mode" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+      <div class="ihc-heading-end">
+        <ih-status id="mode" status="unknown" role="status" aria-live="polite">Loading…</ih-status>
+        <ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu>
+      </div>
     </div>
     <p id="note" class="ih-metadata"></p>
     <section class="ih-card-grid metrics" aria-label="Counts">
@@ -33,6 +37,7 @@
     </div>
   </ih-app>
   <script src="ih-ui.js"></script>
+  <script src="ih-elements.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>

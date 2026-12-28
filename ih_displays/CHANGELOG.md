@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.18.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.18.0] - 2026-12-26
 - Dashboard generators `heat_panel` (boiler, observed schedule, room tiles) and `energy_panel` (price now, today's use, next 24 hours of prices). All entity ids and room names come from the admin-imported config.
 - New read-only admin route `api/dashgen/assets?name=` returns the SVG and CSS text for the panel generators.
