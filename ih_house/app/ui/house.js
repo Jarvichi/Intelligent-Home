@@ -370,14 +370,65 @@
     wrap.append(c); return wrap;
   }
 
+  /* ---- Household actions: the server has the fixed list; the page only sends a name ---- */
+  let asking = null;   // the action waiting for "Yes" (kept across the refresh)
+  async function act(name, extra) {
+    let out = null;
+    try {
+      const r = await fetch(base + 'api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: name }, extra || {})) });
+      out = await r.json();
+    } catch (e) { out = null; }
+    if (window.IHToast) window.IHToast.show(out && out.ok ? 'Sent to the house' : (out && out.error) || 'That did not work');
+    if (document.activeElement) document.activeElement.blur();
+    refresh(); setTimeout(refresh, 4000);   // the house takes a moment to change
+  }
+  function button(label, onClick) { const b = el('button', 'hs-btn hs-btn-text', label); b.type = 'button'; b.addEventListener('click', onClick); return b; }
+  function actionRow(text, label, onClick) { const row = el('div', 'hs-row'); row.append(el('span', '', text), button(label, onClick)); return row; }
+  function confirmRow(name, text, label, question) {
+    if (asking !== name) return actionRow(text, label, () => { asking = name; drawView(); });
+    const row = el('div', 'hs-row'), yes = button('Yes, ' + label.toLowerCase(), () => { asking = null; drawView(); act(name, { confirm: true }); }), no = button('Cancel', () => { asking = null; drawView(); });
+    row.append(el('span', '', question), yes, no); return row;
+  }
+
+  /* ---- Bedtime ---- */
+  function bedtime(d) {
+    if (!d || !d.available) return unavailable('The bedtime check');
+    const wrap = el('div', 'hs-view');
+    if (d.fire) wrap.append(tagIcon(el('span', 'hs-tag bad', 'Smoke or CO alarm is on')));
+    const check = card('House check');
+    if (!d.checks.length) check.append(el('p', 'hs-muted', 'The check is not available.'));
+    for (const x of d.checks) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (x.ok === null ? 'bad' : x.ok ? 'ok' : 'warn'), x.text))); check.append(row); }
+    wrap.append(check);
+    const k = d.controls, c = card('Controls');
+    if (k.lock_up.available) c.append(confirmRow('lock_up', 'Downstairs and doors', 'Lights off and lock up', 'Turn off the downstairs and outside lights, the snug plug and TVs, pause downstairs music, and lock the kitchen and utility doors (only if they are shut)?'));
+    if (k.alarm.available) c.append(confirmRow('alarm_night', 'Alarm: ' + k.alarm.state.replace(/_/g, ' '), 'Set alarm night', 'Arm the alarm in Partial protection?'));
+    if (k.wake_time.available) {
+      const row = el('div', 'hs-row'), input = el('input'); input.type = 'time'; input.value = k.wake_time.time; input.setAttribute('aria-label', 'Wake-up time');
+      row.append(el('span', '', 'Wake-up time'), input, button('Save', () => { if (input.value) act('wake_time', { value: input.value.slice(0, 5) }); })); c.append(row);
+    }
+    if (k.wake_on.available) c.append(actionRow('Wake-up light is ' + (k.wake_on.on ? 'on' : 'off'), k.wake_on.on ? 'Turn off' : 'Turn on', () => act(k.wake_on.on ? 'wake_off' : 'wake_on')));
+    if (k.pause_ads.available) c.append(actionRow(k.pause_ads.paused ? 'Ad blocking is paused' : 'Ad blocking is on', k.pause_ads.paused ? 'Resume' : 'Pause ads 10 min', () => act('pause_ads')));
+    if (k.halloween.available) c.append(actionRow('Halloween mode is ' + (k.halloween.on ? 'on' : 'off'), k.halloween.on ? 'Turn off' : 'Turn on', () => act(k.halloween.on ? 'halloween_off' : 'halloween_on')));
+    wrap.append(c);
+    return wrap;
+  }
+
+  function awayCard(list) {
+    const c = card('Motion while you were out');
+    for (const x of list) { const row = el('div', 'hs-row'), t = x.when.split(' '); row.append(el('span', '', x.room), tagIcon(el('span', 'hs-tag warn', day(new Date().getFullYear() + '-' + t[0]) + ' ' + (t[1] || '')))); c.append(row); }
+    c.append(button('Dismiss', () => act('dismiss_motion')));
+    return c;
+  }
+
   /* ---- Security ---- */
   function security(d) {
     if (!d.available) return unavailable('Security');
     const wrap = el('div', 'hs-view');
     const list = (title, items, good) => { if (!items.length) return; const c = card(title);
       for (const x of items) { const row = el('div', 'hs-row'); row.append(el('span', '', x.name), tagIcon(el('span', 'hs-tag ' + (!x.available ? 'bad' : x.ok === undefined ? '' : x.ok ? 'ok' : 'warn'), x.available ? x.state : 'unavailable'))); c.append(row); } wrap.append(c); };
+    if ((d.away || []).length) wrap.append(awayCard(d.away));
     list('Alarm', d.alarms); list('Locks', d.locks); list('Doors and windows', d.contacts);
-    wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors). Read-only.')); return wrap;
+    wrap.append(el('p', 'ih-metadata', 'Found by entity type (lock, alarm panel, door/window sensors).')); return wrap;
   }
 
   /* ---- Energy (named Octopus sources, see ENERGY_GROUPS in house.py) ---- */
@@ -520,7 +571,7 @@
     return c;
   }
 
-  const RENDER = { today, floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
+  const RENDER = { today, bedtime, floor, networks, status, heating, where, batteries, security, energy, editor: () => (window.HouseEditor ? window.HouseEditor.render({ base }) : unavailable('The editor')) };
 
   function drawTabs() {
     const nav = $('tabs'); nav.replaceChildren();
@@ -547,7 +598,8 @@
     // do not rebuild the battery page under a finger (open filters / pressed stepper); everything else refreshes quietly
     const busy = current === 'batteries' && view.contains(document.activeElement) && document.activeElement !== document.body;
     // the editor holds unsaved work: never rebuild it from the timer (that was the "page refreshes by itself" bug)
-    if (first || (!busy && current !== 'editor')) drawView();
+    const typing = current === 'bedtime' && view.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';   // do not reset a half-picked wake-up time
+    if (first || (!busy && !typing && current !== 'editor')) drawView();
   }
   refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 })();

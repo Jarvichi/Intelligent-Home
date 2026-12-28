@@ -7,7 +7,7 @@
   function body(source) { return source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/^---\n[\s\S]*?\n---(?:\n|$)/, ''); }
   // Heading text without footnote numbers, so links to a heading with a footnote still work.
   function headingText(node) {
-    if (node.className === 'note-fnref') return '';
+    if (node.className === 'note-fnref' || node.className === 'note-run') return '';
     if (!node.childNodes || !node.childNodes.length) return node.textContent;
     return Array.from(node.childNodes, headingText).join('');
   }
@@ -71,6 +71,8 @@
     function noteLink(target, label) {
       const parts = target.split('#'), path = parts.shift(), id = fragmentId(parts.join('#'));
       if (!path && id) { const a = element('a', label); a.href = '#' + id; return a; }
+      const app = options.apps && attachmentPath(path);
+      if (app && attachmentKind(app) === 'app') return appRow(app, label);
       const resolved = options.resolveNote?.(path);
       if (resolved && resolved.length) {
         const a = element('a', label); a.href = '#'; if (id) a.dataset.noteHeading = id;
@@ -92,7 +94,14 @@
     function attachmentKind(path) {
       const ext = (path.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
       if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return 'image';
+      if (['tsx', 'jsx'].includes(ext)) return 'app';
       return ['pdf', 'zip', 'xlsx', 'docx', 'pptx'].includes(ext) ? 'file' : null;
+    }
+    function appRow(path, label) {
+      const row = element('span'); row.className = 'note-file';
+      row.append(element('span', (label && label !== path ? label : path.split('/').pop())));
+      const run = element('button', 'Run'); run.type = 'button'; run.className = 'note-run'; run.dataset.appPath = path; row.append(run);
+      return row;
     }
     function fileRow(path, label) {
       const row = element('span'); row.className = 'note-file';
@@ -105,13 +114,15 @@
       if (image) {
         const clean = attachmentPath(target), kind = clean && attachmentKind(clean);
         if (kind === 'image' && options.imageURL) { const img = element('img'); img.src = options.imageURL(clean); img.alt = label && label !== target ? label : clean.split('/').pop(); img.loading = 'lazy'; img.className = 'note-image'; img.title = clean; return img; }
-        if (kind && options.fileURL) return fileRow(clean);
+        if (kind === 'app' && options.apps) return appRow(clean);
+        if (kind && kind !== 'app' && options.fileURL) return fileRow(clean);
         const span = element('span', 'Image: ' + (label || target)); span.className = 'note-attachment'; span.title = target; return span;
       }
       if (/^#/.test(target)) { const a = element('a', label); a.href = '#' + fragmentId(target.slice(1)); return a; }
       if (!/^[a-z][a-z\d+.-]*:/i.test(target) && /\.md(?:#|$)/i.test(target)) return noteLink(target, label);
-      const attached = options.fileURL && attachmentPath(target);
-      if (attached && attachmentKind(attached)) return fileRow(attached, label);
+      const attached = attachmentPath(target), kind = attached && attachmentKind(attached);
+      if (kind === 'app' && options.apps) return appRow(attached, label);
+      if (kind && kind !== 'app' && options.fileURL) return fileRow(attached, label);
       const href = safeURL(target);
       if (!href) { const span = element('span', label); span.title = target; return span; }
       const a = element('a', label); a.href = href; a.rel = 'noopener noreferrer'; a.target = '_blank'; a.title = href; return a;
@@ -123,7 +134,12 @@
         if (text[i] === '\\' && /[\\`*{}\[\]()#+\-.!_>|~]/.test(text[i + 1] || '')) { plain += text[i + 1]; i += 2; continue; }
         if (text[i] === '`') {
           const fence = text.slice(i).match(/^`+/)[0], end = text.indexOf(fence, i + fence.length);
-          if (end >= 0) { flush(); parent.append(element('code', text.slice(i + fence.length, end))); i = end + fence.length; continue; }
+          if (end >= 0) {
+            flush(); const code = text.slice(i + fence.length, end); parent.append(element('code', code)); i = end + fence.length;
+            const app = options.apps && /^[^\s]+\.(?:tsx|jsx)$/i.test(code) && attachmentPath(code);
+            if (app) parent.append(appRow(app, 'App'));
+            continue;
+          }
         }
         const wiki = text.slice(i).match(/^(!?)\[\[([^\]\n]+)\]\]/);
         if (wiki) { flush(); const [first, ...aliases] = wiki[2].split('|'), target = first.replace(/\\$/, '').trim(), label = aliases.join('|').trim() || target.replace(/\.md(?=#|$)/i, '').split('#').filter(Boolean).join(' › '); parent.append(wiki[1] ? link(target, label, true) : noteLink(target, label)); i += wiki[0].length; continue; }

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.60.0] - 2026-12-27
+- New optional `broker_url` and `broker_key` options: the shared Discord bot token is asked from the Orchestrator broker first (secret name `discord_bot_token`). The broker token is used only when it matches `discord_token`, or that option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the option is used as before. The log says only `broker`, `option` or `differs`. Tested with fakes only; not tested against a live broker.
+
 ## [0.59.0] - 2026-12-26
 - New built-in job `backupaddons` (daily 04:30, and once after start): compares the installed add-ons with the Home Assistant backup add-on list (`sensor.backup_addons_list`, published only when the job is live). Home Assistant can only back up all add-ons or a fixed list, so a new add-on could be left out without notice.
 - Report only until `backupaddons` is added to `live_jobs`; then it writes the list when it differs.

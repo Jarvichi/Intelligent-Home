@@ -58,3 +58,10 @@ assert.deepStrictEqual(a.all(cls('note-callout-title')).map(t => t.textContent),
 assert.strictEqual(a.all(tag('img')).length, 0);
 assert.strictEqual(a.all(tag('blockquote')).length, 1);
 console.log('markdown_extras.test.js ok');
+
+// Apps: every way of naming a .tsx/.jsx file gets a Run button, only when apps are on.
+const appSrc = '![[files/a.tsx]] [[files/b.jsx]] [c](files/c.tsx) `files/d.tsx` [out](../e.tsx) `const x = 1`';
+const run = window.IHBrainMarkdown.render(appSrc, {apps: true, resolveNote: () => null}).all(cls('note-run'));
+assert.deepStrictEqual(run.map(b => b.dataset.appPath), ['files/a.tsx', 'files/b.jsx', 'files/c.tsx', 'files/d.tsx']);
+assert.strictEqual(window.IHBrainMarkdown.render(appSrc, {resolveNote: () => null}).all(cls('note-run')).length, 0);
+

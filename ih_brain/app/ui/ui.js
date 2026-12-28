@@ -184,7 +184,7 @@
     if (n.private || row.private) chips.append(h('span', 'chip private', 'private'));
     reader.append(chips);
     if (noteHistory.length) { const back = h('button', 'previous-note', '‹ Previous note'); back.type = 'button'; back.dataset.previousNote = 'true'; reader.append(back); }
-    reader.append(window.IHBrainMarkdown.render(n.content, {title:n.title, resolveNote:target => L.resolveNote(allNotes, target, n.path), imageURL:p => `api/image?path=${encodeURIComponent(p)}`, fileURL:(p, open) => `api/file?path=${encodeURIComponent(p)}${open ? '&open=1' : ''}`}));
+    reader.append(window.IHBrainMarkdown.render(n.content, {title:n.title, resolveNote:target => L.resolveNote(allNotes, target, n.path), apps:true, imageURL:p => `api/image?path=${encodeURIComponent(p)}`, fileURL:(p, open) => `api/file?path=${encodeURIComponent(p)}${open ? '&open=1' : ''}`}));
     const source = h('details', 'note-source'); source.append(h('summary', '', 'Exact source (Markdown)'));
     const pre = h('pre'); pre.textContent = n.content; source.append(pre); reader.append(source);
     results.querySelectorAll('.note-row').forEach((b) => b.setAttribute('aria-current', String(b.dataset.path === selected)));
@@ -208,7 +208,30 @@
       const retry = h('button', 'previous-note', 'Try again'); retry.type = 'button'; retry.onclick = () => fetchNote(path, {remember, back, heading}); error.append(retry); reader.prepend(error);
     } finally { if (requestId === noteRequest) { reader.removeAttribute('aria-busy'); reader.querySelector('.note-pending')?.remove(); } }
   }
+  /* ---------- apps (.tsx/.jsx), each in a sealed frame ---------- */
+  function toggleApp(button) {
+    const row = button.closest('.note-file');
+    if (row.nextElementSibling?.classList.contains('app-frame')) { row.nextElementSibling.remove(); button.textContent = 'Run'; return; }
+    const frame = h('iframe', 'app-frame');
+    frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.title = button.dataset.appPath.split('/').pop();
+    frame.src = `app-frame?path=${encodeURIComponent(button.dataset.appPath)}`;
+    row.after(frame); button.textContent = 'Stop';
+  }
+  function openApp(path, title) {
+    listScroll = results.scrollTop; pageScroll = window.scrollY;
+    cancelNoteRequest(); noteHistory = []; selected = path;
+    reader.replaceChildren(h('p', 'path', areaLabel(path).replace(/ \/ /g, ' › ')), h('h2', 'note-title', title),
+      h('p', 'meta', 'Runs sealed off: no access to notes or the internet. Nothing you type in it is saved.'));
+    const row = h('span', 'note-file'), run = h('button', 'note-run', 'Run'); run.type = 'button'; run.dataset.appPath = path;
+    row.append(h('span', '', path.split('/').pop()), run); reader.append(row);
+    results.querySelectorAll('[data-app-open]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.appOpen === path)));
+    setReading(true, false); toggleApp(run);
+    if (mobile()) window.scrollTo({top:0, behavior:'auto'});
+  }
   reader.addEventListener('click', e => {
+    const run = e.target.closest('button[data-app-path]');
+    if (run) { toggleApp(run); return; }
     const previous = e.target.closest('[data-previous-note]');
     if (previous) { const path = noteHistory.pop(); if (path) fetchNote(path, {back:true}); return; }
     const link = e.target.closest('a'); if (!link) return;
@@ -243,7 +266,8 @@
     cancelNoteRequest();
     if (fromMap) { setReading(false); showMap(); return; }
     setReading(false);
-    const row = [...results.querySelectorAll('[data-path]')].find(b => b.dataset.path === selected);
+    reader.querySelectorAll('.app-frame').forEach(f => { f.previousElementSibling.querySelector('.note-run').textContent = 'Run'; f.remove(); });
+    const row = [...results.querySelectorAll('[data-path], [data-app-open]')].find(b => (b.dataset.path || b.dataset.appOpen) === selected);
     if (row) row.focus({preventScroll:true});
     results.scrollTop = listScroll; window.scrollTo({top:pageScroll, behavior:'auto'});
   }
@@ -272,7 +296,26 @@
       searchRows = d.notes || []; renderSearch();
     } catch (e) { if (requestId !== listRequest) return; results.replaceChildren(errorBox(e.message, search)); }
   }
+  async function loadApps() {
+    const requestId = ++listRequest; cancelNoteRequest(); setCount('');
+    results.replaceChildren(h('ih-loading', '', 'Looking for apps…'));
+    try {
+      const d = await api('apps');
+      if (requestId !== listRequest) return;
+      results.replaceChildren();
+      if (!d.apps.length) { results.append(placeholder('A .tsx or .jsx file in the brain appears here.', 'No apps yet')); return; }
+      setCount(`${d.apps.length} ${d.apps.length === 1 ? 'app' : 'apps'}. Tap one to run it.`);
+      const list = h('div', 'list');
+      for (const a of d.apps) {
+        const b = h('button', 'drow'); b.type = 'button'; b.dataset.appOpen = a.path;
+        const g = h('span', 'g'); g.append(h('b', '', a.title), h('small', '', a.path)); b.append(g, h('span', 'n', '›')); list.append(b);
+      }
+      results.append(list);
+    } catch (e) { if (requestId !== listRequest) return; results.replaceChildren(errorBox(e.message, loadApps)); }
+  }
   results.addEventListener('click', (e) => {
+    const app = e.target.closest('[data-app-open]');
+    if (app) { openApp(app.dataset.appOpen, app.querySelector('b').textContent); return; }
     if (e.target.closest('[data-more]')) { visibleRows += PAGE; if (view === 'browse') renderBrowse(); else renderRows(notes, view === 'recent' ? {group: true, count: (n) => `${n} notes, newest first.`} : {terms: L.searchTerms($('#query').value)}, true); return; }
     const nav = e.target.closest('[data-browse]');
     if (nav) { browsePrefix = nav.dataset.browse; visibleRows = PAGE; renderBrowse(); return; }
@@ -290,13 +333,14 @@
     ++listRequest; cancelNoteRequest(); setReading(false);
     view = next; document.body.dataset.view = next; workspace.dataset.view = next; syncTabs();
     $('#searchbar').hidden = !(next === 'search' || next === 'browse');
-    $('#filters').hidden = next === 'browse' || (next === 'search' && searchRows === null);
+    $('#filters').hidden = next === 'browse' || next === 'apps' || (next === 'search' && searchRows === null);
     if (next === 'map') { showMap(); return; }
     hideMap();
     if (!render) return;
     visibleRows = PAGE;
     if (next === 'browse' && $('#query').value) { $('#query').value = ''; $('#clear').hidden = true; searchRows = null; }
-    if (next === 'recent') { if (recentRows === null) loadRecent(); else renderRecent(); }
+    if (next === 'apps') loadApps();
+    else if (next === 'recent') { if (recentRows === null) loadRecent(); else renderRecent(); }
     else renderCurrent();
   }
   document.querySelector('ih-tabs').addEventListener('click', (e) => {

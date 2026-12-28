@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.8.0] - 2026-12-28
+- Removed the Today tab (day plan view). The add-on no longer reads `sensor.claude_day_plan`; the IH Tasks page replaces it (task #872). Usage, Events and Weekly are unchanged.
+
 ## [0.7.3] - 2026-12-26
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
 

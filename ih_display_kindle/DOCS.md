@@ -58,3 +58,20 @@ If the floor list cannot be read or a picture fails, the tile does nothing (a fa
 Device protocol: the screen ids are `floor_<mode>_<floor>` (`floor_heat_ground`, `floor_doors_first`, `floor_alarm_second`; mode is `alarm`, `doors` or `heat`; the floor is the plan's floor slug). The bar zones are fixed: slots 1 to 3 are the floors, `[48,1328,280,1432]`, `[296,1328,528,1432]`, `[544,1328,776,1432]`, and BACK is `[792,1328,1024,1432]`. The floor you are on has no zone. Floor zones are navigation zones with the target screen id as their `preview`; BACK navigates to `main`. `GET /device/v1/prefetch` lists the screens to keep cached while charging: `dinner`, `home`, `birthdays`, then `floor_<mode>_<floor>` for every mode and floor. The main-screen tile zones are ALARM `[15,726,263,866]`, DOORS `[545,726,792,866]`, HEAT `[810,726,1057,866]` (ALARM is the COOK DINNER button 16:00-19:00).
 
 The Kindle device script must be updated (`device/ih-device.sh`) before this works on the device: accept `floor_*` screen names in `refresh`, `prefetch` (read the list from `/device/v1/prefetch`), `show-cached` and navigation, and accept the new screen ids as a zone `preview` value.
+
+## Broker (optional)
+
+With `broker_url` (Orchestrator address) and `broker_key` (this add-on's module key) set, the add-on asks the Orchestrator broker first for these shared values, at start and every minute. The Orchestrator must hold this add-on's registration (`app/manifest.json`), list each name in `broker_secrets` (source below) and allow `ih_display_kindle`. Both options empty (default) = broker not used.
+
+| Option | Broker secret name | Source | Address option |
+|---|---|---|---|
+| `cooking_token` | `ih_cooking_token` | `ih_cooking.api_token` | `cooking_url` |
+| `displays_token` | `ih_displays_api_token` | `ih_displays.api_token` | `displays_url` |
+| `news_token` | `ih_news_api_token` | `ih_news.api_token` | `news_url` |
+| `speaker_token` | `ih_speaker_api_token` | `ih_speaker.api_token` | `speaker_url` |
+
+- A broker value is used only when it equals the option, or the option is empty. If it differs the option stays and the log says `differs`.
+- An address is taken from the broker only when the address option is empty, the token is the broker's and the port is the peer's API port. `news_url` has a default, so empty it to use the broker address.
+- With the broker on, empty tokens are filled, so features that were off for lack of a token start to work. This includes READ ALOUD: it then speaks on a real speaker instead of a dry run.
+- `device_token`, `house_token` and `jobs_token` stay as options.
+- Broker off, not answering or not allowed: the options are used, as before.
