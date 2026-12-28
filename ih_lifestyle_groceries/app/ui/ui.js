@@ -39,7 +39,9 @@
   let timer = null;
   $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => loadLibrary().catch(() => {}), 250); });
   $('search').addEventListener('submit', (e) => { e.preventDefault(); loadLibrary().catch(() => {}); });
-  Promise.all([loadSummary(), loadReceipts(), loadPrices(), loadDue(), loadLibrary()]).catch(() => {
+  const loadAll = () => Promise.all([loadSummary(), loadReceipts(), loadPrices(), loadDue(), loadLibrary()]).catch(() => {
     const m = $('mode'); m.textContent = 'Not reachable'; m.setAttribute('status', 'error');
   });
+  document.querySelector('ih-tools-menu').addEventListener('ih-action', (e) => { if (e.detail.action === 'check') loadAll(); });
+  loadAll();
 })();

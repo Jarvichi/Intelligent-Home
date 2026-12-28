@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.19.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the "Refresh" button. No other change.
+
 ## [0.19.0] - 2026-12-24
 - Birthdays now come from the ih_jobs data source (`GET /plugin/birthdays_feed`, task #751, part of #733) instead of the Home Assistant sensor. New options `jobs_url` and `jobs_token`; the `kindle_birthdays_entity` source setting is removed (an old saved value is dropped when read, the other mappings are kept). The screen output is the same. Needs ih_jobs 0.56.0 or later; without the token the birthdays screen shows "unavailable". Tested with a fake ih_jobs; not tested against the live add-on or the Kindle.
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.5.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
+
 ## [0.5.0] - 2026-12-27
 - New optional `broker_url` and `broker_key` options: the IH Tasks token and address (secret name `ih_tasks_api_token`) and the Discord bot token (`discord_bot_token`) are asked from the Orchestrator broker first. A broker token is used only when it matches your option, or the option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the options are used as before. The log says only `broker`, `option` or `differs`. The `dm_bots` tokens do not change. Tested with fakes; not tested against a live broker.
 

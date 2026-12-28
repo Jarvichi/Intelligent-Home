@@ -25,5 +25,7 @@
   async function load(){const result=await api('profiles');rows=result.profiles;await render();}
   $('#new-display').addEventListener('click',()=>openEditor());$('#cancel').addEventListener('click',()=>dialog.close());$('#close-editor').addEventListener('click',()=>dialog.close());field('kind').addEventListener('change',()=>{if(!editing)preset();});
   form.addEventListener('submit',async e=>{e.preventDefault();const submit=form.querySelector('[type=submit]');submit.disabled=true;try{const profile=read();if(profile.kind==='wall'&&(profile.width>4096||profile.height>4096))throw Error('Wall displays support dimensions up to 4096 pixels.');if(editing)await api('profiles/'+editing.id,'PUT',{profile,revision:editing.revision});else await api('profiles','POST',profile);dialog.close();await load();status.textContent='Display saved.';}catch(e){$('#form-status').textContent=e.message;dialog.querySelector('details').open=true;}finally{submit.disabled=false;}});
-  load().catch(()=>{status.textContent='Could not load displays. Try reloading the page.';});
+  const check=()=>load().then(()=>{status.textContent='';}).catch(()=>{status.textContent='Could not load displays. Try reloading the page.';});
+  document.querySelector('ih-tools-menu').addEventListener('ih-action',e=>{if(e.detail.action!=='check')return;check()});
+  check();
 })();

@@ -71,7 +71,7 @@ class Page(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                for path in ('/', '/ih-ui.css', '/ih-ui.js'):
+                for path in ('/', '/ih-ui.css', '/ih-ui.js', '/ih-elements.css', '/ih-elements.js'):
                     with urllib.request.urlopen('http://127.0.0.1:%d%s' % (server.server_port, path), timeout=3) as response:
                         self.assertEqual(response.status, 200)
             finally:

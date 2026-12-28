@@ -17,3 +17,4 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 textarea { box-sizing: border-box; display: block; width: 100%; margin: .75rem 0; padding: 8px 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--background); color: var(--foreground); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; resize: vertical; }
 textarea:focus-visible { outline: 0; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 40%, transparent); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+ih-tools-menu button:hover:not(:disabled){background:var(--muted);color:var(--foreground)}ih-tools-menu .ihc-tools-item{box-shadow:none}

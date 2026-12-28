@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.17.1] - 2026-12-28
+- The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the preview "Refresh" button. No other change.
+
 ## [0.17.0] - 2026-12-25
 - The generated wall card now takes its to-do rows and warnings from this add-on (`GET /api/rows` through ingress). It no longer runs the `todo_js` and `urgent_js` scripts. Saved configs that still hold those keys stay valid; the keys are ignored. Generate the card again to use this.
 - The card says so when rows or warnings cannot be read, instead of showing an empty list.

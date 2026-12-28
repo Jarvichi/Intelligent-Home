@@ -20,7 +20,7 @@ import wall_card
 
 ROOT=Path(__file__).parent/'ui'
 PEER='172.30.32.2'
-ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/wallcard.js':('wallcard.js','text/javascript')}
+ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-elements.js':('ih-elements.js','text/javascript'),'/ih-elements.css':('ih-elements.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript'),'/wallcard.js':('wallcard.js','text/javascript')}
 
 def png(svg):
     result=subprocess.run(['rsvg-convert','--format=png'],input=svg,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10,check=True)

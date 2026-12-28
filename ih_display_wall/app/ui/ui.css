@@ -4,3 +4,4 @@ input:focus-visible,select:focus-visible{outline:0;border-color:var(--ring);box-
 button{min-height:44px;padding:8px 16px;border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);background:var(--background);color:var(--foreground);font-size:14px;font-weight:500;cursor:pointer;box-shadow:var(--ih-shadow)}button:hover:not(:disabled){background:var(--accent);color:var(--accent-foreground)}button:disabled{opacity:.5;cursor:not-allowed}
 img{display:block;width:100%;height:auto;border-radius:calc(var(--radius) - 2px);background:#111}img[hidden]{display:none}
 .previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem}.previews .card{min-width:0;margin:0}
+ih-tools-menu button:hover:not(:disabled){background:var(--muted);color:var(--foreground)}ih-tools-menu .ihc-tools-item{box-shadow:none}

@@ -16,7 +16,7 @@ DEFAULTS = {'mode': 'dry', 'interval_seconds': 60, 'failed_probes': 3, 'cooldown
             'never_restart': [], 'media_players': [], 'media_probe_enabled': True, 'media_probe_clip': '', 'tasks_url': '', 'tasks_token': '',
             'discord_bot_token': '', 'discord_channel_id': '', 'claude_channel_id': '', 'claude_unanswered_minutes': 5, 'claude_dm_chats': [],
             'dm_bots': [], 'broker_url': '', 'broker_key': ''}
-VERSION = '0.5.0'
+VERSION = '0.5.1'
 STATE = {'last_cycle': 0, 'error': ''}
 
 
@@ -65,7 +65,7 @@ def handler(d, kv, wd, get_opts):
                 return self.send(200, snapshot(d, kv, wd, get_opts))
             if p in ('/', '/index.html'):
                 return self.send(200, open(UI, 'rb').read(), 'text/html; charset=utf-8')
-            if p in ('/ih-ui.css', '/ih-ui.js'):
+            if p in ('/ih-ui.css', '/ih-ui.js', '/ih-elements.css', '/ih-elements.js'):
                 with open(os.path.join(UI_DIR, p[1:]), 'rb') as f:
                     return self.send(200, f.read(), 'text/css; charset=utf-8' if p.endswith('.css') else 'text/javascript; charset=utf-8')
             self.send_error(404)

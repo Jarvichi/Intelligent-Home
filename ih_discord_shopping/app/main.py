@@ -28,7 +28,7 @@ import listmerge as LM
 import shopstore
 from features import shopping as S
 
-VERSION = '0.6.0'
+VERSION = '0.6.1'
 DATA = os.environ.get('IHS_DATA', '/data')
 OPTIONS = os.path.join(DATA, 'options.json')
 PORT = int(os.environ.get('IHS_PORT', '8795'))
@@ -593,7 +593,7 @@ def make_ingress_handler(mod):
                 self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8')
                 self.send_header('Content-Length', str(len(b))); self.send_header('Cache-Control', 'no-store')
                 self.end_headers(); self.wfile.write(b); return
-            assets = {'/ih-patterns.css': ('ui/ih-patterns.css', 'text/css; charset=utf-8'), '/ui.js': ('ui/ui.js', 'text/javascript; charset=utf-8'), '/ih-ui.css': ('ui/ih-ui.css', 'text/css; charset=utf-8'), '/ih-ui.js': ('ui/ih-ui.js', 'text/javascript; charset=utf-8')}
+            assets = {'/ih-elements.js': ('ui/ih-elements.js', 'text/javascript; charset=utf-8'), '/ih-elements.css': ('ui/ih-elements.css', 'text/css; charset=utf-8'), '/ih-patterns.css': ('ui/ih-patterns.css', 'text/css; charset=utf-8'), '/ui.js': ('ui/ui.js', 'text/javascript; charset=utf-8'), '/ih-ui.css': ('ui/ih-ui.css', 'text/css; charset=utf-8'), '/ih-ui.js': ('ui/ih-ui.js', 'text/javascript; charset=utf-8')}
             if path in assets:
                 rel, kind = assets[path]
                 try: b = open(os.path.join(os.path.dirname(__file__), rel), 'rb').read()

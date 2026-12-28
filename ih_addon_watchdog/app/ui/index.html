@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Add-on Watchdog</title>
 <link rel="stylesheet" href="ih-ui.css">
+<link rel="stylesheet" href="ih-elements.css">
 <style>
 :root{--bg:var(--ih-bg);--fg:var(--ih-text);--mut:var(--ih-muted);--line:var(--ih-line);--ok:var(--ih-ok);--bad:var(--ih-danger);--warn:var(--ih-warn);--card:var(--ih-surface-raised)}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 var(--ih-font)}
@@ -16,11 +17,11 @@ details{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6
 pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:300px;overflow:auto;margin:8px 0 0}
 input[type=search]{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);min-width:200px}
 </style></head><body><ih-nav data-home-href="/app/32c8114c_ih_orchestrator" data-title="Add-on Watchdog"></ih-nav><main>
-<h1>Add-on Watchdog</h1><div class="mut" id="sub">Loading...</div>
+<div class="ihc-heading-row"><h1>Add-on Watchdog</h1><div class="ihc-heading-end"><ih-tools-menu><button data-action="check">Check again</button></ih-tools-menu></div></div><div class="mut" id="sub">Loading...</div>
 <div class="bar"><span>Mode: <b id="mode" class="pill"></b></span><button id="swap"></button><input type="search" id="q" placeholder="Search add-ons"><button id="clr">Clear</button></div>
 <h2>Health</h2><div class="tw"><table><thead><tr><th>Add-on</th><th>State</th><th>Last probe</th><th>Restarts today</th><th>Watch</th></tr></thead><tbody id="rows"></tbody></table></div>
 <h2>Recent incidents</h2><div id="inc" class="mut">None yet.</div>
-</main><script src="ih-ui.js"></script><script>
+</main><script src="ih-ui.js"></script><script src="ih-elements.js"></script><script>
 const $=id=>document.getElementById(id);let D=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const when=t=>t?new Date(t*1000).toLocaleString():'-';
@@ -37,5 +38,6 @@ function draw(){
 async function load(){try{D=await (await fetch('api/state')).json();draw()}catch(e){$('sub').textContent='Cannot reach the add-on'}}
 $('swap').onclick=()=>{if(D.mode=='dry'&&!confirm('Go LIVE? The watchdog will restart add-ons.'))return;post('mode',{mode:D.mode=='dry'?'live':'dry'})};
 $('q').oninput=()=>D&&draw();$('clr').onclick=()=>{$('q').value='';D&&draw()};
+document.querySelector('ih-tools-menu').addEventListener('ih-action',e=>{if(e.detail.action!=='check')return;load()});
 load();setInterval(load,15000);
 </script></body></html>

@@ -34,7 +34,7 @@ SCREENS=('main','dinner','home','birthdays','menu','cooking','loading','tyres','
 SAMPLE_COOKING={'title':'Sample dinner','eat':'18:30','oven_target':180,'next':[{'at':'18:00','text':'Put the tray in'}],'steps':[{'at':'17:45','text':'Heat the oven','done':True},{'at':'18:00','text':'Put the tray in'}],'prep':[{'text':'Chop the onions'}]}
 SAMPLE_TYRES={'fl':32,'tfl':35,'fr':33,'tfr':35,'rl':24,'trl':35,'rr':34,'trr':35}
 SAMPLE_STORIES=[{'id':i,'title':'Sample headline number '+str(i),'summary':'A short sample summary of the story, shown under the headline.','source':'Sample','has_image':False,'seen':i>1} for i in range(1,8)]
-ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript')}
+ASSETS={'/':('index.html','text/html'),'/ih-ui.css':('ih-ui.css','text/css'),'/ih-ui.js':('ih-ui.js','text/javascript'),'/ih-elements.js':('ih-elements.js','text/javascript'),'/ih-elements.css':('ih-elements.css','text/css'),'/ui.css':('ui.css','text/css'),'/ui.js':('ui.js','text/javascript')}
 
 def png(data):
     result=subprocess.run(['rsvg-convert','--format=png'],input=data,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10,check=True)
