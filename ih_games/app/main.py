@@ -11,8 +11,9 @@ import discord_presence as discord_presence_listener, schedule_client, orchestra
 from jobs import common
 from providers import psn_trophies, psn_trophy_names, psn_trophy_titles, psn_sessions, xbox_gamerscore, destiny, steam_presence, steam_achievements, steam_library, discord_presence
 import store
+import brokerlookup
 
-VERSION = "0.36.0"
+VERSION = "0.37.0"
 DEFAULT_INGEST_URL = "http://172.30.32.1:8790"
 SOURCE = "ih_games"
 JOBS = ("providers", "orchestrate")
@@ -81,6 +82,9 @@ def load_options(path=None):
         "todo_sync": o.get("todo_sync") is not False,
         "tasks_api_url": str(o.get("tasks_api_url") or "").strip().rstrip("/"),
         "tasks_api_token": str(o.get("tasks_api_token") or "").strip(),
+        "broker_url": str(o.get("broker_url") or "").strip(),
+        "broker_key": str(o.get("broker_key") or "").strip(),
+        "address_unset": [k for k in brokerlookup.ADDRESS_OPTIONS if not str(o.get(k) or "").strip()],
     }
 
 def _snip(s, n=200):
@@ -615,7 +619,10 @@ def main():
     sh.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
     lg.addHandler(sh)
     
-    mod = Module(load_options(), log=lg.info)
+    opts = load_options()
+    link = brokerlookup.Lookup(opts, lg.info)
+    link.refresh()      # updates opts in place before anything is built: broker first, own options as fallback
+    mod = Module(opts, log=lg.info)
     db_state = store.status(mod.data)   # opens the database and imports the old files before any job runs
     lg.info("database: %s" % ("DEGRADED (%s)" % db_state["error"] if db_state["degraded"] else "ok, %d import error(s)" % len(db_state["import_errors"])))
     try:
@@ -625,6 +632,8 @@ def main():
     
     mod.start_run_all()
     mod.start_fallback_timer()
+    if link.configured:
+        threading.Thread(target=link.follow, daemon=True, name="broker").start()
     try:    # Discord "Playing X" for players with discord_user_id (needs the bot's Presence Intent; see DOCS)
         lis = discord_presence_listener.start(mod.data, mod.opts.get("players", []), mod.opts.get("discord_presence_token"), log=lg.info)
         lg.info("discord presence: %s" % ("listening" if lis else "off (no token or no player with discord_user_id)"))

@@ -3,6 +3,9 @@
 ## [0.87.0] - 2026-12-27
 - Clara's screen can follow her profile picture (task #776): new read-only `GET /screen/face/info` and `GET /screen/face`, both with the existing `screen_token` (which so far opened only her journal). The picture is sent as a PNG of at most 300 x 300. Nothing changes on the screen until its firmware asks for it. The resize is not tried in the built add-on.
 
+## [0.86.0] - 2026-12-27
+- Clara can move her own face on her screen (task #862): new tool `screen_face` for Clara only, with a fixed list of gestures and moods. It calls only the screen's gesture action and its mood list; it makes no sound and does not wake a dark screen. Needs the screen firmware from task #861. Tested with a fake Home Assistant only.
+
 ## [0.85.0] - 2026-12-27
 - Clara has a layered character (task #861, step 2): slots head, left eye, right eye, brows, mouth (with a talking set), face (expressions), hair (behind and in front), neck, torso (clothes) and accessories. Head, eyes, mouth, hair and head accessories move as one around a neck pivot. New tools for Clara only: `character_look`, `character_wear`, `character_new` (preview), `character_keep`, `character_picture` (saves a profile picture file; it never sets it). SVG is rebuilt from a short allowlist: no scripts, links, files or text. The art is not in the add-on: load it once with `POST /persona/clara/character/import`. The image gets `resvg-py` 0.6.0. Tested with unit tests and placeholder drawings only; the renderer itself and the built image are not tried.
 

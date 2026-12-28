@@ -1,6 +1,6 @@
 
 name: "Intelligent Home - Games"
-version: "0.36.0"
+version: "0.37.0"
 slug: ih_games
 image: "ghcr.io/jarvichi/{arch}-ih_games"
 description: "Game activity facts feeds and chat message orchestrator. DRY-RUN by default."
@@ -76,6 +76,8 @@ options:
   todo_sync: true
   tasks_api_url: ""
   tasks_api_token: ""
+  broker_url: ""
+  broker_key: ""
 schema:
   log_payloads: bool?
   mode: list(dry|live)
@@ -139,3 +141,5 @@ schema:
   todo_sync: bool?
   tasks_api_url: str?
   tasks_api_token: password?
+  broker_url: str?
+  broker_key: password?

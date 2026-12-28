@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.13.0] - 2026-12-27
+- New: an **Apps** tab lists the `.tsx` and `.jsx` files in the brain, and a **Run** button appears wherever a note names one. The app runs sealed off (sandboxed frame): it cannot read notes, call the add-on or Home Assistant, or use the internet, and nothing typed in it is saved. React 18.3.1, ReactDOM and Babel 7.26.4 ship inside the add-on. Only `react` and `react-dom` can be imported; web fonts from the internet are not loaded.
+
 ## [0.12.0] - 2026-12-27
 - Note reader: when several notes share a name, the link now asks which one you want. Footnotes and callouts (`> [!note]`, foldable with `+` or `-`) are shown properly. Links to headings (`[[note#heading]]`, `[[#heading]]`, `[[note|label]]`) work, also in tables. Note text is still never run as HTML.
 

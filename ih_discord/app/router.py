@@ -8,6 +8,7 @@ Claimants are objects with deliver(entry, raw, allowed): bus modules (busside.Bu
 Reactions are not routed here: only the module that owns a watched message receives them (busside).
 Delivery order per message: journal write -> cursor moves -> route -> journal "done". A crash in between is repaired by recover().
 Start: no cursor = start at the NEWEST message (nothing old is answered). Messages older than max_age_s are skipped (and journaled as skipped)."""
+import logfail
 import re, time, threading, collections
 from urllib.parse import urlsplit
 
@@ -144,7 +145,7 @@ class Router:
                     live_to += 0 if c.shadow else 1
             except Exception as e:
                 self.stats['deliver_errors'] += 1
-                self.log('router: delivery to %s failed (%s)' % (c.module, type(e).__name__))
+                logfail.report(self.log, 'router: delivery to %s' % c.module, e)
         if to:
             self.stats['delivered'] += len(to)
         if not live_to:
@@ -218,7 +219,7 @@ class Router:
                 n += self.poll_channel(k)
             except Exception as e:
                 self.stats['poll_errors'] += 1
-                self.log('router: poll of a channel failed (%s)' % type(e).__name__)
+                logfail.report(self.log, 'router: poll of a channel', e)
         return n
 
     def poll_channel(self, key):

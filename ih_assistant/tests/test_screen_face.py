@@ -1,83 +1,57 @@
-"""Task 776: the two read-only addresses Clara's screen uses to follow her profile picture. No network outside this machine."""
-import io, json, os, sys, threading, unittest, urllib.error, urllib.request
-from http.server import ThreadingHTTPServer
+"""Clara's screen face tool (task #862). Fake Home Assistant only."""
+import os, sys, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
-sys.path.insert(0, os.path.dirname(__file__))
-import screen_face
-from main import make_handler, AVATAR_MAX
-import test_own_avatar as own
-
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
+import mcp_prompt
+import mcp_toolbox as M
 
 
-class Face(own.Base):
-    def setUp(self):
-        super().setUp()
-        self.a = self.make(screen_token='scr', api_token='api')
+class HA:
+    def __init__(self):
+        self.calls = []
 
-    def current(self, name):
-        self.a.stores['clara'].update_state(lambda s: s.__setitem__('avatar_current', name))
+    def call_service(self, domain, service, data=None):
+        self.calls.append((domain, service, data))
 
-    def test_usual_pictures_and_others(self):
-        self.assertEqual(screen_face.info(self.a), {'name': '', 'usual': True})
-        self.current('clara-usual.jpg')
-        self.assertEqual(screen_face.info(self.a), {'name': 'clara-usual.jpg', 'usual': True})
-        self.current('clara-xmas.png')
-        self.assertEqual(screen_face.info(self.a), {'name': 'clara-xmas.png', 'usual': False})
-        open(os.path.join(self.av, 'character-clara-1.png'), 'wb').write(own.PNG)
-        self.current('character-clara-1.png')
-        self.assertTrue(screen_face.info(self.a)['usual'])
-        self.current('gone.png')
-        self.assertEqual(screen_face.info(self.a), {'name': '', 'usual': True})
 
-    def test_png_none_without_a_readable_picture(self):
-        self.assertIsNone(screen_face.png(self.a, AVATAR_MAX, lambda raw: raw))
-        self.current('clara-xmas.png')
-        self.assertEqual(screen_face.png(self.a, AVATAR_MAX, lambda raw: raw), own.PNG)
-        self.assertIsNone(screen_face.png(self.a, 3, lambda raw: raw))
-        self.assertIsNone(screen_face.png(self.a, AVATAR_MAX, lambda raw: 1 / 0))
+class App:
+    def __init__(self, live=True):
+        self.opts = {'api_token': 't'}
+        self.ha, self.live = HA(), live
 
-    @unittest.skipUnless(Image, 'Pillow not installed')
-    def test_shrink(self):
-        big = io.BytesIO()
-        Image.new('RGB', (900, 600), (200, 0, 0)).save(big, 'JPEG')
-        img = Image.open(io.BytesIO(screen_face.shrink(big.getvalue())))
-        self.assertEqual((img.format, img.size, img.mode), ('PNG', (300, 200), 'RGBA'))
+    def log(self, m): pass
+    def is_live(self, k): return self.live
 
-    def get(self, path, token):
-        req = urllib.request.Request('http://127.0.0.1:%d%s' % (self.port, path), headers={'Authorization': 'Bearer ' + token} if token else {})
-        try:
-            with urllib.request.urlopen(req, timeout=5) as r:
-                return r.status, r.read()
-        except urllib.error.HTTPError as e:
-            return e.code, e.read()
 
-    def serve(self, a):
-        srv = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(a))
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
-        self.port = srv.server_address[1]
+class Face(unittest.TestCase):
+    def call(self, app, args, key='clara'):
+        r = M.Toolbox(app, 8830).call(key, 'screen_face', args)
+        return r['content'][0]['text'], r['isError']
 
-    def test_only_the_screen_token(self):
-        self.serve(self.a)
-        self.current('clara-xmas.png')
-        for path in ('/screen/face', '/screen/face/info'):
-            for token in ('', 'nope', 'api'):
-                self.assertEqual(self.get(path, token)[0], 401, (path, token))
-        code, body = self.get('/screen/face/info', 'scr')
-        self.assertEqual((code, json.loads(body)), (200, {'name': 'clara-xmas.png', 'usual': False}))
-        self.assertEqual(self.get('/status', 'scr')[0], 401)
+    def test_only_clara_has_the_tool(self):
+        for key in ('clara', 'rob', 'claire', 'hearth_rob'):
+            self.assertEqual('screen_face' in {t['name'] for t in M.tools_for(key)}, key == 'clara', key)
+            self.assertEqual('screen_face' in mcp_prompt.setup(key), key == 'clara', key)
+        app = App()
+        self.assertTrue(self.call(app, {'gesture': 'nod'}, key='rob')[1])
+        self.assertEqual(app.ha.calls, [])
 
-    def test_no_picture_and_no_clara(self):
-        self.serve(self.a)
-        self.assertEqual(self.get('/screen/face', 'scr')[0], 404)
-        self.a.stores['rob'] = self.a.stores.pop('clara')
-        self.assertEqual(self.get('/screen/face', 'scr')[0], 404)
-        self.assertEqual(self.get('/screen/face/info', 'scr')[0], 404)
+    def test_gesture_and_mood_reach_only_the_screen(self):
+        app = App()
+        self.assertFalse(self.call(app, {'gesture': 'wink', 'mood': 'happy'})[1])
+        self.assertEqual(app.ha.calls, [('select', 'select_option', {'entity_id': 'select.clara_screen_clara_mood', 'option': 'happy'}),
+                                        ('esphome', 'clara_screen_gesture', {'name': 'wink'})])
+
+    def test_anything_else_does_nothing(self):
+        app = App()
+        for bad in ({}, {'gesture': 'dance'}, {'mood': 'angry'}, {'gesture': 'nod', 'mood': 'angry'}, {'gesture': ['nod']}):
+            self.assertTrue(self.call(app, bad)[1], bad)
+        self.assertEqual(app.ha.calls, [])
+
+    def test_dry_changes_nothing(self):
+        app = App(live=False)
+        self.assertFalse(self.call(app, {'gesture': 'nod'})[1])
+        self.assertEqual(app.ha.calls, [])
 
 
 if __name__ == '__main__':

@@ -26,7 +26,6 @@
 
       <ih-segmented id="sections" label="Usage Trace sections" value="usage">
         <button data-value="usage">Usage</button>
-        <button data-value="today">Today</button>
         <button data-value="traces">Events</button>
         <button data-value="weekly">Weekly</button>
       </ih-segmented>
@@ -43,13 +42,6 @@
         <ih-card heading="Week used vs even pace" description="The last seven days of recorded usage and the even-pace target.">
           <div class="u-plot" id="pace-plot"></div>
           <p id="pace-chart-status" class="ih-metadata" role="status"></p>
-        </ih-card>
-      </ih-stack>
-
-      <ih-stack id="panel-today" hidden>
-        <ih-card heading="Today’s plan" description="What the house and the assistants are due to do today.">
-          <ih-filter-panel id="plan-filter" for="plan-table" search-label="Search the plan"></ih-filter-panel>
-          <ih-table id="plan-table" noun="items" sort="time" dir="asc" empty="Loading plan…"></ih-table>
         </ih-card>
       </ih-stack>
 

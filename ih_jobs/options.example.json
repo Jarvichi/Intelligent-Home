@@ -1,4 +1,6 @@
 {
+  "broker_url": "",
+  "broker_key": "",
   "log_payloads": false,
   "mode": "dry",
   "live_jobs": [],

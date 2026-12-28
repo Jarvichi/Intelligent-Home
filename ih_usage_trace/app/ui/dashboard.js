@@ -3,11 +3,11 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var cfg = null, samples = [], countdown = null, hass = null, history = {};
-  var planRows = [], NS = 'http://www.w3.org/2000/svg';
+  var NS = 'http://www.w3.org/2000/svg';
   // The sections switch is the shared ih-segmented; each section is a panel that is shown or hidden.
   var seg = $('sections');
   function showSection(v) {
-    ['usage', 'today', 'traces', 'weekly'].forEach(function (id) { $('panel-' + id).hidden = id !== v; });
+    ['usage', 'traces', 'weekly'].forEach(function (id) { $('panel-' + id).hidden = id !== v; });
     if (v === 'traces') window.dispatchEvent(new Event('resize'));
   }
   seg.addEventListener('change', function (e) { if (e.target === seg) showSection(seg.value); });
@@ -81,54 +81,7 @@
     chart.appendChild(svg('text',{x:left,y:H-7},'7 days ago')); chart.appendChild(svg('text',{x:W-right,y:H-7,'text-anchor':'end'},'Now'));
     host.appendChild(chart); $('pace-chart-status').textContent = 'Solid line: week used. Dashed line: even pace. ' + (hasHistory('week') ? 'Uses Home Assistant history where available.' : 'Uses recorded Usage Trace samples.');
   }
-  function parts(ts, zone) {
-    var f = new Intl.DateTimeFormat('en-GB', {timeZone:zone || 'UTC', year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}), o = {};
-    f.formatToParts(new Date(ts)).forEach(function (p) { o[p.type] = p.value; });
-    return {date:o.year+'-'+o.month+'-'+o.day, time:o.hour+':'+o.minute};
-  }
-  // Today's plan: shared ih-filter-panel (search + Status / For / Type) driving a shared ih-table (cards on a phone).
-  var planTable = $('plan-table'), planFilter = $('plan-filter'), planSig = '';
-  var STATUS_CHIP = {Done: ['ok', 'Done'], Upcoming: ['unknown', 'Upcoming'], Attention: ['warning', 'Attention'], Skipped: ['off', 'Skipped']};
-  var STATUS_RANK = {Attention: 0, Upcoming: 1, Skipped: 2, Done: 3};
-  function whoList(r) { return r.who.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
-  function chipFor(r) { var c = document.createElement('ih-chip'), spec = STATUS_CHIP[r.status] || ['unknown', r.status]; c.setAttribute('status', spec[0]); c.setAttribute('label', spec[1]); return c; }
-  planTable.columns = [
-    {key: 'time', label: 'Time'},
-    {key: 'what', label: 'Task', primary: true},
-    {key: 'status', label: 'Status', chip: true, sortValue: function (r) { return STATUS_RANK[r.status] === undefined ? 9 : STATUS_RANK[r.status]; }, text: function (r) { return r.status; }, render: chipFor},
-    {key: 'who', label: 'For'},
-    {key: 'kind', label: 'Type'}
-  ];
-  planTable.rowId = function (r) { return r.time + '|' + r.what + '|' + r.who + '|' + r.kind; };
-  planTable.matchers = {status: function (r, v) { return r.status === v; }, who: function (r, v) { return whoList(r).indexOf(v) >= 0; }, kind: function (r, v) { return r.kind === v; }};
-  planTable.detail = function (r) { return window.IHElements.kv([['Time', r.time], ['Task', r.what], ['Status', r.status], ['For', r.who || '—'], ['Type', r.kind || '—']]); };
-  function uniq(list) { return list.filter(function (v, i) { return v && list.indexOf(v) === i; }).sort(); }
-  function planFields() {
-    function opts(vals) { return vals.map(function (v) { return {value: v, label: v}; }); }
-    planFilter.fields = [
-      {key: 'status', label: 'Status', all: 'All statuses', options: opts(uniq(planRows.map(function (r) { return r.status; })))},
-      {key: 'who', label: 'For', all: 'Everyone', options: opts(uniq([].concat.apply([], planRows.map(whoList))))},
-      {key: 'kind', label: 'Type', all: 'All types', options: opts(uniq(planRows.map(function (r) { return r.kind; })))}
-    ];
-  }
-  function updatePlan() {
-    var source = state('sensor.claude_day_plan');
-    if (!hass || !source || ['unknown','unavailable'].indexOf(source.state) >= 0 || !Array.isArray(source.attributes.rows)) {
-      planRows = []; planTable.setAttribute('empty', 'Day plan unavailable in Home Assistant.'); planTable.rows = []; return;
-    }
-    var zone = hass.config && hass.config.time_zone, now = parts(Date.now(), zone);
-    planRows = source.attributes.rows.filter(function (r) { return r && !(r.kind === 'check' && /\(overdue since [^)]+\)\s*$/.test(String(r.what || ''))) && (!r.auto || (state(r.auto) && state(r.auto).state === 'on')); }).map(function (r) {
-      var time = r.time || (r.time_entity && state(r.time_entity) ? String(state(r.time_entity).state).slice(0,5) : ''), auto = r.auto && state(r.auto), last = auto && auto.attributes.last_triggered, done = r.done;
-      if (done == null) { var t = last && !isNaN(Date.parse(last)) ? parts(last, zone) : null; done = !!t && t.date === now.date && t.time >= time; }
-      return {time:time || 'today', what:String(r.what || ''), who:String(r.who || ''), kind:String(r.kind || ''), status:done ? 'Done' : (!time || time > now.time) ? 'Upcoming' : r.kind === 'backup' ? 'Attention' : 'Skipped'};
-    });
-    // The panel's fields setter rebuilds the selects (and so clears them): only call it when the choices changed.
-    var sig = JSON.stringify([uniq(planRows.map(function (r) { return r.status; })), uniq([].concat.apply([], planRows.map(whoList))), uniq(planRows.map(function (r) { return r.kind; }))]);
-    if (sig !== planSig) { planSig = sig; planFields(); }
-    planTable.setAttribute('empty', 'No planned items.');
-    planTable.rows = planRows;
-  }
-  function updateHass() { hass = getHA(); renderUsage(); updatePlan(); }
+  function updateHass() { hass = getHA(); renderUsage(); }
   function getJSON(path) { return fetch(path, {cache:'no-store'}).then(function (r) { if (!r.ok) throw new Error('request failed'); return r.json(); }); }
   function loadHistory() {
     if (!hass || typeof hass.callApi !== 'function' || !cfg || !cfg.week_entity) return;

@@ -310,6 +310,10 @@ Weekly private prompts `new_releases`, `taste_followup`, `taste_use` (group `dis
 
 **Buttons (0.33.0).** `POST /persona/<key>/ask` with `"buttons": true` posts the question with Yes / No / Not sure buttons instead of emoji reactions. A tap arrives on the Gateway (no new intent or permission), is answered within 3 s and becomes an inbox event `{type: "button", msg_id, value: yes|no|unsure}`. Only the persona's own person counts; the button data holds the option only, never chat text. If buttons cannot be sent, the emoji ask is used. Private chats only.
 
+### Screen face (0.86.0)
+
+Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake, tilt, laugh, wink, wink_left, bounce, eyebrow, surprise. Moods: auto, normal, happy, sarcastic, sleepy, thinking, surprised; a mood stays until changed. The tool calls only `esphome.clara_screen_gesture` and `select.select_option` on `select.clara_screen_clara_mood`. Other assistants do not have it. Dry mode changes nothing. There is no option: rollback is the previous add-on version.
+
 ### Lights (0.81.0)
 
 Option `light_entities`: one `light.*` or `switch.*` entity id per line. Clara gets `lights_list` (name, id, state) and `lights_set` (`items`, `state` on or off). Nothing outside the list can be switched, an unknown item refuses the whole call, and other assistants and Hearth do not have the tools. An empty list turns it off. `lights_set` needs a turn that came only from the person's own chat (message, reaction, button) or spoken words on the screen, with no hand-over result, forwarded message or attachment, and no tool that reads outside content used in that turn. Dry mode switches nothing. Simple commands that Home Assistant handles itself on the screen are not limited by this list. Rollback: empty the option.

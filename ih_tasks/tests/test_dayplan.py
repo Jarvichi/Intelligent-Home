@@ -7,12 +7,12 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
 import dayplan as DP
 
-PEOPLE = {'111222333': 'Claire', '444555666': 'Rob'}
+PEOPLE = {'111222333': 'Alex', '444555666': 'Sam'}
 TODAY = dt.date(2026, 12, 3)   # a Thursday
 NOW = dt.datetime(2026, 12, 3, 9, 5)
 
 CFGS = [
-    {'id': 'a1', 'entity_id': 'automation.morning', 'alias': 'Morning message to Rob', 'triggers': [{'trigger': 'time', 'at': '07:30:00'}],
+    {'id': 'a1', 'entity_id': 'automation.morning', 'alias': 'Morning message to Sam', 'triggers': [{'trigger': 'time', 'at': '07:30:00'}],
      'actions': [{'action': 'notify.send_message', 'data': {'message': 'hi'}}]},
     {'id': 'a2', 'entity_id': 'automation.weekend', 'alias': 'Weekend routine', 'trigger': [{'platform': 'time', 'at': ['08:00', '09:00']}],
      'condition': [{'condition': 'time', 'weekday': ['sat', 'sun']}], 'action': [{'action': 'light.turn_on'}]},
@@ -22,7 +22,7 @@ CFGS = [
     {'id': 'a5', 'entity_id': 'automation.once2', 'alias': 'Party 3 Dec', 'triggers': [{'trigger': 'time', 'at': '18:00'}],
      'actions': [{'action': 'x', 'data': {'to': '111222333'}}]},
     {'id': 'a6', 'entity_id': 'automation.state', 'alias': 'Not timed', 'triggers': [{'trigger': 'state', 'entity_id': 'sun.sun'}], 'actions': []},
-    {'id': 'claire_x', 'entity_id': 'automation.cx', 'alias': 'Plain', 'triggers': [{'trigger': 'time', 'at': {'entity_id': 'sensor.when'}}], 'actions': []},
+    {'id': 'alex_x', 'entity_id': 'automation.cx', 'alias': 'Plain', 'triggers': [{'trigger': 'time', 'at': {'entity_id': 'sensor.when'}}], 'actions': []},
 ]
 
 
@@ -31,10 +31,10 @@ class Pure(unittest.TestCase):
         rows = DP.automation_rows(CFGS, TODAY, PEOPLE)
         got = [(r['time'] or r['time_entity'], r['what'], r['who'], r['kind'], r['auto']) for r in rows]
         self.assertEqual(got, [
-            ('07:30', 'Morning message to Rob', 'Rob', 'message', 'automation.morning'),
+            ('07:30', 'Morning message to Sam', 'Sam', 'message', 'automation.morning'),
             ('input_datetime.bins', 'Thursday bins', 'House', 'message', 'automation.thu'),
-            ('18:00', 'Party 3 Dec', 'Claire', 'routine', 'automation.once2'),
-            ('sensor.when', 'Plain', 'Claire', 'routine', 'automation.cx'),
+            ('18:00', 'Party 3 Dec', 'Alex', 'routine', 'automation.once2'),
+            ('sensor.when', 'Plain', 'Alex', 'routine', 'automation.cx'),
         ])
         self.assertTrue(all(r['done'] is None for r in rows))
 
@@ -103,7 +103,7 @@ class Build(unittest.TestCase):
         t = [0.0]
         ha, p = self.make(lambda: t[0])
         out = p.build()
-        self.assertEqual([r['what'] for r in out['rows']], ['Daily backup (Pi + house Google Drive): done', 'Morning message to Rob', 'Task A'][:1] + ['Morning message to Rob', 'Task A'])
+        self.assertEqual([r['what'] for r in out['rows']], ['Daily backup (Pi + house Google Drive): done', 'Morning message to Sam', 'Task A'][:1] + ['Morning message to Sam', 'Task A'])
         self.assertEqual(out['count'], 3)
         n = len(ha.gets)
         p.build()

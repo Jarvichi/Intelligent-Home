@@ -12,5 +12,7 @@
   "data_url": "",
   "data_token": "",
   "map_enabled": true,
-  "map_tile_url": ""
+  "map_tile_url": "",
+  "broker_url": "",
+  "broker_key": ""
 }

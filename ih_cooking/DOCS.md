@@ -35,6 +35,7 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `other_controller_entity` | No | Entity the old cook daemon updates while alive (its `last_updated` is the heartbeat). |
 | `other_controller_max_age_s` | No | Heartbeat older than this counts as silent (default 120). |
 | `other_controller_none` | No | True = there is no other controller (needed for live if no heartbeat entity). Default: `false`. |
+| `broker_url`, `broker_key` | No | Ask the Orchestrator broker for the Discord bot token first (see Broker below). |
 | `discord_token` | No | Bot token used to post cooking messages. Empty = Discord messages are dropped (logged). |
 | `discord_channel_id` | No | Channel for step messages. |
 | `discord_child_id` | No | User id that gets the "dinner in 15 minutes" message and nudges. |
@@ -55,6 +56,15 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `facts_key` | No | Setting `facts_key`. |
 | `ingest_url` | No | Orchestrator trace address (default `http://172.30.32.1:8790`). |
 | `ingest_token` | No | Orchestrator trace token; filled by the Orchestrator when empty. Empty = tracing off. Metadata only. |
+
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to ask the broker for the shared Discord bot token. The Orchestrator must also allow this add-on the secret name `discord_bot_token`. The add-on sends its registration (`app/manifest.json`, which declares that name) to the Orchestrator, so `ingest_url` and `ingest_token` must be set. If the Orchestrator also gets an older registration for this add-on from another source, that one wins and must declare the name too.
+
+- The broker token is used only when it matches your `discord_token` option, or the option is empty. If it differs, your option is used and the log says `differs`.
+- With the broker off, unset or not answering, the option is used. It is asked again every minute, so with an empty option, messages are dropped while the broker does not answer.
+
+Leave `broker_url` and `broker_key` empty to keep things as they are.
 
 ## Troubleshooting
 

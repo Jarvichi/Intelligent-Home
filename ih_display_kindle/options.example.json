@@ -17,5 +17,7 @@
   "house_url": "http://32c8114c-ih-house:8882",
   "house_token": "",
   "device_enabled": false,
-  "device_token": ""
+  "device_token": "",
+  "broker_url": "",
+  "broker_key": ""
 }

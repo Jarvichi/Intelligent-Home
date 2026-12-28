@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.22.0] - 2026-12-28
+- New option `owner_name`: how the history and the task drill-down name the owner. Empty (default) = "the owner" / "Owner". No name is built into the add-on any more. Set it to keep your name in new history lines.
+- Comments and test fixtures use placeholder names and ids.
+
 ## [0.21.1] - 2026-12-25
 - Clara's daily limit for raising tasks is 7 (was 3). Plan approval is unchanged.
 
@@ -29,7 +33,7 @@
 - Page: on a Planning task, "Review the plan section by section" shows the plan split at its `##` headings with a comment box per section (a draft until you press "Revise with these comments"), and a version picker with a highlighted diff against the newest version.
 
 ## [0.16.1] - 2026-12-10
-- New task action `POST /tasks/<n>/approve {instruction}`: a worker can move a task from Planning to Approved ONLY with the owner's instruction (`{via: discord|terminal, message_id}`); without it, or for any other stage, it is refused. The history reads "Approved by Claude on Andrew's instruction (discord message N)". Grants no other access (task #618).
+- New task action `POST /tasks/<n>/approve {instruction}`: a worker can move a task from Planning to Approved ONLY with the owner's instruction (`{via: discord|terminal, message_id}`); without it, or for any other stage, it is refused. The history reads "Approved by Claude on the owner's instruction (discord message N)". Grants no other access (task #618).
 
 ## [0.16.0] - 2026-12-09
 - New flag "Needs an interactive session" (task #538). A worker or the owner sets it, with a reason, on an open task a night worker cannot finish (a restart, hardware, a live change). The task keeps its stage; `waiting_on` becomes `interactive` (a question or a blocker still wins), so workers asking for `waiting=worker` no longer see it. `POST /tasks/<n>/interactive {on, reason}`; the owner or a worker may clear it; a move or close clears it. `GET /tasks?waiting=interactive` lists them. The Tasks page has a "A daytime session" filter, a flag on the card and a button on the detail page. Database migration 24 adds the column `interactive` (default 0).
@@ -47,7 +51,7 @@
 - Fix: the task list was cut off at 500 (oldest first), so tasks #501 and up never showed on the page or in the API list. The cap is now 5000 (task #565).
 
 ## [0.15.0] - 2026-12-05
-- `POST /tasks/<n>/answer` now accepts `instruction: {via: "discord"|"terminal", message_id}` from a worker token (task #543). Without it a worker is still refused. With it the open questions are answered, and the history shows "Answered by Claude on Andrew's instruction (discord message N)" with the answer. A Discord instruction must carry the message id. The owner token and the page work as before; no other action opens up for workers.
+- `POST /tasks/<n>/answer` now accepts `instruction: {via: "discord"|"terminal", message_id}` from a worker token (task #543). Without it a worker is still refused. With it the open questions are answered, and the history shows "Answered by Claude on the owner's instruction (discord message N)" with the answer. A Discord instruction must carry the message id. The owner token and the page work as before; no other action opens up for workers.
 
 ## [0.14.0] - 2026-12-04
 - New Agents dashboard sensor (`dash`: off | dry | live, default off): publishes `dash_entity` (twin `sensor.claude_todo_ih`; the real id is `sensor.claude_todo`) every `dash_minutes` (5) with the open tasks as table rows (`todo_rows`, same keys the dashboard reads, trimmed to stay under the 16 KB attribute limit). Port of the `todo` part of the host script claude_dash_data.py (task #476).

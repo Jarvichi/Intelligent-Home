@@ -60,5 +60,7 @@
   "todo_entity": "todo.claude_to_do",
   "todo_sync": true,
   "tasks_api_url": "",
-  "tasks_api_token": ""
+  "tasks_api_token": "",
+  "broker_url": "",
+  "broker_key": ""
 }
