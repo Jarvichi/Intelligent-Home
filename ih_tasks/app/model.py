@@ -16,6 +16,13 @@ STAGE_LABELS = {'todo': 'To do', 'planning': 'Planning', 'approved': 'Approved',
                 'verifying': 'Verifying', 'done': 'Done', 'closed': 'Closed'}
 OPEN_STAGES = ('todo', 'planning', 'approved', 'implementing', 'verifying')
 ACTORS = ('owner', 'worker', 'check', 'system')
+OWNER_NAME = ''   # the `owner_name` option: how history text names the owner (main sets it at start)
+
+
+def owner_name(default='the owner'):
+    return OWNER_NAME or default
+
+
 CLOSE_REASONS = ('wont_do', 'duplicate', 'already_done', 'dropped')
 CLOSE_LABELS = {'wont_do': "Won't do", 'duplicate': 'Duplicate', 'already_done': 'Already done', 'dropped': 'Dropped',
                 'reminder': 'Reminder set'}   # 'reminder' is only ever set by set_reminder (it needs a date), never by a plain close
@@ -124,7 +131,7 @@ TRANSITIONS = {
     ('closed', 'todo'): (('owner',), ('reason',)),
     ('done', 'todo'): (('owner',), ('reason',)),
 }
-# Any stage may go back to any earlier stage (Andrew, 3 Dec 2026), always with a reason. Moving back out of Done, or back into Approved, is the owner's call (the single approval gate stays the owner's).
+# Any stage may go back to any earlier stage (3 Dec 2026), always with a reason. Moving back out of Done, or back into Approved, is the owner's call (the single approval gate stays the owner's).
 _ORDER = ('todo', 'planning', 'approved', 'implementing', 'verifying', 'done')
 for _i, _frm in enumerate(_ORDER):
     for _to in _ORDER[:_i]:
