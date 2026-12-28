@@ -142,3 +142,7 @@ Limits: another program that writes the file at the same instant as a save can s
 - read: the current lines from 7 days back to 14 days ahead (options `diary_past_days`, `diary_ahead_days`), oldest first, with one count line for entries outside the window. Ask for `date`, `from`/`to`, `topic` or `history: true` to go beyond it.
 - Refused: secrets, and health or money words ("keep this one out of the diary").
 - Rollback: delete the `diary/` folder.
+
+## Apps (.tsx and .jsx)
+
+The **Apps** tab lists the `.tsx` and `.jsx` files in the brain folder, and a **Run** button appears where a note names one. Each app runs in a sandboxed frame with a Content-Security-Policy that allows no network requests: it cannot read notes, call the add-on or Home Assistant, or use the internet, and nothing typed in it is saved. Only `react` and `react-dom` can be imported. The bundled libraries and their licences are in `app/apprunner/`.
