@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.21.0] - 2026-12-28
+- Heating tab: **Warm-up race** section, moved from the Overview. Minutes from boiler on until each room reached its target, with the usual time. Read from `sensor.heating_race`; read only. Part of the House parity work (7/7).
+
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 

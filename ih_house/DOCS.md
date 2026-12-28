@@ -8,7 +8,7 @@ Tabs are listed once in `TABS` in `app/house.py` (slug, title, icon, builder). A
 | Tab | Shows | Source |
 |---|---|---|
 | Status | Needs-a-look list and one card per other tab (who is home, heating headline, batteries due, security, networks, energy). Cards open their tab. | the other tabs |
-| Heating | A card per room: temperature, target, heating / below target / check valve, minutes to target, mould and stuck-valve headline | `climate.*`, Room Insights sensors (`sensor.ih_warmup_*`, `ih_mould_risk`, `ih_frozen_valves`) |
+| Heating | A card per room: temperature, target, heating / below target / check valve, minutes to target, mould and stuck-valve headline; the warm-up race (minutes per room on the last boiler run, and the usual time) | `climate.*`, Room Insights sensors (`sensor.ih_warmup_*`, `ih_mould_risk`, `ih_frozen_valves`), `sensor.heating_race` |
 | Where | Who is home and in which room | Where add-on `/where` (options below); falls back to `person.*` (home or away only) |
 | Batteries | Forecast (search, Area, Kind, Clear), audit (tap a row), spare stock steppers, swap log | `sensor.battery_forecast`, `battery_audit`, `battery_swap_log`, `input_number.battery_stock_*` |
 | Security | Locks, door/window contacts, alarm panels | `lock.*`, `binary_sensor` door/window/garage_door/opening, `alarm_control_panel.*` |

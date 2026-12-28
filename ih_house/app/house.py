@@ -46,6 +46,31 @@ def _state_ok(st):
 CAR_CLIMATE_WORDS = ('volkswagen', 'troc', 't_roc', 'climate_control')
 
 
+def race_payload(by_id):
+    """The warm-up race from sensor.heating_race (attribute `race`): minutes from boiler on until each room reached its target.
+    None when the sensor is missing. `rooms` is empty until a room has finished warming up."""
+    st = by_id.get('sensor.heating_race')
+    if not _state_ok(st):
+        return None
+    r = _attrs(st).get('race')
+    r = r if isinstance(r, dict) else {}
+    last = r.get('last') if isinstance(r.get('last'), dict) else {}
+    avg = r.get('avg') if isinstance(r.get('avg'), dict) else {}
+    rooms = []
+    for row in (last.get('rooms') if isinstance(last.get('rooms'), list) else [])[:20]:
+        if not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str):
+            continue
+        name, mins = row[0], _num(row[1])
+        result = 'done' if mins is not None and mins >= 0 else row[1] if row[1] in ('open', 'warm') else None
+        if not result:
+            continue
+        usual = avg.get(name)
+        # an average of one run says nothing, so it is only kept from two runs up
+        usual = _num(usual[0]) if isinstance(usual, list) and len(usual) == 2 and (_num(usual[1]) or 0) > 1 else None
+        rooms.append({'name': name[:40], 'result': result, 'minutes': mins if result == 'done' else None, 'usual': usual})
+    return {'day': str(last.get('day') or '')[:10], 'start': str(last.get('start') or '')[:5], 'days': _num(r.get('days')), 'rooms': rooms}
+
+
 def heating_payload(by_id, exclude=()):
     """Per-room heating cards from climate.* plus Room Insights sensors (sensor.ih_warmup_<room>, ih_mould_risk, ih_frozen_valves).
     `exclude` = words; a climate whose entity id contains one is skipped."""
@@ -96,7 +121,7 @@ def heating_payload(by_id, exclude=()):
     coldest = min(temps, key=lambda r: r['current']) if temps else None
     return {'available': bool(rooms), 'rooms': rooms, 'mould': mould,
             'frozen_count': len([r for r in rooms if r['frozen']]),
-            'insights': bool(warm or frozen_st or mould_st),
+            'insights': bool(warm or frozen_st or mould_st), 'race': race_payload(by_id),
             'summary': {'rooms': len(rooms), 'heating': len([r for r in live if r['heating']]),
                         'cold': len([r for r in live if r['status'] == 'cold']),
                         'coldest': {'name': coldest['name'], 'temp': coldest['current']} if coldest else None}}

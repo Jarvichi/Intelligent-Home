@@ -46,6 +46,22 @@
 
   /* ---- Heating ---- */
   const STATUS_TAG = { heating: ['Heating', 'warn'], cold: ['Below target', ''], check: ['Check valve', 'bad'], unavailable: ['Unavailable', 'bad'], off: ['Off', ''], ok: ['At target', 'ok'] };
+  function raceCard(r) {
+    const c = card('Warm-up race');
+    if (!r.rooms.length) { c.append(el('p', 'hs-sub', 'No warm-up yet: the race shows once the boiler has run and a room has reached its target.')); return c; }
+    c.append(el('p', 'hs-sub', 'Boiler on ' + r.day + ' ' + r.start + ': minutes until each radiator closed (room at target).'));
+    let place = 0;
+    for (const x of r.rooms.filter((x) => x.result !== 'warm')) {
+      const row = el('div', 'hs-row'), done = x.result === 'done';
+      row.append(el('b', '', done ? (++place) + '. ' + x.name : x.name));
+      row.append(done ? el('span', '', Math.round(x.minutes) + ' min' + (x.usual !== null ? ' \u00b7 usual ' + Math.round(x.usual) : '')) : tagIcon(el('span', 'hs-tag warn', 'Still heating')));
+      c.append(row);
+    }
+    const warm = r.rooms.filter((x) => x.result === 'warm').map((x) => x.name);
+    if (warm.length) c.append(el('p', 'hs-muted', 'Already warm: ' + warm.join(', ')));
+    if (r.days) c.append(el('p', 'ih-metadata', 'Usual = average over the last ' + Math.round(r.days) + ' days. Source: sensor.heating_race.'));
+    return c;
+  }
   function heating(d) {
     if (!d.available) return unavailable('Heating');
     const wrap = el('div', 'hs-view');
@@ -60,7 +76,9 @@
       if (r.warmup_min !== null && r.warmup_min !== undefined) c.append(el('span', 'hs-muted', r.warmup_min > 0 ? 'About ' + Math.round(r.warmup_min) + ' min to reach target' : 'Target reached'));
       grid.append(c);
     }
-    wrap.append(grid, el('p', 'ih-metadata', 'Source: climate entities and Room Insights sensors. Read-only.')); return wrap;
+    wrap.append(grid, el('p', 'ih-metadata', 'Source: climate entities and Room Insights sensors. Read-only.'));
+    if (d.race) wrap.append(raceCard(d.race));
+    return wrap;
   }
 
   /* ---- Where ---- */
