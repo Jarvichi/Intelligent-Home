@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.90.0] - 2026-12-28
+- Clara chooses the room she is in on her screen (task #880): `screen_face` takes `place` (auto, snug, window, soft lights, kitchen, garden, library, bedroom, study, conservatory, balcony) and sets `select.clara_screen_clara_place`. Her choice stays until she chooses again. Needs the screen firmware from task #880. Tested with a fake Home Assistant only.
+
 ## [0.89.0] - 2026-12-28
 - Clara's screen can show what her character has on (task 879): new read-only `GET /screen/outfit` and `/screen/outfit/{body,head,back}.png`, transparent layers in the screen's 300 px coordinates, with the existing `screen_token` (which until now opened only her journal and profile picture). Nothing changes on the screen until its firmware asks.
 - A new outfit each morning from 06:00, by fixed season rules (no model call), not the one from yesterday. Something put on during a day stays until the next morning. New option `daily_outfit` (default on).
