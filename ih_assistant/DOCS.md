@@ -68,6 +68,8 @@ A combination names one part per slot; eyes, brows and mouth given directly win 
 
 SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon` with geometry, plain colours, stroke and `transform` attributes. No text, links, images, gradients or styles.
 
+**Outfits (task 879).** From 06:00 a new outfit is chosen by season rules (option `daily_outfit`): a part's `seasons` list (`spring`, `summer`, `autumn`, `winter`, `christmas` = 1-26 December, `halloween` = 25-31 October), else a guess from its name; no tags = any time. A choice made that day stays. The profile picture follows unless a picture was chosen on purpose. **Shopping** (option `shopping_trip`): once a weekend Clara gets a silent private prompt to draw one or two new things; `character_new` checks and renders them as usual, she keeps them herself and the add-on posts each picture in her person's chat. `character_shop` starts a trip from the chat; `character_remove` takes out something she drew (never the loaded art). At most 80 outfits and accessories.
+
 **Load the art once** (owner, `api_token`): `POST http://<home-assistant>:8830/persona/clara/character/import` with
 `{"slots": {"head": {"plain": {"layers": {"main": "<circle .../>"}}}, ...}, "default": {"head": "plain", "accessories": []}, "viewbox": [-20, -40, 552, 552], "neck_pivot": [260, 300]}`.
 All or nothing; parts with the same name are replaced, other parts stay. At most 2 MiB a call.
@@ -108,6 +110,9 @@ A new persona has an empty profile (no name, no tone). Before its first outgoing
 | `GET /screen/journal?n=0` | Clara's screen only (task 760), with `Authorization: Bearer <screen_token>` (not the api token): her newest journal entry (n = entries back) as plain text. |
 | `GET /screen/face/info` | Clara's screen only (task 776), `screen_token`: `{name, usual}` for Clara's current profile picture. `usual` = her portrait, her drawn character or no picture: the screen shows its own face. |
 | `GET /screen/face` | Clara's screen only, `screen_token`: her current profile picture as a PNG of at most 300 x 300. 404 when there is none. |
+| `GET /screen/outfit` | Clara's screen only (task 879), `screen_token`: `{version, sleeve, hat, head, back}` for what her character has on. `sleeve` is the outfit's colour where the screen's arms start (or empty); `hat` = she wears a hat of her own. 404 without character art. |
+| `GET /screen/outfit/body.png`, `head.png`, `back.png` | Clara's screen only, `screen_token`: transparent 300 x 300 layers (outfit and body accessories; head accessories in front; behind). The Santa and witch hats are left out: the screen puts them on by date. |
+| `POST /persona/clara/character/shop` | send her on a shopping trip now (one a day). |
 | `POST /voice/ask` | spoken chat from a house screen (task 760): `{persona, text, device}`; waits up to 60 s for the persona's `voice_reply` and answers `{answered, reply, continue}` (`continue` = open the mic again for a follow-up; at most 3 in a row). Clara only. |
 | `GET /persona/<key>/inbox?after=<id>&limit=<n>` | events after an id: `message`, `checkin_due`, `intro_due`, `from_persona`, `reaction`, `still_waiting` |
 | `POST /persona/<key>/reply` | `{text, reply_to?}` sends as that persona's bot (live) or only logs `[DRY] would send N chars` |

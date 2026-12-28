@@ -54,13 +54,14 @@ class Discord:
         self.last_id = str(r['id']) if r and r.get('id') else None   # 0.13.1: lets the caller watch this message for reactions
         return bool(r and r.get('id'))
 
-    def send_file(self, channel, path, filename='reaction.gif'):
-        """0.9.10: post one small file (a GIF) with no text. Single try; raises DiscordError on any failure."""
+    def send_file(self, channel, path, filename='reaction.gif', content_type='image/gif', text=''):
+        """0.9.10: post one small file (a GIF, or a picture with a short text). Single try; raises DiscordError on any failure."""
         boundary = 'ihassistant' + str(int(time.time() * 1000))
         with open(path, 'rb') as f:
             blob = f.read()
-        body = (('--%s\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n{}\r\n' % boundary).encode()
-                + ('--%s\r\nContent-Disposition: form-data; name="files[0]"; filename="%s"\r\nContent-Type: image/gif\r\n\r\n' % (boundary, filename)).encode()
+        payload = json.dumps({'content': text[:1900]} if text else {})
+        body = (('--%s\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n%s\r\n' % (boundary, payload)).encode()
+                + ('--%s\r\nContent-Disposition: form-data; name="files[0]"; filename="%s"\r\nContent-Type: %s\r\n\r\n' % (boundary, filename, content_type)).encode()
                 + blob + ('\r\n--%s--\r\n' % boundary).encode())
         h = dict(self._h); h['Content-Type'] = 'multipart/form-data; boundary=' + boundary
         req = urllib.request.Request(API + '/channels/%s/messages' % channel, method='POST', headers=h, data=body)

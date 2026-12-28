@@ -1,0 +1,333 @@
+"""Clara's outfits (task 879). Three things, all from her layered character (character.py):
+- the saved outfit as transparent layers for her screen (read only, in the screen's 300 px coordinates);
+- a new outfit each morning, chosen by fixed season rules (no model call);
+- a weekly shopping trip, where she draws one or two new things herself.
+No art is here: it is add-on data. Item names are only used to guess a season when an item has no `seasons` of its own."""
+import hashlib, io, json, os, re, tempfile, time
+
+import character as charmod
+import selfprompts as selfmod
+
+KEY = 'clara'
+SIDE = 300                                  # the character's square on the screen (px)
+SCALE = 0.575                               # art units -> screen px (the screen's build script uses the same numbers)
+VIEW = (260 - SIDE / 2 / SCALE, -22.0, SIDE / SCALE, SIDE / SCALE)
+SLEEVE_AT = ((75, 283), (225, 283))         # where her arms start, screen px: the outfit's colour there is the sleeve colour
+LAYERS = ('body', 'head', 'back')
+DAILY_AT = '06:00'
+DATE_HATS = ('santa hat', 'witch hat')      # the screen puts these on by date itself
+NOT_DAILY = DATE_HATS + ('book', 'cup of tea', 'balloon', 'headphones', 'pyjamas')   # props, night wear, or it looks muted
+HAT_WORDS = frozenset(('hat', 'beanie', 'crown', 'cap', 'beret', 'antlers', 'ears', 'tiara', 'helmet', 'hood', 'bandana'))
+NAME_TAGS = (                               # first match wins
+    (('festive', 'christmas', 'santa', 'reindeer', 'xmas'), ('christmas',)),
+    (('witch', 'pumpkin', 'spooky', 'halloween'), ('halloween',)),
+    (('winter', 'snowflake', 'mittens', 'earmuffs', 'bobble'), ('winter',)),
+    (('beanie', 'turtleneck', 'wool', 'scarf'), ('autumn', 'winter')),
+    (('hoodie', 'cardigan', 'jumper', 'jacket'), ('autumn', 'winter', 'spring')),
+    (('raincoat',), ('spring', 'autumn')),
+    (('summer', 'sun', 'sunglasses', 'vest'), ('summer',)),
+    (('t-shirt', 'flower', 'floral', 'dungarees', 'blouse'), ('spring', 'summer')),
+)
+SHOP_ID = 'shopping_trip'
+SHOP_ITEMS = 2                              # new things kept in one trip
+SHOP_HOUR = 11                              # Saturday or Sunday, from this hour
+PICTURE_EVERY_S = 300
+
+SHOP_TEXT = ('INTERNAL, NOT FROM {user}. Time for your weekly shopping trip (pretend shopping: no money, no web, nothing is bought). Draw one or two NEW, '
+             'original things for your wardrobe that you would really like, in the same flat style as the rest: slot torso (an outfit; layer main) or '
+             'accessory (anchor head or body). Use character_new with seasons for the time of year it suits, look at the preview, fix it if it looks wrong, '
+             'then character_keep with keep=true. You do not need to ask anyone. Never copy a brand, a logo or a real person\'s look. The add-on shows '
+             '{user} the picture itself and says it can be taken back out. You already have: outfits {torso}; accessories {accessories}.')
+
+
+def is_hat(name):
+    return bool(HAT_WORDS & set(re.split(r'[^a-z]+', name)))
+
+
+def season_of(day):
+    """-> the tags that fit this date."""
+    out = {('winter', 'spring', 'summer', 'autumn')[(day.month % 12) // 3]}
+    if day.month == 12 and day.day <= 26:
+        out.add('christmas')
+    if day.month == 10 and day.day >= 25:
+        out.add('halloween')
+    return out
+
+
+def date_hat(day):
+    return (day.month == 12 and day.day <= 26) or (day.month == 10 and day.day >= 25)
+
+
+def tags_of(name, item):
+    if item.get('seasons'):
+        return tuple(item['seasons'])
+    words = set(re.split(r'[^a-z-]+', name))
+    return next((tags for keys, tags in NAME_TAGS if words & set(keys)), ())
+
+
+def suits(name, item, day):
+    """No tags = any time. Christmas and Halloween things only on their days."""
+    tags, now = set(tags_of(name, item)), season_of(day)
+    return not tags or bool(tags & now)
+
+
+def daily(doc, day, rng):
+    """-> today's combination: another outfit than the one on now, maybe one accessory, earrings mostly. Head, hair and face stay."""
+    base = charmod.current(doc)
+    pick = lambda seq: seq[int(rng() * len(seq)) % len(seq)]
+    torsos = [n for n, i in sorted(doc['slots']['torso'].items()) if n not in NOT_DAILY and suits(n, i, day)]
+    others = [n for n in torsos if n != base.get('torso')]
+    out = {k: v for k, v in base.items() if k != 'accessories'}
+    if others or torsos:
+        seasonal = [n for n in others if set(tags_of(n, doc['slots']['torso'][n])) & season_of(day)]
+        out['torso'] = pick(seasonal) if seasonal and rng() < 0.6 else pick(others or torsos)
+    acc = []
+    if 'earrings' in doc['slots']['accessory'] and rng() < 0.7:
+        acc.append('earrings')
+    worn = set(base.get('accessories') or [])
+    extra = [n for n, i in sorted(doc['slots']['accessory'].items()) if n != 'earrings' and n not in NOT_DAILY and n not in worn
+             and suits(n, i, day) and not (date_hat(day) and is_hat(n))]
+    if extra and rng() < 0.65:
+        acc.append(pick(extra))
+    out['accessories'] = acc
+    return charmod.check_combo(doc, out)
+
+
+# ---- the screen's layers
+def _wrap(content):
+    return '<svg xmlns="%s" viewBox="%g %g %g %g" width="%d" height="%d">%s</svg>' % ((charmod.NS,) + VIEW + (SIDE, SIDE, content))
+
+
+def layers(doc, combo):
+    """-> ({'body','head','back': SVG elements ('' = nothing)}, torso only, wears a hat). The date hats are left to the screen."""
+    slots = doc['slots']
+    torso = slots['torso'].get(combo.get('torso'), {}).get('layers', {})
+    names = [n for n in combo.get('accessories') or [] if n not in DATE_HATS]
+    worn = [slots['accessory'][n] for n in names]
+    acc = lambda anchor, layer: ''.join(a['layers'].get(layer, '') for a in worn if a['anchor'] == anchor)
+    cloth = torso.get('under', '') + slots['neck'].get(combo.get('neck'), {}).get('layers', {}).get('main', '') + torso.get('main', '') + torso.get('front', '')
+    out = {'body': acc('body', 'back') + cloth + acc('body', 'main'), 'head': acc('head', 'main'), 'back': acc('head', 'back')}
+    hat = any(slots['accessory'][n]['anchor'] == 'head' and is_hat(n) for n in names)
+    return out, torso.get('under', '') + torso.get('main', '') + torso.get('front', ''), hat
+
+
+def sleeve_colour(png):
+    """-> '#rrggbb' of the outfit where the arms start, or ''."""
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png)).convert('RGBA')
+        for x, y in SLEEVE_AT:
+            r, g, b, a = img.getpixel((x, y))
+            if a >= 200:
+                return '#%02x%02x%02x' % (r, g, b)
+    except Exception:
+        pass
+    return ''
+
+
+class Screen:
+    """The read-only answers for the screen, for Clara only. None = there is no character art (the screen keeps its own jumper)."""
+
+    def __init__(self, character):
+        self.character, self.sleeves = character, {}
+
+    def _now(self):
+        doc = self.character.load(KEY)
+        if not doc['slots'].get('torso') or not doc['slots'].get('head'):
+            return None
+        return layers(doc, charmod.current(doc))
+
+    def info(self):
+        try:
+            got = self._now()
+            if not got:
+                return None
+            parts, torso, hat = got
+            version = hashlib.sha1(json.dumps([parts, hat], sort_keys=True).encode()).hexdigest()[:12]
+            if version not in self.sleeves:
+                colour = sleeve_colour(charmod.render(_wrap(torso), None, self.character.renderer, SIDE)) if torso else ''
+                self.sleeves = {version: colour}
+            return {'version': version, 'sleeve': self.sleeves[version], 'hat': hat, 'head': bool(parts['head']), 'back': bool(parts['back'])}
+        except charmod.CharacterError:
+            return None
+
+    def png(self, layer):
+        try:
+            got = self._now()
+            if not got or layer not in LAYERS or not got[0][layer]:
+                return None
+            return charmod.render(_wrap(got[0][layer]), None, self.character.renderer, SIDE)
+        except charmod.CharacterError:
+            return None
+
+
+class Wardrobe:
+    """Methods mixed into the Assistant: the daily outfit, the profile picture that follows it, and the shopping trip."""
+
+    def tick_outfit(self, key):
+        if key != KEY or not self.is_live(key):
+            return
+        if self.opts.get('daily_outfit', True):
+            self.outfit_daily(key)
+            self.outfit_picture(key)
+        if self.opts.get('shopping_trip', True):
+            self.shop_weekly(key)
+
+    def outfit_daily(self, key):
+        """Once a day from 06:00. -> the new combination, or None. Something she (or her person, through her) put on today stays."""
+        now, st, day = self.now(), self.stores[key], self._day()
+        if '%02d:%02d' % (now.hour, now.minute) < DAILY_AT or st.state().get('outfit_day') == day:
+            return None
+        with self.character.lock:
+            doc = self.character.load(key)
+            if not doc['slots']['torso']:
+                return None
+            st.update_state(lambda s: s.__setitem__('outfit_day', day))
+            if doc.get('worn_day') == day:
+                return None
+            try:
+                combo = daily(doc, now.date(), self.rng)
+            except charmod.CharacterError as e:
+                self.log('persona %s: no daily outfit (%s)' % (key, e))
+                return None
+            doc['current'] = combo
+            self.character.save(key, doc)
+        self.log('persona %s: daily outfit chosen' % key)
+        return combo
+
+    def usual_picture(self, key):
+        """Whether the profile picture may be replaced: none yet, the configured everyday one, her drawn character, or a season picture the
+        add-on put on by itself. A picture somebody chose on purpose (made, uploaded, another saved one) is left alone."""
+        s, c = self.stores[key].state(), self.cfg[key]
+        name = s.get('avatar_current') or s.get('avatar_applied') or ''
+        if name in ('', c.get('avatar_normal', '')) or name.startswith('character-%s-' % key):
+            return True
+        return name in (c.get('avatar_seasons') or {}).values() and s.get('avatar_chosen') != name
+
+    def outfit_picture(self, key):
+        """Set the profile picture to a transparent cut-out of what she has on, when that has changed. -> the file name, or None."""
+        st, now = self.stores[key], self.clock()
+        if key not in self.discord or now - self.outfit_at.get(key, 0) < PICTURE_EVERY_S:
+            return None
+        self.outfit_at[key] = now
+        try:
+            doc = self.character.load(key)
+            if not doc['slots']['torso']:
+                return None
+            version = hashlib.sha1(charmod.compose(doc, charmod.current(doc)).encode()).hexdigest()[:12]
+            if st.state().get('outfit_picture') == version:
+                return None
+            if not self.usual_picture(key):
+                st.update_state(lambda s: s.__setitem__('outfit_picture', version))   # not tried again for this outfit
+                return None
+            if self.avatar_limited(key):
+                return None
+            name = self.character.save_picture(key, os.environ.get('IHP_AVATARS', '/data/avatars'), None, now)
+        except charmod.CharacterError as e:
+            self.log('persona %s: outfit picture not made (%s)' % (key, e))
+            return None
+        code, r = self.identity(key, {'avatar_file': name, 'picture_source': 'chat'})     # 'chat': not one of the monthly private changes
+        if code != 200 or (r or {}).get('dry'):
+            self.log('persona %s: outfit picture not set (%s), tried again later' % (key, code))
+            return None
+        st.update_state(lambda s: s.__setitem__('outfit_picture', version))
+        return name
+
+    # ---- shopping
+    def shop_open(self, key):
+        t = self.stores[key].state().get('shop') or {}
+        return t if self.clock() - t.get('at', 0) < selfmod.SELF_WINDOW_S else None
+
+    def shop_text(self, key):
+        doc = self.character.load(key)
+        user = self.stores[key].profile().get('person_name') or 'the person you chat with'
+        text = SHOP_TEXT.replace('{user}', user).replace('{torso}', ', '.join(sorted(doc['slots']['torso'])) or 'none')
+        return text.replace('{accessories}', ', '.join(sorted(doc['slots']['accessory'])) or 'none')
+
+    def shop_blocked(self, key, quiet=True):
+        """Why no trip may start now (None = it may)."""
+        c, now = self.cfg[key], self.now()
+        if not self.is_live(key):
+            return 'not live'
+        if not self.character.load(key)['slots']['torso']:
+            return 'no character art is loaded'
+        if quiet and self.quiet_now(key, now):
+            return 'quiet hours'
+        if self.usage_out()[0]:
+            return 'out of model usage'
+        if self.shop_open(key):
+            return 'a shopping trip is already open'
+        return None
+
+    def shop_start(self, key):
+        st, t, day = self.stores[key], self.clock(), self._day()
+        st.update_state(lambda s: s.__setitem__('shop', {'at': t, 'day': day, 'added': []}))
+
+    def shop_queue(self, key):
+        """Start a trip and hand her the silent private prompt. -> True."""
+        self.shop_start(key)
+        t = self.clock()
+
+        def add(x):
+            lg = [e for e in (x.get('self_log') or []) if isinstance(e, dict)]
+            lg.append({'at': t, 'prompt_id': SHOP_ID, 'status': 'asked'})
+            x['self_log'] = lg[-selfmod.LOG_KEEP:]
+            x['self_open'] = {'id': SHOP_ID, 'at': t}
+        st = self.stores[key]
+        st.update_state(add)
+        text = self.shop_text(key) + ' When done, call selfdone with prompt id %s.' % SHOP_ID
+        st.append_event({'type': 'self_prompt', 'silent': True, 'source': 'self', 'prompt_id': SHOP_ID, 'text': text[:2000], 'facts': {'group': 'wardrobe'}})
+        self.log('persona %s: shopping trip queued' % key)
+        return True
+
+    def shop_weekly(self, key):
+        """Once a week, at a weekend from 11:00, under the same switch as the private prompts (autonomy_level 0 = never)."""
+        now, st = self.now(), self.stores[key]
+        week = '%d-%02d' % tuple(now.isocalendar())[:2]
+        if self.cfg[key]['autonomy_level'] <= 0 or now.weekday() < 5 or now.hour < SHOP_HOUR or st.state().get('shop_week') == week:
+            return False
+        if self.self_open(key) or self.shop_blocked(key):
+            return False   # tried again on a later tick this weekend
+        st.update_state(lambda s: s.__setitem__('shop_week', week))
+        return self.shop_queue(key)
+
+    def shop_now(self, key):
+        """The owner asks for a trip (POST /persona/clara/character/shop). One a day. -> (code, body)."""
+        if key != KEY or key not in self.stores:
+            return 404, {'ok': False, 'why': 'there is no wardrobe for this persona'}
+        if (self.stores[key].state().get('shop') or {}).get('day') == self._day():
+            return 429, {'ok': False, 'why': 'she has been shopping today'}
+        why = self.shop_blocked(key)
+        if why:
+            return 409, {'ok': False, 'why': why}
+        self.shop_queue(key)
+        return 200, {'ok': True, 'queued': True}
+
+    def shop_full(self, key):
+        t = self.shop_open(key)
+        return bool(t) and len(t.get('added') or []) >= SHOP_ITEMS
+
+    def shop_kept(self, key, slot, name):
+        """Something was kept: during a trip, note it and show the person the picture. -> a sentence for the tool answer ('' outside a trip)."""
+        if slot not in charmod.WARDROBE_SLOTS or not self.shop_open(key):
+            return ''
+        self.stores[key].update_state(lambda s: s['shop'].setdefault('added', []).append([slot, name]))
+        return ' Your person has been sent the picture.' if self.shop_show(key, slot, name) else ' The picture could not be sent: tell them yourself.'
+
+    def shop_show(self, key, slot, name):
+        if key not in self.discord or not self.is_live(key):
+            return False
+        try:
+            doc = self.character.load(key)
+            base = charmod.current(doc)
+            worn = (base.get('accessories') or [])[-(charmod.ACCESSORIES_MAX - 1):] + [name]
+            png = self.character.picture(doc, charmod.merged(doc, base, {'accessories': worn} if slot == 'accessory' else {slot: name}))
+            with tempfile.NamedTemporaryFile(suffix='.png') as f:
+                f.write(png)
+                f.flush()
+                text = 'New in my wardrobe: %s. If you do not like it, tell me and I will take it out again.' % name
+                with self._send_lock(key):
+                    return bool(self.discord[key].send_file(self._channel(key), f.name, 'new-outfit.png', 'image/png', text))
+        except Exception as e:
+            self.log('persona %s: new item picture not sent (%s)' % (key, type(e).__name__))
+            return False

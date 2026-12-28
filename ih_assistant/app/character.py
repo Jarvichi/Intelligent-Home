@@ -39,6 +39,9 @@ ELEMENTS_MAX = 200                       # elements in one layer
 DEPTH_MAX = 8
 ITEMS_MAX = 80                           # parts in one slot
 ACCESSORIES_MAX = 8                      # worn at the same time
+WARDROBE_SLOTS = ('torso', 'accessory')
+WARDROBE_MAX = 80                        # outfits and accessories together: a new one is refused above this
+SEASON_TAGS = ('spring', 'summer', 'autumn', 'winter', 'christmas', 'halloween')
 PICTURES_KEEP = 6
 
 NS = 'http://www.w3.org/2000/svg'
@@ -161,6 +164,11 @@ def make_item(doc, slot, part):
         if part.get('anchor') not in ANCHORS:
             raise CharacterError('an accessory needs anchor = head (moves with the head) or body')
         item['anchor'] = part['anchor']
+    if slot in WARDROBE_SLOTS and part.get('seasons'):
+        tags = part['seasons']
+        if not isinstance(tags, list) or any(t not in SEASON_TAGS for t in tags):
+            raise CharacterError('seasons is a list from: %s' % ', '.join(SEASON_TAGS))
+        item['seasons'] = [t for t in SEASON_TAGS if t in tags]
     if slot == 'mouth' and part.get('viseme'):
         if part['viseme'] not in VISEMES:
             raise CharacterError('viseme is one of: %s' % ', '.join(VISEMES))
@@ -256,15 +264,15 @@ def compose(doc, combo, pose=None):
             % ((NS,) + tuple(doc['viewbox']) + (SIZE, SIZE, transform, behind, body, transform, head)))
 
 
-def render(svg, background=None, renderer=None):
-    """-> PNG bytes (SIZE x SIZE, transparent unless a background colour is given)."""
+def render(svg, background=None, renderer=None, size=SIZE):
+    """-> PNG bytes (size x size, transparent unless a background colour is given)."""
     if background and not COLOUR_RE.match(background):
         raise CharacterError('background is a colour such as #dce9f5, or empty for transparent')
     try:
         if renderer is None:
             import resvg_py                  # in the add-on image (Dockerfile)
             renderer = resvg_py.svg_to_bytes
-        png = bytes(renderer(svg_string=svg, width=SIZE, height=SIZE, background=background or None, skip_system_fonts=True))
+        png = bytes(renderer(svg_string=svg, width=size, height=size, background=background or None, skip_system_fonts=True))
     except ImportError:
         raise CharacterError('the picture renderer is not installed')
     except (KeyboardInterrupt, SystemExit):
@@ -310,6 +318,7 @@ class Character:
             png, combo = self.look(key, changes)
             doc = self.load(key)
             doc['current'] = combo
+            doc['worn_day'] = self.app._day()        # task 879: a choice made today is not replaced by the daily outfit
             self.save(key, doc)
         return png, combo
 
@@ -322,6 +331,8 @@ class Character:
                 raise CharacterError('the name "%s" is taken for %s: pick another' % (n, slot))
             if len(doc['slots'][slot]) >= ITEMS_MAX:
                 raise CharacterError('that slot is full')
+            if slot in WARDROBE_SLOTS and sum(len(doc['slots'][s]) for s in WARDROBE_SLOTS) >= WARDROBE_MAX:
+                raise CharacterError('the wardrobe is full (%d): take one of your own out first (character_remove)' % WARDROBE_MAX)
             trial = json.loads(json.dumps(doc))
             trial['slots'][slot][n] = item
             base = current(doc)
@@ -341,9 +352,40 @@ class Character:
                 raise CharacterError('no part with that id is waiting (only the newest preview can be kept)')
             doc['pending'] = None
             if keep:
-                doc['slots'][p['slot']][p['name']] = p['item']
+                doc['slots'][p['slot']][p['name']] = dict(p['item'], made=int(self.app.clock()))      # made = she drew it: she may remove it
             self.save(key, doc)
         return ('kept the %s "%s" (not worn yet: use character_wear)' if keep else 'dropped the %s "%s"') % (p['slot'], p['name'])
+
+    def pending_part(self, key, pid):
+        """-> (slot, name) of the pending part with this id, or None."""
+        p = self.load(key).get('pending') or {}
+        return (p['slot'], p['name']) if p.get('id') == pid else None
+
+    def remove(self, key, slot, name):
+        """Take out an outfit or accessory the persona drew herself (never one the owner loaded). -> a sentence."""
+        with self.lock:
+            doc, n = self.load(key), valid_name(name)
+            if slot not in WARDROBE_SLOTS:
+                raise CharacterError('only a torso (outfit) or an accessory can be removed')
+            item = doc['slots'][slot].get(n)
+            if not item:
+                raise CharacterError('no %s called "%s"' % (slot, n))
+            if not item.get('made'):
+                raise CharacterError('"%s" came with your character: only things you drew yourself can be removed' % n)
+            del doc['slots'][slot][n]
+            for field in ('current', 'default'):
+                c = doc.get(field) or {}
+                if slot == 'accessory' and c.get('accessories'):
+                    c['accessories'] = [a for a in c['accessories'] if a != n]
+                elif c.get(slot) == n:
+                    others = [t for t in sorted(doc['slots'][slot]) if t != n]
+                    c[slot] = (doc.get('default') or {}).get(slot) if field == 'current' else (others[0] if others else None)
+                    if c[slot] not in doc['slots'][slot]:
+                        c[slot] = others[0] if others else None
+                    if not c[slot]:
+                        del c[slot]
+            self.save(key, doc)
+        return 'removed the %s "%s"' % (slot, n)
 
     def import_bundle(self, key, bundle):
         """The owner's one-off load: {slots: {slot: {name: part}}, default?, viewbox?, neck_pivot?} (part: see make_item). All or nothing.
