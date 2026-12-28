@@ -12,7 +12,7 @@ Sensors (published with ctx.publish, same state and attributes as the old ones):
   kindle    (sensor.kindle_birthdays)    state = count, attribute `items` (n, d, k, age, full, fam).
 Settings (JSON in plugins[].settings), defaults in brackets:
   folder (/share/brain), publish_upcoming ('' = off; the real entity id sensor.upcoming_birthdays is only used at the swap; twin: sensor.upcoming_birthdays_ih),
-  publish_kindle ('' = off; twin sensor.kindle_birthdays_ih), minutes (30).
+  publish_kindle ('' = off; twin sensor.kindle_birthdays_ih), minutes (30). Switching one off also stops the host re-posting its last value.
 Dry: computes and logs counts only (no names); publishes nothing."""
 import datetime
 import json
@@ -98,6 +98,12 @@ def upcoming_state(found, today):
     """State of the old template sensor: the 14-day kindle lines joined by ';', cut at 250 characters."""
     s = ';'.join(lines(found, today, 14, kindle=True))
     return s[:250]
+
+
+def published_keep(settings):
+    """For pluginhost.drop_switched_off: with publish_upcoming or publish_kindle empty, only the other sensor's saved value is kept."""
+    ids = [settings.get('publish_upcoming'), settings.get('publish_kindle')]
+    return None if all(ids) else {e for e in ids if e}
 
 
 def run(ctx):

@@ -113,6 +113,17 @@ class PluginCtx:
         """Read-only view of another plugin's state store (same /data root)."""
         return ihlib.state.Store(os.path.join(self.data, plugin)) if self.data else ihlib.state.Store(os.path.join(os.path.dirname(self.state.folder), plugin))
 
+    def sibling_settings(self, plugin):
+        """The settings another plugin has in the plugins option (without its DEFAULTS); {} when not listed, unset or not a JSON object."""
+        for r in parse_plugins_option(self._opts.get('plugins')):
+            if r['name'] == plugin:
+                try:
+                    o = json.loads(r['settings'] or '{}')
+                except ValueError:
+                    return {}
+                return o if isinstance(o, dict) else {}
+        return {}
+
     def publish(self, entity, state, attributes=None, timeout=30):
         """Set a sensor by REST AND remember the value in /data/<plugin>/published.json, so the host can post it again after an HA restart
         (HA keeps REST-posted states in memory only). Dry: log only, saves nothing. Returns True if posted."""
@@ -355,9 +366,34 @@ class Host:
             out.append(('legacy jobs', os.path.join(self.data, LEGACY_FOLDER)))
         return out
 
+    def drop_switched_off(self):
+        """Forget the saved value of sensors whose publishing is now off, so they are not posted again (also values saved by older versions).
+        A plugin opts in with published_keep(settings) -> None (nothing is off) or the set of entity ids it still publishes. Never raises."""
+        for name in sorted(self.mods):
+            keep_of = getattr(self.mods[name], 'published_keep', None)
+            if name not in self.cfg or not keep_of:
+                continue
+            log = self._plog(name)
+            try:
+                settings, err = self.settings(name)
+                keep = None if err else keep_of(settings)
+                if keep is None:
+                    continue
+                with self.locks[name]:
+                    store = ihlib.state.Store(os.path.join(self.data, name))
+                    saved = store.load(PUBLISHED)
+                    off = sorted(e for e in saved if e not in keep)
+                    if off:
+                        store.save(PUBLISHED, {e: v for e, v in saved.items() if e in keep})
+                        for entity in off:
+                            log('publishing is off: dropped the saved value of %s' % entity)
+            except Exception as e:
+                log('could not drop saved values (%s)' % type(e).__name__)
+
     def republish_all(self, only_missing=False):
         """Post again the last saved value of every sensor the live plugins published. only_missing: first read the entity and post only
         when HA has no state for it (404) or it is unavailable/unknown. Never raises; one failure never stops the rest. -> number re-posted."""
+        self.drop_switched_off()
         n = 0
         for label, folder in self._saved_sets():
             log = self._plog(label)

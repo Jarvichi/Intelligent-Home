@@ -1,5 +1,6 @@
 """daily_status plugin: card text, birthdays from week7, dry/live posting. Fake states, fictional entities."""
 import datetime as dt
+import json
 import os
 import sys
 import tempfile
@@ -24,7 +25,6 @@ def states(**kw):
         'input_boolean.dw': {'state': 'on'}, 'sensor.lowb': {'state': '2'},
         'calendar.bins': {'state': 'off', 'attributes': {'start_time': '2026-12-18 00:00:00', 'message': 'Green Collection'}},
         'sensor.car_hist': {'state': 'x', 'attributes': {'last': {'end': '2026-12-17 01:30', 'why': 'charged', 'p': '20 → 80%', 'cost': '£1.20'}}},
-        'sensor.upcoming_birthdays': {'state': 'x', 'attributes': {'week7': 'Ann Smith|0\nBob Jones|3\n'}},
     }
     base.update(kw)
     return base
@@ -34,7 +34,7 @@ class Card(unittest.TestCase):
     def test_full_card(self):
         ev = [{'summary': 'Dentist', 'start': {'dateTime': '2026-12-17T09:30:00+00:00'}}, {'summary': 'Bob birthday', 'start': {'date': '2026-12-20'}},
               {'summary': 'Cat birthday', 'start': {'date': '2026-12-19'}}]
-        title, body, col, cond = D.build(states(), ev, NOW, S)
+        title, body, col, cond = D.build(states(), ev, NOW, S, 'Ann Smith|0\nBob Jones|3\n')
         self.assertEqual(title, 'Good morning · Thursday 17 December')
         self.assertEqual(col, 3447003)
         self.assertEqual(cond, 'partlycloudy')
@@ -100,6 +100,27 @@ class Run(unittest.TestCase):
             self.assertEqual(args[0], '123')
             self.assertEqual(kw['file'], ('weather_cloudy.png', b'PNG'))
             self.assertEqual(kw['embeds'][0]['thumbnail']['url'], 'attachment://weather_cloudy.png')
+
+    def test_birthdays_come_from_the_feed_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            person = os.path.join(tmp, 'brain', 'people', 'friends', 'ann-smith')
+            os.makedirs(person)
+            open(os.path.join(person, 'ann.md'), 'w').write('---\ntitle: Ann Smith\ndate of birth: 1990-12-19\n---\n')
+            sent = []
+            c, _ = self.ctx(False, sent, tmp)
+            c._opts = {'plugins': [{'name': 'birthdays_feed', 'settings': json.dumps({'folder': os.path.join(tmp, 'brain')})}]}
+            D.run(c)
+            self.assertIn("Ann's birthday in 2 days", sent[0][1]['embeds'][0]['description'])
+
+    def test_card_still_posts_without_birthday_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sent = []
+            c, logs = self.ctx(False, sent, tmp)
+            c._opts = {'plugins': [{'name': 'birthdays_feed', 'settings': json.dumps({'folder': os.path.join(tmp, 'none')})}]}
+            D.run(c)
+            self.assertEqual(len(sent), 1)
+            self.assertNotIn("'s birthday", sent[0][1]['embeds'][0]['description'])
+            self.assertTrue(any('birthdays not available' in l for l in logs))
 
     def test_not_configured(self):
         with tempfile.TemporaryDirectory() as tmp:

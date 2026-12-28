@@ -8,8 +8,10 @@ import unittest
 import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import ihlib.state
 import pluginhost as P
 from jobs import common
+from plugins import birthdays_feed, contracts
 
 
 class Resp(io.BytesIO):
@@ -152,6 +154,41 @@ class T(unittest.TestCase):
         self.assertEqual(ha.posts[0][0], 'sensor.old')
         d2 = common.Ctx(dry=True, log=lambda *_: None, token='t', opener=ha.opener, data_dir=tempfile.mkdtemp())
         self.assertFalse(d2.set_state('sensor.old', 'ok', {}))
+
+
+class SwitchedOff(unittest.TestCase):
+    """Saved values of sensors whose publishing is now off are dropped before any re-post."""
+    def host(self, name, settings, saved, live=True):
+        d, ha = tempfile.mkdtemp(), FakeHA()
+        opts = {'plugins': [{'name': name, 'live': live, 'settings': settings}]}
+        h = P.Host(opts, data=d, log=lambda *_: None, token='t', opener=ha.opener, plugins={name: {'contracts': contracts, 'birthdays_feed': birthdays_feed}[name]})
+        ihlib.state.Store(os.path.join(d, name)).save(P.PUBLISHED, {e: {'state': '1', 'attributes': {}} for e in saved})
+        return h, ha, ihlib.state.Store(os.path.join(d, name))
+
+    def check(self, name, settings, saved, kept, live=True):
+        h, ha, store = self.host(name, settings, saved, live)
+        h.republish_all()
+        self.assertEqual(sorted(store.load(P.PUBLISHED)), sorted(kept))
+        self.assertEqual(sorted(e for e, _ in ha.posts), sorted(kept) if live else [])
+
+    def test_contracts_off(self):
+        self.check('contracts', '{"publish_entity": ""}', ['sensor.contracts'], [])
+
+    def test_contracts_on_is_kept(self):
+        self.check('contracts', '{"publish_entity": "sensor.contracts"}', ['sensor.contracts'], ['sensor.contracts'])
+
+    def test_birthdays_one_off(self):
+        both = ['sensor.upcoming_birthdays', 'sensor.kindle_birthdays']
+        self.check('birthdays_feed', '{"publish_upcoming": "sensor.upcoming_birthdays", "publish_kindle": ""}', both, ['sensor.upcoming_birthdays'])
+        self.check('birthdays_feed', '{"publish_upcoming": "", "publish_kindle": "sensor.kindle_birthdays"}', both, ['sensor.kindle_birthdays'])
+
+    def test_dropped_while_dry_so_it_stays_gone(self):
+        self.check('contracts', '{"publish_entity": ""}', ['sensor.contracts'], [], live=False)
+
+    def test_bad_settings_drop_nothing(self):
+        h, ha, store = self.host('contracts', 'not json', ['sensor.contracts'])
+        h.drop_switched_off()
+        self.assertEqual(list(store.load(P.PUBLISHED)), ['sensor.contracts'])
 
 
 if __name__ == '__main__':

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.61.0] - 2026-12-28
+- Switched-off sensors stay off: with `publish_entity` empty (contracts), or `publish_kindle` / `publish_upcoming` empty (birthdays_feed), the saved value is dropped and no longer re-posted, including values saved by earlier versions. A sensor Home Assistant already holds stays until Home Assistant restarts.
+- `daily_status` reads birthdays from the birthdays_feed data instead of `sensor.upcoming_birthdays`; its `birthdays_entity` setting is gone.
+
 ## [0.59.0] - 2026-12-26
 - New built-in job `backupaddons` (daily 04:30, and once after start): compares the installed add-ons with the Home Assistant backup add-on list (`sensor.backup_addons_list`, published only when the job is live). Home Assistant can only back up all add-ons or a fixed list, so a new add-on could be left out without notice.
 - Report only until `backupaddons` is added to `live_jobs`; then it writes the list when it differs.
