@@ -1,6 +1,6 @@
 {
  "name": "ih_assistant",
- "version": "0.87.0",
+ "version": "0.88.0",
  "kind": "addon",
  "description": "Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins and sends replies written elsewhere. Every persona has a separate datastore. Dry-run by default.",
  "owner": "local add-on ih_assistant",
@@ -18,7 +18,16 @@
  "port": 8830,
  "schedules": [],
  "declares_secrets": [
-  "api_token"
+  "api_token",
+  "ai_layer_api_token",
+  "ih_brain_api_token",
+  "ih_tasks_inbox_token",
+  "ih_tasks_clara_token",
+  "ih_speaker_api_token",
+  "ih_news_api_token",
+  "ih_where_api_token",
+  "ih_email_token",
+  "giphy_api_key"
  ],
  "restore": "Stop the add-on. Uninstall to remove (this deletes the persona folders in its data). The host chat scripts keep working unchanged.",
  "requires": []

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.88.0] - 2026-12-28
+- New optional `broker_url` and `broker_key` (broker migration 5/5): ask the Orchestrator broker first for the shared tokens of the AI Layer, Brain, inbox, Tasks, Speaker, News, Where and Email add-ons and for the GIPHY key. A broker value is used only when it equals the option or the option is empty; if it differs the option stays. An address is taken from the broker only when the address option is empty. The log says `broker`, `option` or `differs`, never a value. With both new options empty nothing changes.
+
 ## [0.87.0] - 2026-12-27
 - Clara's screen can follow her profile picture (task #776): new read-only `GET /screen/face/info` and `GET /screen/face`, both with the existing `screen_token` (which so far opened only her journal). The picture is sent as a PNG of at most 300 x 300. Nothing changes on the screen until its firmware asks for it. The resize is not tried in the built add-on.
 
