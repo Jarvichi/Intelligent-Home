@@ -110,6 +110,9 @@ A new persona has an empty profile (no name, no tone). Before its first outgoing
 | `GET /screen/journal?n=0` | Clara's screen only (task 760), with `Authorization: Bearer <screen_token>` (not the api token): her newest journal entry (n = entries back) as plain text. |
 | `GET /screen/face/info` | Clara's screen only (task 776), `screen_token`: `{name, usual}` for Clara's current profile picture. `usual` = her portrait, her drawn character or no picture: the screen shows its own face. |
 | `GET /screen/face` | Clara's screen only, `screen_token`: her current profile picture as a PNG of at most 300 x 300. 404 when there is none. |
+| `GET /screen/moves` | Clara's screen only (task 877), `screen_token`: `{version, moves}`, the saved movements. A saved movement with the same name as a built-in one replaces it on the screen. |
+| `POST /screen/moves` | `api_token`: add or replace one movement `{name, idle: day\|night\|"", weight, repeat, steps: [{ms, eyes, eye_l, eye_r, brows, mouth, angle, x, y, face_x, face_y, prop, prop_y, steam, extra, headphones}]}`. Steps 0.4 to 10 s, at most 40; 60 s in all; 24 movements, about 8 KB together. Allowed values: `app/screen_moves.py`. |
+| `POST /screen/moves/delete` | `api_token`: `{name}` removes a saved movement. |
 | `GET /screen/outfit` | Clara's screen only (task 879), `screen_token`: `{version, sleeve, hat, head, back}` for what her character has on. `sleeve` is the outfit's colour where the screen's arms start (or empty); `hat` = she wears a hat of her own. 404 without character art. |
 | `GET /screen/outfit/body.png`, `head.png`, `back.png` | Clara's screen only, `screen_token`: transparent 300 x 300 layers (outfit and body accessories; head accessories in front; behind). The Santa and witch hats are left out: the screen puts them on by date. |
 | `POST /persona/clara/character/shop` | send her on a shopping trip now (one a day). |
@@ -318,7 +321,7 @@ Weekly private prompts `new_releases`, `taste_followup`, `taste_use` (group `dis
 
 ### Screen face (0.86.0)
 
-Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake, tilt, laugh, wink, wink_left, bounce, eyebrow, surprise. Moods: auto, normal, happy, sarcastic, sleepy, thinking, surprised; a mood stays until changed. The tool calls only `esphome.clara_screen_gesture` and `select.select_option` on `select.clara_screen_clara_mood`. Other assistants do not have it. Dry mode changes nothing. There is no option: rollback is the previous add-on version.
+Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake, tilt, laugh, wink, wink_left, bounce, eyebrow, surprise. It also takes a movement by name (task 877): glance, sly_wink, book, book_nod, tea, headphones, yawn, or a saved one. Moods: auto, normal, happy, sarcastic, sleepy, thinking, surprised; a mood stays until changed. The tool calls only `esphome.clara_screen_gesture` and `select.select_option` on `select.clara_screen_clara_mood`. Other assistants do not have it. Dry mode changes nothing. There is no option: rollback is the previous add-on version.
 
 ### Lights (0.81.0)
 
