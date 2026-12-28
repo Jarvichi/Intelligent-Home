@@ -28,8 +28,9 @@ import admin
 import identity
 import approvals
 import dbstore
+import logfail
 
-VERSION = '0.12.0'
+VERSION = '0.12.1'
 SOURCE = 'ih_discord'
 STOP_FILE = 'STOP_LIVE'   # kill switch: create /data/STOP_LIVE and every module's Discord writes go dry at once
 DEFAULT_INBOX_URL = 'http://172.30.32.1:8800'   # the orchestration inbox add-on (queue API) seen from an add-on
@@ -200,17 +201,17 @@ class Module:
         try:
             self.router.recover()
         except Exception as e:
-            core.log('router: recovery failed (%s)' % type(e).__name__)
+            logfail.report(core.log, 'router: recovery', e)
         while True:
             try:
                 self.router.poll_once()
                 if self.bus_t:
                     self.bus_t.tick()
                 self.beats['router'] = time.time()
-            except Exception:
+            except Exception as e:
                 self.errors['router'] += 1
                 self.err_last['router'] = traceback.format_exc(limit=3).strip().splitlines()[-1][:200]
-                core.log('router error:', self.err_last['router'])
+                logfail.report(core.log, 'router: round', e)
                 time.sleep(30)
             time.sleep(ROUTER_EVERY)
 
@@ -242,7 +243,7 @@ class Module:
             except Exception as e:
                 self.errors['inbox'] += 1
                 self.err_last['inbox'] = type(e).__name__
-                core.log('inbox_events: step failed (%s)' % type(e).__name__)
+                logfail.report(core.log, 'inbox_events: step', e)
         return n
 
     def run_inbox(self):
@@ -252,7 +253,7 @@ class Module:
                 self.beats['inbox'] = time.time()
             except Exception as e:
                 self.errors['inbox'] += 1
-                core.log('inbox_events: round failed (%s)' % type(e).__name__)
+                logfail.report(core.log, 'inbox_events: round', e)
                 time.sleep(30)
             time.sleep(INBOX_EVERY)
 
@@ -375,7 +376,7 @@ def push(mod, manifest, now=None, opener=None, log=print):
         with (opener or urllib.request.urlopen)(r, timeout=5) as x:
             return x.status == 200
     except Exception as e:
-        log('ih push: failed (%s)' % type(e).__name__)
+        logfail.report(log, 'ih push', e)
         return False
 
 
@@ -422,6 +423,7 @@ def main():
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     core._LOGGER = lg
     sys.stdout = sys.stderr = Out(lg)
+    logfail.load_secrets(OPTIONS)
     opts = load_options()
     mod = Module(opts, ring=ring)
     threading.Thread(target=mod.store().upkeep_forever, daemon=True, name='db-upkeep').start()
@@ -429,17 +431,17 @@ def main():
     try:
         mod.start_scheduler()
     except Exception as e:
-        lg.info('scheduler not started (%s)', type(e).__name__)
+        logfail.report(lg.info, 'scheduler start', e)
     try:
         if started and mod.start_bus():
             lg.info('bus: open for %d module(s)', len(opts.get('module_grants') or {}))
         elif started:
             lg.info('bus: not open (%s)', mod.bus_reason)
     except Exception as e:
-        lg.info('bus not started (%s)', type(e).__name__)
+        logfail.report(lg.info, 'bus start', e)
     if opts.get('deprecated_set'):
         lg.info('options ignored since 0.7.0 (handled by the module add-ons): %s', ', '.join(opts['deprecated_set']))
-    lg.info('ih_discord %s starting: %s', VERSION, 'transport only' if started else 'not started | ' + str(mod.error))
+    logfail.startup(lg.info, SOURCE, VERSION, data=DATA, state='transport only' if started else 'not started | ' + str(mod.error))
     live = [n for n in (opts.get('live_modules') or []) if mod.bus_live(n)[0]]
     if live:
         lg.info('LIVE: modules %s may really post. Kill switch: create %s/%s', live, DATA, STOP_FILE)
