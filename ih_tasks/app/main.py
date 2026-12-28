@@ -50,7 +50,7 @@ import requester as REQ
 from ihlib import log as ihlog
 from store import TaskStore
 
-VERSION = '0.21.1'
+VERSION = '0.22.0'
 SECRETS = []     # secret option values, set in main(); scrubbed from every failure line
 DATA = os.environ.get('IHT_DATA', '/data')
 PORT = int(os.environ.get('IHT_PORT', '8818'))
@@ -119,7 +119,7 @@ def load_options(path=None):
     clara = text('clara_token')
     if clara and clara in (api, owner):
         clara = ''     # a shared token would give the assistant more than the limited access
-    return {'api_token': api, 'owner_token': owner, 'clara_token': clara, 'mirror': text('mirror', 'off') if text('mirror', 'off') in ('off', 'dry', 'live') else 'off',
+    return {'owner_name': text('owner_name')[:40], 'api_token': api, 'owner_token': owner, 'clara_token': clara, 'mirror': text('mirror', 'off') if text('mirror', 'off') in ('off', 'dry', 'live') else 'off',
             'mirror_entity': text('mirror_entity'), 'mirror_minutes': minutes,
             'dayplan': text('dayplan', 'off') if text('dayplan', 'off') in ('off', 'dry', 'live') else 'off', 'dayplan_entity': text('dayplan_entity'),
             'dayplan_minutes': _minutes(o.get('dayplan_minutes'), 15),
@@ -212,7 +212,7 @@ def dispatch(store, status, method, path, query, body, role, user='', plan=None)
             return {'versions': store.plan_versions(n)}
         if m and m.group(2) == 'detail':   # the Agents dashboard drill-down (port of todo_detail.py)
             n = int(m.group(1))
-            return DASH.detail(store.get(n), store.history(n), M.STAGE_LABELS)
+            return DASH.detail(store.get(n), store.history(n), M.STAGE_LABELS, M.owner_name('Owner'))
         raise M.RuleError('missing', 'not found')
     if method != 'POST':
         raise M.RuleError('missing', 'not found')
@@ -472,6 +472,7 @@ def main():
     lg.addHandler(sh)
     opts = load_options()
     SECRETS[:] = ihlog.secret_values(opts)
+    M.OWNER_NAME = opts['owner_name']
     first = TaskStore(DATA)          # opens the file and applies migrations once, on the main thread
     last_mirror = {'at': '', 'result': None}
     backup_status = first.backup_status()

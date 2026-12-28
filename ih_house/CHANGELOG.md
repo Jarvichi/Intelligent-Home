@@ -3,6 +3,22 @@
 ## [0.21.0] - 2026-12-28
 - Heating tab: **Warm-up race** section, moved from the Overview. Minutes from boiler on until each room reached its target, with the usual time. Read from `sensor.heating_race`; read only. Part of the House parity work (7/7).
 
+## [0.20.0] - 2026-12-28
+- Energy tab (part of #772): dishwasher and oven cards (state, programme, progress, time left, door, oven temperature). Appliances are found by the kind of entities they have; no serial numbers in the code.
+- **New write, admins only:** a "Start overnight wash" button that asks first. `POST /api/overnight_wash` can only run `script.overnight_wash`. Part of the House parity work (6/7).
+
+## [0.19.0] - 2026-12-28
+- Security tab: new **Activity** section (part of #772), like the Overview Activity view: motion in the last 3 hours and how recent per room, grouped by floor-plan floor, with motion detected now and the room doors. Read only. Uses `sensor.activity_*`, `sensor.motion_recency_*`, motion/occupancy detectors and door sensors. The Kindle page data is unchanged.
+
+## [0.18.0] - 2026-12-28
+- **Today** is now the first tab and the one the page opens on. Above the to-do list: date and festive line, weather now, next 6 hours and next 2 days, birthdays in the next 14 days, and lights on per floor (tap a floor to open the Floorplan dashboard). Admins also get a link to IH Transport (cars and buses). Part of the House parity work (2/7).
+- New options `jobs_url` and `jobs_token`. **Set `jobs_token` to the IH Jobs `files_token`** (needs ih_jobs 0.56.0 or newer); until then birthdays show "not available".
+
+## [0.17.0] - 2026-12-28
+- New **Bedtime** tab: a house check (lights, doors, alarm, TVs and music, plugs, oven, bins, from `sensor.bedtime_check`) and controls: lights off and lock up, set alarm night (both ask first), wake-up time and on/off, pause ads, and Halloween mode (October and 1 November, or while on).
+- **Security** tab: "Motion while you were out" warning with Dismiss. Not sent to the Kindle page.
+- **Access change:** every signed-in household user, not only admins, can use these controls. New endpoint `POST /api/action` runs only a fixed list of named actions. Battery stock and the floor plan stay admin only. Part of the House parity work (1/7).
+
 ## [0.16.0] - 2026-12-27
 - Energy tab (part of #772): next 24 hours of electricity prices with the cheap slot, saving and free electricity sessions, and 24 hour electricity demand and gas graphs, each with a list view. Still read only; Octopus entities are found by name pattern. Export meters are now skipped.
 

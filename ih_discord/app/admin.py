@@ -10,6 +10,7 @@ A bus module may ask the transport to create / move / re-topic / delete Discord 
   - the audit table of /data/ih.db (written by busside) holds time, module, op, channel KEY, discord id, code. Never text, topics or tokens.
   - reconcile at start (and every 6 h): created channels missing in Discord are marked dead (the owner gets one `channel_gone` event on the key `_admin`);
     channels in the managed categories that match a name pattern but are not in the state file are listed on /status as orphans (names and ids only)."""
+import logfail
 import json, os, re, time, threading
 import bus_client as B
 import dbstore
@@ -134,7 +135,7 @@ class Admin:
         try:
             self.state.save(dbstore.ADMIN_NAME, {'creates': self.creates, 'hits': self.hits})
         except Exception as e:
-            self.t.log('admin: state not stored (%s)' % type(e).__name__)
+            logfail.report(self.t.log, 'admin: storing state', e)
 
     def _register(self, key, e):
         if e.get('type', 'channel') == 'category':

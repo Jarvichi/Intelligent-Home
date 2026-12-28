@@ -1,4 +1,5 @@
-"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states; the only write is battery stock (admins only; family users can view).
+"""Ingress server (threaded). Answers only the Supervisor ingress peer. Reads HA states. Writes: the fixed household actions (household.ACTIONS, any signed-in user);
+battery stock, the floor plan and the overnight wash (admins only).
 A second, read-only listener (KindleHandler, option kindle_token) serves the Kindle page to a trusted network."""
 import hmac
 import json
@@ -10,9 +11,11 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import appliances
 import editor
 import energy
 import house
+import household
 
 ROOT = Path(__file__).with_name('ui')
 PEER = '172.30.32.2'
@@ -48,6 +51,31 @@ def fetch_where(opts):
         return None
 
 
+_birthdays = {'t': 0.0, 'key': None, 'v': None}
+BIRTHDAYS_TTL = 600
+JOBS_URL = 'http://32c8114c-ih-jobs:8792'
+
+
+def fetch_birthdays(opts, now=None):
+    """The IH Jobs birthdays feed, or None when no token is set or nothing could be read. A good answer is kept for 10 minutes."""
+    url = str(opts.get('jobs_url') or JOBS_URL).rstrip('/')
+    token = str(opts.get('jobs_token') or '')
+    if not token:
+        return None
+    now = time.time() if now is None else now
+    hit = _birthdays['v'] if _birthdays['key'] == (url, token) else None
+    if hit is not None and now - _birthdays['t'] < BIRTHDAYS_TTL and date.fromtimestamp(now) == date.fromtimestamp(_birthdays['t']):
+        return hit
+    try:
+        req = urllib.request.Request(url + '/plugin/birthdays_feed', headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            got = json.loads(r.read(256 * 1024))
+    except Exception:
+        return hit
+    _birthdays.update(t=now, key=(url, token), v=got)
+    return got
+
+
 def fetch_registry(ha, by_id):
     """Matter devices (online = any of their entities is not unavailable) and Thread datasets, over the websocket. Any failure gives {}."""
     if not by_id:
@@ -74,6 +102,12 @@ def fetch_registry(ha, by_id):
         out['devices'] = {d.get('id'): d for d in devs2 or []}
         out['entities'] = {e['entity_id']: e for e in ents2 or []}
         out['areas'] = {e['entity_id']: names.get(e.get('area_id') or dev_area.get(e.get('device_id'))) for e in ents2 or [] if str(e.get('entity_id')).startswith(('climate.', 'binary_sensor.', 'lock.'))}
+    except Exception:
+        pass
+    try:
+        floors, areas3 = (ha or get_ha()).ws_many([{'type': 'config/floor_registry/list'}, {'type': 'config/area_registry/list'}])
+        out['floors'] = floors or []
+        out['area_floor'] = {a.get('area_id'): a.get('floor_id') for a in areas3 or []}
     except Exception:
         pass
     try:
@@ -144,6 +178,10 @@ def payload_for(full, admin):
     if not admin:
         out['tabs'] = [t for t in out.get('tabs') or [] if t.get('slug') not in ADMIN_ONLY_TABS]
         out['data'] = {k: v for k, v in (out.get('data') or {}).items() if k not in ADMIN_ONLY_TABS}
+        today = out['data'].get('today')
+        if isinstance(today, dict) and isinstance(today.get('glance'), dict):   # links to admin-only pages; the shared cache is not changed
+            g = today['glance']
+            out['data']['today'] = dict(today, glance=dict(g, links=[l for l in g.get('links') or [] if not l.get('admin')]))
     out['me'] = {'admin': bool(admin)}
     return out
 
@@ -185,7 +223,7 @@ def load_all(ha=None, opts=None, now=None, where=None):
     except Exception:
         zha = None
     reg = fetch_registry(ha, by_id)
-    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg, plan=plan(), history=fetch_history(ha, by_id))
+    out = house.build_all(by_id, where if where is not None else fetch_where(opts), now or date.today(), opts.get('exclude') or [], zha=zha, reg=reg, plan=plan(), history=fetch_history(ha, by_id), birthdays=fetch_birthdays(opts))
     out['ha_ok'] = bool(by_id)
     return out
 
@@ -265,7 +303,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_address[0] != PEER:
             return self.send_error(403)
         route = self.path.split('?', 1)[0]
-        if route not in ('/api/battery/stock', '/api/floorplan'):
+        if route == '/api/action':
+            return self.action_post()
+        if route not in ('/api/battery/stock', '/api/floorplan', '/api/overnight_wash'):
             return self.send_error(404)
         if not is_admin(self.headers):
             return self.reply(403, b'{"ok":false,"error":"Only an admin can change this."}', JSON)
@@ -278,7 +318,26 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n))
         except Exception:
             return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
-        code, out = house.stock_change(body, get_ha())
+        change = appliances.start_wash if route == '/api/overnight_wash' else house.stock_change
+        code, out = change(body, get_ha())
+        _cache['v'] = None
+        self.reply(code, json.dumps(out).encode(), JSON)
+
+    def action_post(self):
+        """A named household action for any signed-in user. JSON only, so a plain cross-site form cannot send it."""
+        uid = (self.headers.get(USER_HEADER) or '').strip()
+        if not uid or len(uid) > 64:
+            return self.reply(403, b'{"ok":false,"error":"Sign in to Home Assistant to do this."}', JSON)
+        try:
+            if (self.headers.get('Content-Type') or '').split(';')[0].strip().lower() != 'application/json':
+                raise ValueError
+            n = int(self.headers.get('Content-Length') or 0)
+            if n <= 0 or n > 1024:
+                raise ValueError
+            body = json.loads(self.rfile.read(n))
+        except Exception:
+            return self.reply(400, b'{"ok":false,"error":"Bad request."}', JSON)
+        code, out = household.run_action(body, get_ha())
         _cache['v'] = None
         self.reply(code, json.dumps(out).encode(), JSON)
 
@@ -331,7 +390,10 @@ def kindle_payload(full):
     """The /api/house body for the Kindle page: the floor plan overlay and the alarm panels only."""
     full = full if isinstance(full, dict) else {}
     data = full.get('data') or {}
-    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': {k: data[k] for k in KINDLE_DATA if k in data}}
+    out = {k: data[k] for k in KINDLE_DATA if k in data}
+    if isinstance(out.get('security'), dict):   # motion (activity, away warning) stays on the signed-in page; the Kindle shows alarm panels only
+        out['security'] = {k: v for k, v in out['security'].items() if k not in ('activity', 'away')}
+    return {'ha_ok': bool(full.get('ha_ok')), 'tabs': [], 'data': out}
 
 
 def kindle_token_ok(given, wanted):

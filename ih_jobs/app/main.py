@@ -19,6 +19,7 @@ import schedule_client
 from ihlib import log as ihlog
 import jobs_link
 import pluginhost
+import brokerlookup
 from jobs import common, backupstore, metoffice, backupaddons
 
 VERSION = '0.16.2'
@@ -95,6 +96,7 @@ def load_options(path=None):
             'skip_addons': str(o.get('skip_addons') or '').strip(),
             'register_key': str(o.get('register_key') or '').strip(), 'run_builtin_jobs': bool(o.get('run_builtin_jobs', True)),
             'log_payloads': o.get('log_payloads') is True,
+            'broker_url': str(o.get('broker_url') or '').strip(), 'broker_key': str(o.get('broker_key') or '').strip(),
             'discord_token': str(o.get('discord_token') or '').strip(), 'files_token': str(o.get('files_token') or '').strip(),
             'bods_api_key': str(o.get('bods_api_key') or '').strip(), 'rtt_token': str(o.get('rtt_token') or '').strip(), 'mail_password': str(o.get('mail_password') or ''), 'anthropic_key': str(o.get('anthropic_key') or '').strip(),
             'ai_layer_url': str(o.get('ai_layer_url') or 'http://172.30.32.1:8801').strip().rstrip('/'), 'ai_layer_token': str(o.get('ai_layer_token') or '').strip(),
@@ -586,8 +588,12 @@ def main():
     except Exception as e:
         ihlog.report(lg.info, 'scheduler start', e, every=0, secrets=ihlog.secret_values(mod.opts))
     mod.start_run_all()
+    link = brokerlookup.Lookup(mod.opts, lg.info)   # shared discord_token: broker first, else the option
+    link.refresh()                                  # before the plugins receive the options
     mod.plugins = pluginhost.Host(mod.opts, data=DATA, log=lg.info)
+    link.secrets = mod.plugins.secrets
     mod.plugins.start()
+    link.start()
     ihlog.startup(lg.info, 'ih_jobs', VERSION, secrets=ihlog.secret_values(mod.opts), data=DATA, first_run_s=START_DELAY_S,
                   modes=','.join('%s=%s' % (n, mod.mode(n)) for n in JOBS))
     if any(mod.mode(n) == 'live' for n in JOBS):

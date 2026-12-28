@@ -184,7 +184,7 @@ class Registry(unittest.TestCase):
     def test_build_all_and_isolation(self):
         out = H.build_all({}, None, TODAY, [])
         slugs = [t['slug'] for t in out['tabs']]
-        self.assertEqual(slugs[0], 'status')
+        self.assertEqual(slugs[0], 'today')
         for s in ('heating', 'where', 'batteries', 'security', 'energy', 'networks'):
             self.assertIn(s, slugs)
             self.assertFalse(out['data'][s]['available'])
