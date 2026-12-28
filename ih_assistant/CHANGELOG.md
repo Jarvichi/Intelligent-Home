@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.87.0] - 2026-12-27
+- Clara's screen can follow her profile picture (task #776): new read-only `GET /screen/face/info` and `GET /screen/face`, both with the existing `screen_token` (which so far opened only her journal). The picture is sent as a PNG of at most 300 x 300. Nothing changes on the screen until its firmware asks for it. The resize is not tried in the built add-on.
+
 ## [0.86.0] - 2026-12-27
 - Clara can move her own face on her screen (task #862): new tool `screen_face` for Clara only, with a fixed list of gestures and moods. It calls only the screen's gesture action and its mood list; it makes no sound and does not wake a dark screen. Needs the screen firmware from task #861. Tested with a fake Home Assistant only.
 
