@@ -60,6 +60,16 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | `data_token` | No | This add-on's entry in the ih_data `clients` option. Never logged. |
 | `plugins` | No | Extra job plugins to enable. |
 
+## Broker (optional)
+
+Set `broker_url` (the Orchestrator address) and `broker_key` (this add-on's module key) to ask the broker for the shared Discord bot token. The Orchestrator must also allow this add-on the secret name `discord_bot_token`. The add-on sends its registration (`app/manifest.json`, which declares that name) with its status, so `ingest_token` must be set.
+
+- The broker token is used only when it matches your `discord_token` option, or the option is empty. If it differs, your option is used and the log says `differs`.
+- With the broker off, unset or not answering, the option is used. It is asked again every minute.
+- Only `discord_token` is asked from the broker. A plugin whose `token_option` names another option still uses that option.
+
+Leave `broker_url` and `broker_key` empty to keep things as they are.
+
 ## Troubleshooting
 
 - **Nothing happens, or replies start with `[dry]`.** The add-on starts safe because `mode` is `dry`. Switch it as in the last Set-up step once the log looks right.

@@ -42,7 +42,8 @@
  ],
  "declares_secrets": [
   "met_office_key",
-  "register_key"
+  "register_key",
+  "discord_bot_token"
  ],
  "restore": "Stop the add-on. Uninstall to remove.",
  "requires": [

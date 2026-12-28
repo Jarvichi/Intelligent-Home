@@ -205,7 +205,9 @@ class Host:
 
     # ---- running ----
     def _plog(self, name):
-        return ihlib.log.Logger(self.log_sink, self.secrets, prefix=name)
+        log = ihlib.log.Logger(self.log_sink, prefix=name)
+        log.secrets = self.secrets   # shared, not copied: a token from the broker may arrive while a plugin runs
+        return log
 
     def run(self, name, trigger='manual'):
         """Run one plugin now. -> True/False. Never raises. One trace (one span) per pass, except service-loop plugins."""
