@@ -1,6 +1,7 @@
 """Intelligent Home - Cooking (ih_cooking): recipes, meal plan, meal-vs-calendar clashes, the recipes page (ingress) and the cook engine.
 Two listeners: the bearer API on 8809 and the ingress page on 8810 (only the Supervisor may reach it)."""
-import hashlib, hmac, json, logging, os, re, sys, threading
+import hashlib, hmac, json, logging, os, re, sys, threading, time
+import urllib.request
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -8,11 +9,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ihlib import trace
 from ihlib import log as ihlog
-import access, cooking, recipeadmin, staples, usual_week, display_menu, shoppingaction
+import access, brokerlookup, cooking, recipeadmin, staples, usual_week, display_menu, shoppingaction
 
 PORT = int(os.environ.get('IHC_PORT', '8809'))
 INGRESS_PORT = int(os.environ.get('IHC_INGRESS_PORT', '8810'))
 SUPERVISOR_IPS = ('172.30.32.2',)
+PUSH_EVERY = 60
 EAT_RE = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 
 
@@ -316,13 +318,44 @@ def make_handler(st, ingress=False, ingress_ips=SUPERVISOR_IPS):
     return H
 
 
+def push(opts, manifest, now=None, opener=None, log=print):
+    """POST this add-on's manifest and status to the Orchestrator (the broker releases a secret only to a module whose pushed
+    manifest declares it). Off unless ingest_url + ingest_token are set. Never raises. The token is never printed."""
+    url, token = opts.get('ingest_url'), opts.get('ingest_token')
+    if not url or not token:
+        return False
+    now = time.time() if now is None else now
+    name = manifest['name']
+    body = json.dumps({'source': name, 'manifests': [manifest],
+                       'status': [{'name': name, 'probed_at': now, 'checks': [{'type': 'http', 'ok': True, 'detail': 'running'}]}]}).encode()
+    try:
+        req = urllib.request.Request(url.rstrip('/') + '/ingest', data=body, method='POST',
+                                     headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        with (opener or urllib.request.urlopen)(req, timeout=5) as r:
+            return r.status == 200
+    except Exception as e:
+        ihlog.report(log, 'ih push', e, secrets=ihlog.secret_values(opts))
+        return False
+
+
 def main():
     lg = logging.getLogger('ih_cooking'); lg.setLevel(logging.INFO)
     sh = logging.StreamHandler(sys.__stdout__); sh.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%H:%M:%S')); lg.addHandler(sh)
     opts = cooking.load_options(os.environ.get('IHA_OPTIONS', '/data/options.json'))
     st = cooking.Store(os.environ.get('IHA_DATA', '/data'), os.path.join(HERE, 'seed_recipes'), opts, log=lg.info)
     ihlog.startup(lg.info, 'ih_cooking', cooking.VERSION, secrets=st.secrets, data=st.data, cook_mode=opts['cook']['mode'])
+    with open(os.path.join(HERE, 'manifest.json'), encoding='utf-8') as handle:
+        manifest = json.load(handle)
+    push(opts, manifest, log=lg.info)   # before the first lookup, so the broker knows what this add-on declares
+    link = brokerlookup.Lookup(opts, opts['cook']['discord_token'], st.set_discord_token, lg.info)
+    link.refresh()                      # before the engine and the status line below
     en = st.make_engine()
+    link.start()
+
+    def pusher():
+        while True:
+            time.sleep(PUSH_EVERY); push(opts, manifest, log=lg.info)
+    threading.Thread(target=pusher, daemon=True).start()
     st.make_fresh_publisher().start()   # fact cooking/fresh_dates for the shop checklist; does nothing when the facts options are empty
     import weeklypost
     weeklypost.ClashPoster(st).start(); weeklypost.PlanPublisher(st).start()   # both do nothing unless their options are set
