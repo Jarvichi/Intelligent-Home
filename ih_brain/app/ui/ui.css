@@ -9,7 +9,7 @@
 .lede, .meta, footer { color:var(--ih-muted); }
 .lede { margin:0 0 var(--ih-space-3); }
 .meta { margin:0 0 var(--ih-space-2); font-size:13px; }
-.view-tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:4px; margin:0 0 var(--ih-space-3); overflow:visible; background:var(--muted); border:1px solid var(--ih-line); border-radius:var(--ih-radius-nested); }
+.view-tabs { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:4px; margin:0 0 var(--ih-space-3); overflow:visible; background:var(--muted); border:1px solid var(--ih-line); border-radius:var(--ih-radius-nested); }
 .view-tabs button { min-height:44px; border:0; background:transparent; border-radius:calc(var(--radius) - 4px); padding:0 2px; font-size:14px; font-weight:600; color:var(--ih-muted); }
 .view-tabs button[aria-selected="true"] { background:var(--background); color:var(--foreground); box-shadow:none; }
 .searchbar { display:flex; gap:var(--ih-space-2); margin:0 0 var(--ih-space-4); }
@@ -159,3 +159,5 @@ summary.note-callout-title { min-height:44px; cursor:pointer; }
 .note-pending { color:var(--ih-muted); font-size:13px; }
 
 #pocket[data-state=bad] { color: var(--ih-danger); font-weight: 600; }
+.note-run { min-height:32px; padding:0 var(--ih-space-3); border:1px solid var(--ih-line); border-radius:var(--ih-radius-control); background:var(--muted); color:var(--foreground); font-weight:600; cursor:pointer; }
+.app-frame { display:block; width:100%; height:80vh; margin:var(--ih-space-2) 0; border:1px solid var(--ih-line); border-radius:var(--ih-radius-nested); background:#fff; }

@@ -25,6 +25,7 @@ import caldav as caldavmod
 import dates as datesmod
 import seasons
 import seasonal_avatars
+import screen_face
 import avatar_art
 import cutout
 import character as charmod
@@ -4305,10 +4306,17 @@ def make_handler(app):
                     msg = None
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
-            if method == 'GET' and parts == ['screen', 'journal']:   # task 760: Clara's screen, swiped; its own read-only token, her journal only
+            if method == 'GET' and parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info']):   # tasks 760/776: Clara's screen; its own read-only token, her journal and current picture only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                if parts[1] == 'face':
+                    if screen_face.KEY not in app.stores:
+                        return self._send(404, {'ok': False, 'why': 'no picture'})
+                    if len(parts) == 3:
+                        return self._send(200, screen_face.info(app))
+                    pic = screen_face.png(app, AVATAR_MAX)
+                    return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no picture'})
                 try:
                     idx = max(0, min(50, int((parse_qs(u.query).get('n') or ['0'])[0])))
                 except ValueError:

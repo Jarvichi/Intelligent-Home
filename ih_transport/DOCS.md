@@ -92,6 +92,20 @@ Custom feed, fleet and webhook URLs are not imported because they can contain cr
 
 The unpublished port 8864 offers `GET /healthz` and a bearer-token-protected read-only API. Set a nonempty `api_token` before using it. To also change settings by API (add or remove cars, saved items, bus settings), set `api_admin_token` and send it as the bearer token; routes are the page's, without the `/api` prefix (for example `POST /cars/config`). Keep this token private; leave it empty to turn writes off. The administrative panel is served through Home Assistant ingress on port 8865.
 
+## Broker
+
+With `broker_url` (Orchestrator address) and `broker_key` (this add-on's module key) set, the add-on asks the Orchestrator broker first for these shared values, at start and every minute. The Orchestrator must hold this add-on's registration (`app/manifest.json`), list each name in `broker_secrets` (source below) and allow `ih_transport`. Both options empty (default) = broker not used.
+
+| Option | Broker secret name | Source | Address option |
+|---|---|---|---|
+| `bods_api_key` | `bods_api_key` | `ih_data.bods_api_key` | none |
+| `ai_layer_token` | `ai_layer_api_token` | `ih_ai_layer.api_token` | `ai_layer_url` |
+
+- A broker value is used only when it equals the option, or the option is empty. If it differs the option stays and the log says `differs`.
+- The AI Layer address is taken from the broker only when `ai_layer_url` is empty and the token is the broker's. A filled address is never replaced.
+- With the broker on, an empty `ai_layer_token` is filled, so the AI Layer lookups that were off for lack of a token start to run.
+- Broker off, not answering or not allowed: the options are used, as before. No value is ever logged.
+
 ## Station data attribution
 
 Station names and CRS codes are downloaded from [UK railway stations](https://github.com/davwheat/uk-railway-stations), by davwheat, based on [Trainline EU station data](https://github.com/trainline-eu/stations) and its listed sources. The data is licensed under the [Open Database License](STATION-DATA-LICENCE.txt). The locally cached copy contains only names and CRS codes.

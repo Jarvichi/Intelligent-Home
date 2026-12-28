@@ -106,6 +106,8 @@ A new persona has an empty profile (no name, no tone). Before its first outgoing
 | `GET /healthz` | `ok` |
 | `GET /status` | mode and per-persona counts (no ids, no text) |
 | `GET /screen/journal?n=0` | Clara's screen only (task 760), with `Authorization: Bearer <screen_token>` (not the api token): her newest journal entry (n = entries back) as plain text. |
+| `GET /screen/face/info` | Clara's screen only (task 776), `screen_token`: `{name, usual}` for Clara's current profile picture. `usual` = her portrait, her drawn character or no picture: the screen shows its own face. |
+| `GET /screen/face` | Clara's screen only, `screen_token`: her current profile picture as a PNG of at most 300 x 300. 404 when there is none. |
 | `POST /voice/ask` | spoken chat from a house screen (task 760): `{persona, text, device}`; waits up to 60 s for the persona's `voice_reply` and answers `{answered, reply, continue}` (`continue` = open the mic again for a follow-up; at most 3 in a row). Clara only. |
 | `GET /persona/<key>/inbox?after=<id>&limit=<n>` | events after an id: `message`, `checkin_due`, `intro_due`, `from_persona`, `reaction`, `still_waiting` |
 | `POST /persona/<key>/reply` | `{text, reply_to?}` sends as that persona's bot (live) or only logs `[DRY] would send N chars` |
@@ -308,6 +310,10 @@ Weekly private prompts `new_releases`, `taste_followup`, `taste_use` (group `dis
 **Adaptive check-ins (0.34.0, shadow only).** Per persona: `checkin_target` (check-ins per day, default `5-7`, 0 to 12; a ceiling, never a quota) and `adaptive_mode` (`off` default, or `shadow`). With `shadow` and `checkin_plan` on, each daily plan also stores the times a learning planner would pick, next to the current plan, in the persona's own state (last 14 days). It learns a reply score per hour of the week from timestamps only (check-in times and message times, never text), keeps about 1 slot in 5 random, and uses the same gates (wake window, quiet hours, calendar, meal and busy spans, away = none, `checkin_level` 0 = none) with a 2 hour gap. Nothing is queued or sent in shadow mode. Only `checkin_due` events count toward the target; reminders, events, games and handoff results are other event types. Set `adaptive_mode` to `off` to roll back. From 0.36.0: `health_checkin` (window such as `17:30-19:30`, one health check-in a day) and `friday_pulse` (such as `14:30-17:00`, Fridays only) reserve named slots in the shadow plan; both off while empty. From 0.37.0 `adaptive_mode: live` makes it the real plan (see the changelog); `off` and `shadow` are unchanged. To go back at any time set `adaptive_mode` to `shadow` or `off`: the fixed `checkins` times fire again.
 
 **Buttons (0.33.0).** `POST /persona/<key>/ask` with `"buttons": true` posts the question with Yes / No / Not sure buttons instead of emoji reactions. A tap arrives on the Gateway (no new intent or permission), is answered within 3 s and becomes an inbox event `{type: "button", msg_id, value: yes|no|unsure}`. Only the persona's own person counts; the button data holds the option only, never chat text. If buttons cannot be sent, the emoji ask is used. Private chats only.
+
+### Screen face (0.86.0)
+
+Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake, tilt, laugh, wink, wink_left, bounce, eyebrow, surprise. Moods: auto, normal, happy, sarcastic, sleepy, thinking, surprised; a mood stays until changed. The tool calls only `esphome.clara_screen_gesture` and `select.select_option` on `select.clara_screen_clara_mood`. Other assistants do not have it. Dry mode changes nothing. There is no option: rollback is the previous add-on version.
 
 ### Lights (0.81.0)
 

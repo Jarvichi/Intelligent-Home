@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.0] - 2026-12-28
+- The Cooking, IH Displays, News and Speaker tokens can now come from the Orchestrator broker (task #822, part of #625). New options `broker_url` and `broker_key`, empty by default: nothing changes until both are set. A broker token is used only when it matches the option or the option is empty; a broker address only when the address option is empty. The log says `broker`, `option` or `differs`, never a value. New `app/manifest.json`. Tested with a fake broker; not tested against the live broker or the Kindle.
+
 ## [0.19.0] - 2026-12-24
 - Birthdays now come from the ih_jobs data source (`GET /plugin/birthdays_feed`, task #751, part of #733) instead of the Home Assistant sensor. New options `jobs_url` and `jobs_token`; the `kindle_birthdays_entity` source setting is removed (an old saved value is dropped when read, the other mappings are kept). The screen output is the same. Needs ih_jobs 0.56.0 or later; without the token the birthdays screen shows "unavailable". Tested with a fake ih_jobs; not tested against the live add-on or the Kindle.
 

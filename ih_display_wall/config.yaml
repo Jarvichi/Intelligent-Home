@@ -1,5 +1,5 @@
 name: "Intelligent Home - Wall Display"
-version: "0.17.0"
+version: "0.18.0"
 slug: ih_display_wall
 image: "ghcr.io/jarvichi/{arch}-ih_display_wall"
 description: "Preview and manage a wall display."
@@ -76,6 +76,8 @@ options:
   weather_forecast_entity: ""
   weather_forecast_fallback_entity: ""
   weather_current_entity: ""
+  broker_url: ""
+  broker_key: ""
 schema:
   wallpaper_feed_enabled: bool
   wallpaper_feed_dir: str?
@@ -148,3 +150,5 @@ schema:
   weather_forecast_entity: str?
   weather_forecast_fallback_entity: str?
   weather_current_entity: str?
+  broker_url: str?
+  broker_key: password?

@@ -1,6 +1,6 @@
 {
  "name": "ih_cooking",
- "version": "0.15.0",
+ "version": "0.16.0",
  "kind": "addon",
  "description": "Data owner for recipes and the meal plan, plus the meal-vs-calendar check (dry cook control, recipes page).",
  "owner": "local add-on ih_cooking",
@@ -21,7 +21,8 @@
   "api_token",
   "discord_token",
   "ha_token",
-  "brain_token"
+  "brain_token",
+  "discord_bot_token"
  ],
  "restore": "Stop the add-on. Uninstall to remove.",
  "requires": []

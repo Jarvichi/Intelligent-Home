@@ -1,6 +1,6 @@
 # Intelligent Home - Usage Trace
 
-Shows Claude usage and pace alongside a daily plan, assistant messaging and a chart of labelled usage events.
+Shows Claude usage and pace with a chart of labelled usage events.
 
 - **Family:** Orchestration (stands alone).
 - **Needs:** the Claude usage sensors in Home Assistant (entity ids are options).

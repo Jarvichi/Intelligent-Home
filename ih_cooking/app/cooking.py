@@ -5,7 +5,7 @@ import clashes, recipeadmin, brainpub, threading
 from ihlib.ha import HA   # shared library: shipped as app/ihlib
 from ihlib import log as ihlog
 
-VERSION = '0.15.0'
+VERSION = '0.16.0'
 SLUG_RE = re.compile(r'^[a-z0-9-]{1,60}$')
 
 
@@ -64,6 +64,8 @@ def load_options(path):
         'plan_publish_entity': str(o.get('plan_publish_entity') or '').strip(),
         'ingest_url': str(o.get('ingest_url') or '').strip(),
         'ingest_token': str(o.get('ingest_token') or '').strip(),
+        'broker_url': str(o.get('broker_url') or '').strip(),
+        'broker_key': str(o.get('broker_key') or '').strip(),
         'cook': cook_config(o),
     }
 
@@ -129,6 +131,22 @@ class Store:
             from factsclient import FactsClient
             facts = FactsClient(self.opts['facts_url'], self.opts['facts_key'], 'cooking', self.opener)
         return freshdates.Publisher(self, facts, log=self.log)
+
+    def set_discord_token(self, token):
+        """Use this Discord token from now on (broker lookup). Scrubbed from logs before anything can use it."""
+        if token and token not in self.secrets:
+            self.secrets.append(token)   # in place: the engine shares this list
+        self.opts['cook']['discord_token'] = token
+        en = self.engine
+        if en is None:
+            return
+        if not token:
+            en.discord = None
+        elif en.discord is None:
+            import cookengine
+            en.discord = cookengine.DiscordClient(token, self.opener)
+        else:
+            en.discord.token = token   # keeps the DM channel cache
 
     # --- publish (replaces recipes.py publish). Dry by default: only logs counts. Live: brain notes -> ih_brain (brain_write over HTTP JSON-RPC), www files -> publish_webhook_url.
     def _hash_file(self):
