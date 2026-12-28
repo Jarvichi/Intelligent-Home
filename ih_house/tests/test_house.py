@@ -45,6 +45,20 @@ class Heating(unittest.TestCase):
         self.assertEqual(d['mould'], 'watch')
         self.assertEqual(d['summary']['coldest']['name'], 'Lounge')
 
+    def test_race(self):
+        race = {'last': {'day': 'Sat', 'start': '16:33', 'rooms': [['Lounge', 12], ['Study', 30], ['Hall', 'open'], ['Bed', 'warm'], ['x', 'bad'], 'junk']},
+                'avg': {'Lounge': [15, 4], 'Study': [28, 1]}, 'days': 14}
+        r = H.heating_payload(H.index_states([st('sensor.heating_race', 'now', race=race)]))['race']
+        self.assertEqual((r['day'], r['start'], r['days']), ('Sat', '16:33', 14))
+        self.assertEqual([(x['name'], x['result'], x['minutes'], x['usual']) for x in r['rooms']],
+                         [('Lounge', 'done', 12, 15), ('Study', 'done', 30, None), ('Hall', 'open', None, None), ('Bed', 'warm', None, None)])
+
+    def test_race_missing_or_empty(self):
+        self.assertIsNone(H.heating_payload({})['race'])
+        self.assertIsNone(H.race_payload(H.index_states([st('sensor.heating_race', 'unavailable')])))
+        for race in (None, {}, {'last': None}, 'junk', {'last': {'rooms': 5}, 'avg': []}):
+            self.assertEqual(H.race_payload(H.index_states([st('sensor.heating_race', 'now', race=race)]))['rooms'], [])
+
     def test_missing(self):
         self.assertFalse(H.heating_payload({})['available'])
         self.assertFalse(H.heating_payload(H.index_states(None))['available'])
@@ -170,7 +184,7 @@ class Registry(unittest.TestCase):
     def test_build_all_and_isolation(self):
         out = H.build_all({}, None, TODAY, [])
         slugs = [t['slug'] for t in out['tabs']]
-        self.assertEqual(slugs[0], 'status')
+        self.assertEqual(slugs[0], 'today')
         for s in ('heating', 'where', 'batteries', 'security', 'energy', 'networks'):
             self.assertIn(s, slugs)
             self.assertFalse(out['data'][s]['available'])

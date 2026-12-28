@@ -4,6 +4,6 @@
   "description": "PROTOTYPE. One consistent page for the house. A Bedtime tab has a house check and household controls; battery stock and the floor plan are admin only.",
   "health_port": 8880,
   "health_path": "/healthz",
-  "navigation": ["Status", "Today", "Bedtime", "Heating", "Where", "Batteries"],
+  "navigation": ["Today", "Status", "Bedtime", "Heating", "Where", "Batteries"],
   "access": "Home Assistant authenticated ingress only"
 }

@@ -140,3 +140,5 @@
 .fp-mark.way .gp{stroke:var(--ih-surface-raised);stroke-width:7;stroke-linecap:butt}.fp-mark.way .wd{stroke:var(--ih-muted,#888);stroke-width:1.5;stroke-dasharray:4 4}
 .fp-draft{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin:0 0 12px;border:1px solid var(--ih-link);border-radius:8px}
 ih-nav>ih-tools-menu{flex:none;margin-left:auto}ih-nav>.hs-pill:not([hidden])~ih-tools-menu{margin-left:8px}
+.td-hours{display:flex;gap:4px;overflow-x:auto;margin:8px 0}.td-hours>div{flex:1 0 44px;display:grid;justify-items:center;gap:2px}
+.td-link{color:inherit;text-decoration:none}.td-link:hover{background:var(--ih-surface-raised)}
