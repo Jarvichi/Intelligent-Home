@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import app_runner
 import extras
 import instructions_api
 
@@ -189,7 +190,33 @@ def make_handler(brain, editor=None, data_dir=None, pocket=None, shadow=None):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; base-uri 'none'; frame-ancestors 'self'")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _app_frame(self, query):
+            # Only ever inside the page's own frame: there the Brain page's CSP also stops the app navigating elsewhere.
+            if self.headers.get("Sec-Fetch-Dest") == "document":
+                return self._send(403, {"error": "Apps only run inside the Brain page"})
+            try:
+                found, _ = find_attachment(brain.base, (query.get("path") or [""])[0], app_runner.TYPES, app_runner.MAX_APP)
+                data = app_runner.page(found.read_text(encoding="utf-8", errors="replace"), found.name).encode()
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except LookupError as e:
+                return self._send(404, {"error": str(e)})
+            except OverflowError as e:
+                return self._send(413, {"error": str(e)})
+            except OSError:
+                return self._send(404, {"error": "no such app"})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Content-Security-Policy", app_runner.CSP)
             self.end_headers()
             self.wfile.write(data)
 
@@ -217,6 +244,8 @@ def make_handler(brain, editor=None, data_dir=None, pocket=None, shadow=None):
                 return self._file("local_sort.js")
             if path == "/names.js":
                 return self._file("names.js")
+            if path == "/app-frame":
+                return self._app_frame(query)
             if path in INSTRUCTIONS_ASSETS:
                 return self._file(path[1:])
             if path.startswith(INSTRUCTIONS_API):
@@ -244,6 +273,8 @@ def make_handler(brain, editor=None, data_dir=None, pocket=None, shadow=None):
                     return self._send(200, {"notes": rows})
                 if path == "/api/summary":
                     return self._send(200, _summary(brain))
+                if path == "/api/apps":
+                    return self._send(200, {"apps": app_runner.list_apps(brain.base)})
                 if path == "/api/image":
                     return self._attachment(query, IMAGE_TYPES, MAX_IMAGE, True)
                 if path == "/api/file":
