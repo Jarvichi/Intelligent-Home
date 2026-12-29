@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.93.0] - 2026-12-29
+- Clara can plant her garden on her screen (task #886): new tool `screen_garden` for Clara only. Four spots; daffodil, tulip, sunflower, lavender, strawberry or pumpkin, or `none` to clear; with no arguments it reads what is growing. It calls only `esphome.clara_screen_garden_plant` and reads only `sensor.clara_screen_clara_garden`. Silent. The screen keeps and grows the plants, so it needs the screen firmware from task #886. Tested with a fake Home Assistant only.
+
 ## [0.92.1] - 2026-12-29
 - A full private chat note no longer refuses new lines ("the note is full"). When an append would take it past 400000 characters, the first 5000 characters and about the last 200000 stay, and the part between is moved, in the same database transaction, to a dated entry in the archive (kv namespace `private_notes_archive`). Nothing is deleted. The archive is in the add-on backups; no tool reads it yet. Importing a whole note over 400000 characters is still refused. Tested with made-up text only.
 

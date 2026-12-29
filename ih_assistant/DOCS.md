@@ -325,6 +325,10 @@ Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake,
 
 From 0.90.0 `screen_face` also takes `place` (auto or one of ten rooms) and calls `select.select_option` on `select.clara_screen_clara_place`; needs the screen firmware from task #880. A place stays until changed.
 
+### Screen garden (0.93.0)
+
+Clara gets `screen_garden`. With no arguments it reads `sensor.clara_screen_clara_garden` (what grows in each of the four spots). With `spot` (1-4) and `plant` (daffodil, tulip, sunflower, lavender, strawberry, pumpkin, or none to clear) it calls `esphome.clara_screen_garden_plant`. The screen keeps the plants over restarts and grows them by date: soil, shoot (day 3), leaves (day 8), bud (day 14), flower or fruit (day 21). Nothing needs doing to a plant. Other assistants do not have the tool. Dry mode changes nothing. Needs the screen firmware from task #886. Rollback: the previous add-on version.
+
 ### Lights (0.81.0)
 
 Option `light_entities`: one `light.*` or `switch.*` entity id per line. Clara gets `lights_list` (name, id, state) and `lights_set` (`items`, `state` on or off). Nothing outside the list can be switched, an unknown item refuses the whole call, and other assistants and Hearth do not have the tools. An empty list turns it off. `lights_set` needs a turn that came only from the person's own chat (message, reaction, button) or spoken words on the screen, with no hand-over result, forwarded message or attachment, and no tool that reads outside content used in that turn. Dry mode switches nothing. Simple commands that Home Assistant handles itself on the screen are not limited by this list. Rollback: empty the option.
