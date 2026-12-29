@@ -63,6 +63,13 @@ class Harvest(unittest.TestCase):
         self.assertIn('porch', feelings.PLACES)
         self.assertIn('porch', feelings.OUTSIDE)
 
+    def test_new_places(self):   # task 910
+        for place in ('bathroom', 'cellar', 'dressing room', 'pond', 'hallway'):
+            self.assertIn(place, mcp_extra.FACE_PLACES)
+            self.assertIn(place, feelings.PLACES)
+        self.assertIn('pond', feelings.OUTSIDE)
+        self.assertNotIn('cellar', feelings.OUTSIDE)
+
 
 if __name__ == '__main__':
     unittest.main()

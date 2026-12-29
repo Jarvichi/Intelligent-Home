@@ -27,7 +27,7 @@ class Gerald(unittest.TestCase):
         self.assertFalse(error)
         self.assertIn('garden', text)
         self.assertEqual((app.ha.read, app.ha.calls), (['sensor.clara_screen_clara_gerald'], []))
-        for unknown in (None, 'unknown', 'unavailable', 'here', 'here|cellar', 'lost|garden'):
+        for unknown in (None, 'unknown', 'unavailable', 'here', 'here|dungeon', 'lost|garden'):
             self.assertTrue(call(App(growing=unknown), {})[1], unknown)
 
     def test_pick_up_and_put_down(self):
