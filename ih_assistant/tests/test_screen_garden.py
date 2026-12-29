@@ -49,12 +49,12 @@ class Garden(unittest.TestCase):
         self.assertEqual(app.ha.calls, [('esphome', 'clara_screen_garden_plant', {'spot': 3, 'plant': 'pumpkin'}),
                                         ('esphome', 'clara_screen_garden_plant', {'spot': 3, 'plant': 'none'})])
 
-    def test_asking_reads_only_the_garden_sensor(self):
+    def test_asking_reads_only_the_two_garden_sensors(self):
         app = App()
         text, error = self.call(app, {})
         self.assertFalse(error)
         self.assertIn('1 tulip (bud, day 15)', text)
-        self.assertEqual((app.ha.read, app.ha.calls), (['sensor.clara_screen_clara_garden'], []))
+        self.assertEqual((app.ha.read, app.ha.calls), (['sensor.clara_screen_clara_garden', 'sensor.clara_screen_clara_pantry'], []))
         for gone in (None, 'unknown', 'unavailable'):
             self.assertTrue(self.call(App(growing=gone), {})[1], gone)
 
