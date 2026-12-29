@@ -331,7 +331,7 @@ Clara gets `screen_garden`. With no arguments it reads `sensor.clara_screen_clar
 
 ### Looking after the garden (0.98.0)
 
-`screen_garden` also takes `action`: `water`, `weed`, `shoo` (with `spot` 1-4, or without for all) call `esphome.clara_screen_garden_care`; `feed` with a `spot` uses the weekly bag of plant food. Growth, water, weeds, Gerald and the bag are all kept by the screen, over restarts and updates. Days to flower: sunflower 12; daffodil, lavender and strawberry 21; tulip and pumpkin 34. From this version the screen's firmware decides growth by days it was running, not by date, and plants need care.
+`screen_garden` also takes `action`: `water`, `weed`, `shoo` (with `spot` 1-4, or without for all) call `esphome.clara_screen_garden_care`; `feed` with a `spot` uses the weekly bag of plant food. Growth, water, weeds, Gerald and the bag are all kept by the screen, over restarts and updates. Days to flower: sunflower 12; daffodil, lavender and strawberry 21; tulip and pumpkin 34. With the task #905 firmware (add-on 0.99.0 words it) a grown plant stays in flower for 14 days (sunflower 7, pumpkin 21), is `fading` for 3 days, then `dead, died of old age`, watered or not; only days the screen was running count, and a plant already in flower at the upgrade starts its time then. From this version the screen's firmware decides growth by days it was running, not by date, and plants need care.
 
 Between 10:00 and 12:00, once a day and only when a plant droops, is dead, has weeds or is being nibbled, Clara gets a `reminder_due` event with source `garden`, which tells her to tend it and send nothing. Live only, never in quiet hours, no option. Rollback: the previous add-on version.
 
