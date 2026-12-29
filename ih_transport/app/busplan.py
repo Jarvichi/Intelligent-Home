@@ -15,7 +15,7 @@ DAY_LABELS = {'mon': 'Monday', 'tue': 'Tuesday', 'wed': 'Wednesday', 'thu': 'Thu
 JOURNEYS = {'morning': 'To college', 'return': 'To home'}
 TIME = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d')
 CODE = re.compile(r'[A-Za-z0-9]{3,20}')
-ENTITY_DEFAULTS = {'morning_entity': 'sensor.rob_bus_ih', 'publish_entity': 'sensor.rob_bus_home_ih', 'promise_entity': 'sensor.rob_bus_promise_ih', 'schedule_entity': 'sensor.rob_bus_schedule_ih'}
+ENTITY_DEFAULTS = {'morning_entity': 'sensor.college_bus_ih', 'publish_entity': 'sensor.college_bus_home_ih', 'promise_entity': 'sensor.college_bus_promise_ih', 'schedule_entity': 'sensor.college_bus_schedule_ih'}
 
 
 class Invalid(ValueError):

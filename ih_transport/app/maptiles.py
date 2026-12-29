@@ -1,4 +1,4 @@
-"""Map tiles for the car tab (task #615, Andrew OK 9 Dec 2026).
+"""Map tiles for the car tab (task #615, approved 9 Dec 2026).
 The Pi fetches the tiles, not the phone: the tile service sees only the Pi, never who is looking, and tiles are cached on disk so a parked car costs no
 requests. Only a tile number (a ~1 km square) is ever requested, never the exact coordinates. Standard OpenStreetMap tile policy: a descriptive
 User-Agent, a cache of 30 days, no bulk download (at most 9 tiles per car view, a small delay between fetches). Stdlib only."""
