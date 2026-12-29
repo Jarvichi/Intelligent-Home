@@ -153,7 +153,7 @@ class Screen(Base):
             except urllib.error.HTTPError as e:
                 return e.code, b''
         code, body = get('/screen/outfit')
-        self.assertEqual((code, sorted(json.loads(body))), (200, ['back', 'hair', 'hair_back', 'hat', 'head', 'lips', 'mouth', 'sleeve', 'version']))
+        self.assertEqual((code, sorted(json.loads(body))), (200, ['back', 'hair', 'hair_back', 'hat', 'head', 'lips', 'look', 'mouth', 'sleeve', 'version']))
         self.assertEqual(get('/screen/outfit/body.png'), (200, PNG))
         self.assertEqual(get('/screen/outfit/back.png')[0], 404)
         self.assertEqual(get('/screen/outfit', 'no')[0], 401)
@@ -262,6 +262,13 @@ class Picture(Base):
         self.assertIsNone(self.follow())                              # two this hour already
         self.t[0] += 3600
         self.assertIsNotNone(self.app.outfit_picture('clara'))
+
+    def test_the_screen_look_ignores_the_weather_coat(self):
+        before = self.app.screen_outfit.info()['look']
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('feelings', {'wear': {'rain': True, 'chilly': True}, 'at': self.t[0]}))
+        self.assertEqual(self.app.screen_outfit.info()['look'], before)
+        self.app.character.wear('clara', {'torso': 'crate'})
+        self.assertNotEqual(self.app.screen_outfit.info()['look'], before)
 
     def test_the_weather_coat_changes_no_picture(self):
         self.usual()

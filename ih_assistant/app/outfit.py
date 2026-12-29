@@ -159,6 +159,12 @@ class Screen:
         combo = charmod.current(doc)
         return layers(doc, self.dress(doc, combo) if self.dress else combo)
 
+    def look(self):
+        """Her saved outfit without the weather: the screen says it is going to change only when this differs (task 902)."""
+        doc = self.character.load(KEY)
+        parts, _, hat = layers(doc, charmod.current(doc))
+        return hashlib.sha1(json.dumps([parts, hat], sort_keys=True).encode()).hexdigest()[:12]
+
     def info(self):
         try:
             got = self._now()
@@ -170,7 +176,7 @@ class Screen:
                 draw = lambda svg: charmod.render(_wrap(svg), None, self.character.renderer, SIDE)
                 self.colours = {version: (sleeve_colour(draw(torso)) if torso else '', lip_colour(draw(parts['mouth'])) if parts['mouth'] else '')}
             sleeve, lips = self.colours[version]
-            return dict({n: bool(parts[n]) for n in LAYERS if n != 'body'}, version=version, sleeve=sleeve, lips=lips, hat=hat)
+            return dict({n: bool(parts[n]) for n in LAYERS if n != 'body'}, version=version, look=self.look(), sleeve=sleeve, lips=lips, hat=hat)
         except charmod.CharacterError:
             return None
 
