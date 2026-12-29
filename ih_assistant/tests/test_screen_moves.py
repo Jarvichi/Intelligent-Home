@@ -90,10 +90,10 @@ class Moves(unittest.TestCase):
         app = App()
         S.save(app, move())
         box = M.Toolbox(app, 8830)
-        for name in ('tea', 'wave'):
+        for name in ('tea', 'make_tea', 'wave'):
             self.assertFalse(box.call('clara', 'screen_face', {'gesture': name})['isError'])
         self.assertTrue(box.call('clara', 'screen_face', {'gesture': 'dance'})['isError'])
-        self.assertEqual([c[2]['name'] for c in app.ha.calls], ['tea', 'wave'])
+        self.assertEqual([c[2]['name'] for c in app.ha.calls], ['tea', 'make_tea', 'wave'])
 
 
 if __name__ == '__main__':

@@ -6,7 +6,7 @@ import json
 import re
 
 KEY = 'clara'
-BUILTIN = ('glance', 'sly_wink', 'book', 'book_nod', 'tea', 'headphones', 'yawn')   # compiled into the screen
+BUILTIN = ('glance', 'sly_wink', 'book', 'book_nod', 'tea', 'make_tea', 'headphones', 'yawn')   # compiled into the screen
 GESTURES = ('nod', 'shake', 'tilt', 'laugh', 'wink', 'wink_left', 'bounce', 'eyebrow', 'surprise')   # code, not replaceable
 
 MAX_MOVES, MAX_STEPS, MAX_REPEAT, MAX_WEIGHT = 24, 40, 20, 9
@@ -19,8 +19,8 @@ PARTS = {
     'eyes': EYES, 'eye_l': EYES, 'eye_r': EYES,
     'brows': ('flat', 'raised', 'sarcastic', 'sleepy', 'think', 'surprised', 'worried'),
     'mouth': ('smirk', 'smile', 'small', 'big', 'round', 'hmm', 'sad', 'yawn', 'closed', 'talk_small', 'talk_wide'),
-    'prop': ('none', 'book', 'book_turn', 'cup', 'cup_mid', 'cup_up', 'notes_a', 'notes_b'),
-    'steam': ('none', 'a', 'b'),
+    'prop': ('none', 'book', 'book_turn', 'cup', 'cup_mid', 'cup_up', 'notes_a', 'notes_b', 'kettle', 'pour_a', 'pour_b'),
+    'steam': ('none', 'a', 'b', 'kettle_a', 'kettle_b'),
     'extra': ('none', 'zzz', 'dots'),
 }
 NUMBERS = {'angle': (-15, 15), 'x': (-12, 12), 'y': (-12, 12), 'face_x': (-8, 8), 'face_y': (-8, 8), 'prop_y': (0, 40)}

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.95.0] - 2026-12-29
+- Clara can make a cup of tea on her screen when asked (task #888): `screen_face` takes `gesture: make_tea` (the kettle steams, she pours, then sips; 12 seconds, never at random). Saved movements may use the new parts `kettle`, `pour_a`, `pour_b`, `kettle_a` and `kettle_b`. **Needs new screen firmware (task #888): update this add-on only after that install, or she is offered a movement her screen does not have.** Tested with fakes only.
+
 ## [0.94.0] - 2026-12-29
 - Clara can give "the look" on her screen (task #894): stern, one eyebrow raised, held about 3 seconds, then released. `screen_face` takes `gesture: the_look`. It is a movement that comes with the add-on and is served by `GET /screen/moves`, so the screen needs no new firmware (it needs the movement player of task #877, and picks it up within 5 minutes). Tested with fakes only.
 
