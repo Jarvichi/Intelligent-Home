@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.94.0] - 2026-12-29
+- Clara can give "the look" on her screen (task #894): stern, one eyebrow raised, held about 3 seconds, then released. `screen_face` takes `gesture: the_look`. It is a movement that comes with the add-on and is served by `GET /screen/moves`, so the screen needs no new firmware (it needs the movement player of task #877, and picks it up within 5 minutes). Tested with fakes only.
+
 ## [0.93.0] - 2026-12-29
 - Clara can plant her garden on her screen (task #886): new tool `screen_garden` for Clara only. Four spots; daffodil, tulip, sunflower, lavender, strawberry or pumpkin, or `none` to clear; with no arguments it reads what is growing. It calls only `esphome.clara_screen_garden_plant` and reads only `sensor.clara_screen_clara_garden`. Silent. The screen keeps and grows the plants, so it needs the screen firmware from task #886. Tested with a fake Home Assistant only.
 

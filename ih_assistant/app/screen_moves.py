@@ -27,6 +27,17 @@ NUMBERS = {'angle': (-15, 15), 'x': (-12, 12), 'y': (-12, 12), 'face_x': (-8, 8)
 FLAGS = ('headphones',)
 IDLE = ('', 'day', 'night')
 
+# Movements that come with the add-on: served to the screen like saved ones, so a new one needs no firmware. A saved one of the same
+# name replaces it. Only parts the installed player knows.
+_STILL = {'eyes': 'open', 'prop': 'none', 'extra': 'none'}
+SHIPPED = (
+    # task 894, "the look": stern, one eyebrow raised, held, then released. Only when asked for by name.
+    {'name': 'the_look', 'steps': [
+        dict(_STILL, ms=800, brows='flat', mouth='hmm'),
+        dict(_STILL, ms=3200, brows='sarcastic', mouth='hmm', angle=-3, face_y=1),
+        dict(_STILL, ms=800, brows='flat', mouth='smirk')]},
+)
+
 
 class Bad(ValueError):
     pass
@@ -107,13 +118,19 @@ def _encode(moves):
     return {'version': hashlib.sha256(text.encode()).hexdigest()[:12], 'moves': moves}
 
 
+def _served(moves):
+    """the shipped movements nobody replaced, then the saved ones"""
+    mine = {m['name'] for m in moves}
+    return [m for m in SHIPPED if m['name'] not in mine] + moves
+
+
 def answer(app):
     """What the screen fetches."""
-    return _encode(saved(app))
+    return _encode(_served(saved(app)))
 
 
 def names(app):
-    return sorted(set(BUILTIN) | {m['name'] for m in saved(app)})
+    return sorted(set(BUILTIN) | {m['name'] for m in _served(saved(app))})
 
 
 def save(app, move):
@@ -125,16 +142,16 @@ def save(app, move):
     except Bad as e:
         return 400, {'ok': False, 'why': str(e)}
     moves = [m for m in saved(app) if m['name'] != move['name']] + [move]
-    if len(moves) > MAX_MOVES:
+    if len(_served(moves)) > MAX_MOVES:
         return 400, {'ok': False, 'why': 'at most %d saved movements' % MAX_MOVES}
-    if len(json.dumps(_encode(moves), separators=(',', ':'))) > MAX_BYTES:
+    if len(json.dumps(_encode(_served(moves)), separators=(',', ':'))) > MAX_BYTES:
         return 400, {'ok': False, 'why': 'the saved movements would be too large for the screen'}
     app.stores[KEY].update_state(lambda s: s.__setitem__('screen_moves', moves))
     return 200, {'ok': True, 'name': move['name'], 'saved': len(moves)}
 
 
 def delete(app, name):
-    """Remove a saved movement (a built-in one of the same name comes back) -> (status, answer)."""
+    """Remove a saved movement (a built-in or shipped one of the same name comes back) -> (status, answer)."""
     moves = saved(app)
     left = [m for m in moves if m['name'] != name]
     if len(left) == len(moves):
