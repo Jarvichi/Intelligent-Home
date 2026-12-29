@@ -18,6 +18,7 @@ ALERT: with `alert_user_id` set, one Discord DM per battery when its change-by d
 It is sent once; the battery is armed again when it is no longer due (a new battery). Settings alert_user_id (''= off), alert_token_option (discord_token).
 Dry (default): reads everything, logs what it would publish and set; publishes nothing, sets no helper, saves no state.
 SWAP: set the plugin live only after the old shell_command / automation 'battery_swap_watch' / 'battery_forecast_refresh' are switched off (never both)."""
+from logfail import fail
 import json
 import re
 from datetime import datetime, timezone
@@ -235,7 +236,7 @@ def run_forecast(ctx, all_states):
         try:
             hist[eid] = ctx.ha.history(eid, hstart, ctx.now)
         except Exception as e:
-            ctx.log('history for %s failed (%s)' % (eid, type(e).__name__))
+            fail(ctx.log, 'history for %s' % eid, e)
     solo = drop_outs(hist, now)
     out = forecast(day_series(stats), states, ents, devs, areas, solo, now, ctx.now.tzinfo, s['skip_entities'], s['device_battery_types'], s['skip_platforms'])
     _LAST['ts'], _LAST['fc'] = now, out   # in memory: a start-up always forecasts; dry mode saves nothing to disk
@@ -337,7 +338,7 @@ def run(ctx):
         try:
             fc = run_forecast(ctx, all_states)
         except Exception as e:
-            ctx.log('forecast failed (%s: %s)' % (type(e).__name__, str(e)[:80]))
+            fail(ctx.log, 'forecast', e)
     if fc is None:
         fc = _LAST['fc'] or ctx.state.load('forecast')
     if not fc:
@@ -346,6 +347,6 @@ def run(ctx):
     try:
         run_alerts(ctx, fc)
     except Exception as e:
-        ctx.log('alerts failed (%s: %s)' % (type(e).__name__, str(e)[:80]))
+        fail(ctx.log, 'alerts', e)
     run_swap(ctx, all_states, fc)
     return True

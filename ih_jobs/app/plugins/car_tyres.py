@@ -19,6 +19,7 @@ Every house value comes from settings (JSON in plugins[].settings):
   ignore_gates          true = ignore window, parked check and cooldown (use with a manual dry run to see the text now)
 State (plugin state 'tyres'): {"last_sent", "next_ok", "last_psi": {pos: psi}, "hold_until"}. Same shape as the old script's json.
 Dry: logs the message it would send; no DM, no picture fetch, no state change."""
+from logfail import fail
 import datetime as dt
 
 from . import _tyrepic
@@ -95,7 +96,7 @@ def run(ctx):
         try:
             file = ('tyres.png', ctx.http.get_bytes(s['picture_url'], timeout=30))
         except Exception as e:
-            ctx.log('picture fetch failed (%s): drawing it instead' % type(e).__name__)
+            fail(ctx.log, 'picture fetch (drawing it instead)', e)
     elif s['picture_url']:
         ctx.log('[DRY] would attach the picture from picture_url')
     if file is None and s['draw_picture'] and not (ctx.dry and s['picture_url']):
@@ -104,7 +105,7 @@ def run(ctx):
             try:
                 photo = ctx.http.get_bytes(s['tyre_image_url'], timeout=20)
             except Exception as e:
-                ctx.log('tyre image fetch failed (%s): drawing the line-art car' % type(e).__name__)
+                fail(ctx.log, 'tyre image fetch (drawing the line-art car)', e)
         elif s['tyre_image_url']:
             ctx.log('[DRY] would put the pressures on the picture from tyre_image_url')
         try:
@@ -112,7 +113,7 @@ def run(ctx):
             if ctx.dry:
                 ctx.log('[DRY] would attach a drawn picture (%d bytes)' % len(file[1]))
         except Exception as e:
-            ctx.log('could not draw the picture (%s): sending text only' % type(e).__name__)
+            fail(ctx.log, 'drawing the picture (sending text only)', e)
     if not ctx.discord.dm(s['user_id'], text, token_option=s['token_option'], file=file):
         return True   # dry (logged by the helper)
     st.update(last_sent=now.isoformat(), next_ok=(now + dt.timedelta(days=int(s['cooldown_days']))).isoformat(), last_psi=now_psi)

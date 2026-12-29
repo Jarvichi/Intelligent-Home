@@ -150,7 +150,9 @@ class T(unittest.TestCase):
         self.assertEqual(c.discord.sent, [])
 
     def test_one_addon_failing_does_not_stop_the_rest(self):
-        c = self.feed([(0, {'core': 0, 'a': 0, 'b': 0}, None), (5, {'core': 1, 'a': 1, 'b': 1e9}, None)], bad=('a',))
+        self.feed([(0, {'core': 0, 'a': 0, 'b': 0}, None)], bad=('a',))
+        ihlib.log._last.clear()   # the same failure is logged at most once a minute
+        c = self.feed([(5, {'core': 1, 'a': 1, 'b': 1e9}, None)], bad=('a',))
         st = ihlib.state.Store(os.path.join(self.t, 'd')).load('state')
         self.assertIn('b', st['last'])
         self.assertNotIn('a', st['last'])

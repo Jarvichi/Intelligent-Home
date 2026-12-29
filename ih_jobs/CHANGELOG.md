@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.61.1] - 2026-12-28
+- Job and plugin failure log lines now say why: `what failed: ErrorType: reason`, with the add-on's secrets removed (they used to show only the error type). The same failure is logged at most once a minute, with a count of the ones held back. Plugins whose log never holds names or file names (mail, brain inbox, receipts, house search, plan writer, spare AI, trust, data views) keep that: network errors show the reason, other errors show the type and code line only.
+
 ## [0.61.0] - 2026-12-28
 - Switched-off sensors stay off: with `publish_entity` empty (contracts), or `publish_kindle` / `publish_upcoming` empty (birthdays_feed), the saved value is dropped and no longer re-posted, including values saved by earlier versions. A sensor Home Assistant already holds stays until Home Assistant restarts.
 - `daily_status` reads birthdays from the birthdays_feed data instead of `sensor.upcoming_birthdays`; its `birthdays_entity` setting is gone.

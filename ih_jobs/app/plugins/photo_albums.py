@@ -16,6 +16,7 @@ Settings (JSON in plugins[].settings; defaults in brackets):
   auto_family_seed []   seed_registry [''] path of an old albums.json read ONCE when the plugin has none (never written)
 Dry (default): subscribes (read only), runs each action against an in-memory copy of the registry and logs the result; writes no file, posts no sensor, moves no upload.
 Live needs Pillow (a clear log line and no work if it is missing)."""
+from logfail import fail
 import datetime
 import hashlib
 import json
@@ -231,7 +232,7 @@ def post_state(env, reg, last=None, bump=True):
     try:
         env.ctx.publish(env.s['sensor_entity'], 'ok', attrs, timeout=15)
     except Exception as e:
-        env.log('sensor post failed (%s)' % type(e).__name__)
+        fail(env.log, 'sensor post', e)
 
 
 def ingest(env, reg, names=None, album=None):
@@ -485,6 +486,6 @@ def run(ctx):
             return True
         except (HAError, OSError) as e:
             if not waited:
-                ctx.log('Home Assistant not reachable (%s), waiting for it to come back' % type(e).__name__)
+                fail(ctx.log, 'reaching Home Assistant (waiting for it to come back)', e)
                 waited = True
             time.sleep(min(RETRY_HA_S, max(0.0, end - time.time())))

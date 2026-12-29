@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import schedule_client
 from ihlib import log as ihlog
+from logfail import fail_private
 import jobs_link
 import pluginhost
 import brokerlookup
@@ -438,7 +439,7 @@ def make_handler(mod):
                 try:
                     code, obj = fn(d, st, mod.plugins.clock() if mod.plugins else __import__('datetime').datetime.now(), rest[1:], q)
                 except Exception as e:
-                    mod.log('data view failed: %s' % type(e).__name__); code, obj = 500, {'ok': False, 'why': 'failed'}
+                    fail_private(ihlog.Logger(mod.log, ihlog.secret_values(mod.opts)), 'data view of %s' % name, e); code, obj = 500, {'ok': False, 'why': 'failed'}
                 self._reply(code, obj)
             elif rest == ['files']:
                 fl = {f: os.path.getsize(os.path.join(d, f)) for f in sorted(os.listdir(d)) if FNAME_RE.match(f) and os.path.isfile(os.path.join(d, f))} if os.path.isdir(d) else {}

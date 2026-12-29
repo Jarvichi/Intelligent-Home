@@ -14,6 +14,7 @@ Settings (JSON in plugins[].settings; defaults in brackets):
 Options: ai_layer_url, ai_layer_token, tasks_token (the Tasks add-on worker token).
 Dry (default): reads the repo tree and the task list, builds each prompt and logs sizes and what was refused; no AI call, nothing written or posted.
 Logs hold metadata only (task numbers, sizes, types of private data found): never prompts, answers or names."""
+from logfail import fail_private
 import json
 import os
 import re
@@ -204,7 +205,7 @@ def run(ctx):
     try:
         addons, docs, cache = repo_facts(ctx, s['repo'], st)
     except Exception as e:
-        ctx.log('error: could not read the repo tree (%s); stopping' % type(e).__name__)
+        fail_private(ctx.log, 'reading the repo tree (stopping)', e)
         return False
     try:
         skip_rx = re.compile(s['skip'], re.I) if s['skip'] else None
@@ -259,7 +260,7 @@ def run(ctx):
         try:
             write_note(s['brain_folder'], slug, 'Plan: ' + t['title'][:70], t['title'], agent, jid, p2, out, ctx.now.strftime('%Y-%m-%d'))
         except OSError as e:
-            ctx.log('could not write the brain note (%s)' % type(e).__name__)
+            fail_private(ctx.log, 'writing the brain note', e)
         try:
             post_long(client, base, tasks_token, t['id'], 'PLAN (unreviewed, written by an outside AI): brain projects/%s/plan, AI job %s. Check it before use; it is NOT the plan for approval. [plan text job %s]' % (slug, jid, jid), out)
             client.call('POST', '%s/tasks/%d/link' % (base, t['id']), tasks_token, {'kind': 'note', 'text': 'Unreviewed outside-AI plan: brain projects/%s/plan (AI job %s)' % (slug, jid)})
