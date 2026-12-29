@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.97.0] - 2026-12-29
+- Clara's saved hair and mouth now reach her screen: before, it only got the clothes and accessories and drew its own hair and mouth, so a new hairstyle or lipstick never showed. `GET /screen/outfit` also answers `hair`, `hair_back`, `mouth` and `lips` (the lip colour, for her talking mouth shapes), with `hair.png`, `hair_back.png` and `mouth.png`. **Needs new screen firmware to show; safe to update first**, as older firmware ignores the new fields. Tested with fakes only.
+
 ## [0.96.0] - 2026-12-29
 - Clara knows where Gerald, her tortoise, is (task #901): the new Clara-only tool `screen_gerald` says whether he is with her, on his way or in another room, lets her pick him up, hold him and put him back, and sends her to the room he is in. **Needs the new screen firmware (task #901): update this add-on only after that install.** Until then the tool only answers that it cannot say. Tested with fakes only.
 
