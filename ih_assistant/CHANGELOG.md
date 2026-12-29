@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.101.0] - 2026-12-29
+- Clara's Discord picture now follows every change of her saved look, not only the morning one (task #903). A change she or her person makes replaces whatever picture is on, including a season or made picture; a picture chosen after that stays until the next change. The automatic daily outfit still leaves a chosen picture alone. Several edits make one picture (the look must stand for 90 seconds), Discord's limit of 2 an hour is kept (a refused change is tried again with the latest look), and this no longer depends on `daily_outfit`. The weather coat on her screen never changes the picture. Tested with fakes only.
+
 ## [0.100.0] - 2026-12-29
 - Clara is affected by her rooms and the weather (task #909). Her screen asks `GET /screen/health` where she is; in the garden or on the balcony in rain or cold (8 C or lower) she wears a raincoat or something warm on top of her saved outfit (the saved outfit and profile picture do not change). An outfit chosen that day stays, so she can get wet, and 15 minutes of rain (or 30 of cold) gives her a cold for 3 or 4 days, then a week without another. A cold changes tone and optional favours only; the behaviour text says reminders, alarms, timers, house control, safety and anything important are never affected. `screen_face` knows the new `attic` room. `POST /persona/clara/feelings` (api token) starts or cures a cold for a try-out. **Needs new screen firmware (task #909) for the drawings and the attic; safe to update before it** (only choosing the attic does nothing until then). Tested with fakes only.
 

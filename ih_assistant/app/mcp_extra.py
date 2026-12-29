@@ -135,7 +135,7 @@ EXTRA_TOOLS = [
      _obj({'file': S, 'describe': S})),
     ('character_look', 'Your drawn character: the parts you have in each slot and a picture of what you have on. Give parts to preview another combination without saving it. eye_left, eye_right, brows and mouth win over the face (wink: one eye another shape); the word face puts one back.',
      _obj(dict(COMBO_PROPS))),
-    ('character_wear', 'Choose what your character has on (only the parts you give change; accessories replaces the whole list, [] takes all off) and save it. Returns the picture. It stays until tomorrow morning, when a new daily outfit is chosen. Your profile picture follows it unless a picture was chosen on purpose.',
+    ('character_wear', 'Choose what your character has on (only the parts you give change; accessories replaces the whole list, [] takes all off) and save it. Returns the picture. It stays until tomorrow morning, when a new daily outfit is chosen. Your profile picture follows by itself within a few minutes, so do not set it yourself.',
      _obj(dict(COMBO_PROPS))),
     ('character_new', 'Draw a NEW part for your character: a face (expression), eyes, brows, a mouth, hair, a torso (outfit) or an accessory. You get a preview and an id; nothing is kept until character_keep. '
      'A face takes parts = {eye_left, eye_right, mouth, brows} (names you already have), optional tilt (-15..15), lift (-30..30) and layer extra. Others take layers = object of SVG elements '

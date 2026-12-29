@@ -49,7 +49,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.100.0'
+VERSION = '0.101.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -442,7 +442,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
         self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
         self.cutout_run = None        # subprocess.run-like for the background cut-out (tests inject a fake)
         self.character = charmod.Character(self)   # task 861: Clara's layered character (kept in the database)
-        self.screen_outfit, self.outfit_at = outfit.Screen(self.character, self.screen_dress), {}   # task 879
+        self.screen_outfit, self.outfit_at, self.outfit_seen = outfit.Screen(self.character, self.screen_dress), {}, {}   # tasks 879/903
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -4248,6 +4248,8 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
                     changed.append('username')
                 if raw is not None or clear:
                     changed.append('avatar')
+                    if key == outfit.KEY:
+                        self.outfit_picture_chosen(key)
                     if selfwin or asked:
                         self.picture_chosen(key, None if usual else af)
                     else:

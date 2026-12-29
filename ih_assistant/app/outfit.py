@@ -1,6 +1,6 @@
 """Clara's outfits (task 879). Three things, all from her layered character (character.py):
 - the saved outfit as transparent layers for her screen (read only, in the screen's 300 px coordinates);
-- a new outfit each morning, chosen by fixed season rules (no model call);
+- a new outfit each morning, chosen by fixed season rules (no model call), and a profile picture that follows every saved change;
 - a weekly shopping trip, where she draws one or two new things herself.
 No art is here: it is add-on data. Item names are only used to guess a season when an item has no `seasons` of its own."""
 import hashlib, io, json, os, re, tempfile, time
@@ -31,13 +31,19 @@ NAME_TAGS = (                               # first match wins
 SHOP_ID = 'shopping_trip'
 SHOP_ITEMS = 2                              # new things kept in one trip
 SHOP_HOUR = 11                              # Saturday or Sunday, from this hour
-PICTURE_EVERY_S = 300
+PICTURE_CHECK_S = 30                        # how often the saved look is compared with the picture
+PICTURE_SETTLE_S = 90                       # several edits in a row make one picture: the look must have stood this long
 
 SHOP_TEXT = ('INTERNAL, NOT FROM {user}. Time for your weekly shopping trip (pretend shopping: no money, no web, nothing is bought). Draw one or two NEW, '
              'original things for your wardrobe that you would really like, in the same flat style as the rest: slot torso (an outfit; layer main) or '
              'accessory (anchor head or body). Use character_new with seasons for the time of year it suits, look at the preview, fix it if it looks wrong, '
              'then character_keep with keep=true. You do not need to ask anyone. Never copy a brand, a logo or a real person\'s look. The add-on shows '
              '{user} the picture itself and says it can be taken back out. You already have: outfits {torso}; accessories {accessories}.')
+
+
+def look_version(doc):
+    """Changes when her saved look does (never with the weather: that only dresses the screen's copy)."""
+    return hashlib.sha1(charmod.compose(doc, charmod.current(doc)).encode()).hexdigest()[:12]
 
 
 def is_hat(name):
@@ -186,7 +192,7 @@ class Wardrobe:
             return
         if self.opts.get('daily_outfit', True):
             self.outfit_daily(key)
-            self.outfit_picture(key)
+        self.outfit_picture(key)
         if self.opts.get('shopping_trip', True):
             self.shop_weekly(key)
 
@@ -209,6 +215,8 @@ class Wardrobe:
                 return None
             doc['current'] = combo
             self.character.save(key, doc)
+            auto = look_version(doc)
+        st.update_state(lambda s: s.__setitem__('outfit_auto', auto))   # the rules chose this one, not a person
         self.log('persona %s: daily outfit chosen' % key)
         return combo
 
@@ -222,19 +230,31 @@ class Wardrobe:
         return name in (c.get('avatar_seasons') or {}).values() and s.get('avatar_chosen') != name
 
     def outfit_picture(self, key):
-        """Set the profile picture to a transparent cut-out of what she has on, when that has changed. -> the file name, or None."""
+        """Set the profile picture to a transparent cut-out of her saved look when that has changed. -> the file name, or None.
+        A change somebody made replaces whatever picture is on (the newest choice wins); the automatic daily outfit only replaces
+        a usual one. Discord's limit is kept: a refused change is tried again later, with the look as it is then."""
         st, now = self.stores[key], self.clock()
-        if key not in self.discord or now - self.outfit_at.get(key, 0) < PICTURE_EVERY_S:
+        if key not in self.discord or now - self.outfit_at.get(key, 0) < PICTURE_CHECK_S:
             return None
         self.outfit_at[key] = now
         try:
             doc = self.character.load(key)
             if not doc['slots']['torso']:
                 return None
-            version = hashlib.sha1(charmod.compose(doc, charmod.current(doc)).encode()).hexdigest()[:12]
-            if st.state().get('outfit_picture') == version:
+            version = look_version(doc)
+            s = st.state()
+            done = s.get('outfit_picture')
+            if done == version:
+                self.outfit_seen.pop(key, None)
                 return None
-            if not self.usual_picture(key):
+            seen = self.outfit_seen.get(key)
+            if not seen or seen[0] != version:
+                self.outfit_seen[key] = (version, now)
+                return None
+            if now - seen[1] < PICTURE_SETTLE_S:
+                return None
+            chosen_change = bool(done) and version != s.get('outfit_auto')
+            if not chosen_change and not self.usual_picture(key):
                 st.update_state(lambda s: s.__setitem__('outfit_picture', version))   # not tried again for this outfit
                 return None
             if self.avatar_limited(key):
@@ -249,6 +269,17 @@ class Wardrobe:
             return None
         st.update_state(lambda s: s.__setitem__('outfit_picture', version))
         return name
+
+    def outfit_picture_chosen(self, key):
+        """A picture was just set: the look as it is now is dealt with, so only a LATER change replaces that picture."""
+        try:
+            doc = self.character.load(key)
+            if not doc['slots']['torso']:
+                return
+            version = look_version(doc)
+        except charmod.CharacterError:
+            return
+        self.stores[key].update_state(lambda s: s.__setitem__('outfit_picture', version))
 
     # ---- shopping
     def shop_open(self, key):
