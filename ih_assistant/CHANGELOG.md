@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.102.0] - 2026-12-29
+- Clara harvests her screen garden and uses what she grew (task #906). `screen_garden` takes `harvest` (a grown plant; the spot is free again), `make` (`soup` or a carved `lantern` from a pumpkin, `jam` from strawberries) and `eat` (soup, jam, strawberries); `look` also says what she has and how long it keeps. Flowers go into a vase, lavender hangs to dry, food stays on her kitchen shelf, the lantern stands on a new `porch` place. Everything spoils, wilts or rots and then goes. The porch counts as outdoors for rain and cold. **Needs new screen firmware (task #906); safe to update before it** (the new actions then say the screen cannot do that yet, and choosing the porch does nothing). Tested with fakes only.
+
 ## [0.101.0] - 2026-12-29
 - Clara's Discord picture now follows every change of her saved look, not only the morning one (task #903). A change she or her person makes replaces whatever picture is on, including a season or made picture; a picture chosen after that stays until the next change. The automatic daily outfit still leaves a chosen picture alone. Several edits make one picture (the look must stand for 90 seconds), Discord's limit of 2 an hour is kept (a refused change is tried again with the latest look), and this no longer depends on `daily_outfit`. The weather coat on her screen never changes the picture. Tested with fakes only.
 - `GET /screen/outfit` also answers `look` (the saved outfit without the weather coat), so new screen firmware can announce a change of clothes and leave the coat alone (task #902). Safe to update before or after the screen install.
