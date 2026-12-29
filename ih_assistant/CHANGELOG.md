@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.105.0] - 2026-12-29
+- Clara decorates her own rooms for the season (task #907): the new Clara-only tool `screen_decorate` puts up and takes down three things each for Christmas, Valentine's, Easter, summer and Halloween; on a lit screen she is seen doing it. From 10:00 she gets one silent nudge a day, only when a season is on that she has not decorated for, or things are still up after one; nothing is sent to anyone. **Needs new screen firmware (task #907); safe to update before it** (the tool then says the screen needs its update, and there is no nudge). Tested with fakes only.
+
 ## [0.104.0] - 2026-12-29
 - Four more places on her screen (task #911): `screen_face` place takes `ballroom`, `cinema room`, `driveway` and `tool shed` (the porch came with task #906). The driveway counts as outdoors for rain and cold. `auto` never picks the tool shed, or the driveway in rain, snow or fog. **Needs new screen firmware (task #911); safe to update before it** (choosing a new place does nothing until then). Tested with fakes only.
 

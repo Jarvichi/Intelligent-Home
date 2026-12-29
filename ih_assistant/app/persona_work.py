@@ -80,6 +80,8 @@ class Work:
                 out += '\n   -> this is the OWNER writing to you from the dashboard (not a reminder): reply as if he typed it in your chat, in your own voice, WITHOUT reply_to.'
             elif t == 'reminder_due' and ev.get('source') == 'garden':
                 out += '\n   -> a SILENT chore: look after your garden with screen_garden. Send NO message, voice note or reaction to anyone about it, and do not log it.'
+            elif t == 'reminder_due' and ev.get('source') == 'decor':
+                out += '\n   -> a SILENT chore: see to your decorations with screen_decorate, choosing what you like. Send NO message, voice note or reaction to anyone about it, and do not log it.'
             elif t == 'reminder_due':
                 out += ('\n   -> write ONE short message in your own voice from these facts (the suggested text is the gist) and send it WITHOUT reply_to. '
                         'KEEP EVERY CONCRETE DETAIL (what, when, where, numbers, links).')

@@ -44,12 +44,13 @@ import jobs
 import chatmemory
 import inboxadd
 import garden as gardenmod
+import decor as decormod
 import welcome as welcomemod
 import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.104.0'
+VERSION = '0.105.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -79,6 +80,7 @@ TEXT_MAX = 4000
 TELL_MAX = 2000
 TELL_PER_DAY = 20
 EVENT_TYPES = ('game_session', 'game_reset', 'reminder_due')
+SILENT_SOURCES = ('garden', 'decor')   # her own chores on the screen: nothing is sent to anyone
 EVENT_PER_DAY = 30
 EVENT_FACTS_MAX, EVENT_FACT_LEN, EVENT_SOURCE_LEN, EVENT_TEXT_LEN = 20, 300, 40, 1000
 CHECKIN_WINDOW_MIN = 30
@@ -1059,7 +1061,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
         import calendar
         for e in st.read_inbox(0, 500)[-30:]:   # a check-in or reminder handed to the persona in the last 2 h
             try:
-                if e.get('source') != 'garden' and e.get('type') in ('checkin_due', 'reminder_due') and t - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < selfmod.QUIET_AFTER_CONTACT_S:
+                if e.get('source') not in SILENT_SOURCES and e.get('type') in ('checkin_due', 'reminder_due') and t - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < selfmod.QUIET_AFTER_CONTACT_S:
                     return 'recent check-in or reminder'
             except (ValueError, KeyError, TypeError):
                 continue
@@ -1514,6 +1516,30 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
         st.append_event({'type': 'reminder_due', 'source': 'garden', 'facts': {'kind': 'garden'},
                          'suggested_text': ('Your garden needs you: %s.' % '; '.join(todo))[:900]})
         self.log('persona %s: garden nudge queued (%d)' % (key, len(todo)))
+        return True
+
+    # ---- her own decorations (task #907) ----
+    def tick_decor(self, key):
+        """Once a day from 10:00, only if something is due (a season she has not decorated for, or things still up after one):
+        a silent reminder_due event (source 'decor'). Clara only, live only, never in quiet hours. -> True if queued."""
+        if key != 'clara' or self.ha is None or not self.is_live(key):
+            return False
+        c, st, now = self.cfg[key], self.stores[key], self.now()
+        nm = now.hour * 60 + now.minute
+        if not decormod.NUDGE_AT <= nm <= decormod.NUDGE_LATEST or in_quiet(nm, c['quiet_start'], c['quiet_end']):
+            return False
+        day = now.strftime('%Y-%m-%d')
+        if st.state().get('decor_done') == day:
+            return False
+        d = decormod.read(self.ha.state(decormod.ENTITY))
+        if d is None:
+            return False   # the screen is off or older firmware: try again later
+        st.update_state(lambda s: s.__setitem__('decor_done', day))   # mark first: one look a day
+        text = decormod.nudge(d)
+        if not text:
+            return False
+        st.append_event({'type': 'reminder_due', 'source': 'decor', 'facts': {'kind': 'decorations'}, 'suggested_text': text[:900]})
+        self.log('persona %s: decorating nudge queued' % key)
         return True
 
     # ---- scheduled work ----
@@ -2517,7 +2543,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
             return True
         last = None
         for ev in self.stores[key].read_inbox(0, 500):
-            if ev.get('type') in ('message', 'reminder_due') and ev.get('source') != 'garden':   # the garden chore sends nothing
+            if ev.get('type') in ('message', 'reminder_due') and ev.get('source') not in SILENT_SOURCES:   # the garden and decorating chores send nothing
                 last = ev.get('type')
         return last == 'reminder_due'
 
@@ -2831,6 +2857,10 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
             self.tick_garden(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: garden' % key, e)
+        try:
+            self.tick_decor(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: decorations' % key, e)
         try:
             self.tick_self(key)
         except Exception as e:

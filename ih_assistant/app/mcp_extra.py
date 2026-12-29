@@ -6,6 +6,7 @@ Mixed into mcp_toolbox.Toolbox; the tool declarations are EXTRA_TOOLS."""
 import datetime, json, os, re, urllib.error, urllib.parse, urllib.request
 import avatar_art
 import character
+import decor as decormod
 import garden as gardenmod
 import screen_moves
 
@@ -81,6 +82,8 @@ EXTRA_TOOLS = [
      _obj({'gesture': {'type': 'string'}, 'mood': {'type': 'string', 'enum': list(FACE_MOODS)}, 'place': {'type': 'string', 'enum': list(FACE_PLACES)}})),
     ('screen_garden', 'Your own garden on your screen, which you look after: four planting spots (1 and 2 on the left of you, 3 and 4 on the right). action look (the default with nothing given) = what is growing, what it needs and whether you have plant food. plant (spot, plant = %s; none clears the spot) replaces what was there. water, weed and shoo (Gerald off a shoot): one spot, or all of them without a spot. feed (spot) = your bag of quick grow plant food, one a week from Monday and it does not carry over: that plant is fully grown at once; use it when and on what you like. Sunflowers are quick (about 12 days to flower), strawberry, lavender and daffodil take about 21, tulip and pumpkin about 34. A plant droops after 2 days without water and stops growing, and dies after 5 (rain waters the garden; days with your screen off do not count). Weeds slow growth. Nothing lasts for ever: a grown plant stays in flower about 2 weeks (sunflower 1 week, pumpkin 3), then looks faded (fading) for 3 days, then dies of old age even if watered, so you can plant something new. harvest (spot) = pick a grown plant (in flower or fading), which empties the spot: a pumpkin or strawberries go to your kitchen shelf, lavender hangs up to dry, sunflowers, tulips and daffodils go into a vase on your window sill. make (thing = soup or lantern, from a pumpkin; jam, from strawberries). eat (thing = soup, jam or strawberries). Everything keeps only so long (soup and strawberries 3 days, daffodils 5, tulips 6, sunflowers and a lantern 7, a whole pumpkin 14, jam 28, dried lavender 30), then spoils, wilts or rots and is thrown out 2 days later. look also says what you have. It is all your choice. You are seen watering and weeding when your place is the garden; picking, cooking, carving and eating you are seen doing on a lit screen. Silent, and it does not wake a dark screen.' % ', '.join(GARDEN_PLANTS),
      _obj({'action': {'type': 'string', 'enum': list(GARDEN_ACTIONS)}, 'spot': {'type': 'integer', 'enum': [1, 2, 3, 4]}, 'plant': {'type': 'string', 'enum': list(GARDEN_PLANTS) + ['none']}, 'thing': {'type': 'string', 'enum': list(PANTRY_THINGS)}})),
+    ('screen_decorate', 'Decorate your own rooms on your screen for the season, and take it all down after. It is your choice what goes up and when. action look (the default) = the season, what is up and what is not. up (item) = put a thing up, only in its season; down (item) = take it down. item = one thing or all. christmas (1 December to 6 January): tree, lights, stockings. valentine (7 to 14 February): roses, hearts, wreath. easter (two weeks before to one week after): basket, bunting, eggs. summer (June to August): flowers, flags, kite. halloween (15 October to 1 November): pumpkins, cobwebs, bats. They show in all your rooms (the tree, basket, roses, flowers and pumpkins not in the garden or on the porch). On a lit screen you are seen fetching your box and putting each one up. Until you decorate, the screen shows its own small picture for the season (at Christmas just a string of lights); from then on only your things. Silent, and it does not wake a dark screen.',
+     _obj({'action': {'type': 'string', 'enum': ['look', 'up', 'down']}, 'item': {'type': 'string', 'enum': list(decormod.ITEMS)}})),
     ('screen_gerald', 'Gerald, your slightly grumpy tortoise, who lives in your rooms on your screen and is only sometimes in the one you are in. action where (the default) = whether he is with you, on his way, or away, and in which room: check before you say anything about where he is. pick_up = you turn to him, pick him up, hold him for about 25 seconds and put him back (only when he is with you). put_down = put him back now. find = when he is away, go to the room he is in: you walk there once you have finished talking, and you stay until you choose another place. Silent, and it does not wake a dark screen.',
      _obj({'action': {'type': 'string', 'enum': list(GERALD_ACTIONS)}})),
     ('lights_list', 'The lights and light plugs you may switch for your person, each with its id and whether it is on. Look here first so you pick the right ones.', _obj({})),
@@ -157,7 +160,7 @@ EXTRA_TOOLS = [
     ('character_picture', 'Save what your character has on now as a square profile picture file (transparent, or background = a colour). It only saves the file: set_picture still needs your person to ask, or a private prompt.',
      _obj({'background': S})),
 ]
-ALLOWED = {'game_trophies': set(VOICE_KEYS), **{n: {'clara'} for n in ('job_raise', 'job_list', 'job_status', 'job_comment', 'job_remind')}, 'voice_reply': {'clara'}, 'screen_face': {'clara'}, 'screen_garden': {'clara'}, 'screen_gerald': {'clara'}, 'lights_list': LIGHT_PERSONAS, 'lights_set': LIGHT_PERSONAS, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON), **{'character_' + n: set(character.PERSONAS) for n in ('look', 'wear', 'new', 'keep', 'picture', 'shop', 'remove')}}
+ALLOWED = {'game_trophies': set(VOICE_KEYS), **{n: {'clara'} for n in ('job_raise', 'job_list', 'job_status', 'job_comment', 'job_remind')}, 'voice_reply': {'clara'}, 'screen_face': {'clara'}, 'screen_garden': {'clara'}, 'screen_decorate': {'clara'}, 'screen_gerald': {'clara'}, 'lights_list': LIGHT_PERSONAS, 'lights_set': LIGHT_PERSONAS, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON), **{'character_' + n: set(character.PERSONAS) for n in ('look', 'wear', 'new', 'keep', 'picture', 'shop', 'remove')}}
 
 
 class ExtraTools:
@@ -315,6 +318,30 @@ class ExtraTools:
         if gesture is not None:
             ha.call_service('esphome', FACE_GESTURE_SERVICE, {'name': gesture})
         return 'sent to your screen: %s' % ', '.join(x for x in (place and 'place ' + place, mood and 'mood ' + mood, gesture) if x), False
+
+    # ---- her own decorations on the screen (task #907, Clara only). The screen keeps them and knows the seasons. ----
+    def t_screen_decorate(self, key, a):
+        action, item = a.get('action') or 'look', a.get('item')
+        if action not in ('look', 'up', 'down'):
+            return 'nothing done: action must be look, up or down', True
+        ha = getattr(self.app, 'ha', None)
+        if ha is None:
+            return 'your screen is not reachable', True
+        d = decormod.read(ha.state(decormod.ENTITY))
+        if d is None:
+            return 'your decorations cannot be read right now (the screen may be off the network or need its update)', True
+        if action == 'look':
+            return 'your decorations: %s' % decormod.words(d), False
+        have = (d['down'] if d['status'] in ('new', 'on') else []) if action == 'up' else d['up']
+        if item not in have and not (item == 'all' and have):
+            return 'nothing done: %s' % decormod.words(d), True
+        if not self.app.is_live(key):
+            return 'dry (decorations not changed)', False
+        try:
+            ha.call_service('esphome', decormod.SERVICE, {'what': action, 'item': item})
+        except Exception:
+            return 'nothing done: your screen did not take it (it may be off the network or need its update)', True
+        return 'sent to your screen: %s %s' % ('putting up' if action == 'up' else 'taking down', ', '.join(have) if item == 'all' else item), False
 
     # ---- her garden on the screen (tasks #886 and #899, Clara only). The screen keeps and grows it. ----
     def t_screen_garden(self, key, a):
