@@ -70,6 +70,14 @@ class Harvest(unittest.TestCase):
         self.assertIn('pond', feelings.OUTSIDE)
         self.assertNotIn('cellar', feelings.OUTSIDE)
 
+    def test_batch_two_places(self):   # task 911
+        for place in ('ballroom', 'cinema room', 'driveway', 'tool shed'):
+            self.assertIn(place, mcp_extra.FACE_PLACES)
+            self.assertIn(place, feelings.PLACES)
+        self.assertIn('driveway', feelings.OUTSIDE)
+        self.assertNotIn('tool shed', feelings.OUTSIDE)
+        self.assertEqual(mcp_extra.FACE_PLACES[1:], tuple('soft lights' if p == 'lights' else p for p in feelings.PLACES))
+
 
 if __name__ == '__main__':
     unittest.main()

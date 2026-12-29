@@ -9,9 +9,9 @@ import character as charmod
 
 KEY = 'clara'
 WEATHER_ENTITY = 'weather.forecast_home'          # the one the screen draws in her window
-OUTSIDE = ('garden', 'balcony', 'porch', 'pond')
+OUTSIDE = ('garden', 'balcony', 'porch', 'pond', 'driveway')
 ATTIC = 'attic'
-PLACES = ('snug', 'window', 'lights', 'kitchen', 'garden', 'library', 'bedroom', 'study', 'conservatory', 'balcony', 'attic', 'porch', 'bathroom', 'cellar', 'dressing room', 'pond', 'hallway')
+PLACES = ('snug', 'window', 'lights', 'kitchen', 'garden', 'library', 'bedroom', 'study', 'conservatory', 'balcony', 'attic', 'porch', 'bathroom', 'cellar', 'dressing room', 'pond', 'hallway', 'ballroom', 'cinema room', 'driveway', 'tool shed')
 RAIN = ('rainy', 'pouring', 'hail', 'lightning', 'lightning-rainy', 'snowy-rainy')
 CHILLY_C = 8.0            # at or below this she needs warm clothes outdoors
 CATCH_AT = 15.0           # exposure points that give her a cold
