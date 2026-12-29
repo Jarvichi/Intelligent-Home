@@ -10,6 +10,7 @@ Settings (JSON in plugins[].settings), defaults in brackets:
   remind_from_hour (8), persona_map ({} = none; {"person": "persona"} sends that person's reminders through another persona), minutes (60)
 Seeding: copy the old contracts.json into <data>/contracts/contracts.json (and sent.json, so nothing is sent twice) before the swap.
 Dry: computes and logs counts only; publishes and sends nothing; sent.json is not changed."""
+from logfail import fail
 import calendar
 import datetime as dt
 from decimal import Decimal, ROUND_CEILING
@@ -107,7 +108,7 @@ def send(ctx, who, text, persona_map=None):
     try:
         return ctx.http.post_json('%s/persona/%s/reply' % (url.rstrip('/'), key), {'text': text}, headers={'Authorization': 'Bearer ' + token}) == 200
     except Exception as e:
-        ctx.log('reminder send failed (%s)' % type(e).__name__)
+        fail(ctx.log, 'reminder send', e)
         return False
 
 

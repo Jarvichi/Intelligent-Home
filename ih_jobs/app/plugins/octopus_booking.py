@@ -9,6 +9,7 @@ entity, but never overwrites a 'booked ...' line there and books nothing. LIVE (
 Nothing is booked while the pause switch (pause_entity) is off.
 Settings (JSON in plugins[].settings): max_pairs 2, pause_entity, status_entity (input_text), old_automation (automation entity id), event_entity ('' = found by name).
 State in /data/octopus_booking: 'state' = {last: the decision, log: [{time, text}], last_attempt: epoch}."""
+from logfail import fail
 import datetime as dt
 import time
 from zoneinfo import ZoneInfo
@@ -82,7 +83,7 @@ def write_status(ctx, s, text, keep_booked=False):
     try:
         ctx.ha.call_service('input_text', 'set_value', {'entity_id': ent, 'value': text[:255]})
     except Exception as e:
-        ctx.log('could not write the status text (%s)' % type(e).__name__)
+        fail(ctx.log, 'writing the status text', e)
 
 
 def book_live(ctx, s, st, d, now, event):

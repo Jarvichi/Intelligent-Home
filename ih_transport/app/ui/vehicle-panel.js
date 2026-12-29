@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   let selected = '', root = null, lastCars = [], lastSignature = '', busy = false, chosen = false;
-  // Per-device settings (no login needed): the tab order and "this is my car" (that tab opens first). Andrew 9 Dec 2026.
+  // Per-device settings (no login needed): the tab order and "this is my car" (that tab opens first). Owner, 9 Dec 2026.
   const KEY_ORDER = 'iht.cars.order', KEY_MINE = 'iht.cars.mine';
   function loadPref(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (_) { return fallback; } }
   function savePref(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* private mode: the setting just does not stick */ } }

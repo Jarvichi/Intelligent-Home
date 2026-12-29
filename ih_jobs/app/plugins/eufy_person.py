@@ -14,6 +14,7 @@ Settings (JSON in plugins[].settings):
 Dry: fetches the picture, logs '[DRY] would post camera=<key> image=<bytes> bytes' (no text, no picture content), posts and saves nothing.
 Rate limit and duplicate checks still run in dry (their memory is kept in /data/eufy_person), so the dry lines match what the host posts.
 Live: posts the same message as the host, saves the picture in snap_dir as <key>_<YYYYmmdd_HHMMSS>.jpg and deletes pictures older than keep_days."""
+from logfail import fail
 import glob
 import hashlib
 import json
@@ -75,7 +76,7 @@ def event(ctx, body):
             except Exception:
                 pass
     except Exception as e:
-        ctx.log('cannot read %s (%s)' % (c['entity'], type(e).__name__))
+        fail(ctx.log, 'reading %s' % c['entity'], e)
         return False
     if ts in BAD:
         ctx.log('no event image yet camera=%s: ignoring' % cam)
@@ -139,4 +140,4 @@ def _save(ctx, s, cam, data, now):
             if os.path.getmtime(f) < limit and not os.path.basename(f).startswith('test_'):
                 os.remove(f)
     except OSError as e:
-        ctx.log('could not save the picture (%s)' % type(e).__name__)
+        fail(ctx.log, 'saving the picture', e)

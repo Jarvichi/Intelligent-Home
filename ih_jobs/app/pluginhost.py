@@ -2,6 +2,7 @@
 Schedule kinds: daily {at}, every {minutes}, service {seconds}, event (0.12.0: no timer; the plugin's event(ctx, payload) is called by POST /plugin/<name>/event): the host runs the plugin's run(ctx) in its OWN supervised thread every `seconds` (fresh ctx each time, so mode, kill switches and the clock are re-read; a crash never stops the loop).
 A plugin runs only when it is listed in the option `plugins`. It is LIVE only when plugins[].live is true AND /data/STOP_LIVE and /data/STOP_<name> do not exist.
 Nothing here ever prints option values."""
+from logfail import fail
 import importlib, json, os, pkgutil, threading, time, traceback
 from datetime import datetime, timedelta, timezone
 
@@ -136,7 +137,7 @@ class PluginCtx:
             d[entity] = {'state': state, 'attributes': attributes, 'ts': time.time()}
             self.state.save(PUBLISHED, d)
         except Exception as e:   # never lose the post because the disk copy failed
-            self.log('could not save the published value (%s)' % type(e).__name__)
+            fail(self.log, 'saving the published value', e)
         self.ha.post('states/' + entity, {'state': state, 'attributes': attributes}, timeout=timeout)
         return True
 
@@ -390,7 +391,7 @@ class Host:
                         for entity in off:
                             log('publishing is off: dropped the saved value of %s' % entity)
             except Exception as e:
-                log('could not drop saved values (%s)' % type(e).__name__)
+                fail(log, 'dropping saved values', e)
 
     def republish_all(self, only_missing=False):
         """Post again the last saved value of every sensor the live plugins published. only_missing: first read the entity and post only
@@ -420,7 +421,7 @@ class Host:
                     n += 1
                     log('republished %s' % entity)
                 except Exception as e:
-                    log('republish %s failed: %s' % (entity, type(e).__name__))
+                    fail(log, 'republish %s' % entity, e)
         return n
 
     def republish_loop(self):

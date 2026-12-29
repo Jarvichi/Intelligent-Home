@@ -42,6 +42,13 @@ class Face(unittest.TestCase):
         self.assertEqual(app.ha.calls, [('select', 'select_option', {'entity_id': 'select.clara_screen_clara_mood', 'option': 'happy'}),
                                         ('esphome', 'clara_screen_gesture', {'name': 'wink'})])
 
+    def test_place_reaches_only_the_place_list(self):
+        app = App()
+        self.assertFalse(self.call(app, {'place': 'soft lights'})[1])
+        self.assertEqual(app.ha.calls, [('select', 'select_option', {'entity_id': 'select.clara_screen_clara_place', 'option': 'soft lights'})])
+        self.assertTrue(self.call(app, {'place': 'attic'})[1])
+        self.assertEqual(len(app.ha.calls), 1)
+
     def test_anything_else_does_nothing(self):
         app = App()
         for bad in ({}, {'gesture': 'dance'}, {'mood': 'angry'}, {'gesture': 'nod', 'mood': 'angry'}, {'gesture': ['nod']}):

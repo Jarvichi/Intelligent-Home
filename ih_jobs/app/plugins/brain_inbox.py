@@ -14,6 +14,7 @@ Settings (JSON in plugins[].settings):
   seconds [10]     polling gap
 The first pass only remembers the newest message (older messages are never filed). Dry and live keep separate cursors, so going live never files the dry backlog.
 Dry: reads the channel (GET only), downloads nothing, writes no file, adds no reaction; logs '[DRY] would file inbox/<name>.md (N bytes), K attachment(s) [sizes]'."""
+from logfail import fail_private
 import os
 import re
 import urllib.error
@@ -81,7 +82,7 @@ def handle_message(ctx, m, me_id, s):
         try:
             data = ctx.http.get_bytes(x['url'], timeout=30, max_bytes=int(s['max_attachment_bytes']) + 1)
         except Exception as e:
-            ctx.log('attachment download failed (%s)' % type(e).__name__)
+            fail_private(ctx.log, 'attachment download', e)
             saved.append('%s (download failed)' % fn)
             continue
         os.makedirs(os.path.dirname('%s/%s' % (base, rel)), exist_ok=True)
@@ -136,11 +137,11 @@ def run(ctx):
         # Only a refusal (401/403/404 ...) forgets the channel and counts as an error, and the log now names the HTTP code.
         code = e.code if isinstance(e, urllib.error.HTTPError) else None
         if code in (429,) or (code is not None and code >= 500) or (code is None and isinstance(e, (OSError, TimeoutError))):
-            ctx.log('Discord not reachable just now (%s%s), will retry' % (type(e).__name__, ' %s' % code if code else ''))
+            fail_private(ctx.log, 'reaching Discord (will retry)', e)
             return True
         st.pop('chan', None)
         ctx.state.save('state', st)
-        ctx.log('could not read the channel (%s%s)' % (type(e).__name__, ' %s' % code if code else ''))
+        fail_private(ctx.log, 'reading the channel', e)
         return False
     cur = dict(st.get('cursor') or {})
     if last is None:
@@ -156,9 +157,9 @@ def run(ctx):
                 try:
                     _api(ctx, token, 'PUT', '/channels/%s/messages/%s/reactions/%s/@me' % (chan, m['id'], quote('✅')))
                 except Exception as e:
-                    ctx.log('could not add the reaction (%s)' % type(e).__name__)
+                    fail_private(ctx.log, 'adding the reaction', e)
         except Exception as e:
-            ctx.log('one message failed (%s), will retry' % type(e).__name__)
+            fail_private(ctx.log, 'one message (will retry)', e)
             ok = False
             break
         cur[key] = m['id']

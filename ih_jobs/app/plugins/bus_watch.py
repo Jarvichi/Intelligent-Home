@@ -60,6 +60,7 @@ Files in /data/bus_watch/: shadow.jsonl (same rows as the old shadow.jsonl), pro
 share_dir [/share/bus_watch]: after each poll shadow.jsonl is copied there (read-only copy for comparing rows; empty = off; never in dry mode).
 Dry: fetches the feed (read only) and the type page, logs every decision and every row it would write, writes nothing to disk (a per-process memory copy keeps the logic
 running between passes) and posts nothing."""
+from logfail import fail
 import datetime as dt
 import json
 import math
@@ -294,7 +295,7 @@ class Box:
             shutil.copyfile(self.path('shadow.jsonl'), tmp)
             os.replace(tmp, os.path.join(share_dir, 'shadow.jsonl'))
         except OSError as e:
-            self.ctx.log('share copy failed: ' + type(e).__name__)
+            fail(self.ctx.log, 'share copy', e)
 
     def prune_shadow(self, cutoff_day):
         if self.dry or not os.path.exists(self.path('shadow.jsonl')):
@@ -567,7 +568,7 @@ def flush_webhook(ctx, box, s):
         code = ctx.http.post_json(url, {'source': NAME, 'rows': rows})
         ok = 200 <= int(code) < 300
     except Exception as e:
-        ctx.log('promise webhook failed: ' + type(e).__name__)
+        fail(ctx.log, 'promise webhook', e)
         ok = False
     if ok:
         box.save('webhook', {'pending': False})
@@ -872,7 +873,7 @@ def publish_all(ctx, box, s, getbuses, now):
             ctx.publish(ent, state, attrs)
             ctx.log('published %s: %s' % (ent, state))
         except Exception as e:
-            ctx.log('publish %s failed: %s' % (ent, type(e).__name__))
+            fail(ctx.log, 'publish %s' % ent, e)
             ok = False
     if ok:
         box.save('publish', {'t': now.isoformat()})
@@ -904,7 +905,7 @@ def track(ctx, box, s, rs, sessions, now, getbuses, journey, poll_due=lambda: Tr
         try:
             buses = [b for b in getbuses(s['stops'][r['stop']].get('code')) if b['dir'] == s['direction']]
         except Exception as e:
-            ctx.log('feed failed: ' + type(e).__name__)
+            fail(ctx.log, 'feed', e)
             return False
         poll_rule(ctx, box, s, r, sess, buses, now, journey)
         box.share_copy(s.get('share_dir'))
@@ -983,7 +984,7 @@ def run(ctx):
                         buses = [b for b in getbuses() if b['dir'] == s['direction']]
                         sweep_poll(ctx, s, sess, buses, now)
                     except Exception as e:
-                        ctx.log('feed failed: ' + type(e).__name__)
+                        fail(ctx.log, 'feed', e)
                         ok = False
         if return_ready(s) and not why and now.weekday() <= 4:
             rrs = return_rules_day(s, DAYS[now.weekday()])
@@ -994,7 +995,7 @@ def run(ctx):
     try:
         ok = publish_all(ctx, box, s, getbuses, now) and ok
     except Exception as e:
-        ctx.log('publish failed: ' + type(e).__name__)
+        fail(ctx.log, 'publish', e)
         ok = False
     flush_webhook(ctx, box, s)
     return ok

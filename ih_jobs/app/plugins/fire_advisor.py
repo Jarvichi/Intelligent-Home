@@ -32,6 +32,7 @@ State: 'fires' (list, same shape as the old fires.json), 'advice' (list, same as
 'watch' (samples per fire). The old json files can be copied in.
 Dry: reads history, states and the forecast; logs every decision ('would call ...', 'would record fire ...'); sets no switch, sends no display row, saves nothing.
 A timed job (advise, review) is logged once per day in dry. SAFETY: only ONE live copy: the old host loop and this plugin would both set the fire switch and send rows."""
+from logfail import fail
 import datetime as dt
 import statistics as stat
 import bisect
@@ -220,7 +221,7 @@ def gas_rows(ctx, entity, start, end):
         res = ctx.ha.ws({'type': 'recorder/statistics_during_period', 'start_time': start.astimezone(dt.timezone.utc).isoformat(), 'end_time': end.astimezone(dt.timezone.utc).isoformat(),
                          'statistic_ids': [entity], 'period': 'hour', 'types': ['state']})
     except Exception as e:
-        ctx.log('gas statistics not available (%s)' % type(e).__name__)
+        fail(ctx.log, 'reading gas statistics', e)
         return []
     return [(_stat_ts(r['start']), r['state']) for r in (res or {}).get(entity, []) if r.get('state') is not None]
 
@@ -349,7 +350,7 @@ def fire_state(ctx, fires, tnow, ser):
                 try:
                     ctx.service('input_boolean', 'turn_' + want, {'entity_id': r['flag']})
                 except Exception as e:
-                    ctx.log('flag set failed (helper missing?) %s' % type(e).__name__)
+                    fail(ctx.log, 'flag set (helper missing?)', e)
     return changed
 
 
@@ -537,7 +538,7 @@ def run(ctx):
     try:
         changed = fire_state(ctx, fires, tnow, ser) or changed
     except Exception as e:
-        ctx.log('fire_state failed: %s' % type(e).__name__)
+        fail(ctx.log, 'fire_state', e)
     if changed and not ctx.dry:
         ctx.state.save('fires', fires)
     watch_sample(ctx, fires, tnow)

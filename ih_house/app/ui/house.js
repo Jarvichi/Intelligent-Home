@@ -538,14 +538,16 @@
   }
   function graphCard(g) {
     const show = (v) => (g.unit === 'W' ? Math.round(v) + ' W' : fmt(v, ' ' + g.unit));
-    const vals = g.points.map((p) => p[1]), high = Math.max.apply(null, vals), top = Math.max(high, 1), W = 480, H = 120;
+    const now = typeof g.latest === 'number' ? g.latest : null;   // the sensor now, newer than the last 15 minute bucket
+    const vals = g.points.map((p) => p[1]).concat(now === null ? [] : [now]), high = Math.max.apply(null, vals), top = Math.max(high, 1), W = 480, H = 120;
     const x = (t) => (t - g.from) / (g.to - g.from) * W, y = (v) => H - 2 - Math.max(0, v) / top * (H - 4);
     const c = card(g.title, 'Latest ' + show(vals[vals.length - 1]) + ', highest ' + show(high));
     const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'en-chart', preserveAspectRatio: 'none', role: 'img', 'aria-label': g.title });
-    s.append(svg('polyline', { class: 'en-line', points: g.points.map((p) => x(p[0] + 450).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ') }));
+    const line = g.points.map((p) => [x(p[0] + 450), y(p[1])]).concat(now === null ? [] : [[W, y(now)]]);
+    s.append(svg('polyline', { class: 'en-line', points: line.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') }));
     g.points.forEach((p) => { const r = svg('rect', { class: 'en-hit', x: x(p[0]), y: 0, width: W / 96, height: H }); r.append(svg('title', {}, clock(p[0]) + ': ' + show(p[1]))); s.append(r); });
     c.append(s, axis(g.from, g.to, '0 to ' + show(top)));
-    c.append(listBox(g.title + ' as a list', g.unit, g.points.map((p) => [clock(p[0]), show(p[1])])));
+    c.append(listBox(g.title + ' as a list', g.unit, g.points.map((p) => [clock(p[0]), show(p[1])]).concat(now === null ? [] : [['Now', show(now)]])));
     return c;
   }
   function axis(from, to, scale) { const a = el('div', 'en-axis'); a.append(el('span', '', clock(from)), el('span', '', scale), el('span', '', clock(to))); return a; }

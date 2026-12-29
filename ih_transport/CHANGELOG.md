@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.19.0] - 2026-12-29
+- **Check after updating:** the default ids of the four bus entities are now `sensor.college_bus_ih`, `sensor.college_bus_home_ih`, `sensor.college_bus_promise_ih` and `sensor.college_bus_schedule_ih`. If your bus job publishes under other ids and these fields are blank, enter your ids under Settings > Bus route settings, or the College bus view shows no status.
+- No personal names in the add-on's comments, docs, changelog or tests.
+
 ## [0.18.1] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
 
@@ -27,7 +31,7 @@
 
 ## [0.14.0] - 2026-12-14
 - Flights: new optional **flight date**. With a date the hub (OpenSky) is asked only on the flight day and the day after (Europe/London dates, so overnight flights are covered); before that the card shows "Flight on <date> · in N days" and after it "Past flight", with no hub call (saves OpenSky credits). Without a date nothing changes. `GET api/flights` and `GET api/flights/status` now return `date`, `phase` (upcoming, active, past, undated) and `days_until`; status takes an optional `date`.
-- Removed, at Andrew's request: the five Home Assistant entity pickers (status, departure, arrival, departure and arrival time) from the flight form and the entity rows on flight cards. Old saved flights still load (entities dropped on read); one without a callsign shows "Add a callsign to track this flight". Cars, buses and trains are unchanged.
+- Removed, at the owner's request: the five Home Assistant entity pickers (status, departure, arrival, departure and arrival time) from the flight form and the entity rows on flight cards. Old saved flights still load (entities dropped on read); one without a callsign shows "Add a callsign to track this flight". Cars, buses and trains are unchanged.
 
 ## [0.13.0] - 2026-12-14
 - Flights no longer need Home Assistant entities. A flight is now a saved callsign (`BAW123`) or flight number (`BA123`) and its live position (airborne or on the ground, position with an Apple Maps link, altitude, speed, heading, last contact) comes from the ih_data hub's new `flights` topic (OpenSky Network, free), through the same `data_url` and `data_token` as the cars and trains. New: a look-up form on the Flights tab with Save this flight, a callsign field in Add flight (entities now optional), `GET api/flights`, `GET api/flights/status?callsign=..` and `Hub.flight()`. The tab refreshes once a minute while open.
@@ -38,13 +42,13 @@
 - The "This is my car" button moved from the Cars page into Settings > Cars ("Make my car" per car). Same device-local setting, so an existing choice is kept.
 
 ## [0.12.1] - 2026-12-13
-- Cars page tidy (Andrew's UI feedback, 13 Dec 2026): the car picture now replaces the red dot on the map (and is shown beside nothing else when a map is present); the latitude and longitude text under Location is gone, since the map shows it; the Reorder button moved out of the tab bar into Settings > Cars (up and down buttons per car, still saved on this device). Cars with no location keep the picture as before.
+- Cars page tidy (the owner's UI feedback, 13 Dec 2026): the car picture now replaces the red dot on the map (and is shown beside nothing else when a map is present); the latitude and longitude text under Location is gone, since the map shows it; the Reorder button moved out of the tab bar into Settings > Cars (up and down buttons per car, still saved on this device). Cars with no location keep the picture as before.
 
 ## [0.12.0] - 2026-12-11
-- Buses tab redesign (task #646, Andrew 11 Dec 2026). The tab is split into four views: **College bus** (live status for the morning bus and the bus home with the same plain sentence the old Transport dashboard showed, a Details fold-out, and the usual weekly buses with search, Journey and Day filters and Clear), **Double-decker** (promise summary, filterable journey history with coloured results, and the record-a-bus-type controls), **Look up** and **Watches**.
+- Buses tab redesign (task #646, owner, 11 Dec 2026). The tab is split into four views: **College bus** (live status for the morning bus and the bus home with the same plain sentence the old Transport dashboard showed, a Details fold-out, and the usual weekly buses with search, Journey and Day filters and Clear), **Double-decker** (promise summary, filterable journey history with coloured results, and the record-a-bus-type controls), **Look up** and **Watches**.
 - Look up: choose a stop to see the next usual buses there (marking closed days), and/or enter a route number to see the buses on the road now (through the ih_data hub topic `bus`; shows why when the hub is not set). New `GET api/bus/lookup`; new `Hub.bus()`. Transport never calls the Bus Open Data service for this.
 - Watches: a form (name, direction, days, stop or a new stop, usual time) that adds, edits and removes scheduled watches in the Transport bus settings (new `GET/POST api/bus/watch`, `PUT/DELETE api/bus/watch/<id>`). To college writes the morning schedule; To home writes the return leg's fixed schedule.
-- The four output entities now default to `sensor.rob_bus_ih`, `sensor.rob_bus_home_ih`, `sensor.rob_bus_promise_ih` and `sensor.rob_bus_schedule_ih` when blank (a value you set still wins). What the IH Jobs bus job publishes is unchanged and the Transport bus runner stays off.
+- The four output entities now have default ids when blank (a value you set still wins). What the IH Jobs bus job publishes is unchanged and the Transport bus runner stays off.
 
 ## [0.11.1] - 2026-12-10
 - Add icon, logo and `options.example.json`; changelog headings now use the `## [version]` form. No code change.
@@ -53,7 +57,7 @@
 - The Buses tab no longer depends on a Home Assistant dashboard (task #603). It draws live status, the weekly timetable (Monday to Sunday), a filterable journey history and the bus-type controls itself, from the entities the bus job publishes (new read-only `GET api/bus/page`; bus types use the existing `api/bus/types`). The "Could not find a unique Transport dashboard" error is gone. The IH Jobs transport_page plugin is retired separately.
 
 ## [0.10.0]
-- Car tab (task #615, Andrew 9 Dec 2026): when a car reports a location, a map sits beside the car picture, with a red dot on the car, "Open in Apple Maps" and the OpenStreetMap credit. The Pi fetches the map tiles (`GET api/map/tile/<z>/<x>/<y>`) and caches them on disk for 30 days, so the tile service sees only the Pi (never the phone) and a parked car costs no requests. Only a tile number (about a 1 km square, 3 x 3 tiles around the car at zoom 15) is ever asked for, never the exact coordinates. At most one tile fetch at a time, with a short delay. New options `map_enabled` (default true) and `map_tile_url` (https only, `{z}/{x}/{y}`; default OpenStreetMap).
+- Car tab (task #615, owner, 9 Dec 2026): when a car reports a location, a map sits beside the car picture, with a red dot on the car, "Open in Apple Maps" and the OpenStreetMap credit. The Pi fetches the map tiles (`GET api/map/tile/<z>/<x>/<y>`) and caches them on disk for 30 days, so the tile service sees only the Pi (never the phone) and a parked car costs no requests. Only a tile number (about a 1 km square, 3 x 3 tiles around the car at zoom 15) is ever asked for, never the exact coordinates. At most one tile fetch at a time, with a short delay. New options `map_enabled` (default true) and `map_tile_url` (https only, `{z}/{x}/{y}`; default OpenStreetMap).
 - Car tabs can be reordered (Reorder, then the arrows) and each device can mark "This is my car": that tab opens first. Both are saved in the browser on that device, so no login is needed.
 
 ## [0.9.0]

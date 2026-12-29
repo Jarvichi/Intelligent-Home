@@ -21,6 +21,7 @@ Every house value comes from settings (JSON in plugins[].settings):
 State: 'state' = {"sent": {day: "sent"|"none"}, "events": {event key: day}}; 'cache' = geocode and route cache. Same shape as the old script's json files.
 The last charge line on the card is read from the car_log plugin's state (if that plugin has run).
 Dry: reads everything, logs the message and card it would send; sends nothing and saves nothing (the cache stays in memory)."""
+from logfail import fail
 import datetime as dt
 import json
 import math
@@ -314,7 +315,7 @@ def run(ctx):
         a = ctx.ha.get('states/' + s['home_zone'])['attributes']
         home_ll = [a['latitude'], a['longitude']]
     except Exception as e:
-        ctx.log('home location unavailable: ' + type(e).__name__)
+        fail(ctx.log, 'reading the home location', e)
         return False
     cache = ctx.state.load('cache')
     geo = Geo(ctx.http, cache, s['user_agent'], ctx.log, ctx.option('data_url'), ctx.option('data_token'))
@@ -324,7 +325,7 @@ def run(ctx):
         try:
             return ctx.ha.calendar_events(s['calendar_entity'], t0, t1)
         except Exception as e:
-            ctx.log('calendar failed: ' + type(e).__name__)
+            fail(ctx.log, 'calendar', e)
             return None
     day = now.date()
     t0 = dt.datetime.combine(day, dt.time(19, 30), tz)
@@ -374,7 +375,7 @@ def run(ctx):
                 file = ('car_card.png', ctx.http.get_bytes(s['picture_url'], timeout=30))
                 emb['thumbnail'] = {'url': 'attachment://car_card.png'}
             except Exception as e:
-                ctx.log('picture fetch failed (%s): card without picture' % type(e).__name__)
+                fail(ctx.log, 'picture fetch (card without picture)', e)
     body = msg.strip()
     if ctx.dry:
         ctx.discord.dm(s['user_id'], '', token_option=s['token_option'], embeds=[emb], file=('car_card.png', b'') if file is None and s['picture_url'] else None)

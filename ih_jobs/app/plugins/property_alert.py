@@ -20,6 +20,7 @@ Settings (JSON in plugins[].settings):
 Tables (own database /data/property_alert/property_alert.db): seen(id, first_seen, state baseline|pending|sent, price), meta(key, value; search = JSON, paused = 0|1, search_id,
 initialised, fetched_at, cached), listings(id, json, price, added, state) = the last fetched snapshot, shown on the Jobs page without calling the hub. No secrets.
 Dry: reads the hub (read only), logs what it would record or send, writes nothing, sends nothing. Logs counts only, never addresses."""
+from logfail import fail_private
 import hashlib
 import json
 import os
@@ -218,7 +219,7 @@ def fetch(ctx, search=None):
         query = '?' + urllib.parse.urlencode({k: search[k] for k in SEARCH_KEYS})
         doc = ctx.http.get_json('%s/data/property_search%s' % (url, query), headers={'Authorization': 'Bearer ' + tok}, timeout=HUB_TIMEOUT)
     except Exception as e:
-        ctx.log('data hub failed: ' + type(e).__name__)
+        fail_private(ctx.log, 'data hub', e)
         return None
     data = doc.get('data') if isinstance(doc, dict) and doc.get('ok') else None
     if not isinstance(data, dict) or not isinstance(data.get('listings'), list):

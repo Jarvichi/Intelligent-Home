@@ -24,6 +24,7 @@ Settings (JSON in plugins[].settings):
 Dry (the old host loop still owns the receipts): reads the channel (GET only) and downloads the photos but makes NO AI call (it would cost API money the host does not spend),
 reads no shopping list, posts and ticks nothing. Logs counts only: '[DRY] would read receipt N photo(s) B bytes'. Dry and live keep separate cursors.
 The log holds counts only: never item names, shop names, totals or file names."""
+from logfail import fail_private
 import base64
 import json
 import os
@@ -153,7 +154,7 @@ def process(ctx, s, token, chan, grp, st):
         try:
             data = ctx.http.get_bytes(a['url'], timeout=30, max_bytes=int(s['max_photo_bytes']) + 1)
         except Exception as e:
-            ctx.log('photo download failed (%s)' % type(e).__name__)
+            fail_private(ctx.log, 'photo download', e)
             continue
         if len(data) > int(s['max_photo_bytes']):
             ctx.log('photo over the size limit, skipped')
@@ -226,7 +227,7 @@ def run(ctx):
     except Exception as e:
         st.pop('chan', None)
         ctx.state.save('state', st)
-        ctx.log('could not read the channel (%s)' % type(e).__name__)
+        fail_private(ctx.log, 'reading the channel', e)
         return False
     cur = dict(st.get('cursor') or {})
     if last is None:
@@ -249,7 +250,7 @@ def run(ctx):
             try:
                 ihlib.discord.post(token, chan, s['receipt_reply'].format(n=len(atts), s='s' if len(atts) != 1 else ''), ctx.discord.opener)
             except Exception as e:
-                ctx.log('could not post the acknowledgement (%s)' % type(e).__name__)
+                fail_private(ctx.log, 'posting the acknowledgement', e)
     ok, keep, now_ts = True, [], ctx.now.timestamp()
     for grp in group(pend, int(s['merge_s'])):
         newest = msg_ts(grp[-1]['id'])
@@ -263,7 +264,7 @@ def run(ctx):
             if not process(ctx, s, token, chan, grp, st):
                 keep += grp
         except Exception as e:
-            ctx.log('one receipt failed (%s), will retry' % type(e).__name__)
+            fail_private(ctx.log, 'one receipt (will retry)', e)
             keep += grp
             ok = False
     st['cursor'] = cur

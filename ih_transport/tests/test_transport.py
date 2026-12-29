@@ -284,11 +284,11 @@ class BusPageTests(unittest.TestCase):
             svc.save_bus_settings({'morning_entity':'sensor.bus','promise_entity':'sensor.missing'})
             page=svc.bus_page()
             self.assertEqual(page['morning']['state'],'On time'); self.assertEqual(page['morning']['attributes']['stop'],'A')
-            self.assertIsNone(page['promise']['state']); self.assertEqual(page['home']['entity'],'sensor.rob_bus_home_ih')   # blank settings fall back to the defaults
+            self.assertIsNone(page['promise']['state']); self.assertEqual(page['home']['entity'],'sensor.college_bus_home_ih')   # blank settings fall back to the defaults
             self.assertEqual(set(page),{'morning','home','promise','schedule'})
 
 class BusWatchTests(unittest.TestCase):
-    CFG={'stops':{'lh':{'name':'Listers Hill','code':'3800A','lat':51.0,'lon':-3.1}},'schedule':{'mon':[{'stop':'lh','time':'07:29'}]},'closed':[['2026-12-20','2027-01-03','Holiday']],
+    CFG={'stops':{'lh':{'name':'Example Hill','code':'3800A','lat':51.0,'lon':-3.1}},'schedule':{'mon':[{'stop':'lh','time':'07:29'}]},'closed':[['2026-12-20','2027-01-03','Holiday']],
          'return_leg':{'direction':'outbound','stops':{'hs':{'name':'High Street','code':'3800B','lat':51.1,'lon':-3.0}},'stop':'hs','departures':['15:20'],'lesson_end':{'tue':'15:00'}}}
     def make(self,d,ha=None,opts=None):
         import main
@@ -298,15 +298,15 @@ class BusWatchTests(unittest.TestCase):
     def test_entity_defaults_when_blank_and_override_kept(self):
         with tempfile.TemporaryDirectory() as d:
             svc=self.make(d)
-            self.assertEqual(svc.bus.settings()['morning_entity'],'sensor.rob_bus_ih'); self.assertEqual(svc.bus_settings()['schedule_entity'],'sensor.rob_bus_schedule_ih')
+            self.assertEqual(svc.bus.settings()['morning_entity'],'sensor.college_bus_ih'); self.assertEqual(svc.bus_settings()['schedule_entity'],'sensor.college_bus_schedule_ih')
             svc.save_bus_settings({'morning_entity':'sensor.mine','promise_entity':''})
-            self.assertEqual(svc.bus.settings()['morning_entity'],'sensor.mine'); self.assertEqual(svc.bus.settings()['promise_entity'],'sensor.rob_bus_promise_ih')
+            self.assertEqual(svc.bus.settings()['morning_entity'],'sensor.mine'); self.assertEqual(svc.bus.settings()['promise_entity'],'sensor.college_bus_promise_ih')
     def test_add_watch_groups_days_and_lists_it(self):
         with tempfile.TemporaryDirectory() as d:
             svc=self.make(d)
             out=svc.save_bus_watch({'name':'Wednesday lesson','days':['wed','tue'],'time':'08:10','journey':'morning','stop':'lh'})
             w=[x for x in out['watches'] if x['name']=='Wednesday lesson'][0]
-            self.assertEqual(w['days'],['tue','wed']); self.assertEqual(w['journey_label'],'To college'); self.assertEqual(w['stop_name'],'Listers Hill')
+            self.assertEqual(w['days'],['tue','wed']); self.assertEqual(w['journey_label'],'To college'); self.assertEqual(w['stop_name'],'Example Hill')
             saved=svc.bus.config()['schedule']; self.assertEqual(saved['mon'],[{'stop':'lh','time':'07:29'}]); self.assertEqual(saved['wed'][0]['name'],'Wednesday lesson')
             with self.assertRaisesRegex(busplan.Invalid,'already a bus'): svc.save_bus_watch({'name':'x','days':['wed'],'time':'08:10','journey':'morning','stop':'lh'})
     def test_return_watch_with_new_stop_writes_the_return_leg_and_keeps_lesson_rules(self):
@@ -342,7 +342,7 @@ class BusWatchTests(unittest.TestCase):
     def test_lookup_uses_hub_for_live_and_published_rows_as_fallback(self):
         import main
         class HA:
-            def get(self,path,timeout=30): return {'state':'2','attributes':{'rows':{'mon':[['Listers Hill','07:29'],['Bus home: High Street','15:20']]}}}
+            def get(self,path,timeout=30): return {'state':'2','attributes':{'rows':{'mon':[['Example Hill','07:29'],['Bus home: High Street','15:20']]}}}
         class Hub:
             enabled=True
             def bus(self,route,stop='',direction='',limit=10): self.args=(route,stop); return {'route':route,'buses':[{'vehicle':'V1','eta_min':4}],'live':True}
@@ -350,7 +350,7 @@ class BusWatchTests(unittest.TestCase):
             svc=main.Services(d,{'bus_mode':'disabled'},ha=HA()); svc.hub=Hub()
             out=svc.bus_lookup('','30','',now=datetime(2026,12,14,8,0).astimezone())
             self.assertEqual(out['live']['buses'][0]['vehicle'],'V1'); self.assertEqual(svc.hub.args,('30',''))
-            self.assertEqual({s['name'] for s in out['stops']},{'Listers Hill','High Street'}); self.assertEqual(out['next'][0]['stop_name'],'High Street')
+            self.assertEqual({s['name'] for s in out['stops']},{'Example Hill','High Street'}); self.assertEqual(out['next'][0]['stop_name'],'High Street')
             svc.hub=datahub.Hub('',''); out=svc.bus_lookup('','30','')
             self.assertIsNone(out['live']); self.assertIn('hub',out['live_note'])
     def test_hub_bus_retries_without_unknown_stop_and_caches(self):
