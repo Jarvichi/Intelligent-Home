@@ -153,7 +153,7 @@ class Screen(Base):
             except urllib.error.HTTPError as e:
                 return e.code, b''
         code, body = get('/screen/outfit')
-        self.assertEqual((code, sorted(json.loads(body))), (200, ['back', 'hair', 'hair_back', 'hat', 'head', 'lips', 'mouth', 'sleeve', 'version']))
+        self.assertEqual((code, sorted(json.loads(body))), (200, ['back', 'hair', 'hair_back', 'hat', 'head', 'lips', 'look', 'mouth', 'sleeve', 'version']))
         self.assertEqual(get('/screen/outfit/body.png'), (200, PNG))
         self.assertEqual(get('/screen/outfit/back.png')[0], 404)
         self.assertEqual(get('/screen/outfit', 'no')[0], 401)
@@ -209,9 +209,85 @@ class Picture(Base):
     def patches(self):
         return [d for m, p, d in self.app.discord['clara'].calls if m == 'PATCH' and p == '/users/@me']
 
+    def follow(self):
+        """See the look, let it stand, then look again."""
+        self.t[0] += outfit.PICTURE_CHECK_S
+        self.app.outfit_picture('clara')
+        self.t[0] += outfit.PICTURE_SETTLE_S + 1
+        return self.app.outfit_picture('clara')
+
+    def usual(self):
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('avatar_current', 'clara-usual.png'))
+        self.follow()
+        self.t[0] += 3600
+
+    def test_several_edits_make_one_picture(self):
+        self.usual()
+        for torso in ('crate', 't-shirt', 'crate'):
+            self.app.character.wear('clara', {'torso': torso})
+            self.assertIsNone(self.app.outfit_picture('clara'))
+            self.t[0] += 40
+        self.t[0] += outfit.PICTURE_SETTLE_S
+        self.assertIsNotNone(self.app.outfit_picture('clara'))
+        self.assertEqual(len(self.patches()), 2)
+
+    def test_a_change_replaces_a_chosen_picture_but_a_later_choice_stays(self):
+        self.usual()
+        open(os.path.join(self.av, 'holiday.png'), 'wb').write(PNG)
+        self.app.identity('clara', {'avatar_file': 'holiday.png', 'picture_source': 'chat'})
+        self.assertIsNone(self.follow())                              # the choice stays
+        self.t[0] += 3600
+        self.app.character.wear('clara', {'torso': 'crate'})
+        self.assertIsNotNone(self.follow())
+        self.t[0] += 3600
+        self.app.character.wear('clara', {'torso': 't-shirt'})
+        self.app.identity('clara', {'avatar_file': 'holiday.png', 'picture_source': 'chat'})   # chosen after the change
+        self.assertIsNone(self.follow())
+
+    def test_the_daily_outfit_leaves_a_chosen_picture(self):
+        self.usual()
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('avatar_current', 'made-clara-1.png'))
+        self.at(2027, 1, 14, 7)
+        self.assertIsNotNone(self.app.outfit_daily('clara'))
+        n = len(self.patches())
+        self.assertIsNone(self.follow())
+        self.assertEqual(len(self.patches()), n)
+
+    def test_discord_limit_then_the_latest_look(self):
+        self.usual()
+        for torso in ('crate', 't-shirt'):
+            self.app.character.wear('clara', {'torso': torso})
+            self.assertIsNotNone(self.follow())
+        self.app.character.wear('clara', {'torso': 'box', 'accessories': []})
+        self.assertIsNone(self.follow())                              # two this hour already
+        self.t[0] += 3600
+        self.assertIsNotNone(self.app.outfit_picture('clara'))
+
+    def test_the_screen_look_ignores_the_weather_coat(self):
+        before = self.app.screen_outfit.info()['look']
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('feelings', {'wear': {'rain': True, 'chilly': True}, 'at': self.t[0]}))
+        self.assertEqual(self.app.screen_outfit.info()['look'], before)
+        self.app.character.wear('clara', {'torso': 'crate'})
+        self.assertNotEqual(self.app.screen_outfit.info()['look'], before)
+
+    def test_the_weather_coat_changes_no_picture(self):
+        self.usual()
+        n = len(self.patches())
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('feelings', {'wear': {'rain': True, 'chilly': True}, 'at': self.t[0]}))
+        self.assertIsNone(self.follow())
+        self.assertEqual(len(self.patches()), n)
+
+    def test_follows_with_the_daily_outfit_off(self):
+        self.app = self.make(daily_outfit=False)
+        self.app.character.wear('clara', {'torso': 'crate'})
+        self.app.tick_outfit('clara')
+        self.t[0] += outfit.PICTURE_SETTLE_S + 1
+        self.app.tick_outfit('clara')
+        self.assertEqual(len(self.patches()), 1)
+
     def test_follows_the_outfit_over_the_usual_picture(self):
         self.app.stores['clara'].update_state(lambda s: s.__setitem__('avatar_current', 'clara-usual.png'))
-        name = self.app.outfit_picture('clara')
+        name = self.follow()
         self.assertTrue(name.startswith('character-clara-'))
         self.assertEqual(len(self.patches()), 1)
         self.assertEqual(self.state()['avatar_current'], name)
@@ -219,13 +295,13 @@ class Picture(Base):
         self.assertIsNone(self.app.outfit_picture('clara'))          # same outfit
         self.app.character.wear('clara', {'torso': 'crate'})
         self.at(2027, 1, 13, 14)
-        self.assertIsNotNone(self.app.outfit_picture('clara'))
+        self.assertIsNotNone(self.follow())
 
     def test_a_picture_somebody_chose_is_left_alone(self):
         for chosen in ('made-clara-1.png', 'holiday.jpg', 'none'):
             self.app.stores['clara'].update_state(lambda s: s.update({'avatar_current': chosen, 'outfit_picture': ''}))
             self.t[0] += 3600
-            self.assertIsNone(self.app.outfit_picture('clara'), chosen)
+            self.assertIsNone(self.follow(), chosen)
         self.assertEqual(self.patches(), [])
 
 
