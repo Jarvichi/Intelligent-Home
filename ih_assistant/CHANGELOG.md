@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.99.0] - 2026-12-29
+- Plants in Clara's screen garden no longer last for ever (task #905). A grown plant stays in flower about 2 weeks (sunflower 1, pumpkin 3), looks faded for 3 days, then dies of old age even if watered. `screen_garden` says `fading` and `died of old age`, the daily nudge names a plant that died of old age, and plant food is never spent on one. **The ageing itself is new screen firmware (task #905); safe to update before or after it.** Tested with fakes only.
+
 ## [0.98.0] - 2026-12-29
 - Clara looks after her screen garden (task #899). `screen_garden` takes `action`: `water`, `weed` and `shoo` (one spot or all), and `feed`: one bag of quick grow plant food a week that makes one plant fully grown (never wasted on an empty, dead or grown spot). Plants droop after 2 days dry, die after 5, weeds slow them, Gerald nibbles shoots, and each plant has its own speed. From 10:00 she gets one silent nudge a day, only when something needs doing; nothing is sent to anyone. `screen_gerald` can say he is nibbling a shoot. **Needs new screen firmware (task #899) for the new actions; safe to update first:** with older firmware there is no nudge and the new actions say the screen needs its update. Tested with fakes only.
 

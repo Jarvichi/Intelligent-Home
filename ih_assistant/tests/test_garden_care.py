@@ -56,6 +56,31 @@ class Tool(unittest.TestCase):
         self.assertEqual(app.ha.calls, [])
 
 
+OLD = ('1 tulip (flower, day 34 of 34, fading); 2 sunflower (dead, died of old age); 3 pumpkin (flower, day 34 of 34, droopy, fading); '
+       '4 empty; food: yes')
+
+
+class OldAge(unittest.TestCase):
+    def test_look_says_it_as_the_screen_does(self):
+        text, error = Tool.call(self, App(growing=OLD), {})
+        self.assertFalse(error)
+        self.assertIn('fading', text)
+        self.assertIn('died of old age', text)
+
+    def test_the_nudge_names_old_age_and_leaves_fading_alone(self):
+        todo = garden.needs(OLD)
+        self.assertEqual(todo, ['spot 2 (sunflower) has died of old age (plant something new, or clear it)',
+                                'spot 3 (pumpkin) is drooping (water it)'])
+
+    def test_no_food_on_an_old_plant(self):
+        for spot, word in ((1, 'grown'), (2, 'old age')):
+            app = App(growing=OLD)
+            text, error = Tool.call(self, app, {'action': 'feed', 'spot': spot})
+            self.assertTrue(error)
+            self.assertIn(word, text)
+            self.assertEqual(app.ha.calls, [])
+
+
 class Needs(unittest.TestCase):
     def test_what_needs_doing(self):
         todo = garden.needs(BEDS)
