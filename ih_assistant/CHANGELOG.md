@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.104.0] - 2026-12-29
+- Four more places on her screen (task #911): `screen_face` place takes `ballroom`, `cinema room`, `driveway` and `tool shed` (the porch came with task #906). The driveway counts as outdoors for rain and cold. `auto` never picks the tool shed, or the driveway in rain, snow or fog. **Needs new screen firmware (task #911); safe to update before it** (choosing a new place does nothing until then). Tested with fakes only.
+
 ## [0.103.0] - 2026-12-29
 - Five more places on her screen (task #910): `screen_face` place takes `bathroom`, `cellar`, `dressing room`, `pond` and `hallway`. The pond counts as outdoors for rain and cold, and Gerald is always there beside her. `auto` never picks the cellar, or the pond in rain or snow. **Needs new screen firmware (task #910); safe to update before it** (choosing a new place does nothing until then). Tested with fakes only.
 
