@@ -45,6 +45,11 @@ class Work:
             st['sid'] = sid
         self.save(key, st)
 
+    def screen_turn(self, key):
+        """True while the open turn answers something SPOKEN on a screen (task 887): voice_reply is what gets said there."""
+        fl = self.state(key).get('inflight') or {}
+        return bool(fl.get('spoken')) and self.app.clock() - fl.get('at', 0) < CLAIM_TTL_S
+
     # ---- rendering one event for the persona (what `show` printed) ----
     def render(self, key, ev):
         t = ev.get('type'); i = ev.get('id')
@@ -188,6 +193,7 @@ class Work:
         wid = '%s-%d' % (key, int(now * 1000))
         sid = st.get('sid')
         st['inflight'] = {'at': now, 'id': wid, 'upto': max([e['id'] for e in evs] or [after]), 'refs': [r['ref'] for r in pend], 'had_message': bool(mids),
+                          'spoken': any(e.get('type') == 'voice' for e in evs),
                           **self.app.picture_turn(key, evs, pend)}
         self.save(key, st)
         self.claims[key] = wid

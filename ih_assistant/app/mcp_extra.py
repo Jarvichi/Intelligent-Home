@@ -87,7 +87,7 @@ EXTRA_TOOLS = [
      _obj({'number': S}, ['number'])),
     ('send_email', 'Send an email from the house mailbox on your person\'s behalf. ONLY after you showed them the draft and they said yes. return_to = where replies should go (ask them). Off unless the owner switched it on for you; 5 a day, 3 recipients.',
      _obj({'to': {'type': 'array', 'items': S}, 'subject': S, 'body': S, 'return_to': S}, ['to', 'subject', 'body', 'return_to'])),
-    ('speak_aloud', 'Say ONE short line out loud on a house speaker (kitchen, bedroom, snug, dining_room, or clara_screen: your own small screen with a speaker). The speaker applies its own quiet hours and permissions.',
+    ('speak_aloud', 'Say ONE short line out loud on a house speaker (kitchen, bedroom, snug, dining_room, or clara_screen: your own small screen with a speaker). The speaker applies its own quiet hours and permissions. Never use clara_screen to answer something SPOKEN to you on your screen: voice_reply is already said out loud there.',
      _obj({'speaker': {'type': 'string', 'enum': list(SPEAKERS)}, 'text': S}, ['speaker', 'text'])),
     ('handoff_done', 'The chat ended in a resolution: close the matching open handoff. original = the request you handed over, how = how it was resolved.',
      _obj({'original': S, 'how': S}, ['original', 'how'])),
@@ -433,10 +433,18 @@ class ExtraTools:
     def t_voice_reply(self, key, a):
         return self.app.voice.reply(key, a.get('voice_id'), a.get('text'))
 
+    def _screen_conversation(self, key):
+        """A spoken question is waiting, or the open turn includes one (it may already be answered and still being said)."""
+        voice, work = getattr(self.app, 'voice', None), getattr(self.app, 'work', None)
+        return bool((voice and voice.waiting(key)) or (work and work.screen_turn(key)))
+
     def t_speak_aloud(self, key, a):
         sp = str(a.get('speaker') or '')
         if sp not in SPEAKERS:
             return 'speaker must be one of: %s' % ', '.join(SPEAKERS), True
+        if sp == 'clara_screen' and self._screen_conversation(key):
+            return ('not played: this is a spoken conversation on your screen, and your voice_reply is already said out loud there. '
+                    'Do not repeat it; if voice_reply said too late, use send_message.'), False
         url, tok = self.app.opts.get('speaker_url'), self.app.opts.get('speaker_token')
         if not url or not tok:
             return 'speakers are not set up (speaker option missing)', True
