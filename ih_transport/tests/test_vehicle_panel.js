@@ -48,7 +48,12 @@ function walk(n,pred){if(pred(n))return n;for(const c of n.children||[]){const h
  await window.IHVehiclePanel.refresh(root);await new Promise(r=>setTimeout(r,5));all=text(root);
  for(const want of ['AB12 CDE','UK','odometer|8069.1 mi','Mini lease mileage','3,701 mi under','8,069','6,000 miles a year · 24,000 total lease allowance','Charging history','40h ago','now'])assert(all.includes(want),'missing '+want+' in '+all);
  assert(walk(root,n=>n.attributes&&n.attributes.class==='vp-spark-limit'),'dashed limit line');assert(walk(root,n=>n.attributes&&/vp-spark-line vp-up/.test(n.attributes.class||'')),'rising segments are green');
- const table=walk(root,n=>n.tag==='table'),filter=walk(root,n=>n.tag==='input'&&/Filter charges/.test(n.placeholder||''));assert(table&&filter);
+ const months=walk(root,n=>n.className==='vp-months');assert(months,'monthly totals');
+ const monthRows=walk(months,n=>n.tag==='tbody').children.map(tr=>tr.children.map(td=>td.textContent));
+ assert.deepEqual(monthRows.map(r=>r.slice(1)),[['1','12.5','£2.00'],['1','30','£8.40']],JSON.stringify(monthRows));
+ assert(/Dec 2026/.test(monthRows[0][0])&&/Nov 2026/.test(monthRows[1][0]));
+ assert(walk(root,n=>n.className==='vp-inforow vp-single'),'no tyre sensors: graph has the whole row');assert(all.includes('11,770'));assert(!all.includes('allowed today'));assert(walk(root,n=>/lease allowance so far$/.test(n.attributes&&n.attributes['aria-label']||'')),'lease label');
+ const table=walk(walk(root,n=>n.className==='vp-tablewrap'&&n.children[0]),n=>n.tag==='table'),filter=walk(root,n=>n.tag==='input'&&/Filter charges/.test(n.placeholder||''));assert(table&&filter);
  const bodyRows=()=>walk(table,n=>n.tag==='tbody').children.filter(r=>r.className==='vp-row');assert.equal(bodyRows().length,2);assert(text(bodyRows()[0]).includes('2026-12-01'),'newest first');
  filter.value='28p';filter.oninput();assert.equal(bodyRows().length,1);assert(text(bodyRows()[0]).includes('8.40')||text(bodyRows()[0]).includes('£8.40'));
  const row=bodyRows()[0];row.onclick();assert.equal(row.attributes['aria-expanded'],'true');

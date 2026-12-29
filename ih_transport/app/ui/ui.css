@@ -57,6 +57,8 @@ ih-app{width:100%;padding:0}.transport{width:100%;padding:12px 20px 48px;box-siz
 .vp-line{overflow-wrap:anywhere}.vp-bar{fill:var(--primary);opacity:.7}.vp-ppl{fill:none;stroke:var(--ih-warn,#ffa600);stroke-width:2}.vp-dot{fill:var(--ih-warn,#ffa600)}
 @media(max-width:600px){.vehicle-overview.vp-row3{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,.9fr);gap:8px}.vp-line{font-size:11.5px;line-height:1.4}.vp-lab{font-size:11px}.vp-mid .vp-val{font-size:15px}.vp-pct{font-size:19px}.vp-gl{font-size:11px}.vp-inforow{gap:8px}.vp-info .vp-val{font-size:13px}.vp-info .vp-lab{font-size:11px}.vp-title{max-width:50%}}
 .vp-fuelgraph{max-height:130px}.vp-info .vp-spark{max-width:300px;margin-left:auto;margin-right:auto}
+.vp-inforow.vp-single{grid-template-columns:minmax(0,1fr)}.vp-single .vp-info .vp-spark{width:100%;max-width:600px}
+.vp-months{margin-bottom:12px}.vp-months .vp-table td:first-child{white-space:nowrap}
 
 /* car map, reorder and "my car" (task #615) */
 .vp-media{display:block}.vp-map{position:relative;height:140px;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--muted)}
