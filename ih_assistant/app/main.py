@@ -47,7 +47,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.92.0'
+VERSION = '0.92.1'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -1747,6 +1747,7 @@ class Assistant(outfit.Wardrobe):
     # ---- private notes (task #737 P1): a persona reaches ONLY its own person's chat note ----
     NOTE_OWNER = {'clara': 'andrew'}          # Clara is Andrew's assistant; the others use their own key
     NOTE_HEAD, NOTE_TAIL, NOTE_MAX = 5000, 4500, 400000
+    NOTE_KEEP = NOTE_MAX // 2     # recent characters kept in a full note; the older middle part goes to the archive
 
     def note_name(self, key):
         return '%s_chat' % self.NOTE_OWNER.get(key, key)   # KV names may not hold a slash
@@ -1775,10 +1776,10 @@ class Assistant(outfit.Wardrobe):
             return 200, {'ok': True, 'chars': len(text)}
         if len(text) > 4000:
             return 413, {'ok': False, 'why': 'one append is at most 4000 characters'}
-        cur = self.adb.note_get(name) or ''
-        if len(cur) + len(text) > self.NOTE_MAX:
-            return 413, {'ok': False, 'why': 'the note is full'}
-        return 200, {'ok': True, 'chars': self.adb.note_append(name, text)}
+        chars, moved = self.adb.note_append(name, text, self.NOTE_MAX, self.NOTE_HEAD, self.NOTE_KEEP)
+        if moved:
+            self.log('persona %s: private note was full, %d older chars moved to the archive' % (key, moved))
+        return 200, {'ok': True, 'chars': chars}
 
     def checkin_offer(self, key, body):
         """The persona reports: asked (starts the week), no (never again), yes (waits for the owner, who changes the options)."""

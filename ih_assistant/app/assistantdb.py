@@ -515,12 +515,43 @@ class AssistantDB:
         doc = {'text': text, 'updated': self.clock()}
         self._call(lambda: self._kv(self.NOTES_NS).set(name, doc))
 
-    def note_append(self, name, text):
-        """Add `text` on a new line at the end (the note is made if it is missing). -> new length."""
-        cur = self.note_get(name) or ''
-        new = (cur.rstrip('\n') + '\n' if cur else '') + text.rstrip('\n') + '\n'
-        self.note_set(name, new)
-        return len(new)
+    NOTES_ARCHIVE_NS = 'private_notes_archive'
+
+    def note_append(self, name, text, limit, keep_head, keep_tail):
+        """Add `text` on a new line at the end (the note is made if it is missing). A note that would grow past
+        `limit` keeps its first `keep_head` characters and about the last `keep_tail` (cut at a line start); the
+        part between moves to the archive. One transaction. -> (new length, characters archived)."""
+        self._need_db()
+        def put():
+            with self.db.tx():
+                kv = self._kv(self.NOTES_NS)
+                v = kv.get(name)
+                cur = v['text'] if isinstance(v, dict) and isinstance(v.get('text'), str) else ''
+                new = (cur.rstrip('\n') + '\n' if cur else '') + text.rstrip('\n') + '\n'
+                moved = 0
+                if len(new) > limit:
+                    cut = max(keep_head, len(new) - keep_tail)
+                    line = new.find('\n', cut - 1) + 1
+                    if 0 < line and len(new) - line >= keep_tail // 2:   # one very long line: cut inside it
+                        cut = line
+                    middle, head = new[keep_head:cut], new[:keep_head]
+                    if middle:
+                        self._note_archive(name, middle)
+                        new = head + ('' if head.endswith('\n') else '\n') + new[cut:]
+                        moved = len(middle)
+                kv.set(name, {'text': new, 'updated': self.clock()})
+                return len(new), moved
+        return self._call(put)
+
+    def _note_archive(self, name, text):
+        """Database thread only, inside the caller's transaction. A new entry each time; none is overwritten."""
+        kv = self._kv(self.NOTES_ARCHIVE_NS)
+        base = '%s.%s' % (name[:40], time.strftime('%Y%m%d-%H%M%S', time.gmtime(self.clock())))
+        key, n = base, 1
+        while kv.get(key) is not None:
+            n += 1
+            key = '%s-%d' % (base, n)
+        kv.set(key, {'text': text, 'note': name, 'archived': self.clock()})
 
     # ---- private diary (task #566): per person, never sent to the shared brain
     def diary_rows(self, persona):

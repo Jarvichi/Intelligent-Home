@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.92.1] - 2026-12-29
+- A full private chat note no longer refuses new lines ("the note is full"). When an append would take it past 400000 characters, the first 5000 characters and about the last 200000 stay, and the part between is moved, in the same database transaction, to a dated entry in the archive (kv namespace `private_notes_archive`). Nothing is deleted. The archive is in the add-on backups; no tool reads it yet. Importing a whole note over 400000 characters is still refused. Tested with made-up text only.
+
 ## [0.92.0] - 2026-12-29
 - No more two voices at once on Clara's screen (task 887): while she answers something spoken to her there, `speak_aloud` to `clara_screen` is not played and tells her the `voice_reply` is already said out loud. Reminders and other speakers work as before. Tested with fakes only.
 
