@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.2] - 2026-12-29
+- Test-only fix: the stylesheet-save test also fakes the news and story screens. No change to the add-on itself.
+
 ## [0.20.1] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. It replaces the "Refresh" button. No other change.
 

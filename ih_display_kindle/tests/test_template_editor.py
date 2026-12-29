@@ -186,9 +186,11 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/templates/restore', {'name': 'menu.html'})[1]['text'], '<p>ok</p>')
 
     def test_shared_files_are_tested_on_other_screens_too(self):
-        saved = main.kindle_html.page, main.screens_html.dinner
-        main.kindle_html.page = lambda *a: '<html>main</html>'; main.screens_html.dinner = lambda *a: '<html>dinner</html>'
-        self.addCleanup(lambda: (setattr(main.kindle_html, 'page', saved[0]), setattr(main.screens_html, 'dinner', saved[1])))
+        # news and story are faked too: their real pages need jinja2, which may be missing where the tests run
+        fakes = [(main.kindle_html, 'page')] + [(main.screens_html, n) for n in ('dinner', 'news_list', 'news_story')]
+        for mod, name in fakes:
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, lambda *a, _n=name: '<html>%s</html>' % _n)
         self.assertEqual(self.call('POST', '/api/templates/save', {'name': 'kindle.css', 'text': 'body{}'})[0], 200)
         self.assertGreaterEqual(len(self.html.sources), 2)
 

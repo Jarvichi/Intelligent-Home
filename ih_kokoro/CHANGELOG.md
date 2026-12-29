@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.2.3] - 2026-12-29
+- Refreshed the copies of the shared UI files (`ih-ui.js`, `ih-ui.css`).
+
 ## [0.2.2] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
 
