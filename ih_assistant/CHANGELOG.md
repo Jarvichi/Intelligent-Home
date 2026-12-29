@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.96.0] - 2026-12-29
+- Clara knows where Gerald, her tortoise, is (task #901): the new Clara-only tool `screen_gerald` says whether he is with her, on his way or in another room, lets her pick him up, hold him and put him back, and sends her to the room he is in. **Needs the new screen firmware (task #901): update this add-on only after that install.** Until then the tool only answers that it cannot say. Tested with fakes only.
+
 ## [0.95.0] - 2026-12-29
 - Clara can make a cup of tea on her screen when asked (task #888): `screen_face` takes `gesture: make_tea` (the kettle steams, she pours, then sips; 12 seconds, never at random). Saved movements may use the new parts `kettle`, `pour_a`, `pour_b`, `kettle_a` and `kettle_b`. **Needs new screen firmware (task #888): update this add-on only after that install, or she is offered a movement her screen does not have.** Tested with fakes only.
 
