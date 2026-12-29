@@ -41,12 +41,12 @@ class Moves(unittest.TestCase):
     def test_save_replace_delete(self):
         app = App()
         empty = S.answer(app)
-        self.assertEqual(empty['moves'], [])
+        self.assertEqual([m['name'] for m in empty['moves']], ['the_look'])
         self.assertEqual(S.save(app, move())[0], 200)
         first = S.answer(app)
         self.assertNotEqual(first['version'], empty['version'])
         self.assertEqual(S.save(app, move(idle='day', weight=2, repeat=3))[0], 200)
-        self.assertEqual([m['name'] for m in S.answer(app)['moves']], ['wave'])
+        self.assertEqual([m['name'] for m in S.answer(app)['moves']], ['the_look', 'wave'])
         self.assertIn('wave', S.names(app))
         self.assertEqual(S.delete(app, 'wave')[0], 200)
         self.assertEqual(S.delete(app, 'wave')[0], 404)
@@ -61,17 +61,30 @@ class Moves(unittest.TestCase):
                move(steps=[{'ms': 800}] * 41), move(steps=[{'ms': 10000}] * 4, repeat=2)]
         for m in bad:
             self.assertEqual(S.save(app, m)[0], 400, m)
-        self.assertEqual(S.answer(app)['moves'], [])
+        self.assertEqual(S.answer(app)['moves'], list(S.SHIPPED))
 
     def test_size_and_count_limits(self):
         app = App()
-        codes = [S.save(app, move('m%d' % i))[0] for i in range(S.MAX_MOVES + 1)]
-        self.assertEqual(codes, [200] * S.MAX_MOVES + [400])
+        codes = [S.save(app, move('m%d' % i))[0] for i in range(S.MAX_MOVES)]
+        free = S.MAX_MOVES - len(S.SHIPPED)
+        self.assertEqual(codes, [200] * free + [400] * len(S.SHIPPED))
         app = App()
         big = [{'ms': 400, 'eyes': 'closed', 'brows': 'surprised', 'mouth': 'talk_small', 'prop': 'book_turn'}] * 40
         codes = [S.save(app, move('b%d' % i, steps=big))[0] for i in range(10)]
         self.assertIn(400, codes)
         self.assertLessEqual(len(json.dumps(S.answer(app), separators=(',', ':'))), S.MAX_BYTES)
+
+    def test_shipped_movements_pass_the_checks_and_can_be_replaced(self):
+        for m in S.SHIPPED:
+            self.assertEqual(S.clean(m), m)
+        app = App()
+        box = M.Toolbox(app, 8830)
+        self.assertFalse(box.call('clara', 'screen_face', {'gesture': 'the_look'})['isError'])
+        self.assertEqual(app.ha.calls, [('esphome', 'clara_screen_gesture', {'name': 'the_look'})])
+        self.assertEqual(S.save(app, move('the_look'))[0], 200)
+        self.assertEqual(S.answer(app)['moves'], [S.clean(move('the_look'))])
+        self.assertEqual(S.delete(app, 'the_look')[0], 200)
+        self.assertEqual(S.answer(app)['moves'], list(S.SHIPPED))
 
     def test_face_tool_plays_builtin_and_saved(self):
         app = App()
