@@ -90,6 +90,15 @@ class TRail(unittest.TestCase):
         self.assertIn('timeFrom=2026-12-08T08%3A00%3A00', self.fake.seen[0][0])
         self.assertNotIn('filterTo', self.fake.seen[0][0])
 
+    def test_no_matching_trains_is_an_empty_list(self):
+        self.fake.reply = (200, {'systemStatus': {}, 'query': {'location': {}}}, {})
+        code, b = self.hub.get('rail', {'from': 'KGX', 'to': 'PAD'}, 'a')
+        self.assertEqual((code, b['ok'], b['data']['services']), (200, True, []))
+
+    def test_reply_without_query_or_list_is_still_an_error(self):
+        self.fake.reply = (200, {'error': 'x'}, {})
+        self.assertEqual(self.hub.get('rail', {'from': 'TAU'}, 'a')[0], 503)
+
     def test_bad_input_is_400(self):
         for p in ({}, {'from': 'x'}, {'from': 'TAU', 'to': '!!'}, {'from': 'TAU', 'when': 'tomorrow-ish'}):
             self.assertEqual(self.hub.get('rail', p, 'a')[0], 400, p)

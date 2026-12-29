@@ -149,6 +149,8 @@ class Rail:
 
 
 def normalise(data):
+    # A search with no matching trains can come back as the query echo with no list.
+    if isinstance(data, dict) and data.get('services') is None and isinstance(data.get('query'), dict): return []
     if not isinstance(data, dict) or not isinstance(data.get('services'), list): raise RailError('The train service returned an unexpected response.')
     out = []
     for service in data['services'][:100]:
