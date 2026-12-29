@@ -1,0 +1,183 @@
+"""How Clara is on her screen (task #909): rained on, catching a cold, getting over it, and what she wears for the weather.
+
+The screen asks GET /screen/health?place=<room>&asleep=0|1 about once a minute and at every change of room. The add-on keeps the
+state (it survives restarts of both), reads the house weather, and answers {cold, wet, wear}. The screen only draws it.
+A cold changes her tone and optional favours, never anything that matters (see line())."""
+import datetime
+
+import character as charmod
+
+KEY = 'clara'
+WEATHER_ENTITY = 'weather.forecast_home'          # the one the screen draws in her window
+OUTSIDE = ('garden', 'balcony')
+ATTIC = 'attic'
+PLACES = ('snug', 'window', 'lights', 'kitchen', 'garden', 'library', 'bedroom', 'study', 'conservatory', 'balcony', 'attic')
+RAIN = ('rainy', 'pouring', 'hail', 'lightning', 'lightning-rainy', 'snowy-rainy')
+CHILLY_C = 8.0            # at or below this she needs warm clothes outdoors
+CATCH_AT = 15.0           # exposure points that give her a cold
+RAIN_PER_MIN, CHILL_PER_MIN, DRY_PER_MIN = 1.0, 0.5, 0.5   # exposure gained outdoors and unprotected; lost otherwise
+GAP_MAX_S = 120           # a longer gap between two looks counts as this (screen or add-on was off)
+STAYS_WET_S = 20 * 60     # how long she is still wet after getting out of the rain
+COLD_DAYS = (3, 4)        # how long a cold lasts, the day she caught it included
+IMMUNE_DAYS = 7           # after it, no new cold for this long
+COVER_WORDS = ('raincoat', 'umbrella', 'waterproof', 'mac')
+WARM_WORDS = ('coat', 'jumper', 'sweater', 'hoodie', 'cardigan', 'turtleneck', 'jacket', 'raincoat')
+BEST_WARM = ('winter coat and scarf', 'turtleneck')
+
+COLD_TEXT = ('YOU HAVE A COLD (%s): you may sound sniffly, tired and a little grumpy, and now and then you may kindly turn down an OPTIONAL '
+             'favour (a joke, a poem, a picture, chit-chat, something for your own wardrobe or garden). This changes your tone and optional favours '
+             'ONLY. It NEVER changes reminders, alarms, timers, the calendar, messages, the diary and notes, house control (lights and the rest), '
+             'the shopping list, handoffs, health or safety, or anything important or urgent: do all of those at once and in full, exactly as when you are well. '
+             'Never refuse or delay something they need.')
+WET_TEXT = 'You got rained on and are still wet: you may mention it.'
+ATTIC_TEXT = 'You are up in the attic on your screen and it makes you a bit nervous: you may mention it. It changes nothing you do for them.'
+
+
+def _words(name):
+    return str(name or '').lower().split()
+
+
+def covered(combo):
+    return any(w in COVER_WORDS for n in [combo.get('torso')] + list(combo.get('accessories') or []) for w in _words(n))
+
+
+def warm(combo):
+    return any(w in WARM_WORDS for w in _words(combo.get('torso'))) or covered(combo)
+
+
+def dress(doc, combo, rain, chilly):
+    """-> the combination to show outdoors: hers, with something waterproof or warm over it when the weather calls for it."""
+    out = dict(combo)
+    torsos, accessories = doc['slots']['torso'], doc['slots']['accessory']
+    pick = lambda names, words: next((n for n in sorted(names) if any(w in words for w in _words(n))), None)
+    if rain and not covered(out):
+        coat = pick(torsos, COVER_WORDS)
+        brolly = pick(accessories, COVER_WORDS)
+        if coat:
+            out['torso'] = coat
+        elif brolly:
+            out['accessories'] = (list(out.get('accessories') or []) + [brolly])[-charmod.ACCESSORIES_MAX:]
+    if chilly and not warm(out):
+        best = next((n for n in BEST_WARM if n in torsos), None) or pick(torsos, WARM_WORDS)
+        if best:
+            out['torso'] = best
+    return out
+
+
+def cold_of(state, day):
+    """-> (0 well | 1 getting better | 2 bad, day of the cold, days it lasts)"""
+    since, days = state.get('since'), state.get('days') or 0
+    if not since:
+        return 0, 0, 0
+    n = (day - datetime.date.fromisoformat(since)).days + 1
+    if not 1 <= n <= days:
+        return 0, 0, 0
+    return (1 if n == days else 2), n, days
+
+
+def step(state, now, day, place, asleep, rain, chilly, combo, rng):
+    """One look. state is changed in place. combo = what she is shown in (after dress()). Asleep, nothing happens to her."""
+    gone = max(0.0, min(GAP_MAX_S, now - state['at'])) / 60.0 if state.get('at') else 0.0
+    state['at'], state['place'] = now, place
+    out = place in OUTSIDE and not asleep
+    soaked = out and rain and not covered(combo)
+    if soaked:
+        state['wet_until'] = now + STAYS_WET_S
+    gain = (RAIN_PER_MIN if soaked else 0) + (CHILL_PER_MIN if out and chilly and not warm(combo) else 0)
+    exposure = state.get('exposure') or 0.0
+    exposure = exposure + gain * gone if gain else max(0.0, exposure - DRY_PER_MIN * gone)
+    if state.get('since') and not cold_of(state, day)[0]:      # over it
+        end = datetime.date.fromisoformat(state.pop('since')) + datetime.timedelta(days=state.pop('days', 0))
+        state['immune_until'] = (end + datetime.timedelta(days=IMMUNE_DAYS)).isoformat()
+        exposure = 0.0
+    if exposure >= CATCH_AT and not state.get('since') and day.isoformat() >= state.get('immune_until', ''):
+        state['since'], state['days'] = day.isoformat(), COLD_DAYS[int(rng() * len(COLD_DAYS)) % len(COLD_DAYS)]
+        exposure = 0.0
+    state['exposure'] = round(min(exposure, CATCH_AT), 2)
+    return state
+
+
+class Feelings:
+    """Methods mixed into the Assistant."""
+
+    def weather_now(self):
+        """-> (raining, chilly) from Home Assistant; (False, False) when it cannot be read."""
+        try:
+            got = self.ha.get('states/' + WEATHER_ENTITY) or {}
+            sky = str(got.get('state') or '')
+            temp = (got.get('attributes') or {}).get('temperature')
+            unit = (got.get('attributes') or {}).get('temperature_unit')
+            if isinstance(temp, (int, float)) and unit == '°F':
+                temp = (temp - 32) * 5 / 9
+            return sky in RAIN, isinstance(temp, (int, float)) and temp <= CHILLY_C
+        except Exception:
+            return False, False
+
+    def feelings_look(self, place, asleep):
+        """The screen says where she is. -> {cold, wet, wear} or None (no Clara, or she is not live)."""
+        if KEY not in self.stores or not self.is_live(KEY) or place not in PLACES:
+            return None
+        rain, chilly = self.weather_now()
+        now, day = self.clock(), self.now().date()
+        combo = shown = None
+        try:
+            doc = self.character.load(KEY)
+            if doc['slots'].get('torso'):
+                combo = charmod.current(doc)
+                shown = combo
+                # a choice made today (by her or for her) is respected: that is how she can still get wet
+                if place in OUTSIDE and not asleep and doc.get('worn_day') != self._day():
+                    shown = dress(doc, combo, rain, chilly)
+        except charmod.CharacterError:
+            pass
+        wear = '' if shown == combo else '%s|%s' % (shown.get('torso'), ','.join(shown.get('accessories') or []))
+
+        def change(s):
+            f = s.setdefault('feelings', {})
+            before = f.get('since')
+            # with no wardrobe to look at she counts as dressed for it
+            step(f, now, day, place, asleep, rain, chilly, shown if shown is not None else {'torso': 'raincoat'}, self.rng)
+            f['wear'] = {'rain': rain, 'chilly': chilly} if wear else None
+            if f.get('since') and f.get('since') != before:
+                self.log('persona %s: she has caught a cold (%d days)' % (KEY, f['days']))
+            return {'cold': cold_of(f, day)[0], 'wet': now < f.get('wet_until', 0), 'wear': wear}
+        return self.stores[KEY].update_state(change)
+
+    def screen_dress(self, doc, combo):
+        """For the screen's outfit layers only: her saved outfit and profile picture are never changed by the weather."""
+        f = self.stores[KEY].state().get('feelings') or {}
+        w = f.get('wear')
+        if not w or self.clock() - f.get('at', 0) > 10 * 60:
+            return combo
+        return dress(doc, combo, w['rain'], w['chilly'])
+
+    def feelings_line(self, key):
+        """The sentences added to her behaviour block ('' when she is fine, and for every other persona)."""
+        if key != KEY or key not in self.stores:
+            return ''
+        f = self.stores[key].state().get('feelings') or {}
+        out = []
+        cold, n, of = cold_of(f, self.now().date())
+        if cold:
+            out.append(COLD_TEXT % ('day %d of %d%s' % (n, of, ', getting better' if cold == 1 else '')))
+        if self.clock() < f.get('wet_until', 0):
+            out.append(WET_TEXT)
+        if f.get('place') == ATTIC and self.clock() - f.get('at', 0) < 5 * 60:
+            out.append(ATTIC_TEXT)
+        return ' '.join(out)
+
+    def feelings_set(self, body):
+        """POST /persona/clara/feelings (api token): for a try-out. {"cold_days": 1-4} gives her a cold from today, {"cold_days": 0} cures her."""
+        days = (body or {}).get('cold_days')
+        if KEY not in self.stores or type(days) is not int or not 0 <= days <= max(COLD_DAYS):
+            return 400, {'ok': False, 'why': 'cold_days must be a whole number from 0 to %d' % max(COLD_DAYS)}
+        day = self.now().date().isoformat()
+
+        def change(s):
+            f = s.setdefault('feelings', {})
+            for k in ('since', 'days', 'exposure', 'immune_until'):
+                f.pop(k, None)
+            if days:
+                f['since'], f['days'] = day, days
+        self.stores[KEY].update_state(change)
+        return 200, {'ok': True, 'cold_days': days}

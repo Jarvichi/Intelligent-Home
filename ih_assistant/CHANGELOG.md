@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.100.0] - 2026-12-29
+- Clara is affected by her rooms and the weather (task #909). Her screen asks `GET /screen/health` where she is; in the garden or on the balcony in rain or cold (8 C or lower) she wears a raincoat or something warm on top of her saved outfit (the saved outfit and profile picture do not change). An outfit chosen that day stays, so she can get wet, and 15 minutes of rain (or 30 of cold) gives her a cold for 3 or 4 days, then a week without another. A cold changes tone and optional favours only; the behaviour text says reminders, alarms, timers, house control, safety and anything important are never affected. `screen_face` knows the new `attic` room. `POST /persona/clara/feelings` (api token) starts or cures a cold for a try-out. **Needs new screen firmware (task #909) for the drawings and the attic; safe to update before it** (only choosing the attic does nothing until then). Tested with fakes only.
+
 ## [0.99.0] - 2026-12-29
 - Plants in Clara's screen garden no longer last for ever (task #905). A grown plant stays in flower about 2 weeks (sunflower 1, pumpkin 3), looks faded for 3 days, then dies of old age even if watered. `screen_garden` says `fading` and `died of old age`, the daily nudge names a plant that died of old age, and plant food is never spent on one. **The ageing itself is new screen firmware (task #905); safe to update before or after it.** Tested with fakes only.
 

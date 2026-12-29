@@ -25,6 +25,7 @@ import caldav as caldavmod
 import dates as datesmod
 import seasons
 import seasonal_avatars
+import feelings
 import screen_face
 import screen_moves
 import avatar_art
@@ -48,7 +49,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.99.0'
+VERSION = '0.100.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -430,7 +431,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(outfit.Wardrobe):
+class Assistant(outfit.Wardrobe, feelings.Feelings):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
@@ -441,7 +442,7 @@ class Assistant(outfit.Wardrobe):
         self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
         self.cutout_run = None        # subprocess.run-like for the background cut-out (tests inject a fake)
         self.character = charmod.Character(self)   # task 861: Clara's layered character (kept in the database)
-        self.screen_outfit, self.outfit_at = outfit.Screen(self.character), {}   # task 879
+        self.screen_outfit, self.outfit_at = outfit.Screen(self.character, self.screen_dress), {}   # task 879
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -1732,6 +1733,9 @@ class Assistant(outfit.Wardrobe):
         season = self.season_line()
         if season:
             out['prompt'] = out['prompt'] + '\n- ' + season
+        how = self.feelings_line(key)   # task 909: a cold, wet, the attic (Clara only)
+        if how:
+            out['prompt'] = out['prompt'] + '\n- ' + how
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
         out['prompt'] = out['prompt'] + '\n- ' + levels.BRAIN_FIRST_TEXT + '\n- ' + levels.SAFETY_NET_TEXT   # task #731: standing rules live in IH, not in the host runner
         if eleven:
@@ -4348,7 +4352,7 @@ def make_handler(app):
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
             outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in [n + '.png' for n in outfit.LAYERS])
-            if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
+            if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'], ['screen', 'health'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
@@ -4359,6 +4363,10 @@ def make_handler(app):
                     if not got:
                         return self._send(404, {'ok': False, 'why': 'no outfit'})
                     return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
+                if parts[1] == 'health':   # task 909: where she is -> cold, wet and what to wear
+                    q = parse_qs(u.query)
+                    got = app.feelings_look((q.get('place') or [''])[0], (q.get('asleep') or ['0'])[0] == '1')
+                    return self._send(200, got) if got else self._send(404, {'ok': False, 'why': 'nothing to say'})
                 if parts[1] == 'moves':
                     return self._send(200, json.dumps(screen_moves.answer(app), separators=(',', ':')))   # compact: the screen's buffer is 8 KB
                 if parts[1] == 'face':
@@ -4384,6 +4392,13 @@ def make_handler(app):
                 except ValueError:
                     vb = {}
                 return self._send(*app.voice.ask(vb))
+            if method == 'POST' and parts == ['persona', 'clara', 'feelings']:   # task 909: try a cold out
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    cb = json.loads(self.rfile.read(n) or b'{}') if 0 < n <= 1024 else None
+                except ValueError:
+                    cb = None
+                return self._send(*app.feelings_set(cb if isinstance(cb, dict) else None))
             if method == 'POST' and parts in (['screen', 'moves'], ['screen', 'moves', 'delete']):   # task 877: save or remove a movement
                 try:
                     n = int(self.headers.get('Content-Length') or 0)
