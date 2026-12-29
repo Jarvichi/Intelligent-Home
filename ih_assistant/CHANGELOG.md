@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.92.0] - 2026-12-29
+- No more two voices at once on Clara's screen (task 887): while she answers something spoken to her there, `speak_aloud` to `clara_screen` is not played and tells her the `voice_reply` is already said out loud. Reminders and other speakers work as before. Tested with fakes only.
+
 ## [0.91.0] - 2026-12-28
 - Movements for Clara's screen as data (task 877): a movement is a named list of timed steps. New read-only `GET /screen/moves` with the existing `screen_token` (which until now opened her journal, profile picture and outfit). `POST /screen/moves` and `POST /screen/moves/delete` with `api_token` save or remove one; unknown parts, steps under 0.4 s and over-long or over-sized movements are refused. `screen_face` also plays the screen's built-in and the saved movements by name. Needs new screen firmware; nothing changes on the screen until then. Tested with fakes only.
 

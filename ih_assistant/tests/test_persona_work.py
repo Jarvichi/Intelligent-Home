@@ -54,6 +54,14 @@ class T(unittest.TestCase):
         self.assertEqual(self.w.claim('rob', {'holder': 'h'})[1]['why'], 'cursor started')
         self.assertIsNone(self.w.claim('rob', {'holder': 'h'})[1]['work'])
 
+    def test_claim_marks_a_spoken_turn_until_it_is_reported(self):
+        self.w.claim('rob', {'holder': 'h'})
+        self.app.stores['rob'].evs.append({'id': 3, 'type': 'voice', 'text': 'hi', 'voice_id': 'v1'})
+        work = self.w.claim('rob', {'holder': 'h'})[1]['work']
+        self.assertTrue(self.w.screen_turn('rob'))
+        self.w.result('rob', {'id': work['id'], 'ok': True})
+        self.assertFalse(self.w.screen_turn('rob'))
+
     def test_claim_renders_events_prompt_and_result_moves_cursor(self):
         self.w.claim('rob', {'holder': 'h'}); self.msg(3, 'is the boiler on?')
         code, r = self.w.claim('rob', {'holder': 'h'}); work = r['work']

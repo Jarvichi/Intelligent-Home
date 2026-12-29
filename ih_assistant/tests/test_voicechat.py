@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 import voicechat
 import persona_work
+import mcp_extra
 
 
 class Store:
@@ -38,6 +39,28 @@ class T(unittest.TestCase):
         self.assertTrue(res['answered'])
         self.assertEqual(res['reply'], 'It is sunny.')
         self.assertEqual(v.slots, {})
+
+    def test_speak_aloud_on_the_screen_is_refused_only_in_a_spoken_turn(self):
+        class Tb(mcp_extra.ExtraTools):
+            def _post_json(self, url, tok, path, body, timeout):
+                sent.append(body['speaker']); return 200, {'status': 'spoken'}
+            def chosen_voice(self, key): return None
+        sent, docs = [], {}
+        app = App(); app.opts = {'speaker_url': 'http://spk.test', 'speaker_token': 't'}; app.is_live = lambda k: False; app.clock = lambda: 1000.0
+        app.voice = voicechat.VoiceChat(app, wait_s=0.01); app.work = persona_work.Work(app)
+        app.work.state = lambda k: docs.get(k, {})
+        tb = Tb(); tb.app = app
+        say = lambda sp: tb.t_speak_aloud('clara', {'speaker': sp, 'text': 'hello'})
+        say('clara_screen')                                                                  # a reminder, nobody talking
+        app.voice.slots['v'] = {'key': 'clara', 'evt': threading.Event(), 'reply': None}      # question waiting
+        msg, err = say('clara_screen')
+        self.assertIn('not played', msg); self.assertFalse(err)
+        app.voice.slots.clear(); docs['clara'] = {'inflight': {'at': 999.0, 'spoken': True}}  # answered, same turn
+        self.assertIn('not played', say('clara_screen')[0])
+        say('kitchen')
+        docs['clara'] = {'inflight': {'at': 999.0, 'spoken': False}}
+        say('clara_screen')
+        self.assertEqual(sent, ['clara_screen', 'kitchen', 'clara_screen'])
 
     def test_timeout_then_late_reply_refused(self):
         app = App(); v = voicechat.VoiceChat(app, wait_s=0.05)

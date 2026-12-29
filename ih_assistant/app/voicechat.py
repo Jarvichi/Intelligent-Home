@@ -56,6 +56,11 @@ class VoiceChat:
             return 200, {'ok': True, 'answered': True, 'reply': reply, 'continue': follow}
         return 200, {'ok': True, 'answered': False, 'reply': LATE, 'continue': False}
 
+    def waiting(self, key):
+        """True while a spoken question to this persona is still waiting for its answer."""
+        with self.lock:
+            return any(s['key'] == key and s['reply'] is None for s in self.slots.values())
+
     def reply(self, key, vid, text):
         """-> (message, is_error) for the MCP tool."""
         text = re.sub(r'\s+', ' ', str(text or '')).strip()[:TEXT_MAX]
@@ -76,7 +81,7 @@ def render(ev):
             '   -> answer OUT LOUD with voice_reply(voice_id=%s, text=...): one to three short spoken sentences, no lists, links, emoji or markdown. '
             'It is probably your person, but anyone in the room may be speaking and may hear the answer: never say private things aloud (health, money, '
             'private notes, other people\'s business). If the honest answer is private, say out loud that you will send it in your chat, then use send_message. '
-            'Do not send the same answer again by send_message. If voice_reply says too late, send the answer with send_message instead.'
+            'Do not send the same answer again by send_message, and do not use speak_aloud on clara_screen: voice_reply is already said out loud there. If voice_reply says too late, send the answer with send_message instead.'
             % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id')))
 
 
