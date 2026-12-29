@@ -143,14 +143,15 @@ def lip_colour(png):
 class Screen:
     """The read-only answers for the screen, for Clara only. None = there is no character art (the screen keeps its own jumper)."""
 
-    def __init__(self, character):
-        self.character, self.colours = character, {}
+    def __init__(self, character, dress=None):
+        self.character, self.colours, self.dress = character, {}, dress   # dress(doc, combo) -> combo: the weather (task 909)
 
     def _now(self):
         doc = self.character.load(KEY)
         if not doc['slots'].get('torso') or not doc['slots'].get('head'):
             return None
-        return layers(doc, charmod.current(doc))
+        combo = charmod.current(doc)
+        return layers(doc, self.dress(doc, combo) if self.dress else combo)
 
     def info(self):
         try:

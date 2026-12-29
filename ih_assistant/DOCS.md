@@ -335,6 +335,9 @@ Clara gets `screen_garden`. With no arguments it reads `sensor.clara_screen_clar
 
 Between 10:00 and 12:00, once a day and only when a plant droops, is dead, has weeds or is being nibbled, Clara gets a `reminder_due` event with source `garden`, which tells her to tend it and send nothing. Live only, never in quiet hours, no option. Rollback: the previous add-on version.
 
+### Rooms, rain and colds (0.100.0)
+The screen calls `GET /screen/health?place=<room>&asleep=0|1` (screen token) about once a minute and on every change of room; the answer is `{cold: 0|1|2, wet, wear}`. The add-on keeps the state in Clara's store, so it survives restarts. Weather comes from `weather.forecast_home`. Outdoors (garden, balcony) without a coat, rain adds 1 exposure point a minute; without warm clothes, 8 C or lower adds 0.5; at 15 she has a cold (3 or 4 days, the last one "getting better"), then 7 days of immunity. Unless somebody (or she) chose an outfit that day, the screen's outfit layers get a raincoat or warm top while she is outdoors in such weather. The behaviour block says how she is; a cold never affects anything important. Try-out: `POST /persona/clara/feelings` `{"cold_days": 3}` (0 cures), api token.
+
 ### Lights (0.81.0)
 
 Option `light_entities`: one `light.*` or `switch.*` entity id per line. Clara gets `lights_list` (name, id, state) and `lights_set` (`items`, `state` on or off). Nothing outside the list can be switched, an unknown item refuses the whole call, and other assistants and Hearth do not have the tools. An empty list turns it off. `lights_set` needs a turn that came only from the person's own chat (message, reaction, button) or spoken words on the screen, with no hand-over result, forwarded message or attachment, and no tool that reads outside content used in that turn. Dry mode switches nothing. Simple commands that Home Assistant handles itself on the screen are not limited by this list. Rollback: empty the option.

@@ -46,7 +46,7 @@ class Face(unittest.TestCase):
         app = App()
         self.assertFalse(self.call(app, {'place': 'soft lights'})[1])
         self.assertEqual(app.ha.calls, [('select', 'select_option', {'entity_id': 'select.clara_screen_clara_place', 'option': 'soft lights'})])
-        self.assertTrue(self.call(app, {'place': 'attic'})[1])
+        self.assertTrue(self.call(app, {'place': 'cellar'})[1])
         self.assertEqual(len(app.ha.calls), 1)
 
     def test_anything_else_does_nothing(self):
