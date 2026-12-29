@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.91.0] - 2026-12-28
+- Movements for Clara's screen as data (task 877): a movement is a named list of timed steps. New read-only `GET /screen/moves` with the existing `screen_token` (which until now opened her journal, profile picture and outfit). `POST /screen/moves` and `POST /screen/moves/delete` with `api_token` save or remove one; unknown parts, steps under 0.4 s and over-long or over-sized movements are refused. `screen_face` also plays the screen's built-in and the saved movements by name. Needs new screen firmware; nothing changes on the screen until then. Tested with fakes only.
+
 ## [0.90.0] - 2026-12-28
 - Clara chooses the room she is in on her screen (task #880): `screen_face` takes `place` (auto, snug, window, soft lights, kitchen, garden, library, bedroom, study, conservatory, balcony) and sets `select.clara_screen_clara_place`. Her choice stays until she chooses again. Needs the screen firmware from task #880. Tested with a fake Home Assistant only.
 

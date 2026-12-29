@@ -26,6 +26,7 @@ import dates as datesmod
 import seasons
 import seasonal_avatars
 import screen_face
+import screen_moves
 import avatar_art
 import cutout
 import character as charmod
@@ -46,7 +47,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.90.0'
+VERSION = '0.91.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -4316,7 +4317,7 @@ def make_handler(app):
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
             outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in ('body.png', 'head.png', 'back.png'))
-            if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'])):   # tasks 760/776/879: Clara's screen; its own read-only token, her journal, current picture and saved outfit only
+            if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
@@ -4327,6 +4328,8 @@ def make_handler(app):
                     if not got:
                         return self._send(404, {'ok': False, 'why': 'no outfit'})
                     return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
+                if parts[1] == 'moves':
+                    return self._send(200, json.dumps(screen_moves.answer(app), separators=(',', ':')))   # compact: the screen's buffer is 8 KB
                 if parts[1] == 'face':
                     if screen_face.KEY not in app.stores:
                         return self._send(404, {'ok': False, 'why': 'no picture'})
@@ -4350,6 +4353,17 @@ def make_handler(app):
                 except ValueError:
                     vb = {}
                 return self._send(*app.voice.ask(vb))
+            if method == 'POST' and parts in (['screen', 'moves'], ['screen', 'moves', 'delete']):   # task 877: save or remove a movement
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    mb = json.loads(self.rfile.read(n) or b'{}') if n <= 16384 else None
+                except ValueError:
+                    mb = None
+                if not isinstance(mb, dict):
+                    return self._send(400, {'ok': False, 'why': 'a JSON object of at most 16 KB is needed'})
+                if len(parts) == 3:
+                    return self._send(*screen_moves.delete(app, mb.get('name')))
+                return self._send(*screen_moves.save(app, mb))
             if method == 'GET' and parts == ['status']:
                 return self._send(200, app.status())
             if method == 'GET' and parts == ['hearth', 'preview']:
