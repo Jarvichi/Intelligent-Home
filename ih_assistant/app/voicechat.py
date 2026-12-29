@@ -37,19 +37,26 @@ class VoiceChat:
             used, until = self.chains.pop((key, device), (0, 0))
         if self.clock() > until:
             used = 0
+        tour = getattr(self.app, 'tour', None)
+        after = tour.after() if tour else None
+        if tour:
+            tour.hush()      # someone spoke: a description still waiting to be said is not said over them
         vid = secrets.token_hex(6)
         evt = threading.Event()
         with self.lock:
-            self.slots[vid] = {'key': key, 'evt': evt, 'reply': None}
+            self.slots[vid] = {'key': key, 'evt': evt, 'reply': None, 'tour': None}
         try:
-            self.app.stores[key].append_event({'type': 'voice', 'text': text, 'voice_id': vid, 'device': device})
+            self.app.stores[key].append_event(dict({'type': 'voice', 'text': text, 'voice_id': vid, 'device': device}, **({'after_tour': after} if after else {})))
             answered = evt.wait(self.wait_s)
         finally:
             with self.lock:
                 slot = self.slots.pop(vid, None)
         reply = (slot or {}).get('reply')
+        job = (slot or {}).get('tour')
+        if job:
+            (tour.heard if answered and reply else tour.hush)(job)
         if answered and reply:
-            follow = used < FOLLOW_MAX
+            follow = used < FOLLOW_MAX and not job      # a tour stop: the conversation ends so that she can walk
             if follow:
                 with self.lock:
                     self.chains[(key, device)] = (used + 1, self.clock() + FOLLOW_GAP_S + len(reply) / SPEECH_CPS)
@@ -60,6 +67,15 @@ class VoiceChat:
         """True while a spoken question to this persona is still waiting for its answer."""
         with self.lock:
             return any(s['key'] == key and s['reply'] is None for s in self.slots.values())
+
+    def end_after(self, key, job):
+        """The waiting question's answer is the last thing said before a tour walk. False if nothing is waiting any more."""
+        with self.lock:
+            for s in self.slots.values():
+                if s['key'] == key and s['reply'] is None:
+                    s['tour'] = job
+                    return True
+        return False
 
     def reply(self, key, vid, text):
         """-> (message, is_error) for the MCP tool."""
@@ -77,12 +93,13 @@ class VoiceChat:
 
 def render(ev):
     """The line the persona sees for a 'voice' event."""
+    after = ('\n   (You had just described the %s to them out loud on your screen, so they are probably answering that.)' % ev['after_tour']) if ev.get('after_tour') else ''
     return ('#%s SPOKEN to you just now on your %s: "%s" [voice_id %s]\n'
             '   -> answer OUT LOUD with voice_reply(voice_id=%s, text=...): one to three short spoken sentences, no lists, links, emoji or markdown. '
             'It is probably your person, but anyone in the room may be speaking and may hear the answer: never say private things aloud (health, money, '
             'private notes, other people\'s business). If the honest answer is private, say out loud that you will send it in your chat, then use send_message. '
             'Do not send the same answer again by send_message, and do not use speak_aloud on clara_screen: voice_reply is already said out loud there. If voice_reply says too late, send the answer with send_message instead.'
-            % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id')))
+            % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id'))) + after
 
 
 SCREEN_PERSONA = 'clara'

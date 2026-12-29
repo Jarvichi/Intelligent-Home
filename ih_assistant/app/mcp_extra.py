@@ -9,6 +9,7 @@ import character
 import decor as decormod
 import garden as gardenmod
 import screen_moves
+import voicechat
 
 S = {'type': 'string'}
 COMBO_PROPS = {**{k: S for k in character.SINGLE + character.FEATURES}, 'accessories': {'type': 'array', 'items': S}}   # task 861
@@ -78,8 +79,8 @@ EXTRA_TOOLS = [
      _obj({'game': S, 'which': {'type': 'string', 'enum': ['earned', 'recent']}}, ['game'])),
     ('voice_reply', 'Answer someone who just SPOKE to you on your screen: your answer is said out loud in your voice. voice_id = the id in the SPOKEN line. One to three short spoken sentences, nothing private.',
      _obj({'voice_id': S, 'text': S}, ['voice_id', 'text'])),
-    ('screen_face', 'Move your own face on your screen, or choose where you are. gesture = one movement (%s, or a saved movement such as %s); the_look = your stern look with one eyebrow raised, held a few seconds and then released; make_tea = you make yourself a cup of tea (kettle, pour, sip), only when someone asks, never on your own (if you want to be in the kitchen for it, give place kitchen too or first); mood = an expression that STAYS until you change it (auto = back to normal behaviour); place = the room behind you, any one at any time of day, yours until you change it (auto = the screen picks by the time of day). The windows always show the real weather and time of day. Give one or more. Silent, and it does not wake a dark screen.' % (', '.join(FACE_GESTURES), ', '.join(screen_moves.BUILTIN + tuple(m['name'] for m in screen_moves.SHIPPED))),
-     _obj({'gesture': {'type': 'string'}, 'mood': {'type': 'string', 'enum': list(FACE_MOODS)}, 'place': {'type': 'string', 'enum': list(FACE_PLACES)}})),
+    ('screen_face', 'Move your own face on your screen, or choose where you are. gesture = one movement (%s, or a saved movement such as %s); the_look = your stern look with one eyebrow raised, held a few seconds and then released; make_tea = you make yourself a cup of tea (kettle, pour, sip), only when someone asks, never on your own (if you want to be in the kitchen for it, give place kitchen too or first); mood = an expression that STAYS until you change it (auto = back to normal behaviour); place = the room behind you, any one at any time of day, yours until you change it (auto = the screen picks by the time of day). The windows always show the real weather and time of day. Give one or more. Silent, and it does not wake a dark screen. then_say (with place, only while you answer something SPOKEN on your screen) is for showing someone round: put the room description there, call this BEFORE voice_reply, and follow what the result tells you; you are then seen walking to the room and say the description once you have arrived.' % (', '.join(FACE_GESTURES), ', '.join(screen_moves.BUILTIN + tuple(m['name'] for m in screen_moves.SHIPPED))),
+     _obj({'gesture': {'type': 'string'}, 'mood': {'type': 'string', 'enum': list(FACE_MOODS)}, 'place': {'type': 'string', 'enum': list(FACE_PLACES)}, 'then_say': S})),
     ('screen_garden', 'Your own garden on your screen, which you look after: four planting spots (1 and 2 on the left of you, 3 and 4 on the right). action look (the default with nothing given) = what is growing, what it needs and whether you have plant food. plant (spot, plant = %s; none clears the spot) replaces what was there. water, weed and shoo (Gerald off a shoot): one spot, or all of them without a spot. feed (spot) = your bag of quick grow plant food, one a week from Monday and it does not carry over: that plant is fully grown at once; use it when and on what you like. Sunflowers are quick (about 12 days to flower), strawberry, lavender and daffodil take about 21, tulip and pumpkin about 34. A plant droops after 2 days without water and stops growing, and dies after 5 (rain waters the garden; days with your screen off do not count). Weeds slow growth. Nothing lasts for ever: a grown plant stays in flower about 2 weeks (sunflower 1 week, pumpkin 3), then looks faded (fading) for 3 days, then dies of old age even if watered, so you can plant something new. harvest (spot) = pick a grown plant (in flower or fading), which empties the spot: a pumpkin or strawberries go to your kitchen shelf, lavender hangs up to dry, sunflowers, tulips and daffodils go into a vase on your window sill. make (thing = soup or lantern, from a pumpkin; jam, from strawberries). eat (thing = soup, jam or strawberries). Everything keeps only so long (soup and strawberries 3 days, daffodils 5, tulips 6, sunflowers and a lantern 7, a whole pumpkin 14, jam 28, dried lavender 30), then spoils, wilts or rots and is thrown out 2 days later. look also says what you have. It is all your choice. You are seen watering and weeding when your place is the garden; picking, cooking, carving and eating you are seen doing on a lit screen. Silent, and it does not wake a dark screen.' % ', '.join(GARDEN_PLANTS),
      _obj({'action': {'type': 'string', 'enum': list(GARDEN_ACTIONS)}, 'spot': {'type': 'integer', 'enum': [1, 2, 3, 4]}, 'plant': {'type': 'string', 'enum': list(GARDEN_PLANTS) + ['none']}, 'thing': {'type': 'string', 'enum': list(PANTRY_THINGS)}})),
     ('screen_decorate', 'Decorate your own rooms on your screen for the season, and take it all down after. It is your choice what goes up and when. action look (the default) = the season, what is up and what is not. up (item) = put a thing up, only in its season; down (item) = take it down. item = one thing or all. christmas (1 December to 6 January): tree, lights, stockings. valentine (7 to 14 February): roses, hearts, wreath. easter (two weeks before to one week after): basket, bunting, eggs. summer (June to August): flowers, flags, kite. halloween (15 October to 1 November): pumpkins, cobwebs, bats. Each room shows only what suits it (at Christmas the tree only in the snug and library, a small wreath or candle in some rooms, nothing in places like the bathroom or cellar), so not every thing is seen everywhere. On a lit screen you are seen fetching your box and putting each one up. Until you decorate, the screen shows its own small picture for the season (at Christmas just a string of lights); from then on only your things. Silent, and it does not wake a dark screen.',
@@ -306,18 +307,47 @@ class ExtraTools:
             return 'nothing done: mood must be one of: %s' % ', '.join(FACE_MOODS), True
         if place is not None and place not in FACE_PLACES:
             return 'nothing done: place must be one of: %s' % ', '.join(FACE_PLACES), True
+        then_say = a.get('then_say')
+        if then_say is not None:
+            then_say = re.sub(r'\s+', ' ', str(then_say)).strip()
+            if place is None or not then_say:
+                return 'nothing done: then_say needs a place and some words', True
+            if len(then_say) > voicechat.TEXT_MAX:
+                return 'nothing done: then_say is too long (max %d characters)' % voicechat.TEXT_MAX, True
         ha = getattr(self.app, 'ha', None)
         if ha is None:
             return 'your screen is not reachable', True
         if not self.app.is_live(key):
             return 'dry (screen not changed)', False
-        if place is not None:
+        tour, voice, walk, why = getattr(self.app, 'tour', None), getattr(self.app, 'voice', None), False, ''
+        if then_say:
+            if not (tour and voice and voice.waiting(key)):
+                why = 'nobody is waiting for a spoken answer on your screen'
+            else:
+                why = tour.why_not(place, FACE_PLACE_ENTITY)
+                walk = not why
+        def move():
             ha.call_service('select', 'select_option', {'entity_id': FACE_PLACE_ENTITY, 'option': place})
+        if place is not None:
+            if tour:
+                tour.replace()
+            if walk:
+                job = tour.start(place, then_say, move)      # the room changes once the screen is quiet, so she is seen walking
+                if not voice.end_after(key, job):
+                    tour.hush(job)
+            else:
+                move()
         if mood is not None:                                  # mood first, so the gesture plays with it
             ha.call_service('select', 'select_option', {'entity_id': FACE_MOOD_ENTITY, 'option': mood})
         if gesture is not None:
             ha.call_service('esphome', FACE_GESTURE_SERVICE, {'name': gesture})
-        return 'sent to your screen: %s' % ', '.join(x for x in (place and 'place ' + place, mood and 'mood ' + mood, gesture) if x), False
+        done = 'sent to your screen: %s' % ', '.join(x for x in (place and 'place ' + place, mood and 'mood ' + mood, gesture) if x)
+        if walk:
+            done += ('. You will walk there after this conversation and then say then_say yourself. Now call voice_reply with ONLY a short line '
+                     'such as "Let me take you to the %s": no description and no question. Say nothing else about the room.' % place)
+        elif why:
+            done += '. then_say is NOT used (%s): say the description yourself as usual.' % why
+        return done, False
 
     # ---- her own decorations on the screen (task #907, Clara only). The screen keeps them and knows the seasons. ----
     def t_screen_decorate(self, key, a):
