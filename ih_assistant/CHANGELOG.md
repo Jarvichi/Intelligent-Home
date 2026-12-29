@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.103.0] - 2026-12-29
+- Five more places on her screen (task #910): `screen_face` place takes `bathroom`, `cellar`, `dressing room`, `pond` and `hallway`. The pond counts as outdoors for rain and cold, and Gerald is always there beside her. `auto` never picks the cellar, or the pond in rain or snow. **Needs new screen firmware (task #910); safe to update before it** (choosing a new place does nothing until then). Tested with fakes only.
+
 ## [0.102.0] - 2026-12-29
 - Clara harvests her screen garden and uses what she grew (task #906). `screen_garden` takes `harvest` (a grown plant; the spot is free again), `make` (`soup` or a carved `lantern` from a pumpkin, `jam` from strawberries) and `eat` (soup, jam, strawberries); `look` also says what she has and how long it keeps. Flowers go into a vase, lavender hangs to dry, food stays on her kitchen shelf, the lantern stands on a new `porch` place. Everything spoils, wilts or rots and then goes. The porch counts as outdoors for rain and cold. **Needs new screen firmware (task #906); safe to update before it** (the new actions then say the screen cannot do that yet, and choosing the porch does nothing). Tested with fakes only.
 

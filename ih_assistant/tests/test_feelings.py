@@ -113,7 +113,7 @@ class InTheAddOn(Base):
         self.assertEqual(self.app.feelings_set({'cold_days': 9})[0], 400)
 
     def test_an_unknown_room_or_no_weather(self):
-        self.assertIsNone(self.app.feelings_look('cellar', False))
+        self.assertIsNone(self.app.feelings_look('dungeon', False))
         self.weather = None
         self.assertEqual(self.look('garden', 3), {'cold': 0, 'wet': False, 'wear': ''})
 
