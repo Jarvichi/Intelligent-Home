@@ -47,7 +47,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.96.0'
+VERSION = '0.97.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -4317,7 +4317,7 @@ def make_handler(app):
                     msg = None
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
-            outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in ('body.png', 'head.png', 'back.png'))
+            outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in [n + '.png' for n in outfit.LAYERS])
             if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):

@@ -1,5 +1,5 @@
 """Task 879: the screen's outfit layers, the daily outfit, the picture that follows it and the shopping trip. Placeholder shapes, faked renderer and Discord."""
-import datetime, json, os, sys, tempfile, threading, unittest, urllib.error, urllib.request, zoneinfo
+import datetime, io, json, os, sys, tempfile, threading, unittest, urllib.error, urllib.request, zoneinfo
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
@@ -109,6 +109,32 @@ class Screen(Base):
         self.assertNotEqual(info['version'], first)
         self.assertEqual((info['hat'], info['back']), (True, True))
 
+    def test_hair_and_a_chosen_mouth_are_sent(self):
+        info = self.app.screen_outfit.info()
+        self.assertEqual((info['hair'], info['hair_back'], info['mouth']), (True, True, False))   # the mouth of a face stays the screen's
+        self.assertEqual(self.app.screen_outfit.png('hair'), PNG)
+        self.assertIn('#772', self.drawn[-1]['svg_string'])
+        self.assertIsNone(self.app.screen_outfit.png('mouth'))
+        self.app.character.wear('clara', {'mouth': 'round'})
+        chosen = self.app.screen_outfit.info()
+        self.assertEqual(chosen['mouth'], True)
+        self.assertNotEqual(chosen['version'], info['version'])
+        self.assertEqual(self.app.screen_outfit.png('mouth'), PNG)
+        self.assertIn('#552', self.drawn[-1]['svg_string'])
+
+    def test_lip_colour_ignores_teeth(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest('no PIL')
+        img = Image.new('RGBA', (20, 10), (0, 0, 0, 0))
+        img.paste((142, 30, 90, 255), (0, 0, 10, 5))
+        img.paste((255, 255, 255, 255), (0, 5, 20, 10))
+        buf = io.BytesIO()
+        img.save(buf, 'PNG')
+        self.assertEqual(outfit.lip_colour(buf.getvalue()), '#8e1e5a')
+        self.assertEqual(outfit.lip_colour(b'not a picture'), '')
+
     def test_no_art_no_outfit(self):
         a = self.make()
         a.character.save('clara', C.empty())
@@ -127,7 +153,7 @@ class Screen(Base):
             except urllib.error.HTTPError as e:
                 return e.code, b''
         code, body = get('/screen/outfit')
-        self.assertEqual((code, sorted(json.loads(body))), (200, ['back', 'hat', 'head', 'sleeve', 'version']))
+        self.assertEqual((code, sorted(json.loads(body))), (200, ['back', 'hair', 'hair_back', 'hat', 'head', 'lips', 'mouth', 'sleeve', 'version']))
         self.assertEqual(get('/screen/outfit/body.png'), (200, PNG))
         self.assertEqual(get('/screen/outfit/back.png')[0], 404)
         self.assertEqual(get('/screen/outfit', 'no')[0], 401)

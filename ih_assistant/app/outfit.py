@@ -13,7 +13,7 @@ SIDE = 300                                  # the character's square on the scre
 SCALE = 0.575                               # art units -> screen px (the screen's build script uses the same numbers)
 VIEW = (260 - SIDE / 2 / SCALE, -22.0, SIDE / SCALE, SIDE / SCALE)
 SLEEVE_AT = ((75, 283), (225, 283))         # where her arms start, screen px: the outfit's colour there is the sleeve colour
-LAYERS = ('body', 'head', 'back')
+LAYERS = ('body', 'head', 'back', 'hair', 'hair_back', 'mouth')   # the last three stand in for the screen's built-in hair and mouth
 DAILY_AT = '06:00'
 DATE_HATS = ('santa hat', 'witch hat')      # the screen puts these on by date itself
 NOT_DAILY = DATE_HATS + ('book', 'cup of tea', 'balloon', 'headphones', 'pyjamas')   # props, night wear, or it looks muted
@@ -99,14 +99,18 @@ def _wrap(content):
 
 
 def layers(doc, combo):
-    """-> ({'body','head','back': SVG elements ('' = nothing)}, torso only, wears a hat). The date hats are left to the screen."""
+    """-> ({a name in LAYERS: SVG elements ('' = nothing)}, torso only, wears a hat). The date hats are left to the screen.
+    `mouth` is filled only when a mouth was chosen by name: otherwise the screen keeps its own resting face."""
     slots = doc['slots']
     torso = slots['torso'].get(combo.get('torso'), {}).get('layers', {})
     names = [n for n in combo.get('accessories') or [] if n not in DATE_HATS]
     worn = [slots['accessory'][n] for n in names]
     acc = lambda anchor, layer: ''.join(a['layers'].get(layer, '') for a in worn if a['anchor'] == anchor)
     cloth = torso.get('under', '') + slots['neck'].get(combo.get('neck'), {}).get('layers', {}).get('main', '') + torso.get('main', '') + torso.get('front', '')
-    out = {'body': acc('body', 'back') + cloth + acc('body', 'main'), 'head': acc('head', 'main'), 'back': acc('head', 'back')}
+    hair = slots['hair'].get(combo.get('hair'), {}).get('layers', {})
+    out = {'body': acc('body', 'back') + cloth + acc('body', 'main'), 'head': acc('head', 'main'), 'back': acc('head', 'back'),
+           'hair': hair.get('front', ''), 'hair_back': hair.get('back', ''),
+           'mouth': slots['mouth'].get(combo.get('mouth'), {}).get('layers', {}).get('main', '')}
     hat = any(slots['accessory'][n]['anchor'] == 'head' and is_hat(n) for n in names)
     return out, torso.get('under', '') + torso.get('main', '') + torso.get('front', ''), hat
 
@@ -125,11 +129,22 @@ def sleeve_colour(png):
     return ''
 
 
+def lip_colour(png):
+    """-> '#rrggbb' most of the mouth has (teeth do not count), or ''."""
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png)).convert('RGBA')
+        seen = [(n, c) for n, c in img.getcolors(img.width * img.height) if c[3] >= 250 and min(c[:3]) < 200]
+        return '#%02x%02x%02x' % max(seen)[1][:3] if seen else ''
+    except Exception:
+        return ''
+
+
 class Screen:
     """The read-only answers for the screen, for Clara only. None = there is no character art (the screen keeps its own jumper)."""
 
     def __init__(self, character):
-        self.character, self.sleeves = character, {}
+        self.character, self.colours = character, {}
 
     def _now(self):
         doc = self.character.load(KEY)
@@ -144,10 +159,11 @@ class Screen:
                 return None
             parts, torso, hat = got
             version = hashlib.sha1(json.dumps([parts, hat], sort_keys=True).encode()).hexdigest()[:12]
-            if version not in self.sleeves:
-                colour = sleeve_colour(charmod.render(_wrap(torso), None, self.character.renderer, SIDE)) if torso else ''
-                self.sleeves = {version: colour}
-            return {'version': version, 'sleeve': self.sleeves[version], 'hat': hat, 'head': bool(parts['head']), 'back': bool(parts['back'])}
+            if version not in self.colours:
+                draw = lambda svg: charmod.render(_wrap(svg), None, self.character.renderer, SIDE)
+                self.colours = {version: (sleeve_colour(draw(torso)) if torso else '', lip_colour(draw(parts['mouth'])) if parts['mouth'] else '')}
+            sleeve, lips = self.colours[version]
+            return dict({n: bool(parts[n]) for n in LAYERS if n != 'body'}, version=version, sleeve=sleeve, lips=lips, hat=hat)
         except charmod.CharacterError:
             return None
 
