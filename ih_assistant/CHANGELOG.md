@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.106.0] - 2026-12-29
+- The `screen_decorate` description no longer says her decorations show in all rooms: with the new screen firmware (task #907) each place shows only what suits it. Text only. Safe to update before or after the screen install.
+
 ## [0.105.0] - 2026-12-29
 - Clara decorates her own rooms for the season (task #907): the new Clara-only tool `screen_decorate` puts up and takes down three things each for Christmas, Valentine's, Easter, summer and Halloween; on a lit screen she is seen doing it. From 10:00 she gets one silent nudge a day, only when a season is on that she has not decorated for, or things are still up after one; nothing is sent to anyone. **Needs new screen firmware (task #907); safe to update before it** (the tool then says the screen needs its update, and there is no nudge). Tested with fakes only.
 

@@ -325,9 +325,9 @@ Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake,
 
 From 0.90.0 `screen_face` also takes `place` (auto or one of ten rooms) and calls `select.select_option` on `select.clara_screen_clara_place`; needs the screen firmware from task #880. A place stays until changed.
 
-### Screen decorations (0.105.0)
+### Screen decorations (0.105.0, per room 0.106.0)
 
-Clara gets `screen_decorate`. `look` reads `sensor.clara_screen_clara_decorations` (`none`, or `season;up;not up;status;last day`); `up` and `down` with an `item` (one thing or `all`) call `esphome.clara_screen_decorate`. The screen keeps them over restarts, knows the seasons, and shows its own automatic season picture only until she has decorated. Between 10:00 and 19:00, once a day and only when the status is `new` or `over`, she gets a `reminder_due` event with source `decor` and sends nothing. Dry mode changes nothing. Needs the screen firmware from task #907. Rollback: the previous add-on version.
+Clara gets `screen_decorate`. `look` reads `sensor.clara_screen_clara_decorations` (`none`, or `season;up;not up;status;last day`); `up` and `down` with an `item` (one thing or `all`) call `esphome.clara_screen_decorate`. The screen keeps them over restarts, knows the seasons, and shows its own automatic season picture only until she has decorated. Each place shows only what suits it (a table in the screen firmware). Between 10:00 and 19:00, once a day and only when the status is `new` or `over`, she gets a `reminder_due` event with source `decor` and sends nothing. Dry mode changes nothing. Needs the screen firmware from task #907. Rollback: the previous add-on version.
 
 ### Screen garden (0.93.0)
 
