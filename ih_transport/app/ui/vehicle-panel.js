@@ -141,8 +141,9 @@
     return box;
   }
   // The 48 h battery graph (the old card's hcSpark): faint area, line (green where it rises), dashed charge-limit line, 0 / 50 / 100 grid.
-  function spark(points,limit,hours){
-    const w=200,h=96,plotH=h-14,box=node('div',null,'vp-spark'),g=svg('svg',{viewBox:'0 0 '+w+' '+h,class:'vp-spark-svg',role:'img','aria-label':'Charge level over the last '+hours+' hours'});
+  function spark(points,limit,hours,wide){
+    // wide = the graph has the whole card: a wider viewBox keeps the text the same size and the graph from growing too tall
+    const w=wide?400:200,h=wide?130:96,plotH=h-14,box=node('div',null,'vp-spark'),g=svg('svg',{viewBox:'0 0 '+w+' '+h,class:'vp-spark-svg',role:'img','aria-label':'Charge level over the last '+hours+' hours'});
     const now=Date.now(),span=hours*3600000,tMin=now-span,Y=(v)=>+(plotH-(Math.max(0,Math.min(100,v))/100)*plotH).toFixed(2);
     let pts=(points||[]).filter(p=>Array.isArray(p)&&p[0]>=tMin&&p[0]<=now&&Number.isFinite(p[1])).map(p=>({x:+(((p[0]-tMin)/span)*w).toFixed(2),v:p[1]}));
     if(pts.length)pts.push({x:w,v:pts[pts.length-1].v});
@@ -199,8 +200,8 @@
     const driven=Number.isFinite(Number(a.odometer))&&a.odometer!=null?Number(a.odometer):milesValue(m.odometer);if(!Number.isFinite(driven))return null;
     const margin=allowed-driven,over=margin<0,pct=Math.max(0,Math.min(100,driven/Math.max(allowed,1)*100)),L=(n)=>Math.round(n).toLocaleString('en-GB');
     const box=node('div',null,'vp-allow'),head=node('div',null,'vp-ah');head.append(node('span',car.name+' lease mileage'),node('strong',L(Math.abs(margin))+' mi '+(over?'over':'under'),over?'vp-over':''));
-    const track=node('div',null,'vp-track'),bar=node('span',null,over?'vp-over':'');bar.setAttribute('style','width:'+pct.toFixed(1)+'%');track.setAttribute('role','img');track.setAttribute('aria-label',L(driven)+' miles driven against '+L(allowed)+' allowed by today');track.append(bar);
-    const an=node('div',null,'vp-an'),d1=node('span'),d2=node('span');d1.append(node('b',L(driven)),' mi driven');d2.append(node('b',L(allowed)),' allowed today');an.append(d1,d2);
+    const track=node('div',null,'vp-track'),bar=node('span',null,over?'vp-over':'');bar.setAttribute('style','width:'+pct.toFixed(1)+'%');track.setAttribute('role','img');track.setAttribute('aria-label',L(driven)+' miles driven against '+L(allowed)+' miles of lease allowance so far');track.append(bar);
+    const an=node('div',null,'vp-an'),d1=node('span'),d2=node('span');d1.append(node('b',L(driven)),' mi driven');d2.append('lease allowance so far: ',node('b',L(allowed)),' mi');an.append(d1,d2);
     box.append(head,track,an);
     const pence=Number(a.excess_pence);
     if(over&&Number.isFinite(pence)&&pence>0)box.append(node('div',L(-margin)+' mi over = £'+(Math.round(-margin*pence)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}),'vp-af vp-over'));
@@ -208,10 +209,37 @@
     if(foot)box.append(node('div',foot,'vp-af'));
     return box;
   }
+  // Monthly totals of the charge sessions, newest month first. The sensor sends only the latest 50 sessions: when the list is full, the oldest month may be incomplete and says so.
+  function monthlyTotals(rows){
+    const months=new Map();
+    for(const r of rows){
+      const key=String(r.t||r.date||'').slice(0,7);if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key))continue;
+      const sum=months.get(key)||{key,n:0,kwh:null,cost:null};months.set(key,sum);sum.n++;
+      const add=(field,raw)=>{const v=typeof raw==='number'?raw:raw==null||raw===''?NaN:Number(String(raw).replace(/[£,\s]/g,''));if(Number.isFinite(v))sum[field]=(sum[field]||0)+v;};
+      add('kwh',r.kwh);add('cost',r.cost!=null&&r.cost!==''?r.cost:r.cost_gbp);
+    }
+    return [...months.values()].sort((a,b)=>a.key<b.key?1:-1);
+  }
+  function monthTable(rows){
+    const months=monthlyTotals(rows);if(!months.length)return null;
+    const box=node('div',null,'vp-months'),table=node('table',null,'vp-table'),head=node('tr'),thead=node('thead'),body=node('tbody');
+    head.append(node('th','Month'),node('th','Sessions','vp-num'),node('th','kWh','vp-num'),node('th','Cost','vp-num'));thead.append(head);
+    const now=new Date(),current=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'),full=rows.length>=50;
+    months.forEach((m,i)=>{
+      const name=new Date(Number(m.key.slice(0,4)),Number(m.key.slice(5))-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+      const note=full&&i===months.length-1?' (part)':m.key===current?' (so far)':'';
+      const tr=node('tr');tr.append(node('td',name+note),node('td',m.n,'vp-num'),node('td',m.kwh==null?'—':fmt(Math.round(m.kwh*10)/10),'vp-num'),node('td',m.cost==null?'—':'£'+m.cost.toFixed(2),'vp-num'));body.append(tr);
+    });
+    table.append(thead,body);box.append(table);
+    if(full)box.append(node('p','Only the latest 50 sessions are sent, so the oldest month may be incomplete.','muted vp-af'));
+    return box;
+  }
   // Charging / fuel history as a table: filter box, sortable date column, tap a row for the rest.
   function historyTable(rows,electric){
     const section=node('section',null,'vehicle-section'),filter=node('input',null,'vp-filter');filter.type='search';filter.placeholder=electric?'Filter charges…':'Filter fill-ups…';filter.setAttribute('aria-label',filter.placeholder);
-    section.append(node('h4',electric?'Charging history':'Fuel history'),filter);
+    section.append(node('h4',electric?'Charging history':'Fuel history'));
+    const totals=electric?monthTable(rows):null;if(totals)section.append(totals);
+    section.append(filter);
     const table=node('table',null,'vp-table'),head=node('tr'),body=node('tbody');let desc=true;
     const dateOf=(r)=>String(r.t||r.date||''),amount=(r)=>r.kwh!=null?fmt(Number(r.kwh)):r.litres!=null?fmt(Number(r.litres)):'',cost=(r)=>r.cost||(r.cost_gbp!=null?'£'+Number(r.cost_gbp).toFixed(2):'');
     const dateHead=node('th','Date ▼');dateHead.setAttribute('role','button');dateHead.tabIndex=0;
@@ -287,10 +315,10 @@
       if(m.charge_limit)info.append(pair('limit',value(m.charge_limit)));
     }
     const v=twelveVolt(m.voltage_12v);if(v)info.append(pair('12V battery',v));
-    if(electric&&showGauge&&level.unit==='%'){loadHistory(car);const rec=histories[car.id]||{};info.append(spark(rec.points,rec.limit==null?num(m.charge_limit):rec.limit,Math.max(1,Math.min(rec.hours||48,rec.points&&rec.points.length?Math.ceil((Date.now()-rec.points[0][0])/3600000):48))));}
+    const hasTyres=['fl','fr','rl','rr'].some(k=>m['tyre_'+k]);
+    if(electric&&showGauge&&level.unit==='%'){loadHistory(car);const rec=histories[car.id]||{};info.append(spark(rec.points,rec.limit==null?num(m.charge_limit):rec.limit,Math.max(1,Math.min(rec.hours||48,rec.points&&rec.points.length?Math.ceil((Date.now()-rec.points[0][0])/3600000):48)),!hasTyres));}
     if(!electric)fuelInfo(info,fu);
-    const hasTyres=['fl','fr','rl','rr'].some(k=>m['tyre_'+k])||m.top_image?.picture;
-    if(info.children.length||hasTyres){const section=node('section',null,'vehicle-section vp-infosec');section.append(node('div','information','vp-div'));const row=node('div',null,'vp-inforow');if(info.children.length)row.append(info);if(hasTyres)row.append(tyres(m));section.append(row);card.append(section);}
+        if(info.children.length||hasTyres){const section=node('section',null,'vehicle-section vp-infosec');section.append(node('div','information','vp-div'));const row=node('div',null,'vp-inforow'+(hasTyres?'':' vp-single'));if(info.children.length)row.append(info);if(hasTyres)row.append(tyres(m));section.append(row);card.append(section);}
     const rows=Array.isArray(m.history?.rows)?m.history.rows:[], latest=(fu&&fu.last)||m.history?.last||rows[0];
     if(latest)card.append(sessionLine(latest,electric));
     const allow=allowance(car,m);if(allow)card.append(allow);

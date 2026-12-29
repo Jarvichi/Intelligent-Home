@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.20.0] - 2026-12-29
+- Car page: a car with no tyre pressure sensors now shows the battery graph across the full width (a top-down car picture alone no longer shows an empty tyre drawing).
+- Car page: the lease bar now says "lease allowance so far: N mi" instead of "N allowed today", next to the existing miles over or under.
+- Car page: the charging history starts with monthly totals (month, sessions, kWh, cost). It uses the sessions the history sensor sends (the latest 50), and marks the oldest month when it may be incomplete.
+
 ## [0.19.0] - 2026-12-29
 - **Check after updating:** the default ids of the four bus entities are now `sensor.college_bus_ih`, `sensor.college_bus_home_ih`, `sensor.college_bus_promise_ih` and `sensor.college_bus_schedule_ih`. If your bus job publishes under other ids and these fields are blank, enter your ids under Settings > Bus route settings, or the College bus view shows no status.
 - No personal names in the add-on's comments, docs, changelog or tests.
