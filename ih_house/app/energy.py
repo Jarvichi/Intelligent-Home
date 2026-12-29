@@ -56,7 +56,7 @@ def prices(by_id, now):
                 continue
             a, b, p = _ts(r.get('start')), _ts(r.get('end')), _num(r.get('value_inc_vat'))
             if a is not None and b is not None and p is not None and b > t0 and a < t0 + GRAPH_S:
-                seen[a] = {'start': a, 'end': b, 'price': round(p, 4)}
+                seen[a] = {'start': a, 'end': b, 'price': round(p, 6)}
     slots = [seen[k] for k in sorted(seen)]
     cheap = None
     if slots:
@@ -126,16 +126,19 @@ def graph(rows, now, mode):
     return [[t0 + k * BUCKET_S, round(sum(v) / len(v) if mode == 'mean' else v[-1], 3)] for k, v in sorted(buckets.items())]
 
 
-GRAPHS = [('demand', 'Electricity demand, last 24 hours', 'W', 'mean'), ('gas', 'Gas used today, last 24 hours', 'kWh', 'last')]
+GRAPHS = [('demand', 'Electricity demand, last 24 hours', 'W', 'mean'), ('gas', 'Gas daily total, last 24 hours (starts again at midnight)', 'kWh', 'last')]
 
 
 def extras(by_id, history, now=None):
-    """The new parts of the energy payload. history = {graph key: HA history rows}."""
+    """The new parts of the energy payload. history = {graph key: HA history rows}.
+    `latest` is the sensor state now: the last bucket is an average or a cached read, so it can be behind."""
     now = now or datetime.now(timezone.utc)
     history = history or {}
-    graphs = []
+    graphs, entities = [], graph_entities(by_id)
     for key, title, unit, mode in GRAPHS:
         points = graph(history.get(key), now, mode)
         if points:
-            graphs.append({'key': key, 'title': title, 'unit': unit, 'points': points, 'from': (now - timedelta(seconds=GRAPH_S)).timestamp(), 'to': now.timestamp()})
+            latest = _num((by_id.get(entities.get(key)) or {}).get('state'))
+            graphs.append({'key': key, 'title': title, 'unit': unit, 'points': points, 'latest': None if latest is None else round(latest, 3),
+                           'from': (now - timedelta(seconds=GRAPH_S)).timestamp(), 'to': now.timestamp()})
     return {'prices': prices(by_id, now), 'sessions': sessions(by_id, now), 'graphs': graphs}

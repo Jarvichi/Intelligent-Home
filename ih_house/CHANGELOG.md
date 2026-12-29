@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.21.2] - 2026-12-29
+- Energy tab: the price chart and list no longer round a price twice (0.133488 showed 13.4p, now 13.3p).
+- Energy tab: the 24 hour graphs end with the sensor value now ("Latest", last point of the line, "Now" row in the list), so they match the figures above.
+- Energy tab: the gas graph title says that the daily total starts again at midnight.
+
 ## [0.21.1] - 2026-12-28
 - The page has the shared menu button (☰) at the top right, with "Check again" in it. No other change.
 

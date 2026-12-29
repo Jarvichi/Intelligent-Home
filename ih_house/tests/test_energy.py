@@ -36,6 +36,12 @@ class Prices(unittest.TestCase):
         self.assertEqual(energy.prices({}, NOW), {'slots': [], 'cheap': None})
 
 
+class Rounding(unittest.TestCase):
+    def test_price_is_not_rounded_before_display(self):
+        by = house.index_states([st('event.' + M + 'current_day_rates', rates=[rate('12:00', '12:30', 0.133488)])])
+        self.assertEqual('%.1f' % (energy.prices(by, NOW)['slots'][0]['price'] * 100), '13.3')
+
+
 class Sessions(unittest.TestCase):
     def test_next_and_now(self):
         by = house.index_states([
@@ -60,6 +66,12 @@ class Graphs(unittest.TestCase):
         self.assertEqual([p[1] for p in energy.graph(self.ROWS, NOW, 'last')], [300.0])
         d = house.energy_payload(house.index_states([st('sensor.' + M + 'current_demand', '5')]), {'demand': self.ROWS}, NOW)
         self.assertEqual([g['key'] for g in d['graphs']], ['demand'])
+
+    def test_latest_is_the_current_state(self):
+        by = house.index_states([st('sensor.' + M + 'current_demand', '695')])
+        self.assertEqual(energy.extras(by, {'demand': self.ROWS}, NOW)['graphs'][0]['latest'], 695.0)
+        by = house.index_states([st('sensor.' + M + 'current_demand', 'unavailable')])
+        self.assertIsNone(energy.extras(by, {'demand': self.ROWS}, NOW)['graphs'][0]['latest'])
 
     def test_history_read_is_cached_and_survives_failure(self):
         class Ha:

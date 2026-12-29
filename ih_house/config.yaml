@@ -1,5 +1,5 @@
 name: "Intelligent Home - House"
-version: "0.21.1"
+version: "0.21.2"
 slug: ih_house
 image: "ghcr.io/jarvichi/{arch}-ih_house"
 description: "PROTOTYPE. One page for the house: Status, Today, Bedtime, Heating, Where and Batteries. Reads Home Assistant states and the Where add-on. Any signed-in user can run a fixed list of household controls; spare battery stock, the floor plan and the overnight wash button are admin only."
