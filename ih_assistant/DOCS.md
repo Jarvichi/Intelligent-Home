@@ -325,9 +325,11 @@ Clara gets `screen_face` (`gesture`, `mood`, one or both). Gestures: nod, shake,
 
 From 0.90.0 `screen_face` also takes `place` (auto or one of ten rooms) and calls `select.select_option` on `select.clara_screen_clara_place`; needs the screen firmware from task #880. A place stays until changed.
 
-### Screen garden (0.93.0)
+### Looking after the garden (0.98.0)
 
-Clara gets `screen_garden`. With no arguments it reads `sensor.clara_screen_clara_garden` (what grows in each of the four spots). With `spot` (1-4) and `plant` (daffodil, tulip, sunflower, lavender, strawberry, pumpkin, or none to clear) it calls `esphome.clara_screen_garden_plant`. The screen keeps the plants over restarts and grows them by date: soil, shoot (day 3), leaves (day 8), bud (day 14), flower or fruit (day 21). Nothing needs doing to a plant. Other assistants do not have the tool. Dry mode changes nothing. Needs the screen firmware from task #886. Rollback: the previous add-on version.
+`screen_garden` also takes `action`: `water`, `weed`, `shoo` (with `spot` 1-4, or without for all) call `esphome.clara_screen_garden_care`; `feed` with a `spot` uses the weekly bag of plant food. Growth, water, weeds, Gerald and the bag are all kept by the screen, over restarts and updates. Days to flower: sunflower 12; daffodil, lavender and strawberry 21; tulip and pumpkin 34. From this version the screen's firmware decides growth by days it was running, not by date, and plants need care.
+
+Between 10:00 and 12:00, once a day and only when a plant droops, is dead, has weeds or is being nibbled, Clara gets a `reminder_due` event with source `garden`, which tells her to tend it and send nothing. Live only, never in quiet hours, no option. Rollback: the previous add-on version.
 
 ### Lights (0.81.0)
 

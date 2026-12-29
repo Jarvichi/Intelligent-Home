@@ -42,12 +42,13 @@ import journal as journalmod
 import jobs
 import chatmemory
 import inboxadd
+import garden as gardenmod
 import welcome as welcomemod
 import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.97.0'
+VERSION = '0.98.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -1057,7 +1058,7 @@ class Assistant(outfit.Wardrobe):
         import calendar
         for e in st.read_inbox(0, 500)[-30:]:   # a check-in or reminder handed to the persona in the last 2 h
             try:
-                if e.get('type') in ('checkin_due', 'reminder_due') and t - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < selfmod.QUIET_AFTER_CONTACT_S:
+                if e.get('source') != 'garden' and e.get('type') in ('checkin_due', 'reminder_due') and t - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < selfmod.QUIET_AFTER_CONTACT_S:
                     return 'recent check-in or reminder'
             except (ValueError, KeyError, TypeError):
                 continue
@@ -1488,6 +1489,31 @@ class Assistant(outfit.Wardrobe):
                                                    'facts': {'kind': 'stuck_job', 'numbers': ','.join(str(x['id']) for x in due)}}))
             self.log('persona %s: stuck job nudge queued (%d)' % (key, len(due)))
         return len(due)
+
+    # ---- her garden (task #899) ----
+    def tick_garden(self, key):
+        """Once a day from 10:00, only if her garden needs something: a silent reminder_due event (source 'garden') so she can tend it.
+        Clara only, live only, never in quiet hours; nothing is sent to anyone. -> True if an event was queued."""
+        if key != 'clara' or self.ha is None or not self.is_live(key):
+            return False
+        c, st, now = self.cfg[key], self.stores[key], self.now()
+        nm = now.hour * 60 + now.minute
+        if not gardenmod.NUDGE_AT <= nm <= gardenmod.NUDGE_LATEST or in_quiet(nm, c['quiet_start'], c['quiet_end']):
+            return False
+        day = now.strftime('%Y-%m-%d')
+        if st.state().get('garden_done') == day:
+            return False
+        text = self.ha.state(gardenmod.ENTITY)
+        if not gardenmod.beds(text):
+            return False   # the screen is off or starting: try again until noon
+        st.update_state(lambda s: s.__setitem__('garden_done', day))   # mark first: one look a day
+        todo = gardenmod.needs(text)
+        if not todo:
+            return False
+        st.append_event({'type': 'reminder_due', 'source': 'garden', 'facts': {'kind': 'garden'},
+                         'suggested_text': ('Your garden needs you: %s.' % '; '.join(todo))[:900]})
+        self.log('persona %s: garden nudge queued (%d)' % (key, len(todo)))
+        return True
 
     # ---- scheduled work ----
     def tick_poll(self, key):
@@ -2487,7 +2513,7 @@ class Assistant(outfit.Wardrobe):
             return True
         last = None
         for ev in self.stores[key].read_inbox(0, 500):
-            if ev.get('type') in ('message', 'reminder_due'):
+            if ev.get('type') in ('message', 'reminder_due') and ev.get('source') != 'garden':   # the garden chore sends nothing
                 last = ev.get('type')
         return last == 'reminder_due'
 
@@ -2797,6 +2823,10 @@ class Assistant(outfit.Wardrobe):
             self.tick_jobs(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: stuck jobs' % key, e)
+        try:
+            self.tick_garden(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: garden' % key, e)
         try:
             self.tick_self(key)
         except Exception as e:

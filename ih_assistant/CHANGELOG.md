@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.98.0] - 2026-12-29
+- Clara looks after her screen garden (task #899). `screen_garden` takes `action`: `water`, `weed` and `shoo` (one spot or all), and `feed`: one bag of quick grow plant food a week that makes one plant fully grown (never wasted on an empty, dead or grown spot). Plants droop after 2 days dry, die after 5, weeds slow them, Gerald nibbles shoots, and each plant has its own speed. From 10:00 she gets one silent nudge a day, only when something needs doing; nothing is sent to anyone. `screen_gerald` can say he is nibbling a shoot. **Needs new screen firmware (task #899) for the new actions; safe to update first:** with older firmware there is no nudge and the new actions say the screen needs its update. Tested with fakes only.
+
 ## [0.97.0] - 2026-12-29
 - Clara's saved hair and mouth now reach her screen: before, it only got the clothes and accessories and drew its own hair and mouth, so a new hairstyle or lipstick never showed. `GET /screen/outfit` also answers `hair`, `hair_back`, `mouth` and `lips` (the lip colour, for her talking mouth shapes), with `hair.png`, `hair_back.png` and `mouth.png`. **Needs new screen firmware to show; safe to update first**, as older firmware ignores the new fields. Tested with fakes only.
 

@@ -6,6 +6,7 @@ Mixed into mcp_toolbox.Toolbox; the tool declarations are EXTRA_TOOLS."""
 import datetime, json, os, re, urllib.error, urllib.parse, urllib.request
 import avatar_art
 import character
+import garden as gardenmod
 import screen_moves
 
 S = {'type': 'string'}
@@ -29,7 +30,9 @@ FACE_PLACES = ('auto', 'snug', 'window', 'soft lights', 'kitchen', 'garden', 'li
 FACE_PLACE_ENTITY = 'select.clara_screen_clara_place'     # task #880
 GARDEN_PLANTS = ('daffodil', 'tulip', 'sunflower', 'lavender', 'strawberry', 'pumpkin')   # task #886
 GARDEN_SERVICE = 'clara_screen_garden_plant'              # esphome action
-GARDEN_ENTITY = 'sensor.clara_screen_clara_garden'        # what the screen says is growing
+GARDEN_CARE_SERVICE = 'clara_screen_garden_care'          # task #899, esphome action
+GARDEN_ENTITY = gardenmod.ENTITY                          # what the screen says is growing
+GARDEN_ACTIONS = ('look', 'plant', 'water', 'weed', 'shoo', 'feed')
 GERALD_SERVICE = 'clara_screen_gerald'                    # task #901, esphome action
 GERALD_ENTITY = 'sensor.clara_screen_clara_gerald'        # "status|room", as the screen says it
 GERALD_ACTIONS = ('where', 'pick_up', 'put_down', 'find')
@@ -73,8 +76,8 @@ EXTRA_TOOLS = [
      _obj({'voice_id': S, 'text': S}, ['voice_id', 'text'])),
     ('screen_face', 'Move your own face on your screen, or choose where you are. gesture = one movement (%s, or a saved movement such as %s); the_look = your stern look with one eyebrow raised, held a few seconds and then released; make_tea = you make yourself a cup of tea (kettle, pour, sip), only when someone asks, never on your own (if you want to be in the kitchen for it, give place kitchen too or first); mood = an expression that STAYS until you change it (auto = back to normal behaviour); place = the room behind you, any one at any time of day, yours until you change it (auto = the screen picks by the time of day). The windows always show the real weather and time of day. Give one or more. Silent, and it does not wake a dark screen.' % (', '.join(FACE_GESTURES), ', '.join(screen_moves.BUILTIN + tuple(m['name'] for m in screen_moves.SHIPPED))),
      _obj({'gesture': {'type': 'string'}, 'mood': {'type': 'string', 'enum': list(FACE_MOODS)}, 'place': {'type': 'string', 'enum': list(FACE_PLACES)}})),
-    ('screen_garden', 'Your own garden on your screen: four planting spots (1 and 2 on the left of you, 3 and 4 on the right). With nothing given it tells you what is growing. spot and plant = plant there (%s), replacing what was in that spot and starting it again; plant none = clear the spot. A plant shows as soil, then a shoot (day 3), leaves (day 8), a bud (day 14) and flower or fruit (day 21). It never needs water and never dies, and any plant can go in at any time of year. You see it when your place is the garden. Silent, and it does not wake a dark screen.' % ', '.join(GARDEN_PLANTS),
-     _obj({'spot': {'type': 'integer', 'enum': [1, 2, 3, 4]}, 'plant': {'type': 'string', 'enum': list(GARDEN_PLANTS) + ['none']}})),
+    ('screen_garden', 'Your own garden on your screen, which you look after: four planting spots (1 and 2 on the left of you, 3 and 4 on the right). action look (the default with nothing given) = what is growing, what it needs and whether you have plant food. plant (spot, plant = %s; none clears the spot) replaces what was there. water, weed and shoo (Gerald off a shoot): one spot, or all of them without a spot. feed (spot) = your bag of quick grow plant food, one a week from Monday and it does not carry over: that plant is fully grown at once; use it when and on what you like. Sunflowers are quick (about 12 days to flower), strawberry, lavender and daffodil take about 21, tulip and pumpkin about 34. A plant droops after 2 days without water and stops growing, and dies after 5 (rain waters the garden; days with your screen off do not count). Weeds slow growth. You are seen doing it when your place is the garden. Silent, and it does not wake a dark screen.' % ', '.join(GARDEN_PLANTS),
+     _obj({'action': {'type': 'string', 'enum': list(GARDEN_ACTIONS)}, 'spot': {'type': 'integer', 'enum': [1, 2, 3, 4]}, 'plant': {'type': 'string', 'enum': list(GARDEN_PLANTS) + ['none']}})),
     ('screen_gerald', 'Gerald, your slightly grumpy tortoise, who lives in your rooms on your screen and is only sometimes in the one you are in. action where (the default) = whether he is with you, on his way, or away, and in which room: check before you say anything about where he is. pick_up = you turn to him, pick him up, hold him for about 25 seconds and put him back (only when he is with you). put_down = put him back now. find = when he is away, go to the room he is in: you walk there once you have finished talking, and you stay until you choose another place. Silent, and it does not wake a dark screen.',
      _obj({'action': {'type': 'string', 'enum': list(GERALD_ACTIONS)}})),
     ('lights_list', 'The lights and light plugs you may switch for your person, each with its id and whether it is on. Look here first so you pick the right ones.', _obj({})),
@@ -310,32 +313,61 @@ class ExtraTools:
             ha.call_service('esphome', FACE_GESTURE_SERVICE, {'name': gesture})
         return 'sent to your screen: %s' % ', '.join(x for x in (place and 'place ' + place, mood and 'mood ' + mood, gesture) if x), False
 
-    # ---- her garden on the screen (task #886, Clara only). The screen keeps the plants. ----
+    # ---- her garden on the screen (tasks #886 and #899, Clara only). The screen keeps and grows it. ----
     def t_screen_garden(self, key, a):
         spot, plant = a.get('spot'), a.get('plant')
-        looking = spot is None and plant is None
-        if not looking:
-            if type(spot) is not int or not 1 <= spot <= 4:
-                return 'nothing done: spot must be 1, 2, 3 or 4', True
-            if plant not in GARDEN_PLANTS + ('none',):
-                return 'nothing done: plant must be one of: %s, none' % ', '.join(GARDEN_PLANTS), True
+        action = a.get('action') or ('look' if spot is None and plant is None else 'plant')
+        if action not in GARDEN_ACTIONS:
+            return 'nothing done: action must be one of: %s' % ', '.join(GARDEN_ACTIONS), True
+        if spot is not None and (type(spot) is not int or not 1 <= spot <= 4):
+            return 'nothing done: spot must be 1, 2, 3 or 4', True
+        if action in ('plant', 'feed') and spot is None:
+            return 'nothing done: spot must be 1, 2, 3 or 4', True
+        if action == 'plant' and plant not in GARDEN_PLANTS + ('none',):
+            return 'nothing done: plant must be one of: %s, none' % ', '.join(GARDEN_PLANTS), True
         ha = getattr(self.app, 'ha', None)
         if ha is None:
             return 'your screen is not reachable', True
-        if looking:
+        if action in ('look', 'feed'):
             growing = ha.state(GARDEN_ENTITY)
             if growing in (None, '', 'unknown', 'unavailable'):
                 return 'your garden cannot be read right now', True
-            return 'your garden: %s' % growing, False
+            if action == 'look':
+                return 'your garden: %s' % growing, False
+            why = self._cannot_feed(growing, spot)
+            if why:
+                return why, True
         if not self.app.is_live(key):
             return 'dry (garden not changed)', False
         try:
-            ha.call_service('esphome', GARDEN_SERVICE, {'spot': spot, 'plant': plant})
+            if action == 'plant':
+                ha.call_service('esphome', GARDEN_SERVICE, {'spot': spot, 'plant': plant})
+            else:
+                ha.call_service('esphome', GARDEN_CARE_SERVICE, {'what': action, 'spot': spot or 0})
         except Exception:
             return 'nothing done: your screen did not take it (it may be off the network or need its update)', True
-        if plant == 'none':
-            return 'sent to your screen: clear spot %d' % spot, False
-        return 'sent to your screen: %s in spot %d' % (plant, spot), False
+        where = 'spot %d' % spot if spot else 'all your spots'
+        if action == 'plant':
+            return 'sent to your screen: %s' % ('clear spot %d' % spot if plant == 'none' else '%s in spot %d' % (plant, spot)), False
+        if action == 'feed':
+            return 'sent to your screen: your bag of plant food on %s, it is fully grown now; the next bag comes on Monday' % where, False
+        return 'sent to your screen: %s %s' % ({'water': 'water', 'weed': 'weed', 'shoo': 'shoo Gerald from'}[action], where), False
+
+    def _cannot_feed(self, growing, spot):
+        """Why the bag would not be used (so she is told the truth and keeps it). None = go ahead."""
+        bag = gardenmod.food(growing)
+        if bag is None:
+            return 'nothing done: your screen cannot do plant food yet (it needs its update)'
+        if not bag:
+            return 'nothing done: you have used this week\'s bag of plant food; a new one comes on Monday'
+        plant, words = gardenmod.beds(growing).get(spot, (None, set()))
+        if not plant:
+            return 'nothing done: nothing grows in spot %d, you still have your bag' % spot
+        if 'dead' in words:
+            return 'nothing done: the %s is dead, plant food cannot help; you still have your bag' % plant
+        if 'flower' in words:
+            return 'nothing done: the %s is already fully grown; you still have your bag' % plant
+        return None
 
     # ---- her tortoise on the screen (task #901, Clara only). The screen knows where he is. ----
     def t_screen_gerald(self, key, a):
@@ -346,11 +378,12 @@ class ExtraTools:
         if ha is None:
             return 'your screen is not reachable', True
         status, _, room = str(ha.state(GERALD_ENTITY) or '').partition('|')
-        if status not in ('here', 'held', 'arriving', 'leaving', 'coming', 'away') or room not in FACE_PLACES:
+        if status not in ('here', 'held', 'arriving', 'leaving', 'coming', 'away', 'nibbling') or room not in FACE_PLACES:
             return 'your screen cannot say where Gerald is right now', True
         where = {'here': 'Gerald is with you in the %s', 'held': 'you are holding Gerald, in the %s',
                  'arriving': 'Gerald is just walking in to you in the %s', 'leaving': 'Gerald is just wandering off from the %s, after lettuce',
-                 'coming': 'Gerald is not with you in the %s yet: he is on his way', 'away': 'Gerald is not with you: he is in the %s, looking for lettuce'}[status] % room
+                 'coming': 'Gerald is not with you in the %s yet: he is on his way', 'away': 'Gerald is not with you: he is in the %s, looking for lettuce',
+                 'nibbling': 'Gerald is in the %s, nibbling one of your shoots (screen_garden action shoo sends him off)'}[status] % room
         if action == 'where':
             return where, False
         if action == 'pick_up' and status != 'here':
