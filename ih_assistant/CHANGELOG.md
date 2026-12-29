@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.107.0] - 2026-12-29
+- Room tours on Clara's screen are walk first, talk after. `screen_face` takes `then_say` with `place` while she answers something spoken on her screen: she says only a short "Let me take you to the ...", the conversation ends, the add-on changes the room once the screen is quiet (so the screen walks her there), waits 5 seconds and says the description with `assist_satellite.start_conversation`, so the listener can answer "next". She describes it in the ordinary way when there is no walk (already in that room, screen off, rooms or drawn face off, ghost mode, microphone muted, nobody waiting). Speaking again drops a description not yet said. Needs no new firmware. Tested with fakes only; not yet tried on the screen.
+
 ## [0.106.0] - 2026-12-29
 - The `screen_decorate` description no longer says her decorations show in all rooms: with the new screen firmware (task #907) each place shows only what suits it. Text only. Safe to update before or after the screen install.
 
