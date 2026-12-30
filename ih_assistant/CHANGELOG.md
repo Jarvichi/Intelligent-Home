@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.125.1] - 2026-12-30
+- Clara is told to really move when asked (to bed, to a room), not only to say so.
+
 ## [0.125.0] - 2026-12-30
 - Clara can **get into bed**: `screen_face` place `bed`. Needs the screen firmware with the bed (installed separately); older firmware has no such place.
 
