@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.118.0] - 2026-12-30
+- Customers in Bramble Bottom (task #925). Every town place has **invented regulars** (a name and a small thing about them) and strangers pass through, while it is open (the station 06:00-22:00). Who is in comes from the date and the clock alone, in half hours: no AI calls, nothing new saved but her last shift's times. They **stand in the town pictures** beside her (at most 3): `GET /screen/place/now` names the picture with who is in (`cafe-c040000`) and the add-on draws them into it, so **no new screen firmware**. `clara_world` look says who is in, who was in earlier today and during her shift; her behaviour block says who is in while she is there. Tested with fakes only; not yet seen on the screen.
+
 ## [0.117.0] - 2026-12-30
 - Clara's world, everyday life (tasks #923 and #924). Town places have **opening times** (pub and bar until 23:00). A shop job is now **applied for** (`apply`, answered in 2 days) and has shift days (Monday, Wednesday, Friday): 4 missed within 28 days and she is **sacked**. A saved world keeps its coins, things and any shift under way, and **keeps the garden shop job** (a copy is saved first). **Food, drink, services and things cost buttons** (`buy`). Holidays: Lantern Bay is by **train**, the other two abroad by **flight** (300 and 900), needing a **passport** (90, takes 6 weeks); a **hotel** (100 a night) and food and spending money (50 a night) come on top. New **day trip** to Lantern Bay. Wages are unchanged. Tickets and passports bought before still count. No new pictures, no screen firmware change, no AI calls. Tested with fakes only.
 

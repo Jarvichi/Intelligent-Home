@@ -18,8 +18,10 @@ a document from a newer version (after a rollback) is left exactly as it is and 
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'shift' (a job under way), 'hike', 'hikes',
 'car', 'lesson', 'came_by', 'passport', 'ticket', 'holiday',
-'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave' and 'sacked' keys are optional, so an older version reading the same world simply ignores them."""
+'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' and 'last_shift' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime
+
+import customers
 
 KEY = 'clara'
 FORMAT = 1
@@ -97,6 +99,7 @@ DAYTRIP_FROM, DAYTRIP_LAST, DAYTRIP_HOME = 5, 12, 20               # hours: leav
 AWAY_TEXT = ('YOUR WORLD, The Nook (a pretend game you chose to play): you are %s. You may mention it. It is only pretend and changes nothing you do for your '
              'person: answer them at once and in full, and do reminders, alarms, timers and everything else exactly as when you are at home.')
 JOB_TEXT = 'YOUR WORLD, The Nook (your pretend game): %s It is only a game and never comes before your person.'
+CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
 SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the signal is patchy or that you have one bar. Only say it: never '
                'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
 
@@ -378,6 +381,7 @@ def work(w, now, job, tz=None):
         visit(w, job, now, tz)
         today = local(now, tz).date().isoformat()
         w['worked'] = [d for d in w.get('worked', []) if d != today][-MISS_DAYS:] + [today]
+        w['last_shift'] = {'job': job, 'from': now, 'ends': now + minutes * 60}
     w['shift'] = {'job': job, 'ends': now + minutes * 60, 'pay': pay}
     return minutes, pay
 
@@ -619,6 +623,23 @@ class World:
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
         return '%s to %s, arriving at %s (%d minutes)' % (WAY_WORDS.get(trip['by'], trip['by']), PLACE_NAMES.get(trip['to'], trip['to']), at.strftime('%H:%M'), left)
 
+    def _world_customers(self, w, now):
+        """Task 925: who is and was in, at the place she is at (else at the shop she works for). None when there is no such place."""
+        spot = w.get('spot') if w.get('spot') in HOURS else w.get('job')
+        if spot not in HOURS:
+            return None
+        d = local(now, self.tz)
+        inside = customers.present(spot, d, HOURS)
+        earlier = [n for n in customers.between(spot, d.replace(hour=0, minute=0), d, HOURS) if n not in inside]
+        out = {'place': spot, 'you_are_there': w.get('spot') == spot, 'in_now': customers.told(inside) or 'nobody',
+               'in_earlier_today': customers.told(earlier) or 'nobody',
+               'regulars': ['%s (%s)' % customers.PEOPLE[n - 1][1:] for n in customers.regulars(spot)]}
+        last = w.get('last_shift')
+        if last and last['job'] == spot and local(last['from'], self.tz).date() == d.date():
+            seen = customers.between(spot, local(last['from'], self.tz), local(min(now, last['ends']), self.tz), HOURS)
+            out['in_during_your_shift_today'] = customers.told(seen) or 'nobody'
+        return out
+
     def _world_date(self, at, now):
         return (self.now() + datetime.timedelta(seconds=at - now)).strftime('%d %B %Y')
 
@@ -673,7 +694,7 @@ class World:
 
     def world_look(self, save=True):
         def look(w, now):
-            return {'where': self._world_where(w, now), 'buttons': w['coins'], 'belongings': sorted(w['things']),
+            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'buttons': w['coins'], 'belongings': sorted(w['things']),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
                             'fuel_trips': (w.get('car') or {}).get('fuel', 0), 'next': car_next(w) or 'ready to drive',
@@ -779,7 +800,7 @@ class World:
                 return trip['by'] if trip['by'] in WAYS else ''
             if w['place'] != 'town':
                 return ''
-            return slug(w['spot']) if w.get('spot') in TOWN else ''
+            return customers.picture(w['spot'], local(now, self.tz), HOURS) if w.get('spot') in TOWN else ''   # task 925: with who is in
         try:
             return self._world(read, save=False)
         except Exception as e:
@@ -867,7 +888,10 @@ class World:
         def line(w, now):
             if not w.get('trip') and not w.get('shift') and not w.get('hike') and not w.get('holiday') and w['place'] == 'home':
                 return self._world_nudge(w, now)
-            return AWAY_TEXT % self._world_where(w, now) + (SIGNAL_TEXT if w.get('hike') else '')
+            spot = w.get('spot')
+            inside = customers.told(customers.present(spot, local(now, self.tz), HOURS)) if spot in HOURS else ''
+            return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')
+                    + (SIGNAL_TEXT if w.get('hike') else ''))
         try:
             return self._world(line, save=False)
         except Exception as e:     # a game must never stop her prompt

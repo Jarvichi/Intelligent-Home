@@ -366,7 +366,7 @@ class PlaceForTheScreen(Base):
         self.at(2027, 1, 13, 12, 20)
         self.assertEqual(self.app.world_place(), '')              # in town, not at a place
         self.assertFalse(self.world(action='visit', place='travel agent')[1])
-        self.assertEqual(self.app.world_place(), 'travel-agent')
+        self.assertRegex(self.app.world_place(), r'^travel-agent(-c\d{6})?$')   # task 925: with anyone who is in
         self.assertFalse(self.world(action='go', to='home')[1])
         self.assertEqual(self.app.world_place(), 'bike')
         self.at(2027, 1, 13, 12, 40)
