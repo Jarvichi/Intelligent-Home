@@ -15,6 +15,23 @@ def moments(days=60):
     return (start + datetime.timedelta(minutes=30 * i) for i in range(48 * days))
 
 
+class Window(unittest.TestCase):
+    def test_the_shop_window_follows_the_sun(self):
+        for name in ('garden-shop', 'garden-shop-c120300'):
+            tail = name[len('garden-shop'):]
+            self.assertEqual(place_picture.lit(name, 20), name)
+            self.assertEqual(place_picture.lit(name, None), name)
+            self.assertEqual(place_picture.lit(name, 0), 'garden-shop-dusk' + tail)
+            self.assertEqual(place_picture.lit(name, -10), 'garden-shop-night' + tail)
+        for name in ('', 'cafe-c010000', 'bike|133|66'):
+            self.assertEqual(place_picture.lit(name, -10), name)
+
+    def test_the_dark_pictures_are_served_with_and_without_people(self):
+        for name in ('garden-shop-night', 'garden-shop-dusk', 'garden-shop-night-c010000', 'garden-shop-night-c010000-anim'):
+            self.assertIsNotNone(place_picture.png(name + '.png'), name)
+        self.assertIsNone(place_picture.png('cafe-night-c010000.png'))
+
+
 class Who(unittest.TestCase):
     def test_every_town_place_has_regulars_with_their_own_name_and_drawing(self):
         self.assertEqual(set(C.PLACES), set(W.TOWN))
