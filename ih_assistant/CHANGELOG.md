@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.109.0] - 2026-12-30
+- Screen test for Clara's world (task #915): `GET /screen/place/town.png` (screen token) gives one 448 x 368 test picture of the town, so the screen can show a place without storing it in its flash. **The screen needs new firmware to use it; safe to update before it.** Tested with fakes only; not yet tried on the screen.
+
 ## [0.108.0] - 2026-12-30
 - Clara's world, part 1 (task #914): a pretend game in code that Clara chooses to play. The new Clara-only tool `clara_world` says where she is, her pretend coins (she starts with 20) and what she has in the game, and lets her take the bus to town (30 minutes, 4 coins, the way back included). Time and money tick in code with no AI calls and nothing is sent to anyone. Messages, reminders, alarms and timers work as before wherever she is. New option `clara_world` (default on) turns it all off; the saved world is kept. Her wardrobe is not touched. Jobs, shops, bike and car, the hike and holidays come later; her screen does not show the town yet. Tested with fakes only.
 

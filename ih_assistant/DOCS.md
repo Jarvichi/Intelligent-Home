@@ -112,6 +112,7 @@ A new persona has an empty profile (no name, no tone). Before its first outgoing
 | `GET /screen/journal?n=0` | Clara's screen only (task 760), with `Authorization: Bearer <screen_token>` (not the api token): her newest journal entry (n = entries back) as plain text. |
 | `GET /screen/face/info` | Clara's screen only (task 776), `screen_token`: `{name, usual}` for Clara's current profile picture. `usual` = her portrait, her drawn character or no picture: the screen shows its own face. |
 | `GET /screen/face` | Clara's screen only, `screen_token`: her current profile picture as a PNG of at most 300 x 300. 404 when there is none. |
+| `GET /screen/place/town.png` | Clara's screen only (task 915), `screen_token`: a 448 x 368 test picture of a place, downloaded instead of stored on the screen. 404 for any other name. |
 | `GET /screen/moves` | Clara's screen only (task 877), `screen_token`: `{version, moves}`, the movements that come with the add-on (`the_look`, task 894) and the saved ones. A saved movement with the same name as a built-in one replaces it on the screen. |
 | `POST /screen/moves` | `api_token`: add or replace one movement `{name, idle: day\|night\|"", weight, repeat, steps: [{ms, eyes, eye_l, eye_r, brows, mouth, angle, x, y, face_x, face_y, prop, prop_y, steam, extra, headphones}]}`. Steps 0.4 to 10 s, at most 40; 60 s in all; 24 movements, about 8 KB together. Allowed values: `app/screen_moves.py`. |
 | `POST /screen/moves/delete` | `api_token`: `{name}` removes a saved movement. |

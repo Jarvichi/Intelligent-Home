@@ -26,6 +26,7 @@ import dates as datesmod
 import seasons
 import seasonal_avatars
 import feelings
+import place_picture
 import world
 import screen_face
 import screen_moves
@@ -52,7 +53,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.108.0'
+VERSION = "0.109.0"
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -4390,7 +4391,7 @@ def make_handler(app):
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
             outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in [n + '.png' for n in outfit.LAYERS])
-            if method == 'GET' and (outfit_route or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'], ['screen', 'health'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
+            if method == 'GET' and (outfit_route or (parts[:2] == ['screen', 'place'] and len(parts) == 3) or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'], ['screen', 'health'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
@@ -4401,6 +4402,9 @@ def make_handler(app):
                     if not got:
                         return self._send(404, {'ok': False, 'why': 'no outfit'})
                     return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
+                if parts[1] == 'place':   # task 915: a place picture that is not stored in the screen's flash
+                    pic = place_picture.png(parts[2])
+                    return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no such place'})
                 if parts[1] == 'health':   # task 909: where she is -> cold, wet and what to wear
                     q = parse_qs(u.query)
                     got = app.feelings_look((q.get('place') or [''])[0], (q.get('asleep') or ['0'])[0] == '1')
