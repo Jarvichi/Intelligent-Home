@@ -23,9 +23,10 @@ SCENES = {
 SMALL = {
     'old-stile': (157, 74), 'bluebell-wood': (181, 74), 'stepping-stones': (183, 82), 'water-mill': (115, 74),
     'sheep-meadow': (159, 74), 'hilltop': (167, 62), 'waterfall': (131, 74), 'old-oak': (245, 142),
-    'bus': (169, 130), 'bike': (163, 93), 'car': (153, 103), 'train-ride': (169, 130), 'flying': (169, 130),
+    'bus': (169, 130), 'bike': (166, 90), 'car': (151, 95), 'train-ride': (169, 130), 'flying': (169, 130),
     'lantern-bay': (161, 74), 'snowcap-peak': (165, 70), 'sunny-sprocket-land': (149, 74),
 }
+SIDE = ('bike', 'car')   # her body is turned: the name ends '|s' and the screen draws her head and hair, not her shoulders
 PEOPLE_FOLDER = os.path.join(FOLDER, 'people')   # <number>.png, see-through, 84 x 200; <number>-f.png its face box in FRAMES frames
 W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
@@ -67,7 +68,7 @@ def answer(name, small=False):
     if place not in SCENES:
         return name
     if small and place in SMALL:
-        return '%s-v2%s|%d|%d' % ((place, name[len(place):]) + SMALL[place])
+        return '%s-v2%s|%d|%d' % ((place, name[len(place):]) + SMALL[place]) + ('|s' if place in SIDE else '')
     return '%s|%d|%d' % ((name,) + SCENES[place])
 
 
