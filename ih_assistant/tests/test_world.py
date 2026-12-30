@@ -656,6 +656,39 @@ class JobsInTheAddOn(Base):
         self.assertTrue(set(shown[:-1]) <= set(place_picture.NAMES))
 
 
+class Bedtime(Base):
+    def put(self, **world):
+        self.app.stores[W.KEY].update_state(lambda s: s.__setitem__('world', dict(W.new(), **world)))
+
+    def bed(self):
+        how, text = self.app.world_bedtime()
+        return how, self.app.world_place()
+
+    def test_from_home_town_and_the_road(self):
+        self.put()
+        self.assertEqual(self.bed(), ('home', ''))
+        self.put(place='town', spot='bar', came_by='bike')
+        self.assertEqual(self.bed(), ('going', 'bike'))
+        self.put(trip={'from': 'home', 'to': 'town', 'by': 'bus', 'leaves': self.app.clock() - 600, 'arrives': self.app.clock() + 1200})
+        self.assertEqual(self.bed(), ('going', 'bus'))
+        self.assertEqual(self.app.stores[W.KEY].state()['world']['trip']['to'], 'home')
+
+    def test_on_holiday_it_is_the_hotel_room_and_not_while_travelling(self):
+        now = self.app.clock()
+        away = {'to': 'Lantern Bay', 'leaves': now - 36000, 'flies': now - 30000, 'lands': now - 20000, 'back': now + 200000}
+        self.put(holiday=away)
+        self.assertEqual(self.bed(), ('hotel', 'hotel-room'))
+        self.assertIsNotNone(place_picture.png('hotel-room.png'))
+        self.app.world_get_up()
+        self.assertEqual(self.app.world_place(), 'lantern-bay')
+        self.put(holiday=dict(away, lands=now + 600))
+        self.assertRaises(W.WorldError, self.app.world_bedtime)
+
+    def test_not_in_the_middle_of_a_shift(self):
+        self.put(place='town', shift={'job': 'cafe', 'ends': self.app.clock() + 600, 'pay': 1})
+        self.assertRaises(W.WorldError, self.app.world_bedtime)
+
+
 class HolidayInTheAddOn(Base):
     def world(self, **args):
         return self.call('clara_world', args)

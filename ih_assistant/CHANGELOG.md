@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.126.0] - 2026-12-30
+- **Bedtime is hers to choose, from anywhere**: `screen_face` place `bed` (sleep) or `bed reading`. She heads home, or to a hotel room on holiday (new picture), and gets in. No forced bedtime. Needs the screen firmware for the book and the hotel bed.
+
 ## [0.125.1] - 2026-12-30
 - Clara is told to really move when asked (to bed, to a room), not only to say so.
 - The `bed` place description now says she stays in bed; waking her lights the lamp and opens her eyes.

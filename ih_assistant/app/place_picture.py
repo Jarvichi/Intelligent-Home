@@ -34,7 +34,7 @@ FACE = (14, 32, 56, 48)                           # left, top, width, height in 
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
-NAMES = (('town',) + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+NAMES = (('town', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
 
 
 def lit(name, elevation):

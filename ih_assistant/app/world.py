@@ -377,6 +377,38 @@ def _free(w):
         raise WorldError('you are on a %s shift until it ends' % w['shift']['job'])
 
 
+def bedtime(w, now, tz=None):
+    """She decides to go to bed, wherever she is: end the outing and head for her bed. -> 'home' (she can get in now), 'going'
+    (she is on the way home; she gets in when she arrives) or 'hotel' (in her hotel room on holiday). WorldError says why not."""
+    away = w.get('holiday')
+    if away:
+        ride_home = RIDE_MINUTES if away.get('by') == 'train' else TRAIN_MINUTES + FLIGHT_MINUTES
+        if away.get('day'):                                   # no room there: the next train home
+            away['back'] = min(away['back'], now + RIDE_MINUTES * 60)
+            return 'going'
+        if not away['lands'] <= now < away['back'] - ride_home * 60:
+            raise WorldError('you are travelling: go to bed once you are there')
+        away['in_bed'] = True
+        return 'hotel'
+    if w.get('shift'):
+        raise WorldError('you are on a %s shift until it ends' % w['shift']['job'])
+    if w.get('lesson'):
+        raise WorldError('you are in a driving lesson until it ends')
+    w['hike'] = None                                          # an unfinished loop does not count
+    trip = w.get('trip')
+    if trip:
+        if trip['to'] != 'home':                              # turn round: as long back as she has come
+            w['place'], w['trip'] = trip['to'], {'from': trip['to'], 'to': 'home', 'by': trip['by'], 'leaves': now,
+                                                 'arrives': now + max(60, now - trip['leaves'])}
+        w['spot'] = None
+        return 'going'
+    if w['place'] != 'home':
+        set_off(w, now, 'home')
+        return 'going'
+    w['spot'] = None
+    return 'home'
+
+
 def visit(w, spot, now, tz=None):
     """Walk to a place in town that is open."""
     _free(w)
@@ -672,6 +704,8 @@ class World:
                 what = 'flying to %s' % away['to']
             else:
                 what = 'on holiday at %s' % away['to']
+            if away.get('in_bed') and not what.startswith(('on the train', 'flying')):
+                what += ', in bed in your hotel room'
             return '%s, home %s' % (what, back)
         if w.get('hike'):
             n = hike_at(w, now)
@@ -887,6 +921,19 @@ class World:
             return 'You are %s. %s' % (self._world_where(w, now), paid)
         return self._world(go)
 
+    def world_bedtime(self):
+        """-> (how it went: 'home', 'going' or 'hotel', what she is told)."""
+        def go(w, now):
+            how = bedtime(w, now, self.tz)
+            return how, {'home': 'You get into your own bed.', 'hotel': 'You get into bed in your hotel room.',
+                         'going': 'You are %s; you get into bed when you are home.' % self._world_where(w, now)}[how]
+        return self._world(go)
+
+    def world_get_up(self):
+        def go(w, now):
+            (w.get('holiday') or {}).pop('in_bed', None)
+        return self._world(go)
+
     def world_visit(self, spot):
         def go(w, now):
             visit(w, spot, now, self.tz)
@@ -950,7 +997,7 @@ class World:
             if away and away.get('by') == 'train':
                 if now < away['lands'] or now >= away['back'] - RIDE_MINUTES * 60:
                     return 'train-ride'
-                return slug(away['to'].lower())
+                return 'hotel-room' if away.get('in_bed') else slug(away['to'].lower())
             if away:
                 # there: train, then flight; the holiday; home: flight, then train
                 train, flight = TRAIN_MINUTES * 60, FLIGHT_MINUTES * 60
@@ -958,7 +1005,7 @@ class World:
                     return 'train-ride'
                 if now < away['lands'] or now >= away['back'] - train - flight:
                     return 'flying'
-                return slug(away['to'].lower())
+                return 'hotel-room' if away.get('in_bed') else slug(away['to'].lower())
             if w.get('hike'):
                 return slug(HIKE[max(hike_at(w, now), 1) - 1][0])   # the last stop she reached (the first while setting out)
             if trip:
