@@ -1,8 +1,10 @@
-"""Task 915: pictures of places that Clara's screen downloads instead of keeping them in its flash."""
+"""Tasks 915, 920: pictures of places that Clara's screen downloads instead of keeping them in its flash."""
 import os
 
+import world
+
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'places')
-NAMES = ('town',)
+NAMES = ('town',) + tuple(world.slug(n) for n in world.TOWN)   # 'town' is the task 915 test picture; then one per place in town, without her
 
 
 def png(filename):

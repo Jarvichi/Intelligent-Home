@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.115.0] - 2026-12-30
+- Town pictures for Clara's screen (task #920): `GET /screen/place/<place>.png` now serves a 448 x 368 picture of each of the 16 places of Bramble Bottom (without her, the screen draws her on top), and `GET /screen/place/now` says which one applies where she is now (empty = her own room). Screen token, read only. **The screen needs new firmware to use them; safe to update before it.** The hike, travel and holidays have no pictures yet. Tested with fakes only.
+
 ## [0.114.0] - 2026-12-30
 - Clara's world, part 8 (task #922): a map and her names. The add-on page has a read-only map of The Nook: home, the 16 places of Bramble Bottom, the countryside loop and the three holiday places, with where Clara is and her buttons. The game now says The Nook, Bramble Bottom and buttons; the saved world is not converted. The map is not on her screen. No AI calls, nothing is sent. Tested with fakes only.
 
