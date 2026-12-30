@@ -559,11 +559,11 @@ class Jobs(unittest.TestCase):
         self.assertEqual(W.load(s, NOON + 2 * DAY)['job'], 'cafe')
 
     def test_four_missed_shift_days_and_she_is_sacked(self):
-        s = self.employed()
-        self.assertEqual(len(W.load(s, ts(2027, 1, 20, 12))['missed']), 2)        # Friday 15th, Monday 18th
-        self.assertEqual(W.load(s, ts(2027, 1, 22, 23))['job'], 'garden shop')    # Friday not over yet
-        w = W.load(s, ts(2027, 1, 23, 0))
-        self.assertEqual((w['job'], w['sacked']), (None, {'job': 'garden shop', 'on': '2027-01-22'}))
+        s = self.employed()                                                        # garden shop: Tue, Wed, Thu, Sat
+        self.assertEqual(len(W.load(s, ts(2027, 1, 18, 12))['missed']), 2)        # Thursday 14th, Saturday 16th
+        self.assertEqual(W.load(s, ts(2027, 1, 20, 23))['job'], 'garden shop')    # Wednesday not over yet
+        w = W.load(s, ts(2027, 1, 21, 0))
+        self.assertEqual((w['job'], w['sacked']), (None, {'job': 'garden shop', 'on': '2027-01-20'}))
         w['place'] = 'town'
         with self.assertRaisesRegex(W.WorldError, 'let you go'):
             W.apply_for(w, ts(2027, 1, 25, 10), 'garden shop')
@@ -575,17 +575,17 @@ class Jobs(unittest.TestCase):
     def test_a_worked_day_and_a_holiday_are_not_missed_and_old_misses_fade(self):
         s = self.employed()
         w = s['world']
-        w['leave'] = [['2027-01-18', '2027-01-25']]
+        w['leave'] = [['2027-01-16', '2027-01-23']]
         w['place'] = 'town'
-        W.work(w, ts(2027, 1, 15, 10), 'garden shop')
-        self.assertEqual(W.load(s, ts(2027, 1, 27, 12)).get('missed', []), [])
+        W.work(w, ts(2027, 1, 14, 10), 'garden shop')
+        self.assertEqual(W.load(s, ts(2027, 1, 26, 12)).get('missed', []), [])
         w['missed'], w['checked'] = ['2027-01-27'], '2027-02-24'
-        self.assertEqual(W.load(s, ts(2027, 2, 27, 12))['missed'], ['2027-02-26'])
+        self.assertEqual(W.load(s, ts(2027, 2, 26, 12))['missed'], ['2027-02-25'])
 
-    def test_a_shift_has_to_fit_the_opening_times(self):
+    def test_a_shift_has_to_start_in_its_window(self):
         w = dict(W.new(), place='town', job='garden shop')
         for hour, minute in ((8, 59), (14, 1), (19, 0)):
-            with self.assertRaisesRegex(W.WorldError, 'does not fit'):
+            with self.assertRaisesRegex(W.WorldError, 'starts between 9:00 and 14:00'):
                 W.work(w, ts(2027, 1, 13, hour, minute), 'garden shop')
         W.work(w, ts(2027, 1, 13, 14), 'garden shop')
         self.assertEqual(w['worked'], ['2027-01-13'])
@@ -620,7 +620,7 @@ class JobsInTheAddOn(Base):
         self.at(2027, 1, 15, 12, 30)
         prompt = self.app.behaviour('clara')['prompt']
         self.assertIn('shift days at the cafe', prompt)
-        self.assertIn('by 14:00', prompt)
+        self.assertIn('between 8:00 and 14:00', prompt)
         self.assertEqual(self.app.remind_add('clara', {'when': '2027-01-15 12:40', 'text': 'bins'})[0], 200)
         self.at(2027, 1, 15, 12, 40)
         self.assertEqual(self.app.tick_reminders('clara'), 1)

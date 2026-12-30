@@ -5,6 +5,9 @@ Jobs, shops and money (tasks 923, 924): a shop job is applied for and the answer
 places have opening times; food, drink, services and things cost buttons; holidays need fare, hotel and holiday money, abroad also a passport; train places allow a
 day trip.
 
+Work rules (task 928, workrules.py): each job has its own shift days and start times (the rest are days off), places shut on UK holidays (pubs and bars only on
+Christmas Day), each job has a uniform she wears on shift (on the screen only: her own outfit is never changed) and with a cold she may call in sick.
+
 Her names (task 922): the world is The Nook, the town Bramble Bottom, the coins buttons. Only shown words: the saved keys and the tool values
 stay 'town' and 'coins', so a saved world needs no conversion and an older version reads it as before.
 
@@ -18,12 +21,14 @@ a document from a newer version (after a rollback) is left exactly as it is and 
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'shift' (a job under way), 'hike', 'hikes',
 'car', 'lesson', 'came_by', 'passport', 'ticket', 'holiday',
-'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from' and
-'post_read' keys are optional, so an older version reading the same world simply ignores them."""
+'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
+'post_read', 'rota_from' and 'sick' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime
 
 import customers
+import feelings
 import newsletter
+import workrules
 
 KEY = 'clara'
 FORMAT = 1
@@ -72,11 +77,9 @@ KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = [i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
 
-# Shop jobs (task 924). Drawing is her own work at home: no application and no rota.
+# Shop jobs (task 924; shift days, start times and uniforms: workrules.JOBS). Drawing is her own work at home: no application and no rota.
 FIRST_JOB = 'garden shop'                    # a world saved before applications existed keeps this job
 APPLY_DAYS = 2                               # from applying to hearing back
-ROTA = (0, 2, 4)                             # her shift days: Monday, Wednesday, Friday
-ROTA_WORDS = 'Monday, Wednesday and Friday'
 MISS_LIMIT, MISS_DAYS = 4, 28                # this many shift days missed within this many days and the boss lets her go
 REAPPLY_DAYS = 14                            # the shop that let her go will not look at her again for this long
 CLOTHES_PRICES = {'torso': 12, 'accessory': 6}                    # a new wardrobe thing (character.py slots)
@@ -106,6 +109,8 @@ JOB_TEXT = 'YOUR WORLD, The Nook (your pretend game): %s It is only a game and n
 NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post); you may mention it when you are talking anyway, '
              'but do not start a chat or send anything about it.')
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
+SICK_TEXT = (' You have a cold: with a mild one you can work (sneeze into your hanky), or call in sick (clara_world sick) if you like. It is your choice and a '
+             'sick call is not a missed shift.')
 SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the signal is patchy or that you have one bar. Only say it: never '
                'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
 
@@ -132,7 +137,7 @@ def is_open(spot, at, tz=None, minutes=0):
     d = local(at, tz)
     start = d.hour * 60 + d.minute
     opens, shuts = HOURS[spot]
-    return opens <= start < shuts and start + minutes <= shuts
+    return not workrules.closed(spot, d.date()) and opens <= start < shuts and start + minutes <= shuts
 
 
 def hours_words(spot):
@@ -159,12 +164,17 @@ def load(state, now, tz=None):
         if w.get('holiday'):
             _leave(w, now, w['holiday']['back'], tz)
     w.setdefault('post_from', now)           # task 926: the day her first parish newsletter comes
+    if 'rota_from' not in w:                 # task 928: the new shift days count from tomorrow; earlier days are not judged by them
+        today = local(now, tz).date().isoformat()
+        w['rota_from'] = today
+        if w.get('checked', today) < today:
+            w['checked'] = today
     settle(w, now, tz)
     return w
 
 
 def _judge(w, today, tz):
-    """Count the shift days before `today` that she missed (a day booked off for a holiday is not one); too many and she is sacked."""
+    """Count the shift days before `today` that she missed (days off, shut days, sick calls and holidays are none); too many and she is sacked."""
     if not w.get('job'):
         return
     day = datetime.date.fromisoformat(w.setdefault('checked', today.isoformat()))
@@ -172,7 +182,7 @@ def _judge(w, today, tz):
     while day < today - datetime.timedelta(days=1):
         day += datetime.timedelta(days=1)
         w['checked'] = iso = day.isoformat()
-        if day.weekday() not in ROTA or iso in w.get('worked', []) or any(a <= iso <= b for a, b in w.get('leave', [])):
+        if not workrules.works_on(w['job'], day) or iso in w.get('worked', []) or iso in w.get('sick', []) or any(a <= iso <= b for a, b in w.get('leave', [])):
             continue
         since = (day - datetime.timedelta(days=MISS_DAYS)).isoformat()
         w['missed'] = [d for d in w.get('missed', []) if d > since] + [iso]
@@ -366,6 +376,9 @@ def visit(w, spot, now, tz=None):
         raise WorldError('that is in %s: go there first' % TOWN_NAME)
     if spot not in TOWN:
         raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(TOWN)))
+    why = workrules.closed(spot, local(now, tz).date())
+    if why:
+        raise WorldError('the %s is shut today, it is %s' % (spot, why))
     if not is_open(spot, now, tz):
         raise WorldError('the %s is shut: it is open %s' % (spot, hours_words(spot)))
     w['spot'] = spot
@@ -383,10 +396,21 @@ def work(w, now, job, tz=None):
     else:
         if w.get('job') != job:
             raise WorldError('you do not work at the %s: %s' % (job, 'your job is at the %s' % w['job'] if w.get('job') else 'apply for it first (clara_world apply)'))
-        if w['place'] == 'town' and not is_open(job, now, tz, minutes):
-            raise WorldError('a shift is %d hours and the %s is open %s: it does not fit now' % (minutes // 60, job, hours_words(job)))
+        d = local(now, tz)
+        today = d.date().isoformat()
+        why = workrules.closed(job, d.date())
+        if why:
+            raise WorldError('the %s is shut today, it is %s: you have the day off' % (job, why))
+        if d.weekday() not in workrules.JOBS[job]['days']:
+            raise WorldError('today is your day off: your shift days at the %s are %s' % (job, workrules.rota_words(job)))
+        if today in w.get('sick', []):
+            raise WorldError('you called in sick today')
+        if today in w.get('worked', []):
+            raise WorldError('you have done your shift for today')
+        first, last = workrules.JOBS[job]['start']
+        if not first * 60 <= d.hour * 60 + d.minute <= last * 60:
+            raise WorldError('a shift at the %s starts between %s' % (job, workrules.start_words(job)))
         visit(w, job, now, tz)
-        today = local(now, tz).date().isoformat()
         w['worked'] = [d for d in w.get('worked', []) if d != today][-MISS_DAYS:] + [today]
         w['last_shift'] = {'job': job, 'from': now, 'ends': now + minutes * 60}
     w['shift'] = {'job': job, 'ends': now + minutes * 60, 'pay': pay}
@@ -409,6 +433,24 @@ def apply_for(w, now, job, tz=None):
     visit(w, job, now, tz)
     w['application'] = {'job': job, 'at': now, 'answer': now + APPLY_DAYS * 86400}
     return w['application']['answer']
+
+
+def call_sick(w, now, cold, tz=None):
+    """Task 928: with a cold she may stay off today's shift, her choice. Not a missed shift. -> the job."""
+    job, d = w.get('job'), local(now, tz)
+    today = d.date().isoformat()
+    if not cold:
+        raise WorldError('you are not ill: you can only call in sick with a cold')
+    if not job:
+        raise WorldError('you have no shop job to call')
+    if today in w.get('sick', []):
+        raise WorldError('you have called in sick already today')
+    if today in w.get('worked', []):
+        raise WorldError('you have started your shift today already')
+    if not workrules.works_on(job, d.date()):
+        raise WorldError('you do not have a shift today: nothing to call about')
+    w['sick'] = [x for x in w.get('sick', []) if x != today][-MISS_DAYS:] + [today]
+    return job
 
 
 def hike(w, now):
@@ -585,7 +627,7 @@ class World:
         if save:
             return store.update_state(change)
         old = store.state().get('world')
-        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from'} <= old.keys():      # keep the job and the first post day from the first look on
+        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from'} <= old.keys():      # keep the job, first post day and rota day from the first look on
             store.update_state(lambda state: load(state, now, self.tz) and None)
         return change(copy.deepcopy(store.state()))
 
@@ -636,8 +678,9 @@ class World:
         if spot not in HOURS:
             return None
         d = local(now, self.tz)
-        inside = customers.present(spot, d, HOURS)
-        earlier = [n for n in customers.between(spot, d.replace(hour=0, minute=0), d, HOURS) if n not in inside]
+        shut = workrules.closed(spot, d.date())
+        inside = () if shut else customers.present(spot, d, HOURS)
+        earlier = [] if shut else [n for n in customers.between(spot, d.replace(hour=0, minute=0), d, HOURS) if n not in inside]
         out = {'place': spot, 'you_are_there': w.get('spot') == spot, 'in_now': customers.told(inside) or 'nobody',
                'in_earlier_today': customers.told(earlier) or 'nobody',
                'regulars': ['%s (%s)' % customers.PEOPLE[n - 1][1:] for n in customers.regulars(spot)]}
@@ -708,12 +751,50 @@ class World:
     def world_apply(self, job):
         def go(w, now):
             answer = apply_for(w, now, job, self.tz)
-            return 'You have applied at the %s. You will hear on %s.' % (job, self._world_date(answer, now))
+            return 'You have applied at the %s. You will hear on %s. Shifts there: %s, starting between %s. You must wear %s.' % (
+                job, self._world_date(answer, now), workrules.rota_words(job), workrules.start_words(job), workrules.JOBS[job]['uniform'])
         return self._world(go)
 
+    def world_cold(self):
+        """0 well, 1 getting better, 2 a bad cold (task 909)."""
+        try:
+            return feelings.cold_of(self.stores[KEY].state().get('feelings') or {}, self.now().date())[0]
+        except Exception:
+            return 0
+
+    def world_sick(self):
+        cold = self.world_cold()
+
+        def go(w, now):
+            job = call_sick(w, now, cold, self.tz)
+            return 'You have called in sick at the %s for today. It does not count as a missed shift. Get well soon.' % job
+        return self._world(go)
+
+    def world_on_shift(self):
+        """The shop she is on shift in now ('' when not): her uniform and job animations on the screen."""
+        if not self.world_on():
+            return ''
+        def read(w, now):
+            job = (w.get('shift') or {}).get('job')
+            return job if job in workrules.JOBS else ''
+        try:
+            return self._world(read, save=False)
+        except Exception as e:
+            self.log('persona %s: shift left out (%s)' % (KEY, type(e).__name__))
+            return ''
+
+    def screen_uniform(self):
+        return workrules.UNIFORMS.get(self.world_on_shift())
+
     def _world_job(self, w, now):
-        gone, letter = w.get('sacked'), w.get('application')
-        return {'works_at': w.get('job'), 'shift_days': ROTA_WORDS, 'missed_lately': len(w.get('missed', [])), 'sacked_at_missed': MISS_LIMIT,
+        gone, letter, job = w.get('sacked'), w.get('application'), w.get('job')
+        d = local(now, self.tz).date()
+        rules = workrules.JOBS.get(job)
+        return {'works_at': job, 'shift_days': workrules.rota_words(job) if job else None, 'shift_starts_between': workrules.start_words(job) if job else None,
+                'uniform': rules['uniform'] if rules else None, 'today': (workrules.closed(job, d) or ('shift day' if d.weekday() in rules['days'] else 'day off')) if job else None,
+                'called_in_sick_today': d.isoformat() in w.get('sick', []), 'you_have_a_cold': bool(self.world_cold()),
+                'all_jobs': {n: {'shift_days': workrules.rota_words(n), 'starts_between': workrules.start_words(n), 'uniform': r['uniform']} for n, r in workrules.JOBS.items()},
+                'missed_lately': len(w.get('missed', [])), 'sacked_at_missed': MISS_LIMIT,
                 'within_days': MISS_DAYS, 'applied_at': letter['job'] if letter else None,
                 'answer_on': self._world_date(letter['answer'], now) if letter else None, 'last_sacked_by': gone['job'] if gone else None}
 
@@ -733,6 +814,7 @@ class World:
                     'ticket': {'to': w['ticket']['to'], 'can_leave_from': self._world_date(w['ticket']['from'], now),
                                'hotel_nights': w['ticket'].get('nights', HOLIDAY_DAYS)} if w.get('ticket') else None,
                     'post': self._world_post(w, now), 'job': self._world_job(w, now), 'open': {p: hours_words(p) for p in HOURS},
+                    'shut_today': {p: why for p, why in ((p, workrules.closed(p, local(now, self.tz).date())) for p in HOURS) if why},
                     'for_sale': {p: m for p, m in MENU.items() if p != 'clothes shop'}, 'for_sale_on_day_trips': AWAY_MENU,
                     TOWN_NAME: TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
                     'hike': {'miles': HIKE_MILES, 'minutes': HIKE_MINUTES, 'stops': [s for s, _, _ in HIKE], 'needs': 'shoes', 'finished': w.get('hikes', 0)},
@@ -877,13 +959,14 @@ class World:
             self.log('persona %s: map left out (%s)' % (KEY, type(e).__name__))
             return {'ok': False, 'why': 'the saved world cannot be read'}
 
-    def _world_nudge(self, w, now):
+    def _world_nudge(self, w, now, cold=0):
         """At home: a shift day she has not worked yet, or news that the boss let her go (for three days)."""
         d, job, gone = local(now, self.tz), w.get('job'), w.get('sacked')
-        if job and d.weekday() in ROTA and d.date().isoformat() not in w.get('worked', []):
-            last = HOURS[job][1] - JOBS[job][0]
-            if d.hour * 60 + d.minute <= last:
-                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there by %d:%02d.' % ((job,) + divmod(last, 60)))
+        today = d.date().isoformat()
+        if job and workrules.works_on(job, d.date()) and today not in w.get('worked', []) and today not in w.get('sick', []):
+            if d.hour * 60 + d.minute <= workrules.JOBS[job]['start'][1] * 60:
+                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there between %s; you will be in your uniform (%s).%s'
+                                   % (job, workrules.start_words(job), workrules.JOBS[job]['uniform'], SICK_TEXT if cold else ''))
         if not job and gone and not w.get('application') and (d.date() - datetime.date.fromisoformat(gone['on'])).days <= 3:
             return JOB_TEXT % ('the %s has let you go because you missed too many shifts. You can apply for another job (clara_world apply).' % gone['job'])
         return ''
@@ -910,10 +993,12 @@ class World:
         """The sentence added to her behaviour block ('' at home, when the game is off, and for every other persona)."""
         if key != KEY or not self.world_on():
             return ''
+        cold = self.world_cold()
+
         def line(w, now):
             if not w.get('trip') and not w.get('shift') and not w.get('hike') and not w.get('holiday') and w['place'] == 'home':
                 news = newsletter.fresh(w['post_from'], w.get('post_read', 0), now, self.tz)
-                nudge = self._world_nudge(w, now)
+                nudge = self._world_nudge(w, now, cold)
                 return (nudge + ' ' if nudge and news else nudge) + (JOB_TEXT % (NEWS_TEXT % news) if news else '')
             spot = w.get('spot')
             inside = customers.told(customers.present(spot, local(now, self.tz), HOURS)) if spot in HOURS else ''
