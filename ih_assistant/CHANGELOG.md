@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.124.0] - 2026-12-30
+- Her **body in the walk, journey and holiday pictures** is redrawn (task #920): proper elbows and knees, hands with thumbs instead of balls, a shaped body and lap when sitting, better bike and car poses. The head on the bike picture moved a little (the add-on tells the screen where).
+- On a walk or at the station in **rain or snow she puts on a coat or warm clothes** (not if an outfit was chosen that day). No screen firmware change.
+
 ## [0.123.0] - 2026-12-30
 - The **train station, the walks, journeys and holidays, and the garden shop window** follow the real sun and weather (day, dusk, night; clear to fog), like her own window. The pictures are put together in the add-on from the day picture, a mask and a sky (about 0.7 MB added). Replaces the 0.122.1 evening and night shop pictures. No screen firmware change.
 

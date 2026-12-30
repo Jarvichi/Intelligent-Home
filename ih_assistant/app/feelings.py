@@ -4,6 +4,7 @@ The screen asks GET /screen/health?place=<room>&asleep=0|1 about once a minute a
 state (it survives restarts of both), reads the house weather, and answers {cold, wet, wear}. The screen only draws it.
 A cold changes her tone and optional favours, never anything that matters (see line())."""
 import datetime
+import re
 
 import character as charmod
 
@@ -14,6 +15,10 @@ ATTIC = 'attic'
 PLACES = ('snug', 'window', 'lights', 'kitchen', 'garden', 'library', 'bedroom', 'study', 'conservatory', 'balcony', 'attic', 'porch', 'bathroom', 'cellar', 'dressing room', 'pond', 'hallway', 'ballroom', 'cinema room', 'driveway', 'tool shed')
 RAIN = ('rainy', 'pouring', 'hail', 'lightning', 'lightning-rainy', 'snowy-rainy')
 CHILLY_C = 8.0            # at or below this she needs warm clothes outdoors
+SNOW = ('snowy', 'snowy-rainy')
+# pictures on her screen where she is out in the weather (the others are indoors or in the car)
+OUT_AND_ABOUT = ('old-stile', 'bluebell-wood', 'stepping-stones', 'water-mill', 'sheep-meadow', 'hilltop', 'waterfall', 'old-oak',
+                 'bike', 'lantern-bay', 'snowcap-peak', 'sunny-sprocket-land', 'train-station')
 CATCH_AT = 15.0           # exposure points that give her a cold
 RAIN_PER_MIN, CHILL_PER_MIN, DRY_PER_MIN = 1.0, 0.5, 0.5   # exposure gained outdoors and unprotected; lost otherwise
 GAP_MAX_S = 120           # a longer gap between two looks counts as this (screen or add-on was off)
@@ -122,6 +127,12 @@ class Feelings:
         except Exception:
             return False, False
 
+    def weather_sky(self):
+        try:
+            return str((self.ha.get('states/' + WEATHER_ENTITY) or {}).get('state') or '')
+        except Exception:
+            return ''
+
     def feelings_look(self, place, asleep):
         """The screen says where she is. -> {cold, wet, wear} or None (no Clara, or she is not live)."""
         if KEY not in self.stores or not self.is_live(KEY) or place not in PLACES:
@@ -135,8 +146,10 @@ class Feelings:
                 combo = charmod.current(doc)
                 shown = combo
                 # a choice made today (by her or for her) is respected: that is how she can still get wet
-                if place in OUTSIDE and not asleep and doc.get('worn_day') != self._day():
-                    shown = dress(doc, combo, rain, chilly)
+                # the screen names her room even while its picture shows her somewhere else (a walk, the station)
+                away = re.sub(r'-c\d{6}$', '', str(self.world_place()))
+                if (place in OUTSIDE or away in OUT_AND_ABOUT) and not asleep and doc.get('worn_day') != self._day():
+                    shown = dress(doc, combo, rain, chilly or (away in OUT_AND_ABOUT and self.weather_sky() in SNOW))
         except charmod.CharacterError:
             pass
         wear = '' if shown == combo else '%s|%s' % (shown.get('torso'), ','.join(shown.get('accessories') or []))

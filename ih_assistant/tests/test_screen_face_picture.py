@@ -85,7 +85,7 @@ class Face(own.Base):
         self.assertEqual(len(place_picture.NAMES), 20 + 2 * 16)
         for name in place_picture.SCENES:
             self.assertEqual(self.get('/screen/place/%s-front.png' % name, 'scr')[1][24:26], b'\x08\x06', name)   # see-through
-        self.assertEqual(place_picture.answer('bike'), 'bike|133|66')
+        self.assertEqual(place_picture.answer('bike'), 'bike|147|70')
         self.assertEqual(place_picture.answer('travel-agent'), 'travel-agent')
         for token in ('', 'api'):
             self.assertEqual(self.get('/screen/place/now', token)[0], 401)

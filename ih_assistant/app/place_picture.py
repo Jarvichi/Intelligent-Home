@@ -14,7 +14,7 @@ FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'places')
 SCENES = {
     'old-stile': (137, 106), 'bluebell-wood': (161, 106), 'stepping-stones': (163, 106), 'water-mill': (95, 106),
     'sheep-meadow': (139, 106), 'hilltop': (147, 94), 'waterfall': (111, 106), 'old-oak': (225, 124),
-    'bus': (149, 112), 'bike': (133, 66), 'car': (135, 94), 'train-ride': (149, 112), 'flying': (149, 112),
+    'bus': (149, 112), 'bike': (147, 70), 'car': (135, 94), 'train-ride': (149, 112), 'flying': (149, 112),
     'lantern-bay': (141, 106), 'snowcap-peak': (145, 100), 'sunny-sprocket-land': (129, 106),
 }
 # 'town' is the task 915 test picture; then one per place in town (without her: the screen draws her large on top), then the scenes

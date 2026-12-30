@@ -27,7 +27,7 @@ class Sky(unittest.TestCase):
         self.assertEqual(under('flying', 2, 3), 'flying-w20')
         for name in ('', 'cafe-c010000', 'town'):
             self.assertEqual(under(name, 2, 3), name)
-        self.assertEqual(place_picture.answer('bike-w23'), 'bike-w23|133|66')
+        self.assertEqual(place_picture.answer('bike-w23'), 'bike-w23|147|70')
         longest = max(len(place_picture.answer(n + '-w26')) for n in place_picture.SCENES)
         self.assertLessEqual(longest, 40)                                # the screen takes no longer name
 
