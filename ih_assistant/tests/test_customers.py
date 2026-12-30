@@ -59,14 +59,15 @@ class SmallBody(unittest.TestCase):
     def test_only_a_screen_that_asks_gets_the_small_pictures(self):
         answer = place_picture.answer
         self.assertEqual(answer('bike'), 'bike|133|66')                   # old firmware: as before
-        self.assertEqual(answer('bike', True), 'bike-v2|163|93')
-        self.assertEqual(answer('bike-w23', True), 'bike-v2-w23|163|93')
+        self.assertEqual(answer('bike', True), 'bike-v2|166|90|s')
+        self.assertEqual(answer('bike-w23', True), 'bike-v2-w23|166|90|s')
+        self.assertEqual(answer('bus', True), 'bus-v2|169|130')           # facing us: her shoulders are drawn
         for name in ('', 'cafe-c010000', 'garden-shop-w23-c010000', 'town'):
             self.assertEqual(answer(name, True), name)
         for name in place_picture.SCENES:
             got = answer(name + '-w26', True)
             self.assertLessEqual(len(got), 40)                            # what the screen takes
-            x, y = (int(n) for n in got.split('|')[1:])
+            x, y = (int(n) for n in got.split('|')[1:3])
             self.assertTrue(0 <= x <= 298 and 0 <= y <= 218, got)
 
     def test_every_small_picture_is_served_under_every_kind_of_sky(self):
