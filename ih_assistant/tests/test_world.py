@@ -77,7 +77,7 @@ class InTheAddOn(Base):
 
     def test_she_goes_to_town_and_arrives_by_the_clock(self):
         self.assertIn('"buttons": 20', self.world()[0])
-        self.assertNotIn('YOUR WORLD', self.prompt())
+        self.assertNotIn('a pretend game you chose to play', self.prompt())
         text, err = self.world(action='go', to='town', by='bus')
         self.assertFalse(err, text)
         self.assertIn('arriving at 12:30 (30 minutes)', text)
@@ -282,7 +282,7 @@ class HikeInTheAddOn(Base):
         self.assertIn('past the old stile (stop 1 of 8)', self.world()[0])
         self.assertTrue(self.world(action='go', to='home')[1])
         self.at(2027, 1, 13, 15)
-        self.assertNotIn('YOUR WORLD', self.app.behaviour('clara')['prompt'])
+        self.assertNotIn('a pretend game you chose to play', self.app.behaviour('clara')['prompt'])
         self.assertIn('"finished": 1', self.world()[0])
 
     def test_gerald_stays_at_home_while_she_walks(self):
@@ -690,7 +690,7 @@ class Map(Base):
     def test_her_names_and_where_she_is(self):
         m = self.app.world_map()
         self.assertEqual((m['name'], m['town']['name'], m['buttons'], m['here']), ('The Nook', 'Bramble Bottom', 20, 'home'))
-        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (16, 8))
+        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (17, 8))
         self.assertEqual([h['name'] for h in m['holidays']], ['Lantern Bay', 'Snowcap Peak', 'Sunny Sprocket Land'])
         self.assertNotIn('world', self.state())          # looking saves nothing
         self.call('clara_world', {'action': 'go', 'to': 'town'})

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.119.0] - 2026-12-30
+- Bramble Bottom has a council (task #926). A new place, the **town hall** (open 9:00 to 16:30), with its own picture, where **Mayor Jenkins** and **Clerk Addams** (both invented) are in at their hours. The **parish council newsletter** now comes in her post: four ready-written issues, one every two weeks, the first about plans for a nightclub that the council is against (only planned, nothing is built). She reads it with `clara_world` post and may mention it. No AI calls, nothing is sent, no chat is started, no new screen firmware. Tested with fakes only.
+
 ## [0.118.0] - 2026-12-30
 - Customers in Bramble Bottom (task #925). Every town place has **invented regulars** (a name and a small thing about them) and strangers pass through, while it is open (the station 06:00-22:00). Who is in comes from the date and the clock alone, in half hours: no AI calls, nothing new saved but her last shift's times. They **stand in the town pictures** beside her (at most 3): `GET /screen/place/now` names the picture with who is in (`cafe-c040000`) and the add-on draws them into it, so **no new screen firmware**. `clara_world` look says who is in, who was in earlier today and during her shift; her behaviour block says who is in while she is there. Tested with fakes only; not yet seen on the screen.
 

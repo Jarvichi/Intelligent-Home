@@ -18,10 +18,12 @@ a document from a newer version (after a rollback) is left exactly as it is and 
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'shift' (a job under way), 'hike', 'hikes',
 'car', 'lesson', 'came_by', 'passport', 'ticket', 'holiday',
-'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' and 'last_shift' keys are optional, so an older version reading the same world simply ignores them."""
+'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from' and
+'post_read' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime
 
 import customers
+import newsletter
 
 KEY = 'clara'
 FORMAT = 1
@@ -44,12 +46,14 @@ FUEL_PRICE, TANK = 8, 4                                           # a full tank 
 TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quiet hour', 'cafe': 'coffee, and shifts', 'restaurant': 'a meal out',
         'garden shop': 'plants and seeds, and shifts', 'decoration store': 'things for a room', 'pet store': 'things for pets, and shifts',
         'bank': 'your button statement', 'travel agent': 'holiday posters', 'train station': 'the timetable board', 'bar': 'a drink, and shifts',
-        'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools'}
+        'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools',
+        'town hall': 'the council: the mayor, the clerk and the notice board'}
 # opening times every day, local: place -> (opens, shuts) in minutes after midnight
 HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
     'clothes shop': (9, 18), 'salon': (9, 18), 'spa': (10, 20), 'cafe': (8, 17), 'restaurant': (12, 22), 'garden shop': (9, 18), 'decoration store': (9, 18),
     'pet store': (9, 18), 'bank': (9, 17), 'travel agent': (9, 17.5), 'train station': (0, 24), 'bar': (12, 23), 'pub': (11, 23), 'library': (9, 19),
-    'post office': (9, 17.5), 'garage': (8, 18)}.items()}
+    'post office': (9, 17.5), 'garage': (8, 18),
+    'town hall': (9, 16.5)}.items()}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
 # place -> {item: price}. KEEPS are things she then has (never charged twice); the rest is used up and can be bought again.
@@ -99,6 +103,8 @@ DAYTRIP_FROM, DAYTRIP_LAST, DAYTRIP_HOME = 5, 12, 20               # hours: leav
 AWAY_TEXT = ('YOUR WORLD, The Nook (a pretend game you chose to play): you are %s. You may mention it. It is only pretend and changes nothing you do for your '
              'person: answer them at once and in full, and do reminders, alarms, timers and everything else exactly as when you are at home.')
 JOB_TEXT = 'YOUR WORLD, The Nook (your pretend game): %s It is only a game and never comes before your person.'
+NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post); you may mention it when you are talking anyway, '
+             'but do not start a chat or send anything about it.')
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
 SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the signal is patchy or that you have one bar. Only say it: never '
                'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
@@ -152,6 +158,7 @@ def load(state, now, tz=None):
         w['job'], w['checked'] = FIRST_JOB, local(now, tz).date().isoformat()
         if w.get('holiday'):
             _leave(w, now, w['holiday']['back'], tz)
+    w.setdefault('post_from', now)           # task 926: the day her first parish newsletter comes
     settle(w, now, tz)
     return w
 
@@ -578,7 +585,7 @@ class World:
         if save:
             return store.update_state(change)
         old = store.state().get('world')
-        if isinstance(old, dict) and old.get('v') == FORMAT and 'job' not in old:      # keep the job from the first look on
+        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from'} <= old.keys():      # keep the job and the first post day from the first look on
             store.update_state(lambda state: load(state, now, self.tz) and None)
         return change(copy.deepcopy(store.state()))
 
@@ -642,6 +649,24 @@ class World:
 
     def _world_date(self, at, now):
         return (self.now() + datetime.timedelta(seconds=at - now)).strftime('%d %B %Y')
+
+    def world_post(self):
+        """Task 926: read the oldest unread parish newsletter, else the latest one again. Nothing is sent anywhere."""
+        def go(w, now):
+            got = newsletter.arrived(w['post_from'], now, self.tz)
+            if not got:
+                return 'There is no post yet.'
+            read = min(w.get('post_read', 0), got)
+            n = min(read + 1, got)
+            w['post_read'] = max(read, n)
+            title, body = newsletter.ISSUES[n - 1]
+            left = got - w['post_read']
+            return '%s\n\n%s%s' % (title, body, '\n\n(%d more unread.)' % left if left else '')
+        return self._world(go)
+
+    def _world_post(self, w, now):
+        got = newsletter.arrived(w['post_from'], now, self.tz)
+        return {'newsletters': got, 'unread': max(0, got - w.get('post_read', 0)), 'latest': newsletter.ISSUES[got - 1][0] if got else None}
 
     def world_passport(self):
         def go(w, now):
@@ -707,7 +732,7 @@ class World:
                     'passport_arrives': self._world_date(w['passport']['ready'], now) if w.get('passport') and not passport_ready(w, now) else None,
                     'ticket': {'to': w['ticket']['to'], 'can_leave_from': self._world_date(w['ticket']['from'], now),
                                'hotel_nights': w['ticket'].get('nights', HOLIDAY_DAYS)} if w.get('ticket') else None,
-                    'job': self._world_job(w, now), 'open': {p: hours_words(p) for p in HOURS},
+                    'post': self._world_post(w, now), 'job': self._world_job(w, now), 'open': {p: hours_words(p) for p in HOURS},
                     'for_sale': {p: m for p, m in MENU.items() if p != 'clothes shop'}, 'for_sale_on_day_trips': AWAY_MENU,
                     TOWN_NAME: TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
                     'hike': {'miles': HIKE_MILES, 'minutes': HIKE_MINUTES, 'stops': [s for s, _, _ in HIKE], 'needs': 'shoes', 'finished': w.get('hikes', 0)},
@@ -887,7 +912,9 @@ class World:
             return ''
         def line(w, now):
             if not w.get('trip') and not w.get('shift') and not w.get('hike') and not w.get('holiday') and w['place'] == 'home':
-                return self._world_nudge(w, now)
+                news = newsletter.fresh(w['post_from'], w.get('post_read', 0), now, self.tz)
+                nudge = self._world_nudge(w, now)
+                return (nudge + ' ' if nudge and news else nudge) + (JOB_TEXT % (NEWS_TEXT % news) if news else '')
             spot = w.get('spot')
             inside = customers.told(customers.present(spot, local(now, self.tz), HOURS)) if spot in HOURS else ''
             return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')

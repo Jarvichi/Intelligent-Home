@@ -51,9 +51,16 @@ _REGULARS = (
     ('garage', 'Marigold Vance', 'rides a tandem on her own'),
 )
 STRANGERS = 6                                # faces she does not know
-PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS))   # a person's number is 1 + the index
+# Task 926: the people who work at the town hall (invented). Not chance visits: they are in at their hours, below.
+_OFFICIALS = (
+    ('town hall', 'Mayor Jenkins', 'a grumpy old man who is against change, and says so'),
+    ('town hall', 'Clerk Addams', 'takes the minutes and knows where every form is'),
+)
+# name -> the times they are in, minutes after midnight
+DUTY = {'Mayor Jenkins': ((10 * 60, 12 * 60), (14 * 60, 16 * 60)), 'Clerk Addams': ((9 * 60, 12 * 60 + 30), (13 * 60, 16 * 60 + 30))}
+PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS)) + _OFFICIALS   # a person's number is 1 + the index
 _FIRST_STRANGER = len(_REGULARS) + 1
-PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS))
+PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS))
 
 
 def slug(spot):
@@ -61,7 +68,7 @@ def slug(spot):
 
 
 def stranger(n):
-    return n >= _FIRST_STRANGER
+    return PEOPLE[n - 1][0] is None
 
 
 def name(n):
@@ -83,6 +90,8 @@ def _day(spot, day, opens, shuts):
     slots = (shuts - opens) // SLOT
     visits = []
     for n in regulars(spot):
+        if name(n) in DUTY:
+            continue
         r = random.Random('%s|%s' % (day, name(n)))     # seeding with text gives the same numbers in every run
         if r.random() < REGULAR_CHANCE:
             stay = r.randint(1, 3)
@@ -91,7 +100,9 @@ def _day(spot, day, opens, shuts):
     visits.sort()
     out = []
     for i in range(slots):
-        here = [n for start, stay, n in visits if start <= i < start + stay][:ROOM]
+        minute = opens + i * SLOT
+        here = [n for n in regulars(spot) if any(a <= minute < b for a, b in DUTY.get(name(n), ()))]
+        here = (here + [n for start, stay, n in visits if start <= i < start + stay])[:ROOM]
         r = random.Random('%s|%s|%d' % (day, spot, i))
         chance = r.random()
         more = 0 if chance < 0.3 else 1 if chance < 0.85 else 2

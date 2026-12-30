@@ -52,9 +52,9 @@ class Who(unittest.TestCase):
         for t in (day.replace(hour=h) for h in range(8, 17)):
             self.assertTrue(set(C.present('cafe', t, W.HOURS)) <= set(all_day))
         self.assertEqual(C.told([]), '')
-        self.assertEqual(C.told([len(C.PEOPLE)]), 'one person you do not know')
-        self.assertIn('Mrs Pennywhistle (wears a straw hat', C.told([1, len(C.PEOPLE)]))
-        self.assertIn(', one other person you do not know', C.told([1, len(C.PEOPLE)]))
+        self.assertEqual(C.told([len(C._REGULARS) + 1]), 'one person you do not know')
+        self.assertIn('Mrs Pennywhistle (wears a straw hat', C.told([1, len(C._REGULARS) + 1]))
+        self.assertIn(', one other person you do not know', C.told([1, len(C._REGULARS) + 1]))
 
 
 class Pictures(unittest.TestCase):
