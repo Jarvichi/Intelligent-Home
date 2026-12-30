@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import journal
 ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text()); PEER='172.30.32.2'
-ASSETS={'/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js','/ih-patterns.css':'ih-patterns.css','/owner.js':'owner.js','/owner.css':'owner.css','/diary.js':'diary.js','/journal.js':'journal.js','/world.js':'world.js','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css'}
+ASSETS={'/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js','/ih-patterns.css':'ih-patterns.css','/owner.js':'owner.js','/owner.css':'owner.css','/diary.js':'diary.js','/journal.js':'journal.js','/world.js':'world.js','/parcel.js':'parcel.js','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css'}
 BODY_MAX=20000
 def api_base(): return 'http://127.0.0.1:%d'%int(os.environ.get('IHP_PORT',INFO['health_port']))
 def api_token():
@@ -47,6 +47,7 @@ class Handler(BaseHTTPRequestHandler):
    key=dict(p.partition('=')[::2] for p in query.split('&') if p).get('persona','')
    if not valid_key(key): return self.json(400,{'ok':False,'why':'persona missing'})
    return self.json(*call('GET','/persona/%s/diary?private=1&history=1'%key))
+  if path=='/api/parcels': return self.json(*call('GET','/persona/clara/parcels'))
   if path=='/api/world': return self.json(*call('GET','/persona/clara/world'))   # read only; only her game has a map
   if path=='/api/journal':   # read only, and only the one journal the owner may see: the persona is fixed here, never taken from the request
    before=dict(p.partition('=')[::2] for p in query.split('&') if p).get('before','')
@@ -61,13 +62,15 @@ class Handler(BaseHTTPRequestHandler):
   self.reply(200,body,typ)
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
-  if self.path.split('?',1)[0]!='/api/owner_message': return self.send_error(404)
+  path=self.path.split('?',1)[0]
+  if path not in ('/api/owner_message','/api/parcel'): return self.send_error(404)
   if not (self.headers.get('Content-Type') or '').startswith('application/json'): return self.json(415,{'ok':False,'why':'json only'})
   try: n=int(self.headers.get('Content-Length') or 0)
   except ValueError: n=-1
   if n<=0 or n>BODY_MAX: return self.json(400,{'ok':False,'why':'body too large or missing'})
   try: b=json.loads(self.rfile.read(n))
   except ValueError: return self.json(400,{'ok':False,'why':'bad json'})
+  if path=='/api/parcel': return self.json(*call('POST','/persona/clara/parcels',b))   # only her world takes parcels
   if not isinstance(b,dict) or not valid_key(b.get('persona')) or not isinstance(b.get('text'),str): return self.json(400,{'ok':False,'why':'persona and text needed'})
   self.json(*call('POST','/persona/%s/owner_message'%b['persona'],{'text':b['text']}))
  def json(self,code,obj): self.reply(code,json.dumps(obj).encode(),'application/json; charset=utf-8')

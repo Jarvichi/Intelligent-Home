@@ -50,6 +50,29 @@
         <p id="owner-empty" class="ih-empty-inline" hidden>Nothing sent yet.</p>
       </ih-card>
 
+      <ih-card id="parcel-card" class="status-card">
+        <h2>Send Clara a parcel</h2>
+        <p class="status-sub">A present in her pretend world. She is told when it arrives and keeps it. It does not show on her screen.</p>
+        <label class="owner-label" for="parcel-name">What is it?</label>
+        <input id="parcel-name" class="owner-field" type="text" maxlength="60" autocomplete="off">
+        <label class="owner-label" for="parcel-note">Note from you (optional)</label>
+        <textarea id="parcel-note" class="owner-field" rows="3" maxlength="400"></textarea>
+        <label class="owner-label" for="parcel-does">What it does (optional)</label>
+        <input id="parcel-does" class="owner-field" type="text" maxlength="200" autocomplete="off">
+        <label class="owner-label" for="parcel-when">Arrives</label>
+        <select id="parcel-when" class="owner-field">
+          <option value="tomorrow">In about a day</option>
+          <option value="now">Now</option>
+        </select>
+        <div class="status-line parcel-actions">
+          <span id="parcel-result" class="ih-metadata" role="status" aria-live="polite"></span>
+          <button id="parcel-send" class="ih-button" type="button">Send parcel</button>
+        </div>
+        <h3 class="owner-sub">Parcels sent</h3>
+        <div id="parcel-list"></div>
+        <p id="parcel-empty" class="ih-empty-inline" hidden>No parcels sent yet.</p>
+      </ih-card>
+
       <ih-card id="diary-card" class="status-card">
         <h2>Private diary</h2>
         <p class="ih-metadata">Personal diary lines kept by one assistant for one person. They are stored only in this add-on and never reach the shared brain.</p>
@@ -109,5 +132,6 @@
   <script src="diary.js"></script>
   <script src="journal.js"></script>
   <script src="world.js"></script>
+  <script src="parcel.js"></script>
 </body>
 </html>

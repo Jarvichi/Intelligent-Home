@@ -29,6 +29,7 @@ import feelings
 import place_picture
 import sky_picture
 import world
+import parcels
 import screen_face
 import screen_moves
 import screen_tour
@@ -54,7 +55,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.126.0"
+VERSION = "0.128.0"
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -437,7 +438,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(outfit.Wardrobe, feelings.Feelings, world.World):
+class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
@@ -2866,6 +2867,10 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World):
         except Exception as e:
             ihlog.report(self.log, 'persona %s: garden' % key, e)
         try:
+            self.tick_parcels(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: parcels' % key, e)
+        try:
             self.tick_decor(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: decorations' % key, e)
@@ -4546,6 +4551,8 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'parcels' and len(parts) == 3 and key == 'clara':
+                return self._send(*app.parcel_list())
             if method == 'GET' and act == 'world' and len(parts) == 3 and key == 'clara':   # task 922: the map on the add-on page
                 return self._send(200, app.world_map())
             if method == 'GET' and act == 'journal' and len(parts) == 3:
@@ -4652,6 +4659,8 @@ def make_handler(app):
                 return self._send(*app.lease(key, body))
             if act == 'work' and len(parts) == 4 and parts[3] in ('claim', 'result', 'compact'):
                 return self._send(*{'claim': app.work.claim, 'result': app.work.result, 'compact': app.work.compact_result}[parts[3]](key, body))
+            if act == 'parcels' and len(parts) == 3 and key == 'clara':
+                return self._send(*app.parcel_send(body))
             if act == 'handoff_result' and len(parts) == 3:
                 return self._send(*app.work.results_add(key, body))
             if act == 'work' and len(parts) == 4 and parts[3] == 'cursor':

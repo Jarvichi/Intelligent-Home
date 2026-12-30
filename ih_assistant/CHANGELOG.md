@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.128.0] - 2026-12-30
+- **Send Clara a parcel** from the add-on page: what it is, a note and what it does. It arrives in her world now or in about a day (it waits while she is on holiday), she is told, and keeps it among her belongings. Not shown on her screen.
+
 ## [0.126.0] - 2026-12-30
 - **Bedtime is hers to choose, from anywhere**: `screen_face` place `bed` (sleep) or `bed reading`. She heads home, or to a hotel room on holiday (new picture), and gets in. No forced bedtime. Needs the screen firmware for the book and the hotel bed.
 
