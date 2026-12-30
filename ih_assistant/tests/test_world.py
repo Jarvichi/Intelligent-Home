@@ -288,5 +288,88 @@ class HikeInTheAddOn(Base):
         self.assertNotIn('enclosure', self.call('screen_gerald')[0])
 
 
+class CarRules(unittest.TestCase):
+    def test_bus_bike_and_the_way_home(self):
+        s = {}
+        w = W.load(s, 0)
+        self.assertEqual(W.set_off(w, 0, 'town', 'bike'), (0, 20))
+        w = W.load(s, 20 * 60)
+        self.assertEqual(w['place'], 'town')
+        with self.assertRaisesRegex(W.WorldError, 'go back that way'):
+            W.set_off(w, 1200, 'home', 'bus')
+        self.assertEqual(W.set_off(w, 1200, 'home'), (0, 20))
+
+    def test_a_world_saved_in_town_before_this_came_by_bus(self):
+        w = dict(W.new(), place='town')
+        self.assertEqual(W.set_off(w, 0, 'home'), (0, 30))
+        self.assertEqual(w['trip']['by'], 'bus')
+
+    def test_lessons_then_repair_then_fuel(self):
+        s = {}
+        w = W.load(s, 0)
+        w['coins'] = 100
+        with self.assertRaisesRegex(W.WorldError, 'learn to drive'):
+            W.set_off(w, 0, 'town', 'car')
+        with self.assertRaisesRegex(W.WorldError, 'go there first'):
+            W.driving_lesson(w, 0)
+        w['place'] = 'town'
+        with self.assertRaisesRegex(W.WorldError, 'learn to drive'):
+            W.repair_car(w, 0)
+        t = 0
+        for n in range(W.LESSONS):
+            W.driving_lesson(w, t)
+            with self.assertRaisesRegex(W.WorldError, 'driving lesson'):
+                W.set_off(w, t + 1, 'home')
+            self.assertEqual(W.car(W.load(s, t + 3599))['lessons'], n)
+            t += 3600
+            self.assertEqual(W.car(W.load(s, t))['lessons'], n + 1)
+        with self.assertRaisesRegex(W.WorldError, 'already'):
+            W.driving_lesson(w, t)
+        with self.assertRaisesRegex(W.WorldError, 'repair'):
+            W.fill_up(w, t)
+        self.assertEqual((W.repair_car(w, t), W.repair_car(w, t)), ('bought', 'owned'))
+        self.assertEqual((W.fill_up(w, t), W.fill_up(w, t)), ('bought', 'owned'))
+        self.assertEqual(w['coins'], 100 - 3 * 8 - 25 - 8)
+        w['place'] = 'home'
+        for _ in range(W.TANK):
+            self.assertEqual(W.set_off(w, t, 'town', 'car'), (0, 10))
+            t += 600
+            W.settle(w, t)
+            W.set_off(w, t, 'home')
+            t += 600
+            W.settle(w, t)
+        with self.assertRaisesRegex(W.WorldError, 'no fuel'):
+            W.set_off(w, t, 'town', 'car')
+
+    def test_no_coins_no_lesson(self):
+        w = dict(W.new(), place='town', coins=7)
+        with self.assertRaises(W.WorldError):
+            W.driving_lesson(w, 0)
+        self.assertEqual(w['coins'], 7)
+
+
+class TravelInTheAddOn(Base):
+    def world(self, **args):
+        return self.call('clara_world', args)
+
+    def test_her_screen_can_ask_how_she_is_travelling(self):
+        self.assertEqual(self.app.world_travel(), '')
+        text, err = self.world(action='go', to='town', by='bike')
+        self.assertFalse(err, text)
+        self.assertIn('on your bike to town, arriving at 12:20', text)
+        self.assertEqual(self.app.world_travel(), 'bike|town|20')
+        self.at(2027, 1, 13, 12, 20)
+        self.assertEqual(self.app.world_travel(), '')
+        self.assertIn('lessons_done', self.world()[0])
+        text, err = self.world(action='lesson')
+        self.assertFalse(err, text)
+        self.assertIn('driving lesson until 13:20', self.app.behaviour('clara')['prompt'])
+        self.at(2027, 1, 13, 13, 20)
+        self.assertFalse(self.world(action='go', to='home')[1])
+        self.assertEqual(self.app.world_travel(), 'bike|home|20')
+        self.app = self.make(clara_world=False)
+        self.assertEqual(self.app.world_travel(), '')
+
+
 if __name__ == '__main__':
     unittest.main()
