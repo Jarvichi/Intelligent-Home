@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
 import customers as C
 import place_picture
+import sky_picture
 import world as W
 from test_outfit import Base
 
@@ -15,21 +16,43 @@ def moments(days=60):
     return (start + datetime.timedelta(minutes=30 * i) for i in range(48 * days))
 
 
-class Window(unittest.TestCase):
-    def test_the_shop_window_follows_the_sun(self):
-        for name in ('garden-shop', 'garden-shop-c120300'):
-            tail = name[len('garden-shop'):]
-            self.assertEqual(place_picture.lit(name, 20), name)
-            self.assertEqual(place_picture.lit(name, None), name)
-            self.assertEqual(place_picture.lit(name, 0), 'garden-shop-dusk' + tail)
-            self.assertEqual(place_picture.lit(name, -10), 'garden-shop-night' + tail)
-        for name in ('', 'cafe-c010000', 'bike|133|66'):
-            self.assertEqual(place_picture.lit(name, -10), name)
+class Sky(unittest.TestCase):
+    def test_the_name_follows_the_sun_and_weather(self):
+        under = place_picture.under_sky
+        for name in ('garden-shop', 'garden-shop-c120300', 'train-station-c010000', 'bike'):
+            self.assertEqual(under(name, 0, 1), name)
+        self.assertEqual(under('garden-shop-c120300', 2, 3), 'garden-shop-w23-c120300')
+        self.assertEqual(under('bike', 1, 5), 'bike-w15')
+        self.assertEqual(under('flying', 0, 3), 'flying')
+        self.assertEqual(under('flying', 2, 3), 'flying-w20')
+        for name in ('', 'cafe-c010000', 'town'):
+            self.assertEqual(under(name, 2, 3), name)
+        self.assertEqual(place_picture.answer('bike-w23'), 'bike-w23|133|66')
+        longest = max(len(place_picture.answer(n + '-w26')) for n in place_picture.SCENES)
+        self.assertLessEqual(longest, 40)                                # the screen takes no longer name
 
-    def test_the_dark_pictures_are_served_with_and_without_people(self):
-        for name in ('garden-shop-night', 'garden-shop-dusk', 'garden-shop-night-c010000', 'garden-shop-night-c010000-anim'):
+    def test_the_sun_and_weather_from_home_assistant(self):
+        def ha(elevation, weather):
+            states = {'states/sun.sun': {'attributes': {'elevation': elevation}}, 'states/weather.forecast_home': {'state': weather}}
+            return type('HA', (), {'get': lambda self, path: states[path]})()
+        self.assertEqual(sky_picture.now(ha(30, 'sunny')), (0, 0))
+        self.assertEqual(sky_picture.now(ha(0, 'pouring')), (1, 3))
+        self.assertEqual(sky_picture.now(ha(-20, 'fog')), (2, 6))
+        self.assertEqual(sky_picture.now(None), (0, 1))
+
+    def test_every_picture_with_a_sky_is_served(self):
+        places = [n for n in place_picture.NAMES if sky_picture.has_sky(place_picture.FOLDER, n)]
+        self.assertEqual(len(places), 2 + 2 * 16)                        # station, shop, the scenes and their fronts
+        for name in places:
+            place, front = (name[:-6], '-front') if name.endswith('-front') else (name, '')
+            data = place_picture.png('%s-w23%s.png' % (place, front))
+            got = place_picture.rows(data, 448, 368, 4 if front else 3)
+            if not front:   # a front layer can be empty or only her own arm, which keeps its colour
+                self.assertNotEqual(got, place_picture.rows(place_picture.png(name + '.png'), 448, 368, 3), name)
+        for name in ('garden-shop-w20-c010000', 'garden-shop-w20-c010000-anim', 'train-station-w15-c010000'):
             self.assertIsNotNone(place_picture.png(name + '.png'), name)
-        self.assertIsNone(place_picture.png('cafe-night-c010000.png'))
+        for name in ('cafe-w20', 'town-w20', 'garden-shop-w33', 'bike-w20-c010000'):
+            self.assertIsNone(place_picture.png(name + '.png'), name)
 
 
 class Who(unittest.TestCase):

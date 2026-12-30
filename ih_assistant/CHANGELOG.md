@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.123.0] - 2026-12-30
+- The **train station, the walks, journeys and holidays, and the garden shop window** follow the real sun and weather (day, dusk, night; clear to fog), like her own window. The pictures are put together in the add-on from the day picture, a mask and a sky (about 0.7 MB added). Replaces the 0.122.1 evening and night shop pictures. No screen firmware change.
+
 ## [0.122.1] - 2026-12-30
 - The **garden shop window** on her screen now follows the sun: evening and night pictures instead of daylight all the time. No screen firmware change.
 

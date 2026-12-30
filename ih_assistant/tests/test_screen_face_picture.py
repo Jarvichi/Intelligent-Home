@@ -82,7 +82,7 @@ class Face(own.Base):
         for slug in place_picture.NAMES:
             code, body = self.get('/screen/place/%s.png' % slug, 'scr')
             self.assertEqual((code, body[:8], body[16:24]), (200, b'\x89PNG\r\n\x1a\n', (448).to_bytes(4, 'big') + (368).to_bytes(4, 'big')), slug)
-        self.assertEqual(len(place_picture.NAMES), 20 + 2 * 16 + 2)   # + the shop window at dusk and night
+        self.assertEqual(len(place_picture.NAMES), 20 + 2 * 16)
         for name in place_picture.SCENES:
             self.assertEqual(self.get('/screen/place/%s-front.png' % name, 'scr')[1][24:26], b'\x08\x06', name)   # see-through
         self.assertEqual(place_picture.answer('bike'), 'bike|133|66')

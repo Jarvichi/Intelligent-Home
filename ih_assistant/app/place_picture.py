@@ -4,6 +4,7 @@ Task 927: '<that name>-anim.png' holds their faces in a few frames, which newer 
 import functools, os, re, struct, zlib
 
 import customers
+import sky_picture
 import world
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'places')
@@ -22,9 +23,9 @@ W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
 FACE = (14, 32, 56, 48)                           # left, top, width, height in a person: all that a frame changes (clara_crowd.h)
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
-_WITH = re.compile(r'([a-z-]+?)-c(\d\d)(\d\d)(\d\d)(-anim)?\.png')
-WINDOWS = ('garden-shop',)                      # places with a window: <name>-dusk.png and <name>-night.png too
-NAMES = (tuple(w + t for w in WINDOWS for t in ('-dusk', '-night')) + ('town',) + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+_NAMED = re.compile(r'([a-z-]+?)(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
+_SKY = re.compile(r'-w[0-2][0-6]')
+NAMES = (('town',) + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
 
 
 def lit(name, elevation):
@@ -38,30 +39,42 @@ def lit(name, elevation):
     return place + ('-night' if elevation < -4 else '-dusk') + people
 
 
-def elevation(ha):
-    """How high the sun is now, or None if Home Assistant does not say."""
-    try:
-        return float(ha.get('states/sun.sun')['attributes']['elevation'])
-    except Exception:
-        return None
+def under_sky(name, time, kind):
+    """The name of the picture for this sky ('bike|133|66' -> 'bike-w23|133|66'), see sky_picture.py. A picture without a sky,
+    and day with a fair sky, stay as they are."""
+    place = name.split('|')[0]
+    people = re.search(r'-c\d{6}$', place)
+    place = place[:people.start()] if people else place
+    if not sky_picture.has_sky(FOLDER, place):
+        return name
+    if place in sky_picture.ABOVE_THE_WEATHER:
+        kind = 1 if time == 0 else 0
+    return name if (time, kind) == sky_picture.FAIR else '%s-w%d%d%s' % (place, time, kind, name[len(place):])
 
 
 def answer(name):
     """What the screen is told: the picture name, and for a scene where her head goes ('bike|133|66')."""
-    return '%s|%d|%d' % ((name,) + SCENES[name]) if name in SCENES else name
+    place = _SKY.sub('', name)
+    return '%s|%d|%d' % ((name,) + SCENES[place]) if place in SCENES else name
 
 
 def png(filename):
-    """'town.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so a path cannot be asked for."""
-    if filename in [n + '.png' for n in NAMES]:
-        return _read(os.path.join(FOLDER, filename))
-    m = _WITH.fullmatch(filename)
-    if not m or m.group(1) not in NAMES or m.group(1).removesuffix('-night').removesuffix('-dusk') not in [world.slug(n) for n in world.TOWN]:
+    """'town.png', 'bike-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
+    a path cannot be asked for."""
+    m = _NAMED.fullmatch(filename)
+    if not m:
         return None
-    people = tuple(int(n) for n in m.groups()[1:4])
+    place, front, sky = m.group(1), m.group(4) or '', m.group(2) and (int(m.group(2)), int(m.group(3)))
+    if place + front not in NAMES or (sky and not sky_picture.has_sky(FOLDER, place + front)):
+        return None
+    if m.group(5) is None:
+        return _sky_png(place, front, sky) if sky else _read(os.path.join(FOLDER, place + front + '.png'))
+    if front or place not in [world.slug(n) for n in world.TOWN]:
+        return None
+    people = tuple(int(n) for n in m.group(5, 6, 7))
     if any(n > len(customers.PEOPLE) for n in people):
         return None
-    return (_anim if m.group(5) else _with)(m.group(1), people)
+    return (_anim if m.group(8) else _with)(place, sky, people)
 
 
 def face_at(slot):
@@ -91,11 +104,11 @@ def rows(data, width, height, channels):
     return [bytearray(raw[y * step + 1:(y + 1) * step]) for y in range(height)]
 
 
-def _png(picture):
-    """Rows of RGB bytes -> a PNG."""
+def _png(picture, channels=3):
+    """Rows of RGB or RGBA bytes -> a PNG."""
     raw = b''.join(b'\0' + bytes(row) for row in picture)
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', len(picture[0]) // 3, len(picture), 8, 2, 0, 0, 0))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', len(picture[0]) // channels, len(picture), 8, {3: 2, 4: 6}[channels], 0, 0, 0))
             + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b''))
 
 
@@ -128,18 +141,36 @@ def _paint(under, left, top, people, sprites):
                     _blend(target, x - left, sprite[top + dy - y])
 
 
+def _under(place, front, sky):
+    """The rows of one picture before anybody stands in it, under this sky ((time, kind), or None for as shipped)."""
+    channels = 4 if front else 3
+    base = rows(_read(os.path.join(FOLDER, place + front + '.png')), W, H, channels)
+    if not sky:
+        return base
+    time, kind = sky
+    folder = os.path.join(FOLDER, 'sky')
+    mask = rows(_read(os.path.join(folder, place + front + '.mask.png')), W, H, 3)
+    above = rows(_read(os.path.join(folder, '%s%d%d.png' % (sky_picture.PREFIX.get(place, ''), time, kind))), W, H, 3)
+    return sky_picture.compose(base, mask, above, time, kind, channels)
+
+
 @functools.lru_cache(maxsize=8)
-def _with(place, people):
+def _sky_png(place, front, sky):
+    return _png(_under(place, front, sky), 4 if front else 3)
+
+
+@functools.lru_cache(maxsize=8)
+def _with(place, sky, people):
     """The place with these people (their numbers, 0 = nobody) standing in it."""
-    under = rows(_read(os.path.join(FOLDER, place + '.png')), W, H, 3)
+    under = _under(place, '', sky)
     _paint(under, 0, 0, people, [n and _person(n) for n in people])
     return _png(under)
 
 
 @functools.lru_cache(maxsize=8)
-def _anim(place, people):
+def _anim(place, sky, people):
     """The face boxes of that picture: a column for each standing place, a row for as they stand and then one for each frame."""
-    under = rows(_read(os.path.join(FOLDER, place + '.png')), W, H, 3)
+    under = _under(place, '', sky)
     still = [n and _person(n) for n in people]
     w, h = FACE[2:]
     out = []
