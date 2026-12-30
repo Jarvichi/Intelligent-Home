@@ -348,6 +348,26 @@ class CarRules(unittest.TestCase):
         self.assertEqual(w['coins'], 7)
 
 
+class PlaceForTheScreen(Base):
+    def world(self, **args):
+        return self.call('clara_world', args)
+
+    def test_the_picture_follows_her_and_goes_when_she_is_home(self):
+        self.assertEqual(self.app.world_place(), '')
+        self.assertFalse(self.world(action='go', to='town', by='bike')[1])
+        self.assertEqual(self.app.world_place(), '')              # on the way: no picture yet
+        self.at(2027, 1, 13, 12, 20)
+        self.assertEqual(self.app.world_place(), '')              # in town, not at a place
+        self.assertFalse(self.world(action='visit', place='travel agent')[1])
+        self.assertEqual(self.app.world_place(), 'travel-agent')
+        self.assertFalse(self.world(action='go', to='home')[1])
+        self.assertEqual(self.app.world_place(), '')
+        self.at(2027, 1, 13, 12, 40)
+        self.assertEqual(self.app.world_place(), '')
+        self.app = self.make(clara_world=False)
+        self.assertEqual(self.app.world_place(), '')
+
+
 class TravelInTheAddOn(Base):
     def world(self, **args):
         return self.call('clara_world', args)

@@ -63,6 +63,11 @@ SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the si
                'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
 
 
+def slug(spot):
+    """A town place as its picture name: 'travel agent' -> 'travel-agent'."""
+    return spot.replace(' ', '-')
+
+
 class WorldError(Exception):
     pass
 
@@ -502,6 +507,20 @@ class World:
             return self._world(read, save=False)
         except Exception as e:
             self.log('persona %s: travel left out (%s)' % (KEY, type(e).__name__))
+            return ''
+
+    def world_place(self):
+        """For her screen (task 920): the picture name of the town place she is at, else '' (her own room)."""
+        if not self.world_on():
+            return ''
+        def read(w, now):
+            if w.get('trip') or w.get('hike') or w.get('holiday') or w['place'] != 'town':
+                return ''
+            return slug(w['spot']) if w.get('spot') in TOWN else ''
+        try:
+            return self._world(read, save=False)
+        except Exception as e:
+            self.log('persona %s: place left out (%s)' % (KEY, type(e).__name__))
             return ''
 
     def world_hike(self):
