@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.113.0] - 2026-12-30
+- Clara's world, part 6 (task #919): the station and holidays. In town she can get a passport (`passport`, 15 coins, post office), buy a ticket at the travel agent (`ticket`: Lantern Bay 30, Snowcap Peak 45, Sunny Sprocket Land 60) and, 3 months later, take the train to the airport (`train`). She is away a week and comes home by herself; messages, reminders, alarms and timers work as always, and `screen_gerald` says Gerald is safe at home. **Her screen does not show the station or holidays yet.** No AI calls, no timers, nothing is sent or booked. Tested with fakes only.
+
 ## [0.112.0] - 2026-12-30
 - Clara's world, part 5 (task #918): bike and car. `clara_world` action `go` now takes `by` bus (30 minutes, fare), bike (20 minutes, free) or car (10 minutes); she goes home the way she came. Before the car she takes 3 driving lessons (`lesson`, 1 hour, 8 coins each), has it mended (`repair`, 25 coins) and buys fuel (`fuel`, 8 coins, 4 trips), all at the garage. New `GET /screen/travel` (screen token) says how she is travelling, for later screen pictures; **her screen does not use it yet**. No AI calls, no timers, nothing is sent. Tested with fakes only.
 

@@ -78,6 +78,8 @@ SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `
 
 **Bike, bus and car (task 918).** To town and back: bus 30 minutes (4 coins leaving home, way back included), bike 20 minutes (free), car 10 minutes. Away from home she goes back the way she came. The car needs, in this order and all at the garage: 3 driving lessons (8 coins and 1 hour each), the repair (25 coins) and fuel (8 coins for 4 trips there and back). `GET /screen/travel` (screen token) answers `way|to|minutes left` as plain text while she is on the way, else an empty body; the screen firmware does not read it yet.
 
+**Station and holidays (task 919).** `passport` at the post office (15 coins), then `ticket` at the travel agent for one of Lantern Bay (30), Snowcap Peak (45) or Sunny Sprocket Land (60), one ticket at a time. From 3 calendar months after buying it, `train` at the train station takes her to the airport: 1 hour by train, 3 hours flying, 7 days there, and the same way home, which happens by itself. The airport is the station's only destination for now. Nothing real is booked, and reminders, alarms, timers and answers work as always while she is away.
+
 **Load the art once** (owner, `api_token`): `POST http://<home-assistant>:8830/persona/clara/character/import` with
 `{"slots": {"head": {"plain": {"layers": {"main": "<circle .../>"}}}, ...}, "default": {"head": "plain", "accessories": []}, "viewbox": [-20, -40, 552, 552], "neck_pivot": [260, 300]}`.
 All or nothing; parts with the same name are replaced, other parts stay. At most 2 MiB a call.
