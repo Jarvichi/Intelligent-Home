@@ -219,5 +219,74 @@ class TownInTheAddOn(Base):
         self.assertNotIn('world game', self.app.shop_text('clara'))
 
 
+class HikeRules(unittest.TestCase):
+    def walker(self):
+        s = {}
+        w = W.load(s, 0)
+        w['things']['walking boots'] = {'at': 0}
+        return s, w
+
+    def test_the_loop_is_eight_stops_eight_miles_three_hours(self):
+        self.assertEqual((len(W.HIKE), W.HIKE_MILES, W.HIKE_MINUTES), (8, 8.0, 180))
+
+    def test_it_needs_shoes_and_starts_at_home(self):
+        w = W.new()
+        with self.assertRaisesRegex(W.WorldError, 'good shoes'):
+            W.hike(w, 0)
+        self.assertNotIn(W.ENCLOSURE, w['things'])
+        _, w = self.walker()
+        w['place'] = 'town'
+        with self.assertRaisesRegex(W.WorldError, 'from home'):
+            W.hike(w, 0)
+
+    def test_no_way_home_until_the_loop_is_finished(self):
+        s, w = self.walker()
+        W.hike(w, 0)
+        self.assertIn(W.ENCLOSURE, w['things'])
+        self.assertEqual([W.hike_at(w, t) for t in (0, 1199, 1200, 9600, 10799)], [0, 0, 1, 8, 8])
+        for blocked in (lambda: W.set_off(w, 60, 'home', 'bus'), lambda: W.set_off(w, 60, 'town', 'bus'), lambda: W.work(w, 60, 'drawing'),
+                        lambda: W.hike(w, 60), lambda: W.visit(w, 'cafe')):
+            with self.assertRaisesRegex(W.WorldError, 'until the loop is finished'):
+                blocked()
+        self.assertTrue(W.load(s, 180 * 60 - 1)['hike'])
+        w = W.load(s, 180 * 60)
+        self.assertEqual((w['hike'], w['hikes'], w['place'], w['coins']), (None, 1, 'home', 20))
+
+
+class HikeInTheAddOn(Base):
+    def world(self, **args):
+        return self.call('clara_world', args)
+
+    def shoe(self):
+        self.world()
+        self.app.stores['clara'].update_state(lambda s: s['world']['things'].__setitem__('walking boots', {'at': 0}))
+
+    def test_poor_signal_shows_and_nothing_real_waits(self):
+        self.assertTrue(self.world(action='hike')[1])
+        self.shoe()
+        text, err = self.world(action='hike')
+        self.assertFalse(err, text)
+        self.assertIn('home at 15:00', text)
+        prompt = self.app.behaviour('clara')['prompt']
+        self.assertIn('Phone signal is poor', prompt)
+        self.assertIn('answer them at once', prompt)
+        self.assertEqual(self.app.remind_add('clara', {'when': '2027-01-13 12:10', 'text': 'bins'})[0], 200)
+        self.at(2027, 1, 13, 12, 25)
+        self.assertEqual(self.app.tick_reminders('clara'), 1)
+        self.assertIn('past the old stile (stop 1 of 8)', self.world()[0])
+        self.assertTrue(self.world(action='go', to='home')[1])
+        self.at(2027, 1, 13, 15)
+        self.assertNotIn('YOUR WORLD', self.app.behaviour('clara')['prompt'])
+        self.assertIn('"finished": 1', self.world()[0])
+
+    def test_gerald_stays_at_home_while_she_walks(self):
+        self.shoe()
+        self.world(action='hike')
+        self.assertEqual(self.call('screen_gerald'), ('Gerald is safe at home in his new enclosure while you are out on your hike', False))
+        self.assertTrue(self.call('screen_gerald', {'action': 'pick_up'})[1])
+        self.at(2027, 1, 13, 15)
+        self.assertNotIn('enclosure', self.call('screen_gerald')[0])
+
+
 if __name__ == '__main__':
     unittest.main()

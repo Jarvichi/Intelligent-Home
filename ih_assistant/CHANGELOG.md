@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.111.0] - 2026-12-30
+- Clara's world, part 4 (task #917): a countryside hike. `clara_world` action `hike` walks one loop of 8 stops from home (8 miles, 3 hours). It needs shoes from the clothes shop, and once started there is no going home until the loop is finished. On the way her behaviour block says the phone signal is poor (words only: messages, reminders, alarms and timers work as always). Gerald stays safely at home in a new enclosure: `screen_gerald` says so while she is out. Her screen does not show the hike or the enclosure yet. No AI calls, no timers, nothing is sent. Tested with fakes only.
+
 ## [0.110.0] - 2026-12-30
 - Clara's world, part 3 (task #916): jobs, money and a town. `clara_world` can now walk to 16 town places (`visit`), take a shift at the cafe, garden shop, pet store or bar, or draw for pay at home (`work`), and buy shoes at the clothes shop (`buy`). Shifts take real time, pay when they end, and she cannot leave until then. **New wardrobe things now cost pretend coins** when she keeps them (outfit 12, accessory 6), also on the weekly shopping trip; what she already has stays hers, and with `clara_world` off clothes are free as before. Most town places are only somewhere to be for now. No AI calls, no timers, nothing is sent. Tested with fakes only.
 

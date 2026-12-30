@@ -1,4 +1,5 @@
-"""Clara's world (tasks 914, 916): a simple game in code that she chooses to play. Where she is, travel time, the town, jobs, pretend coins, belongings.
+"""Clara's world (tasks 914, 916, 917): a simple game in code that she chooses to play. Where she is, travel time, the town, jobs, the countryside
+hike, pretend coins, belongings.
 
 Everything ticks from the clock when somebody looks: no model calls, no timer, no prompts. It is pretend: coins are worth nothing
 and nothing here gates, delays or silences anything real (messages, reminders, alarms, timers). Things she already owns stay hers:
@@ -8,7 +9,7 @@ her wardrobe (character.py) is not changed here, and nothing in the world is eve
 The saved document is state()['world']. Before its format is ever changed, the old document is copied to state()['world_backup'];
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
-she is in) and 'shift' (a job under way) keys are optional, so an older version reading the same world simply ignores them."""
+she is in), 'shift' (a job under way), 'hike' and 'hikes' keys are optional, so an older version reading the same world simply ignores them."""
 import copy, datetime
 
 KEY = 'clara'
@@ -30,8 +31,18 @@ JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'ba
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
 CLOTHES_PRICES = {'torso': 12, 'accessory': 6}                    # a new wardrobe thing (character.py slots)
 
+# The countryside hike (task 917): one loop from home, walked in this order. (stop, minutes and miles from the one before)
+HIKE = (('old stile', 20, 0.9), ('bluebell wood', 20, 0.9), ('stepping stones', 20, 0.9), ('water mill', 20, 0.9),
+        ('sheep meadow', 20, 0.9), ('hilltop', 20, 0.9), ('waterfall', 20, 0.9), ('old oak', 20, 0.9))
+HIKE_HOME = (20, 0.8)                                             # the last stop back to the front door
+HIKE_MINUTES = sum(m for _, m, _ in HIKE) + HIKE_HOME[0]
+HIKE_MILES = round(sum(d for _, _, d in HIKE) + HIKE_HOME[1], 1)
+ENCLOSURE = "Gerald's new enclosure"                              # built for him before her first hike, so he stays safely at home
+
 AWAY_TEXT = ('YOUR WORLD (a pretend game you chose to play): you are %s. You may mention it. It is only pretend and changes nothing you do for your '
              'person: answer them at once and in full, and do reminders, alarms, timers and everything else exactly as when you are at home.')
+SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the signal is patchy or that you have one bar. Only say it: never '
+               'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
 
 
 class WorldError(Exception):
@@ -61,7 +72,11 @@ def load(state, now):
 
 
 def settle(w, now):
-    """A journey whose time is up has arrived; a shift that is over is paid."""
+    """A journey whose time is up has arrived; a shift that is over is paid; a finished hike loop has brought her home."""
+    walk = w.get('hike')
+    if walk and now >= walk['ends']:
+        w['hike'] = None
+        w['hikes'] = w.get('hikes', 0) + 1
     trip = w.get('trip')
     if trip and now >= trip['arrives']:
         w['place'], w['trip'] = trip['to'], None
@@ -125,7 +140,9 @@ def set_off(w, now, to, way):
 
 
 def _free(w):
-    """Not on the way somewhere and not at work."""
+    """Not on the way somewhere, not at work and not out on the hike."""
+    if w.get('hike'):
+        raise WorldError('you are on the countryside hike: there is no going home or anywhere else until the loop is finished')
     if w.get('trip'):
         raise WorldError('you are already on the way to %s' % w['trip']['to'])
     if w.get('shift'):
@@ -157,6 +174,29 @@ def work(w, now, job):
     return minutes, pay
 
 
+def hike(w, now):
+    """Set out on the loop from home. There is no way off it: only the clock brings her back. Needs shoes from the clothes shop."""
+    _free(w)
+    if w['place'] != 'home':
+        raise WorldError('the hike starts from home: go home first')
+    if not any(s in w['things'] for s in SHOES):
+        raise WorldError('you need good shoes for %g miles: buy some at the clothes shop first (%s)' % (HIKE_MILES, ', '.join(SHOES)))
+    w['things'].setdefault(ENCLOSURE, {'at': now})
+    w['hike'] = {'started': now, 'ends': now + HIKE_MINUTES * 60}
+    w['spot'] = None
+
+
+def hike_at(w, now):
+    """-> how many of the stops she has reached (w is out on the hike)."""
+    gone, reached = now - w['hike']['started'], 0
+    for _, minutes, _ in HIKE:
+        gone -= minutes * 60
+        if gone < 0:
+            break
+        reached += 1
+    return reached
+
+
 def buy_shoes(w, now, item):
     """-> 'owned' or 'bought'. Only at the clothes shop."""
     _free(w)
@@ -183,6 +223,12 @@ class World:
 
     def _world_where(self, w, now):
         trip, shift = w.get('trip'), w.get('shift')
+        if w.get('hike'):
+            n = hike_at(w, now)
+            back = self.now() + datetime.timedelta(seconds=w['hike']['ends'] - now)
+            at = 'just setting out' if not n else 'past the %s (stop %d of %d)' % (HIKE[n - 1][0], n, len(HIKE))
+            ahead = 'the %s is next' % HIKE[n][0] if n < len(HIKE) else 'heading home'
+            return 'on the countryside hike, %s, %s, home at %s' % (at, ahead, back.strftime('%H:%M'))
         if not trip:
             where = PLACES.get(w['place'], w['place'])
             if w.get('spot'):
@@ -201,6 +247,7 @@ class World:
             return {'where': self._world_where(w, now), 'coins': w['coins'], 'belongings': sorted(w['things']),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'town': TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
+                    'hike': {'miles': HIKE_MILES, 'minutes': HIKE_MINUTES, 'stops': [s for s, _, _ in HIKE], 'needs': 'shoes', 'finished': w.get('hikes', 0)},
                     'shoes': SHOES, 'new_clothes': {'outfit': CLOTHES_PRICES['torso'], 'accessory': CLOTHES_PRICES['accessory']},
                     'last_coins': [{'coins': x['coins'], 'for': x['why']} for x in w['ledger'][-8:]]}
         return self._world(look, save)
@@ -231,6 +278,23 @@ class World:
             return 'You bought %s and have %d coins left.' % (item, w['coins'])
         return self._world(go)
 
+    def world_hike(self):
+        def go(w, now):
+            hike(w, now)
+            return ('You are %s. It is %g miles and about %d hours, and you cannot go home until the loop is finished. Gerald is safe at home '
+                    'in his new enclosure.' % (self._world_where(w, now), HIKE_MILES, HIKE_MINUTES // 60))
+        return self._world(go)
+
+    def world_hiking(self):
+        """True while she is out on the hike (False when the game is off or its world cannot be read)."""
+        if not self.world_on():
+            return False
+        try:
+            return self._world(lambda w, now: bool(w.get('hike')), save=False)
+        except Exception as e:
+            self.log('persona %s: hike check left out (%s)' % (KEY, type(e).__name__))
+            return False
+
     def clothes_cost(self, slot):
         """-> (price of a new thing in this slot, her coins), or None when clothes are free (game off, not a wardrobe slot, or a
         world that cannot be read: a broken game never locks her wardrobe)."""
@@ -254,7 +318,9 @@ class World:
         if key != KEY or not self.world_on():
             return ''
         def line(w, now):
-            return '' if not w.get('trip') and not w.get('shift') and w['place'] == 'home' else AWAY_TEXT % self._world_where(w, now)
+            if not w.get('trip') and not w.get('shift') and not w.get('hike') and w['place'] == 'home':
+                return ''
+            return AWAY_TEXT % self._world_where(w, now) + (SIGNAL_TEXT if w.get('hike') else '')
         try:
             return self._world(line, save=False)
         except Exception as e:     # a game must never stop her prompt

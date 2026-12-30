@@ -74,6 +74,8 @@ SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `
 
 **Jobs, money and town (task 916).** In town she walks between 16 places (`visit`). Shifts (`work`), paid when they end; she stays until then: cafe and pet store 3 hours for 12 coins, garden shop 4 hours for 16, bar 4 hours for 18, drawing at home 2 hours for 6. The clothes shop sells shoes (`buy`): trainers 10, wellies 8, walking boots 15; they are not drawn on her. A new wardrobe thing costs coins when she keeps it (outfit 12, accessory 6), on the weekly shopping trip or at any other time, wherever she is; with too few coins the preview is not kept. What she already has is free and stays hers. With the game off, or a saved world that cannot be read, clothes are free.
 
+**Countryside hike (task 917).** `hike`, from home: old stile, bluebell wood, stepping stones, water mill, sheep meadow, hilltop, waterfall, old oak and home again, 8 miles in 3 hours, worked out from the clock. It needs shoes from the clothes shop (any pair). There is no way off the loop until it is finished. While she walks, her behaviour block says the phone signal is poor and she may say so; nothing real is delayed. Before her first hike Gerald gets a new enclosure, and `screen_gerald` says he is safe in it until she is back. The screen does not show the hike yet and may still draw Gerald in a room.
+
 **Load the art once** (owner, `api_token`): `POST http://<home-assistant>:8830/persona/clara/character/import` with
 `{"slots": {"head": {"plain": {"layers": {"main": "<circle .../>"}}}, ...}, "default": {"head": "plain", "accessories": []}, "viewbox": [-20, -40, 552, 552], "neck_pivot": [260, 300]}`.
 All or nothing; parts with the same name are replaced, other parts stay. At most 2 MiB a call.
