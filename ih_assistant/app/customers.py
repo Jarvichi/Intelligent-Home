@@ -57,10 +57,21 @@ _OFFICIALS = (
     ('town hall', 'Clerk Addams', 'takes the minutes and knows where every form is'),
 )
 # name -> the times they are in, minutes after midnight
-DUTY = {'Mayor Jenkins': ((10 * 60, 12 * 60), (14 * 60, 16 * 60)), 'Clerk Addams': ((9 * 60, 12 * 60 + 30), (13 * 60, 16 * 60 + 30))}
-PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS)) + _OFFICIALS   # a person's number is 1 + the index
+DUTY = {'Mayor Jenkins': ((10 * 60, 12 * 60), (14 * 60, 16 * 60)), 'Clerk Addams': ((9 * 60, 12 * 60 + 30), (13 * 60, 16 * 60 + 30)),
+        'Mrs Honeysett': ((9 * 60, 18 * 60),), 'Dr Fairweather': ((8 * 60, 18 * 60),)}
+# Task 929: the pharmacy and the surgery. After the officials, so earlier numbers do not move. The two who work there are in while it is open.
+_HEALTH = (
+    ('pharmacy', 'Mrs Honeysett', 'the pharmacist, who has a remedy for everything, mostly honey'),
+    ('pharmacy', 'Tilly Wicks', 'has had the hiccups since Tuesday'),
+    ('pharmacy', 'Bertie Cole', 'buys plasters for a very small cut'),
+    ('surgery', 'Dr Fairweather', 'the doctor, relentlessly cheerful'),
+    ('surgery', 'Mr Grumbold', 'is sure he has something very rare'),
+    ('surgery', 'Nan Pettigrew', 'brings the doctor a jar of jam'),
+)
+# a person's number is 1 + the index
+PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS)) + _OFFICIALS + _HEALTH
 _FIRST_STRANGER = len(_REGULARS) + 1
-PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS))
+PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS + _HEALTH))
 
 
 def slug(spot):

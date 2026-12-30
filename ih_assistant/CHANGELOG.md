@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.122.0] - 2026-12-30
+- Bramble Bottom has a **pharmacy** and a **doctor's surgery** (task #929), each with opening times and a picture, with **Mrs Honeysett** and **Dr Fairweather** (both invented) and patients who have moving faces like the other customers. A **cold remedy** (8 buttons) makes a cold one day shorter, once per cold. A **doctor visit is free** (`clara_world` action `doctor`): it gives a note, so shift days she stays off until the cold ends are not missed. Her choice; no AI calls, nothing is sent; a cold still never changes reminders, alarms or answers. Also corrects the version shown at start-up. No new screen firmware. Tested with fakes only; not yet seen on the screen.
+
 ## [0.121.0] - 2026-12-30
 - Work rules in Clara's world (task #928). **Each job has its own shift days, days off and start times**, replacing Monday, Wednesday, Friday for all; the sacking rule follows the job's own days. Garden shop (the job she has): Tuesday, Wednesday, Thursday, Saturday. Places shut on UK holidays (pubs and bars only on Christmas Day), and a shut day is no missed shift. **Each job has a uniform**: her screen shows it while she is on shift and her own outfit after (saved outfit and picture unchanged). With a cold **she may choose to call in sick** (`clara_world` action `sick`, not a missed shift) or work. New `GET /screen/job`. A saved world is kept; the new days count from the day after the update. No AI calls, nothing is sent. The uniform needs no new firmware (it can take up to 5 minutes to appear); **job animations on the screen do; safe to update before it**. Tested with fakes only; not yet seen on the screen.
 
