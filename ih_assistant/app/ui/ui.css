@@ -38,3 +38,10 @@
 @media(max-width:700px){.status-app{padding:14px 12px 32px}.ih-page-heading{margin-bottom:12px}.ih-page-heading h1{font-size:27px}.livepill{padding:6px 9px;font-size:11px;white-space:normal}}
 @media(max-width:520px){.status-footer{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.ih-button{transition:none}}
+.world-status{margin:8px 0 0;font-size:14px;line-height:1.5}
+.world-area h3{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 8px;font-size:14px}
+.world-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.world-node{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px;border:1px solid var(--ih-line);border-radius:var(--radius);background:var(--ih-surface);overflow-wrap:anywhere}
+.world-node b{font-size:14px;text-transform:capitalize}.world-node span{color:var(--ih-muted);font-size:12px}
+.world-here{border-color:var(--ih-ok);box-shadow:0 0 0 2px var(--ih-ok)}.world-passed{background:var(--ih-surface-raised)}
+.world-node .world-marker,.world-marker{align-self:flex-start;padding:1px 8px;border-radius:999px;background:var(--ih-surface-raised);color:var(--foreground);font-size:12px;font-weight:700}

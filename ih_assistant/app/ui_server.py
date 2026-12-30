@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import journal
 ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text()); PEER='172.30.32.2'
-ASSETS={'/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js','/ih-patterns.css':'ih-patterns.css','/owner.js':'owner.js','/owner.css':'owner.css','/diary.js':'diary.js','/journal.js':'journal.js','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css'}
+ASSETS={'/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js','/ih-patterns.css':'ih-patterns.css','/owner.js':'owner.js','/owner.css':'owner.css','/diary.js':'diary.js','/journal.js':'journal.js','/world.js':'world.js','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css'}
 BODY_MAX=20000
 def api_base(): return 'http://127.0.0.1:%d'%int(os.environ.get('IHP_PORT',INFO['health_port']))
 def api_token():
@@ -47,6 +47,7 @@ class Handler(BaseHTTPRequestHandler):
    key=dict(p.partition('=')[::2] for p in query.split('&') if p).get('persona','')
    if not valid_key(key): return self.json(400,{'ok':False,'why':'persona missing'})
    return self.json(*call('GET','/persona/%s/diary?private=1&history=1'%key))
+  if path=='/api/world': return self.json(*call('GET','/persona/clara/world'))   # read only; only her game has a map
   if path=='/api/journal':   # read only, and only the one journal the owner may see: the persona is fixed here, never taken from the request
    before=dict(p.partition('=')[::2] for p in query.split('&') if p).get('before','')
    return self.json(*call('GET','/persona/%s/journal?limit=200%s'%(journal.OWNER_VIEW,'&before='+before if before.isdigit() else '')))

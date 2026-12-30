@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.114.0] - 2026-12-30
+- Clara's world, part 8 (task #922): a map and her names. The add-on page has a read-only map of The Nook: home, the 16 places of Bramble Bottom, the countryside loop and the three holiday places, with where Clara is and her buttons. The game now says The Nook, Bramble Bottom and buttons; the saved world is not converted. The map is not on her screen. No AI calls, nothing is sent. Tested with fakes only.
+
 ## [0.113.0] - 2026-12-30
 - Clara's world, part 6 (task #919): the station and holidays. In town she can get a passport (`passport`, 15 coins, post office), buy a ticket at the travel agent (`ticket`: Lantern Bay 30, Snowcap Peak 45, Sunny Sprocket Land 60) and, 3 months later, take the train to the airport (`train`). She is away a week and comes home by herself; messages, reminders, alarms and timers work as always, and `screen_gerald` says Gerald is safe at home. **Her screen does not show the station or holidays yet.** No AI calls, no timers, nothing is sent or booked. Tested with fakes only.
 

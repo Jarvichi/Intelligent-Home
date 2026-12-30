@@ -307,9 +307,9 @@ class Wardrobe:
         price, coins = cost
         outfit_price = self.clothes_cost('torso')[0]
         if coins < price:
-            return (' In your world game new clothes cost coins (accessory %d, outfit %d) and you have %d: not enough, so draw nothing this time. '
-                    'What you have stays yours; you can earn coins with a shift (clara_world work) if you like.' % (price, outfit_price, coins))
-        return ' In your world game new clothes cost coins (accessory %d, outfit %d); you have %d, so keep only what you can pay for.' % (price, outfit_price, coins)
+            return (' In your world game new clothes cost buttons (accessory %d, outfit %d) and you have %d: not enough, so draw nothing this time. '
+                    'What you have stays yours; you can earn buttons with a shift (clara_world work) if you like.' % (price, outfit_price, coins))
+        return ' In your world game new clothes cost buttons (accessory %d, outfit %d); you have %d, so keep only what you can pay for.' % (price, outfit_price, coins)
 
     def shop_blocked(self, key, quiet=True):
         """Why no trip may start now (None = it may)."""

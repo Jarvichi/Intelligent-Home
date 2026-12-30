@@ -80,6 +80,8 @@ SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `
 
 **Station and holidays (task 919).** `passport` at the post office (15 coins), then `ticket` at the travel agent for one of Lantern Bay (30), Snowcap Peak (45) or Sunny Sprocket Land (60), one ticket at a time. From 3 calendar months after buying it, `train` at the train station takes her to the airport: 1 hour by train, 3 hours flying, 7 days there, and the same way home, which happens by itself. The airport is the station's only destination for now. Nothing real is booked, and reminders, alarms, timers and answers work as always while she is away.
 
+**The Nook (task 922).** Her names: the world is The Nook, the town Bramble Bottom, the coins buttons. Only the words change: the tool value stays `town` and the saved world keeps `coins`. The add-on page (admin only) has a read-only map built from the game's lists, showing where she is when the page is loaded or "Check again" is used. Her screen has no map.
+
 **Load the art once** (owner, `api_token`): `POST http://<home-assistant>:8830/persona/clara/character/import` with
 `{"slots": {"head": {"plain": {"layers": {"main": "<circle .../>"}}}, ...}, "default": {"head": "plain", "accessories": []}, "viewbox": [-20, -40, 552, 552], "neck_pivot": [260, 300]}`.
 All or nothing; parts with the same name are replaced, other parts stay. At most 2 MiB a call.

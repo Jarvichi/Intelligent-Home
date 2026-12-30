@@ -69,6 +69,14 @@
         <div id="journal-list"></div>
         <button id="journal-more" class="ih-button" type="button" hidden>Show more</button>
       </ih-card>
+      <ih-card id="world-card" class="status-card">
+        <h2>The Nook</h2>
+        <p class="ih-metadata">The map of Clara's pretend world. Read only.</p>
+        <ih-loading id="world-loading" message="Drawing the map…"></ih-loading>
+        <ih-error id="world-error" heading="Could not read the map" message="The assistant service or its saved world did not answer." retry="Try again" hidden></ih-error>
+        <ih-empty id="world-empty" heading="The game is switched off" message="Turn on the clara_world option to play." hidden></ih-empty>
+        <div id="world-map" hidden></div>
+      </ih-card>
       <ih-card id="today-card" class="status-card" hidden>
         <h2 id="today-title">Today</h2>
         <p id="today-sub" class="status-sub"></p>
@@ -100,5 +108,6 @@
   <script src="owner.js"></script>
   <script src="diary.js"></script>
   <script src="journal.js"></script>
+  <script src="world.js"></script>
 </body>
 </html>
