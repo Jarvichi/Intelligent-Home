@@ -40,6 +40,7 @@ options:
   seasonal: true
   daily_outfit: true
   shopping_trip: true
+  clara_world: true
   seasonal_avatars: true
   seasonal_avatar_auto_swap: false
   cutout_personas:
@@ -109,6 +110,7 @@ schema:
   seasonal: bool?
   daily_outfit: bool?
   shopping_trip: bool?
+  clara_world: bool?
   seasonal_avatars: bool?
   seasonal_avatar_auto_swap: bool?
   cutout_personas:
