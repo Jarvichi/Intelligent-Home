@@ -1,0 +1,141 @@
+"""Task 925: the customers of Bramble Bottom. Every one is invented. Who is in a place, and who was, is worked out from the date and
+the clock alone (the same answer every time): nothing is saved, no AI calls, no timers.
+
+Each town place has its regulars (a name and a small thing about them she can tell) and strangers pass through everywhere. Visits fill
+whole half hours inside the opening times and there are never more than ROOM people at once, as many as her screen has room for."""
+import functools, random
+
+SLOT = 30                                    # minutes
+ROOM = 3                                     # people who fit in a picture beside her
+REGULAR_CHANCE = 0.7                         # that a regular calls in on a given day, for 1 to 3 half hours
+STATION_HOURS = (6 * 60, 22 * 60)            # the station never shuts, but nobody waits there at night
+
+# town place -> its regulars (name, the small thing about them). Only ever add at the end of PEOPLE: the screen's picture names
+# and the drawings in places/people/ go by a person's number.
+_REGULARS = (
+    ('garden shop', 'Mrs Pennywhistle', 'wears a straw hat and is growing a marrow for the show'),
+    ('garden shop', 'old Barnaby Thatch', 'asks which bulbs the squirrels will not dig up'),
+    ('garden shop', 'Posy Quillon', 'has lost every fern so far and is back for another'),
+    ('cafe', 'Mr Umberfield', 'does the crossword and asks everyone for seven across'),
+    ('cafe', 'Juniper Vale', 'writes postcards in purple ink over one long coffee'),
+    ('cafe', 'Granny Bramwell', 'knits something very long and will not say what it is'),
+    ('pet store', 'Ferdy Oakshott', 'buys biscuits for a greyhound called Turnip'),
+    ('pet store', 'Miss Larkspur', 'talks to the fish and says they answer'),
+    ('pet store', 'Hamish Puddlecombe', 'keeps a snail in a jam jar and wants it to have the best'),
+    ('bar', 'Dot Marigold', 'orders the lemonade with far too many cherries'),
+    ('bar', 'Ignatius Reed', 'is learning card tricks and drops the cards'),
+    ('bar', 'Clementine Hoot', 'sings along a bar behind everyone else'),
+    ('clothes shop', 'Vera Plumtree', 'tries on every hat and leaves with socks'),
+    ('clothes shop', 'Jasper Quince', 'only ever wears yellow'),
+    ('salon', 'Mrs Fennimore', 'has the same curls every week and calls it a change'),
+    ('salon', 'Lottie Sparrow', 'picks a new nail colour to match the weather'),
+    ('spa', 'Mr Dewhurst', 'falls asleep before the hour starts'),
+    ('spa', 'Honora Finch', 'hums while the towels warm'),
+    ('restaurant', 'the Admiral', 'was never in any navy and always has the soup'),
+    ('restaurant', 'Mabel Thorn', 'reads the pudding list first'),
+    ('decoration store', 'Percy Gildersleeve', 'cannot choose between two cushions'),
+    ('decoration store', 'Nell Cobweb', 'keeps her Halloween things up all year'),
+    ('bank', 'Mr Abacus Bell', 'counts his buttons twice and then once more'),
+    ('bank', 'Widow Sorrel', 'saves for a hot-air balloon'),
+    ('travel agent', 'Cosmo Ferrier', 'collects brochures and has never left town'),
+    ('travel agent', 'Aunt Philly', 'wants a holiday with no sand in it'),
+    ('train station', 'Stationary Stan', 'waves at every train and catches none'),
+    ('train station', 'Ida Blossom', 'sells nothing from a very large basket'),
+    ('pub', 'Big Alfie Moss', 'keeps the chair by the fire warm'),
+    ('pub', 'Rosalind Peat', 'wins at draughts and pretends to be surprised'),
+    ('library', 'Professor Nibb', 'returns books with leaves for bookmarks'),
+    ('library', 'Wren Ashby', 'reads the last page first'),
+    ('post office', 'Cuthbert Parcel', 'posts biscuits to himself'),
+    ('post office', 'Sukey Lane', 'licks stamps and pulls a face'),
+    ('garage', 'Gus Sprocket', 'has a van that only starts downhill'),
+    ('garage', 'Marigold Vance', 'rides a tandem on her own'),
+)
+STRANGERS = 6                                # faces she does not know
+PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS))   # a person's number is 1 + the index
+_FIRST_STRANGER = len(_REGULARS) + 1
+PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS))
+
+
+def slug(spot):
+    return spot.replace(' ', '-')
+
+
+def stranger(n):
+    return n >= _FIRST_STRANGER
+
+
+def name(n):
+    return PEOPLE[n - 1][1]
+
+
+def regulars(spot):
+    return [n for n, p in enumerate(PEOPLE, 1) if p[0] == spot]
+
+
+def _hours(spot, hours):
+    opens, shuts = hours[spot]
+    return STATION_HOURS if (opens, shuts) == (0, 24 * 60) else (opens, shuts)
+
+
+@functools.lru_cache(maxsize=64)
+def _day(spot, day, opens, shuts):
+    """-> for each half hour from opening, the people in (regulars first, the earliest to arrive first)."""
+    slots = (shuts - opens) // SLOT
+    visits = []
+    for n in regulars(spot):
+        r = random.Random('%s|%s' % (day, name(n)))     # seeding with text gives the same numbers in every run
+        if r.random() < REGULAR_CHANCE:
+            stay = r.randint(1, 3)
+            start = r.randrange(0, max(1, slots - stay + 1))
+            visits.append((start, stay, n))
+    visits.sort()
+    out = []
+    for i in range(slots):
+        here = [n for start, stay, n in visits if start <= i < start + stay][:ROOM]
+        r = random.Random('%s|%s|%d' % (day, spot, i))
+        chance = r.random()
+        more = 0 if chance < 0.3 else 1 if chance < 0.85 else 2
+        here += r.sample(range(_FIRST_STRANGER, _FIRST_STRANGER + STRANGERS), min(more, ROOM - len(here)))
+        out.append(tuple(here))
+    return tuple(out)
+
+
+def present(spot, when, hours):
+    """Who is in at this local datetime. hours: world.HOURS."""
+    opens, shuts = _hours(spot, hours)
+    minute = when.hour * 60 + when.minute
+    if not opens <= minute < shuts:
+        return ()
+    return _day(spot, when.date().isoformat(), opens, shuts)[(minute - opens) // SLOT]
+
+
+def between(spot, start, end, hours):
+    """Everyone who was in at some point from `start` to `end` (local datetimes, the same day), in order of appearing."""
+    opens, shuts = _hours(spot, hours)
+    a, b = start.hour * 60 + start.minute, end.hour * 60 + end.minute
+    b = max(b, a + 1)                        # a shift that began this very minute still counts who is in
+    seen = []
+    for i, here in enumerate(_day(spot, start.date().isoformat(), opens, shuts)):
+        from_ = opens + i * SLOT
+        if from_ < b and from_ + SLOT > a:
+            seen += [n for n in here if n not in seen]
+    return seen
+
+
+def told(numbers):
+    """-> words for her: the regulars with their small thing, then how many she does not know."""
+    known = ['%s (%s)' % PEOPLE[n - 1][1:] for n in numbers if not stranger(n)]
+    others = sum(1 for n in numbers if stranger(n))
+    if others:
+        known.append(('%d other people' % others if known else '%d people' % others) + ' you do not know' if others > 1 else
+                     ('one other person' if known else 'one person') + ' you do not know')
+    return ', '.join(known)
+
+
+def picture(spot, when, hours):
+    """The picture name of a town place now: 'garden-shop', or with people in 'garden-shop-c013700' (two digits for each of the
+    ROOM standing places, 00 = empty)."""
+    here = present(spot, when, hours)
+    if not here:
+        return slug(spot)
+    return slug(spot) + '-c' + ''.join('%02d' % n for n in (tuple(here) + (0,) * ROOM)[:ROOM])
