@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.117.0] - 2026-12-30
+- Clara's world, everyday life (tasks #923 and #924). Town places have **opening times** (pub and bar until 23:00). A shop job is now **applied for** (`apply`, answered in 2 days) and has shift days (Monday, Wednesday, Friday): 4 missed within 28 days and she is **sacked**. A saved world keeps its coins, things and any shift under way, and **keeps the garden shop job** (a copy is saved first). **Food, drink, services and things cost buttons** (`buy`). Holidays: Lantern Bay is by **train**, the other two abroad by **flight** (300 and 900), needing a **passport** (90, takes 6 weeks); a **hotel** (100 a night) and food and spending money (50 a night) come on top. New **day trip** to Lantern Bay. Wages are unchanged. Tickets and passports bought before still count. No new pictures, no screen firmware change, no AI calls. Tested with fakes only.
+
 ## [0.116.0] - 2026-12-30
 - Scenes for Clara's screen (task #920): the 8 hike stops, bus, bike, car, the train to the airport, the flight and the 3 holiday places. Each is two pictures, `GET /screen/place/<scene>.png` (behind her) and `<scene>-front.png` (see-through, in front), and the screen draws her own head and shoulders between them at half size, so she still blinks, talks and has moods. `GET /screen/place/now` answers `<scene>|x|y` for them (town places as before). **The screen needs new firmware; safe to update before it.** Tested with fakes only; not yet tried on the screen.
 
