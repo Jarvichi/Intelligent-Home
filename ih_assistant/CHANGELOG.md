@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.120.0] - 2026-12-30
+- Customers look like Clara (task #927): every customer, the mayor and the clerk now have a head drawn from the same layers as hers (their own hair, skin and clothes), scaled down. New `GET /screen/place/<place>-c<6 digits>-anim.png`: their faces in 4 frames (blink, smile, look left, look right), 168 x 240. **Moving faces need new screen firmware; safe to update before it** (the current screen shows the still pictures as before). Tested with fakes only; not yet seen on the screen.
+
 ## [0.119.0] - 2026-12-30
 - Bramble Bottom has a council (task #926). A new place, the **town hall** (open 9:00 to 16:30), with its own picture, where **Mayor Jenkins** and **Clerk Addams** (both invented) are in at their hours. The **parish council newsletter** now comes in her post: four ready-written issues, one every two weeks, the first about plans for a nightclub that the council is against (only planned, nothing is built). She reads it with `clara_world` post and may mention it. No AI calls, nothing is sent, no chat is started, no new screen firmware. Tested with fakes only.
 
