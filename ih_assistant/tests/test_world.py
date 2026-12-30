@@ -371,5 +371,79 @@ class TravelInTheAddOn(Base):
         self.assertEqual(self.app.world_travel(), '')
 
 
+class HolidayRules(unittest.TestCase):
+    def in_town(self):
+        s = {}
+        w = W.load(s, 0)
+        w.update(place='town', coins=100)
+        return s, w
+
+    def test_three_calendar_months(self):
+        import datetime
+        at = lambda *d: datetime.datetime(*d, tzinfo=datetime.timezone.utc).timestamp()
+        self.assertEqual(W.months_later(at(2027, 1, 13, 12)), at(2027, 4, 13, 12))
+        self.assertEqual(W.months_later(at(2027, 11, 30, 9)), at(2028, 2, 29, 9))
+
+    def test_passport_ticket_wait_train_and_home(self):
+        s, w = self.in_town()
+        with self.assertRaisesRegex(W.WorldError, 'passport first'):
+            W.buy_ticket(w, 0, 'Lantern Bay')
+        self.assertEqual((W.get_passport(w, 0), W.get_passport(w, 0)), ('bought', 'owned'))
+        with self.assertRaisesRegex(W.WorldError, 'travel agent has'):
+            W.buy_ticket(w, 0, 'the moon')
+        with self.assertRaisesRegex(W.WorldError, 'get a ticket'):
+            W.take_train(w, 0)
+        start = W.buy_ticket(w, 0, 'Lantern Bay')
+        self.assertEqual(w['coins'], 100 - 15 - 30)
+        with self.assertRaisesRegex(W.WorldError, 'already have a ticket'):
+            W.buy_ticket(w, 0, 'Snowcap Peak')
+        with self.assertRaisesRegex(W.WorldError, 'not until'):
+            W.take_train(w, start - 1)
+        W.take_train(w, start)
+        with self.assertRaisesRegex(W.WorldError, 'holiday'):
+            W.set_off(w, start + 1, 'home')
+        back = start + W.HOLIDAY_DAYS * 86400 + 8 * 3600
+        self.assertEqual(w['holiday']['back'], back)
+        self.assertTrue(W.load(s, back - 1)['holiday'])
+        w = W.load(s, back)
+        self.assertEqual((w['holiday'], w['ticket'], w['place'], w['holidays'], bool(w['passport'])), (None, None, 'home', ['Lantern Bay'], True))
+
+    def test_too_poor(self):
+        _, w = self.in_town()
+        w['coins'] = 14
+        with self.assertRaises(W.WorldError):
+            W.get_passport(w, 0)
+        self.assertEqual(w['coins'], 14)
+
+
+class HolidayInTheAddOn(Base):
+    def world(self, **args):
+        return self.call('clara_world', args)
+
+    def test_a_holiday_from_start_to_finish_and_reminders_still_fire(self):
+        self.world()
+        self.app.stores['clara'].update_state(lambda s: s['world'].update(place='town', coins=100))
+        self.assertFalse(self.world(action='passport')[1])
+        text, err = self.world(action='ticket', holiday='Snowcap Peak')
+        self.assertFalse(err, text)
+        self.assertIn('13 April 2027', text)
+        self.assertIn('"can_leave_from": "13 April 2027"', self.world()[0])
+        self.assertTrue(self.world(action='train')[1])
+        self.at(2027, 4, 14, 10)
+        text, err = self.world(action='train')
+        self.assertFalse(err, text)
+        self.assertIn('on the train to the airport, off to Snowcap Peak', text)
+        self.at(2027, 4, 16, 10)
+        prompt = self.app.behaviour('clara')['prompt']
+        self.assertIn('on holiday at Snowcap Peak, home Wednesday 21 April at 18:00', prompt)
+        self.assertNotIn('Phone signal', prompt)
+        self.assertEqual(self.app.remind_add('clara', {'when': '2027-04-16 10:05', 'text': 'bins'})[0], 200)
+        self.assertEqual(self.call('screen_gerald'), ('Gerald is safe at home in his new enclosure while you are away on holiday', False))
+        self.at(2027, 4, 16, 10, 5)
+        self.assertEqual(self.app.tick_reminders('clara'), 1)
+        self.at(2027, 4, 21, 18)
+        self.assertNotIn('YOUR WORLD', self.app.behaviour('clara')['prompt'])
+
+
 if __name__ == '__main__':
     unittest.main()
