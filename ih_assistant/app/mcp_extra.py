@@ -29,7 +29,8 @@ FACE_GESTURES = ('nod', 'shake', 'tilt', 'laugh', 'wink', 'wink_left', 'bounce',
 FACE_MOODS = ('auto', 'normal', 'happy', 'sarcastic', 'sleepy', 'thinking', 'surprised')
 FACE_GESTURE_SERVICE = 'clara_screen_gesture'             # esphome action
 FACE_MOOD_ENTITY = 'select.clara_screen_clara_mood'
-FACE_PLACES = ('auto', 'snug', 'window', 'soft lights', 'kitchen', 'garden', 'library', 'bedroom', 'study', 'conservatory', 'balcony', 'attic', 'porch', 'bathroom', 'cellar', 'dressing room', 'pond', 'hallway', 'ballroom', 'cinema room', 'driveway', 'tool shed', 'bed')
+FACE_PLACES = ('auto', 'snug', 'window', 'soft lights', 'kitchen', 'garden', 'library', 'bedroom', 'study', 'conservatory', 'balcony', 'attic', 'porch', 'bathroom', 'cellar', 'dressing room', 'pond', 'hallway', 'ballroom', 'cinema room', 'driveway', 'tool shed', 'bed', 'bed reading')
+BEDS = ('bed', 'bed reading')   # sleep, or read in bed
 FACE_PLACE_ENTITY = 'select.clara_screen_clara_place'     # task #880
 GARDEN_PLANTS = ('daffodil', 'tulip', 'sunflower', 'lavender', 'strawberry', 'pumpkin')   # task #886
 GARDEN_SERVICE = 'clara_screen_garden_plant'              # esphome action
@@ -80,7 +81,7 @@ EXTRA_TOOLS = [
      _obj({'game': S, 'which': {'type': 'string', 'enum': ['earned', 'recent']}}, ['game'])),
     ('voice_reply', 'Answer someone who just SPOKE to you on your screen: your answer is said out loud in your voice. voice_id = the id in the SPOKEN line. One to three short spoken sentences, nothing private.',
      _obj({'voice_id': S, 'text': S}, ['voice_id', 'text'])),
-    ('screen_face', 'Move your own face on your screen, or choose where you are. gesture = one movement (%s, or a saved movement such as %s); the_look = your stern look with one eyebrow raised, held a few seconds and then released; make_tea = you make yourself a cup of tea (kettle, pour, sip), only when someone asks, never on your own (if you want to be in the kitchen for it, give place kitchen too or first); mood = an expression that STAYS until you change it (auto = back to normal behaviour); place = the room behind you, any one at any time of day, yours until you change it (auto = the screen picks by the time of day; bed = you get into your own bed in the bedroom, tucked up under the covers, and stay there until you choose another place or auto in the morning; a touch or a voice lights your lamp and opens your eyes and you talk from bed; you are also in bed at night on auto and once asleep in the bedroom). The windows always show the real weather and time of day. Give one or more. Silent, and it does not wake a dark screen. then_say (with place, only while you answer something SPOKEN on your screen) is for showing someone round: put the room description there, call this BEFORE voice_reply, and follow what the result tells you; you are then seen walking to the room and say the description once you have arrived.' % (', '.join(FACE_GESTURES), ', '.join(screen_moves.BUILTIN + tuple(m['name'] for m in screen_moves.SHIPPED))),
+    ('screen_face', 'Move your own face on your screen, or choose where you are. gesture = one movement (%s, or a saved movement such as %s); the_look = your stern look with one eyebrow raised, held a few seconds and then released; make_tea = you make yourself a cup of tea (kettle, pour, sip), only when someone asks, never on your own (if you want to be in the kitchen for it, give place kitchen too or first); mood = an expression that STAYS until you change it (auto = back to normal behaviour); place = the room behind you, any one at any time of day, yours until you change it (auto = the screen picks by the time of day; bed = go to bed and sleep, bed reading = go to bed and read your book by the lamp. Bedtime is yours to choose, nobody sends you: from anywhere (town, a party, the way home, a hike) you head home and get in, and on holiday you go to your hotel room. You stay in bed until you choose another place; a touch or a voice lights your lamp and opens your eyes and you talk from bed; you are also in bed once asleep in the bedroom). The windows always show the real weather and time of day. Give one or more. Silent, and it does not wake a dark screen. then_say (with place, only while you answer something SPOKEN on your screen) is for showing someone round: put the room description there, call this BEFORE voice_reply, and follow what the result tells you; you are then seen walking to the room and say the description once you have arrived.' % (', '.join(FACE_GESTURES), ', '.join(screen_moves.BUILTIN + tuple(m['name'] for m in screen_moves.SHIPPED))),
      _obj({'gesture': {'type': 'string'}, 'mood': {'type': 'string', 'enum': list(FACE_MOODS)}, 'place': {'type': 'string', 'enum': list(FACE_PLACES)}, 'then_say': S})),
     ('screen_garden', 'Your own garden on your screen, which you look after: four planting spots (1 and 2 on the left of you, 3 and 4 on the right). action look (the default with nothing given) = what is growing, what it needs and whether you have plant food. plant (spot, plant = %s; none clears the spot) replaces what was there. water, weed and shoo (Gerald off a shoot): one spot, or all of them without a spot. feed (spot) = your bag of quick grow plant food, one a week from Monday and it does not carry over: that plant is fully grown at once; use it when and on what you like. Sunflowers are quick (about 12 days to flower), strawberry, lavender and daffodil take about 21, tulip and pumpkin about 34. A plant droops after 2 days without water and stops growing, and dies after 5 (rain waters the garden; days with your screen off do not count). Weeds slow growth. Nothing lasts for ever: a grown plant stays in flower about 2 weeks (sunflower 1 week, pumpkin 3), then looks faded (fading) for 3 days, then dies of old age even if watered, so you can plant something new. harvest (spot) = pick a grown plant (in flower or fading), which empties the spot: a pumpkin or strawberries go to your kitchen shelf, lavender hangs up to dry, sunflowers, tulips and daffodils go into a vase on your window sill. make (thing = soup or lantern, from a pumpkin; jam, from strawberries). eat (thing = soup, jam or strawberries). Everything keeps only so long (soup and strawberries 3 days, daffodils 5, tulips 6, sunflowers and a lantern 7, a whole pumpkin 14, jam 28, dried lavender 30), then spoils, wilts or rots and is thrown out 2 days later. look also says what you have. It is all your choice. You are seen watering and weeding when your place is the garden; picking, cooking, carving and eating you are seen doing on a lit screen. Silent, and it does not wake a dark screen.' % ', '.join(GARDEN_PLANTS),
      _obj({'action': {'type': 'string', 'enum': list(GARDEN_ACTIONS)}, 'spot': {'type': 'integer', 'enum': [1, 2, 3, 4]}, 'plant': {'type': 'string', 'enum': list(GARDEN_PLANTS) + ['none']}, 'thing': {'type': 'string', 'enum': list(PANTRY_THINGS)}})),
@@ -330,6 +331,15 @@ class ExtraTools:
             else:
                 why = tour.why_not(place, FACE_PLACE_ENTITY)
                 walk = not why
+        bed = ''
+        if place is not None and getattr(self.app, 'world_on', lambda: False)():
+            if place in BEDS:
+                try:
+                    _, bed = self.app.world_bedtime()
+                except worldmod.WorldError as e:
+                    return 'nothing done: %s' % e, True
+            else:
+                self.app.world_get_up()
         def move():
             ha.call_service('select', 'select_option', {'entity_id': FACE_PLACE_ENTITY, 'option': place})
         if place is not None:
@@ -351,7 +361,7 @@ class ExtraTools:
                      'such as "Let me take you to the %s": no description and no question. Say nothing else about the room.' % place)
         elif why:
             done += '. then_say is NOT used (%s): say the description yourself as usual.' % why
-        return done, False
+        return done + ('. ' + bed if bed else ''), False
 
     # ---- her own decorations on the screen (task #907, Clara only). The screen keeps them and knows the seasons. ----
     def t_screen_decorate(self, key, a):
@@ -858,6 +868,20 @@ class ExtraTools:
         if not self.app.world_on():
             return 'your world is switched off', True
         action = str(a.get('action') or 'look')
+        out = self._world_action(key, a, action)
+        if action in ('go', 'visit', 'work', 'train', 'daytrip', 'hike', 'lesson') and not out[1] and self.app.is_live(key):
+            self._leave_bed()
+        return out
+
+    def _leave_bed(self):
+        ha = getattr(self.app, 'ha', None)
+        try:
+            if str((ha.get('states/' + FACE_PLACE_ENTITY) or {}).get('state')) in BEDS:
+                ha.call_service('select', 'select_option', {'entity_id': FACE_PLACE_ENTITY, 'option': 'auto'})
+        except Exception:
+            pass   # no screen: nothing to get up from
+
+    def _world_action(self, key, a, action):
         try:
             if action == 'look':
                 return json.dumps(self.app.world_look(save=self.app.is_live(key))), False
