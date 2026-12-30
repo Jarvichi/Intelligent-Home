@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.112.0] - 2026-12-30
+- Clara's world, part 5 (task #918): bike and car. `clara_world` action `go` now takes `by` bus (30 minutes, fare), bike (20 minutes, free) or car (10 minutes); she goes home the way she came. Before the car she takes 3 driving lessons (`lesson`, 1 hour, 8 coins each), has it mended (`repair`, 25 coins) and buys fuel (`fuel`, 8 coins, 4 trips), all at the garage. New `GET /screen/travel` (screen token) says how she is travelling, for later screen pictures; **her screen does not use it yet**. No AI calls, no timers, nothing is sent. Tested with fakes only.
+
 ## [0.111.0] - 2026-12-30
 - Clara's world, part 4 (task #917): a countryside hike. `clara_world` action `hike` walks one loop of 8 stops from home (8 miles, 3 hours). It needs shoes from the clothes shop, and once started there is no going home until the loop is finished. On the way her behaviour block says the phone signal is poor (words only: messages, reminders, alarms and timers work as always). Gerald stays safely at home in a new enclosure: `screen_gerald` says so while she is out. Her screen does not show the hike or the enclosure yet. No AI calls, no timers, nothing is sent. Tested with fakes only.
 

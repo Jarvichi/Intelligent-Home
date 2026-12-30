@@ -76,6 +76,8 @@ SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `
 
 **Countryside hike (task 917).** `hike`, from home: old stile, bluebell wood, stepping stones, water mill, sheep meadow, hilltop, waterfall, old oak and home again, 8 miles in 3 hours, worked out from the clock. It needs shoes from the clothes shop (any pair). There is no way off the loop until it is finished. While she walks, her behaviour block says the phone signal is poor and she may say so; nothing real is delayed. Before her first hike Gerald gets a new enclosure, and `screen_gerald` says he is safe in it until she is back. The screen does not show the hike yet and may still draw Gerald in a room.
 
+**Bike, bus and car (task 918).** To town and back: bus 30 minutes (4 coins leaving home, way back included), bike 20 minutes (free), car 10 minutes. Away from home she goes back the way she came. The car needs, in this order and all at the garage: 3 driving lessons (8 coins and 1 hour each), the repair (25 coins) and fuel (8 coins for 4 trips there and back). `GET /screen/travel` (screen token) answers `way|to|minutes left` as plain text while she is on the way, else an empty body; the screen firmware does not read it yet.
+
 **Load the art once** (owner, `api_token`): `POST http://<home-assistant>:8830/persona/clara/character/import` with
 `{"slots": {"head": {"plain": {"layers": {"main": "<circle .../>"}}}, ...}, "default": {"head": "plain", "accessories": []}, "viewbox": [-20, -40, 552, 552], "neck_pivot": [260, 300]}`.
 All or nothing; parts with the same name are replaced, other parts stay. At most 2 MiB a call.
