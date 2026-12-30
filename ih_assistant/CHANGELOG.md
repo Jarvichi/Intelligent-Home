@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.108.0] - 2026-12-30
+- Clara's world, part 1 (task #914): a pretend game in code that Clara chooses to play. The new Clara-only tool `clara_world` says where she is, her pretend coins (she starts with 20) and what she has in the game, and lets her take the bus to town (30 minutes, 4 coins, the way back included). Time and money tick in code with no AI calls and nothing is sent to anyone. Messages, reminders, alarms and timers work as before wherever she is. New option `clara_world` (default on) turns it all off; the saved world is kept. Her wardrobe is not touched. Jobs, shops, bike and car, the hike and holidays come later; her screen does not show the town yet. Tested with fakes only.
+
 ## [0.107.0] - 2026-12-29
 - Room tours on Clara's screen are walk first, talk after. `screen_face` takes `then_say` with `place` while she answers something spoken on her screen: she says only a short "Let me take you to the ...", the conversation ends, the add-on changes the room once the screen is quiet (so the screen walks her there), waits 5 seconds and says the description with `assist_satellite.start_conversation`, so the listener can answer "next". She describes it in the ordinary way when there is no walk (already in that room, screen off, rooms or drawn face off, ghost mode, microphone muted, nobody waiting). Speaking again drops a description not yet said. Needs no new firmware. Tested with fakes only; not yet tried on the screen.
 

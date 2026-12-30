@@ -26,6 +26,7 @@ import dates as datesmod
 import seasons
 import seasonal_avatars
 import feelings
+import world
 import screen_face
 import screen_moves
 import screen_tour
@@ -51,7 +52,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = '0.107.0'
+VERSION = '0.108.0'
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -393,7 +394,7 @@ def load_options(path):
             USAGE_SENSORS[ak] = o[uk].strip()
     cp = o.get('cutout_personas')
     cutout_personas = [k for k in cp if valid_key(k)] if isinstance(cp, list) else ['clara']   # task 783: absent = Clara only, [] = off
-    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'clara_world': o.get('clara_world') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -434,7 +435,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(outfit.Wardrobe, feelings.Feelings):
+class Assistant(outfit.Wardrobe, feelings.Feelings, world.World):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
@@ -1764,6 +1765,9 @@ class Assistant(outfit.Wardrobe, feelings.Feelings):
         how = self.feelings_line(key)   # task 909: a cold, wet, the attic (Clara only)
         if how:
             out['prompt'] = out['prompt'] + '\n- ' + how
+        away = self.world_line(key)   # task 914: where she is in her game (Clara only, '' at home)
+        if away:
+            out['prompt'] = out['prompt'] + '\n- ' + away
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
         out['prompt'] = out['prompt'] + '\n- ' + levels.BRAIN_FIRST_TEXT + '\n- ' + levels.SAFETY_NET_TEXT   # task #731: standing rules live in IH, not in the host runner
         if eleven:
