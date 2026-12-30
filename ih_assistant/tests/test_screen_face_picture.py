@@ -72,6 +72,15 @@ class Face(own.Base):
         self.assertEqual((code, json.loads(body)), (200, {'name': 'clara-xmas.png', 'usual': False}))
         self.assertEqual(self.get('/status', 'scr')[0], 401)
 
+    def test_place_picture(self):
+        self.serve(self.a)
+        for token in ('', 'api'):
+            self.assertEqual(self.get('/screen/place/town.png', token)[0], 401)
+        code, body = self.get('/screen/place/town.png', 'scr')
+        self.assertEqual((code, body[:8], body[16:24]), (200, b'\x89PNG\r\n\x1a\n', (448).to_bytes(4, 'big') + (368).to_bytes(4, 'big')))
+        for name in ('beach.png', '..', 'town'):
+            self.assertEqual(self.get('/screen/place/' + name, 'scr')[0], 404, name)
+
     def test_no_picture_and_no_clara(self):
         self.serve(self.a)
         self.assertEqual(self.get('/screen/face', 'scr')[0], 404)
