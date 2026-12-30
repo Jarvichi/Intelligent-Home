@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.125.0] - 2026-12-30
+- Clara can **get into bed**: `screen_face` place `bed`. Needs the screen firmware with the bed (installed separately); older firmware has no such place.
+
 ## [0.124.0] - 2026-12-30
 - Her **body in the walk, journey and holiday pictures** is redrawn (task #920): a smaller head and a slim body about 5.5 heads tall. Only a screen whose firmware asks for it (`/screen/place/now?v=2`) gets these; older firmware keeps the old pictures, so the add-on and the screen can be updated in either order.
 - On a walk or at the station in **rain or snow she puts on a coat or warm clothes** (not if an outfit was chosen that day). No screen firmware change.

@@ -76,7 +76,8 @@ class Harvest(unittest.TestCase):
             self.assertIn(place, feelings.PLACES)
         self.assertIn('driveway', feelings.OUTSIDE)
         self.assertNotIn('tool shed', feelings.OUTSIDE)
-        self.assertEqual(mcp_extra.FACE_PLACES[1:], tuple('soft lights' if p == 'lights' else p for p in feelings.PLACES))
+        self.assertEqual(mcp_extra.FACE_PLACES[-1], 'bed')   # a way of being in the bedroom, not a place of its own
+        self.assertEqual(mcp_extra.FACE_PLACES[1:-1], tuple('soft lights' if p == 'lights' else p for p in feelings.PLACES))
 
 
 if __name__ == '__main__':
