@@ -27,6 +27,11 @@ SMALL = {
     'lantern-bay': (161, 74), 'snowcap-peak': (165, 70), 'sunny-sprocket-land': (149, 74),
 }
 SIDE = ('bike', 'car')   # her body is turned: the name ends '|s' and the screen draws her head and hair, not her shoulders
+# What she has on in the small-body pictures (outfit.Screen.wear). The shipped ones are jumper, jeans and boots; anything else
+# is put together from places/v2/wear: her shoes over her legs, the rest of the picture over both. K (0, 230, 230) there is
+# where the garment's own colour goes. Magenta is still the sleeve, painted by the screen.
+WEAR = os.path.join(FOLDER, 'v2', 'wear')
+SKIN = (249, 219, 196)
 PEOPLE_FOLDER = os.path.join(FOLDER, 'people')   # <number>.png, see-through, 84 x 200; <number>-f.png its face box in FRAMES frames
 W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
@@ -72,7 +77,7 @@ def answer(name, small=False):
     return '%s|%d|%d' % ((name,) + SCENES[place])
 
 
-def png(filename):
+def png(filename, wear=None):
     """'town.png', 'bike-v2-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
     a path cannot be asked for."""
     m = _NAMED.fullmatch(filename)
@@ -85,6 +90,8 @@ def png(filename):
     folder = os.path.join(FOLDER, 'v2') if small else FOLDER
     if sky and not sky_picture.has_sky(folder, place + front):
         return None
+    if small and wear:
+        return _worn(place, front, sky, wear)
     if not people:
         return _sky_png(folder, place, front, sky) if sky else _read(os.path.join(folder, place + front + '.png'))
     if front or place not in [world.slug(n) for n in world.TOWN]:
@@ -93,6 +100,66 @@ def png(filename):
     if any(n > len(customers.PEOPLE) for n in who):
         return None
     return (_anim if m.group(9) else _with)(place, sky, who)
+
+
+def _paint_garment(picture, colour, pattern):
+    """Put the garment's colour where the layer says (RGBA rows), with its sequins or pyjama spots."""
+    for y, row in enumerate(picture):
+        if row[3::4].count(0) == W:
+            continue
+        for x in range(W):
+            i = 4 * x
+            r, g, b, a = row[i:i + 4]
+            if not a:
+                continue
+            if g - r > 60 and b - r > 60:
+                v = (g + b) // 2
+                new = [min(255, c * v // 230) for c in colour]
+                if pattern == 'sequins' and v > 200 and (x * 7 + y * 13 + x * y % 5) % 23 < 2:
+                    new = [255, 240, 190] if (x + y) % 3 else [255, 255, 255]
+                elif pattern == 'spots' and v > 200 and (x + 5 * (y // 9 % 2)) % 10 < 3 and y % 9 < 3:
+                    new = [255, 255, 255]
+            elif r > 20 and g > 20 and b > 120 and abs(b - r - g) < 30:   # the soft edge between garment and sleeve
+                new = [min(255, c * g // 230 + s * r // 230) for c, s in zip(colour, SKIN)]
+            else:
+                continue
+            row[i:i + 3] = bytes(new)
+
+
+def _over(under, layer):
+    """Alpha-composite one RGBA picture onto another, in place."""
+    for bottom, row in zip(under, layer):
+        if row[3::4].count(0) == W:
+            continue
+        for i in range(0, 4 * W, 4):
+            a = row[i + 3]
+            if a == 255:
+                bottom[i:i + 4] = row[i:i + 4]
+            elif a:
+                below = bottom[i + 3] * (255 - a) // 255
+                total = a + below
+                bottom[i:i + 4] = bytes([(row[i + k] * a + bottom[i + k] * below) // total for k in range(3)] + [total])
+
+
+@functools.lru_cache(maxsize=12)
+def _worn(place, front, sky, wear):
+    """One picture of a small-body scene with these clothes: wear = (top, bottom, shoes, top colour, bottom colour, pattern)."""
+    top, bottom, shoes, top_colour, colour, pattern = wear
+    path = lambda name: os.path.join(WEAR, '%s-%s.png' % (place, name))
+    folder = os.path.join(FOLDER, 'v2')
+    if not front:   # only a scene whose background held her legs (the bike) has one of its own
+        under = path('under')
+        if not os.path.exists(under):
+            return _sky_png(folder, place, front, sky) if sky else _read(os.path.join(folder, place + '.png'))
+        return _png(_under(place, '', sky, folder, under, os.path.join(WEAR, place + '-under.mask.png'))) if sky else _read(under)
+    legs = rows(_read(path('legs-' + bottom)), W, H, 4)
+    _paint_garment(legs, colour, pattern)
+    _over(legs, rows(_read(path('shoes-' + shoes)), W, H, 4))
+    upper = _under(place, '-front', sky, folder, path('upper-' + top))   # under the sky; her own pixels keep their colours
+    if top != 'sleeved':
+        _paint_garment(upper, top_colour if top == 'bare' else colour, pattern)
+    _over(legs, upper)
+    return _png(legs, 4)
 
 
 def face_at(slot):
@@ -159,14 +226,14 @@ def _paint(under, left, top, people, sprites):
                     _blend(target, x - left, sprite[top + dy - y])
 
 
-def _under(place, front, sky, folder=FOLDER):
+def _under(place, front, sky, folder=FOLDER, picture=None, mask=None):
     """The rows of one picture before anybody stands in it, under this sky ((time, kind), or None for as shipped)."""
     channels = 4 if front else 3
-    base = rows(_read(os.path.join(folder, place + front + '.png')), W, H, channels)
+    base = rows(_read(picture or os.path.join(folder, place + front + '.png')), W, H, channels)
     if not sky:
         return base
     time, kind = sky
-    mask = rows(_read(os.path.join(folder, 'sky', place + front + '.mask.png')), W, H, 3)
+    mask = rows(_read(mask or os.path.join(folder, 'sky', place + front + '.mask.png')), W, H, 3)
     above = rows(_read(os.path.join(FOLDER, 'sky', '%s%d%d.png' % (sky_picture.PREFIX.get(place, ''), time, kind))), W, H, 3)
     return sky_picture.compose(base, mask, above, time, kind, channels)
 

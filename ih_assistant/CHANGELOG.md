@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.127.0] - 2026-12-30
+- In the walk, journey and holiday pictures she **wears what she has on**, not always jeans and boots: dresses, skirts, shorts, pyjamas and dungarees in their own colours, with fitting shoes (the ones she has bought, else trainers; a party dress keeps its sequins and heels, even on a hike). No screen firmware change.
+
 ## [0.126.0] - 2026-12-30
 - **Bedtime is hers to choose, from anywhere**: `screen_face` place `bed` (sleep) or `bed reading`. She heads home, or to a hotel room on holiday (new picture), and gets in. No forced bedtime. Needs the screen firmware for the book and the hotel bed.
 

@@ -125,6 +125,50 @@ def layers(doc, combo, uniform=None):
     return out, torso.get('under', '') + torso.get('main', '') + torso.get('front', ''), hat
 
 
+# What the scene pictures can show (place_picture.py): by the words in the names of what she has on
+JEANS = (66, 90, 140)
+COLOURS = {'skirt': (150, 70, 100), 'shorts': (96, 120, 160), 'dress': (120, 60, 130), 'pyjamas': (169, 196, 230), 'dungarees': (63, 111, 168)}
+FOOTWEAR = (('heels', 'heels'), ('wellies', 'wellies'), ('slippers', 'slippers'), ('trainers', 'trainers'), ('boots', 'boots'))
+
+
+def scene_wear(torso, worn_torso, accessories, owned, walking):
+    """-> (top, bottom, shoes, the garment whose colour the top takes, the one for the bottom, pattern).
+    torso: the outfit she chose (its bottom half stays under a coat); worn_torso: with the weather's coat. owned: things in her
+    game (shoes she bought). walking: a hike or walk, where bought boots come first. No practical overrides: a party dress
+    keeps its heels on a hike."""
+    words = lambda name: set(re.split(r'[^a-z]+', str(name or '').lower()))
+    own, on = words(torso), words(worn_torso)
+    kind = ('dress' if 'dress' in own else 'skirt' if 'skirt' in own else 'shorts' if 'shorts' in own
+            else 'pyjamas' if own & {'pyjamas', 'pyjama'} else 'dungarees' if 'dungarees' in own else 'jeans')
+    top = 'bare' if on & {'dress', 'vest'} else 'bib' if 'dungarees' in on else 'sleeved'
+    bottom = 'skirt' if kind in ('dress', 'skirt') else 'shorts' if kind == 'shorts' else 'trousers'
+    on_feet = words(' '.join(accessories or []))
+    shoes = next((s for w, s in FOOTWEAR if w in on_feet or w in own), None)
+    if not shoes:
+        if kind == 'dress' and own & {'party', 'sequin', 'sequins', 'sequinned'}:
+            shoes = 'heels'
+        elif kind == 'pyjamas':
+            shoes = 'slippers'
+        else:
+            order = ('walking boots', 'trainers', 'wellies') if walking else ('trainers', 'walking boots', 'wellies')
+            have = next((s for s in order if s in (owned or ())), 'trainers')
+            shoes = 'boots' if have == 'walking boots' else have
+    pattern = 'sequins' if own & {'party', 'sequin', 'sequins', 'sequinned'} and kind in ('dress', 'skirt') else 'spots' if kind == 'pyjamas' else ''
+    return top, bottom, shoes, worn_torso if top == 'bare' else None, torso if kind != 'jeans' else None, pattern
+
+
+def garment_colour(png):
+    """-> (r, g, b) most of an outfit's lower part has, skin not counted, or None."""
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png)).convert('RGBA').crop((0, SIDE - 45, SIDE, SIDE))
+        seen = [(n, c[:3]) for n, c in img.getcolors(img.width * img.height)
+                if c[3] >= 250 and not (c[0] > 225 and 170 < c[1] < 232 and 140 < c[2] < 215)]
+        return tuple(max(seen)[1]) if seen else None
+    except Exception:
+        return None
+
+
 def sleeve_colour(png):
     """-> '#rrggbb' of the outfit where the arms start, or ''."""
     try:
@@ -154,7 +198,7 @@ class Screen:
     """The read-only answers for the screen, for Clara only. None = there is no character art (the screen keeps its own jumper)."""
 
     def __init__(self, character, dress=None, uniform=None):
-        self.character, self.colours, self.dress = character, {}, dress   # dress(doc, combo) -> combo: the weather (task 909)
+        self.character, self.colours, self.garments, self.dress = character, {}, {}, dress   # dress(doc, combo) -> combo: the weather (task 909)
         self.uniform = uniform   # () -> torso layers of her work clothes while she is on shift, else None (task 928)
 
     def _now(self):
@@ -184,6 +228,40 @@ class Screen:
             return dict({n: bool(parts[n]) for n in LAYERS if n != 'body'}, version=version, look=self.look(), sleeve=sleeve, lips=lips, hat=hat)
         except charmod.CharacterError:
             return None
+
+    def wear(self, owned, walking):
+        """For the scene pictures -> (top, bottom, shoes, top colour, bottom colour, pattern), or None for the shipped jumper,
+        jeans and boots (also with no character art, and in her work clothes)."""
+        try:
+            doc = self.character.load(KEY)
+            if not doc['slots'].get('torso') or (self.uniform and self.uniform()):
+                return None
+            combo = charmod.current(doc)
+            dressed = self.dress(doc, combo) if self.dress else combo
+            top, bottom, shoes, top_of, bottom_of, pattern = scene_wear(combo.get('torso'), dressed.get('torso'),
+                                                                        dressed.get('accessories'), owned, walking)
+
+            def colour(name, fallback):
+                torso = doc['slots']['torso'].get(name, {}).get('layers', {})
+                svg = torso.get('under', '') + torso.get('main', '') + torso.get('front', '')
+                return (svg and self._colour(svg)) or fallback
+
+            kind = lambda name: next((k for k in COLOURS if k in str(name or '')), 'dress')
+            top_colour = colour(top_of, COLOURS[kind(top_of)]) if top_of else JEANS
+            bottom_colour = colour(bottom_of, COLOURS[kind(bottom_of)]) if bottom_of else JEANS
+            got = (top, bottom, shoes, top_colour, bottom_colour, pattern)
+            return None if got == ('sleeved', 'trousers', 'boots', JEANS, JEANS, '') else got
+        except (charmod.CharacterError, OSError):
+            return None
+
+    def _colour(self, svg):
+        key = hashlib.sha1(svg.encode()).hexdigest()
+        if key not in self.garments:
+            try:
+                self.garments[key] = garment_colour(charmod.render(_wrap(svg), None, self.character.renderer, SIDE))
+            except charmod.CharacterError:
+                return None
+        return self.garments[key]
 
     def png(self, layer):
         try:
