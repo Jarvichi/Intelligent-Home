@@ -23,7 +23,27 @@ STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing pl
 FACE = (14, 32, 56, 48)                           # left, top, width, height in a person: all that a frame changes (clara_crowd.h)
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
 _WITH = re.compile(r'([a-z-]+?)-c(\d\d)(\d\d)(\d\d)(-anim)?\.png')
-NAMES = (('town',) + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+WINDOWS = ('garden-shop',)                      # places with a window: <name>-dusk.png and <name>-night.png too
+NAMES = (tuple(w + t for w in WINDOWS for t in ('-dusk', '-night')) + ('town',) + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+
+
+def lit(name, elevation):
+    """The name of the picture for this height of the sun ('garden-shop-c040000' -> 'garden-shop-night-c040000'), with the
+    same limits as her own window on the screen (clara_room.h). Places without a window and an unknown sun: unchanged."""
+    place = name.split('|')[0]
+    people = re.search(r'-c\d{6}$', place)
+    place, people = (place[:people.start()], people.group()) if people else (place, '')
+    if place not in WINDOWS or elevation is None or elevation >= 6:
+        return name
+    return place + ('-night' if elevation < -4 else '-dusk') + people
+
+
+def elevation(ha):
+    """How high the sun is now, or None if Home Assistant does not say."""
+    try:
+        return float(ha.get('states/sun.sun')['attributes']['elevation'])
+    except Exception:
+        return None
 
 
 def answer(name):
@@ -36,7 +56,7 @@ def png(filename):
     if filename in [n + '.png' for n in NAMES]:
         return _read(os.path.join(FOLDER, filename))
     m = _WITH.fullmatch(filename)
-    if not m or m.group(1) not in [world.slug(n) for n in world.TOWN]:
+    if not m or m.group(1) not in NAMES or m.group(1).removesuffix('-night').removesuffix('-dusk') not in [world.slug(n) for n in world.TOWN]:
         return None
     people = tuple(int(n) for n in m.groups()[1:4])
     if any(n > len(customers.PEOPLE) for n in people):

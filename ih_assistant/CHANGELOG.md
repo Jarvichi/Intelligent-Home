@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.122.1] - 2026-12-30
+- The **garden shop window** on her screen now follows the sun: evening and night pictures instead of daylight all the time. No screen firmware change.
+
 ## [0.122.0] - 2026-12-30
 - Bramble Bottom has a **pharmacy** and a **doctor's surgery** (task #929), each with opening times and a picture, with **Mrs Honeysett** and **Dr Fairweather** (both invented) and patients who have moving faces like the other customers. A **cold remedy** (8 buttons) makes a cold one day shorter, once per cold. A **doctor visit is free** (`clara_world` action `doctor`): it gives a note, so shift days she stays off until the cold ends are not missed. Her choice; no AI calls, nothing is sent; a cold still never changes reminders, alarms or answers. Also corrects the version shown at start-up. No new screen firmware. Tested with fakes only; not yet seen on the screen.
 
