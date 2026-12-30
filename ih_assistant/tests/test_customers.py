@@ -71,9 +71,27 @@ class Pictures(unittest.TestCase):
             self.assertTrue(y >= 164 and (x < 84 or x >= 294), (x, y))
         self.assertTrue(any(x < 84 for x, _ in changed) and any(x >= 294 for x, _ in changed))
 
+    def test_the_faces_fit_the_picture_and_only_the_face_moves(self):   # task 927
+        w, h = place_picture.FACE[2:]
+        for name, people in (('cafe-c040500', (4, 5, 0)), ('town-hall-c434400', (43, 44, 0)), ('bar-c111210', (11, 12, 10))):
+            still = place_picture.rows(place_picture.png(name + '.png'), 448, 368, 3)
+            atlas = place_picture.rows(place_picture.png(name + '-anim.png'), 3 * w, h * (1 + place_picture.FRAMES), 3)
+            for slot, n in enumerate(people):
+                left, top = place_picture.face_at(slot)
+                box = lambda frame: [atlas[frame * h + y][3 * slot * w:3 * (slot + 1) * w] for y in range(h)]
+                self.assertEqual(box(0), [still[top + y][3 * left:3 * (left + w)] for y in range(h)], (name, slot))
+                frames = [box(f) for f in range(1, 1 + place_picture.FRAMES)]
+                if n:
+                    self.assertTrue(all(f != box(0) for f in frames), (name, slot))
+                else:
+                    self.assertTrue(all(f == box(0) for f in frames), (name, slot))
+
+    def test_where_the_screen_copies_a_face(self):
+        self.assertEqual([place_picture.face_at(s) for s in range(3)], [(308, 196), (14, 196), (372, 196)])
+
     def test_only_real_places_and_people(self):
         for bad in ('cafe-c990000.png', 'bike-c010000.png', 'town-c010000.png', 'moon-c010000.png', 'cafe-c01.png',
-                    '../cafe-c010000.png', 'people/1.png'):
+                    '../cafe-c010000.png', 'people/1.png', 'cafe-anim.png', 'cafe-c990000-anim.png', 'bike-c010000-anim.png'):
             self.assertIsNone(place_picture.png(bad), bad)
 
 
