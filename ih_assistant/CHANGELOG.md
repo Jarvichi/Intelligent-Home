@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.110.0] - 2026-12-30
+- Clara's world, part 3 (task #916): jobs, money and a town. `clara_world` can now walk to 16 town places (`visit`), take a shift at the cafe, garden shop, pet store or bar, or draw for pay at home (`work`), and buy shoes at the clothes shop (`buy`). Shifts take real time, pay when they end, and she cannot leave until then. **New wardrobe things now cost pretend coins** when she keeps them (outfit 12, accessory 6), also on the weekly shopping trip; what she already has stays hers, and with `clara_world` off clothes are free as before. Most town places are only somewhere to be for now. No AI calls, no timers, nothing is sent. Tested with fakes only.
+
 ## [0.109.0] - 2026-12-30
 - Screen test for Clara's world (task #915): `GET /screen/place/town.png` (screen token) gives one 448 x 368 test picture of the town, so the screen can show a place without storing it in its flash. **The screen needs new firmware to use it; safe to update before it.** Tested with fakes only; not yet tried on the screen.
 

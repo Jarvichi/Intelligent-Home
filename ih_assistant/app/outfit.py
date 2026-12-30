@@ -296,7 +296,20 @@ class Wardrobe:
         doc = self.character.load(key)
         user = self.stores[key].profile().get('person_name') or 'the person you chat with'
         text = SHOP_TEXT.replace('{user}', user).replace('{torso}', ', '.join(sorted(doc['slots']['torso'])) or 'none')
-        return text.replace('{accessories}', ', '.join(sorted(doc['slots']['accessory'])) or 'none')
+        text = text.replace('{accessories}', ', '.join(sorted(doc['slots']['accessory'])) or 'none')
+        return text + self.shop_money()
+
+    def shop_money(self):
+        """Task 916: what new things cost in her world game ('' when clothes are free)."""
+        cost = self.clothes_cost('accessory')
+        if not cost:
+            return ''
+        price, coins = cost
+        outfit_price = self.clothes_cost('torso')[0]
+        if coins < price:
+            return (' In your world game new clothes cost coins (accessory %d, outfit %d) and you have %d: not enough, so draw nothing this time. '
+                    'What you have stays yours; you can earn coins with a shift (clara_world work) if you like.' % (price, outfit_price, coins))
+        return ' In your world game new clothes cost coins (accessory %d, outfit %d); you have %d, so keep only what you can pay for.' % (price, outfit_price, coins)
 
     def shop_blocked(self, key, quiet=True):
         """Why no trip may start now (None = it may)."""

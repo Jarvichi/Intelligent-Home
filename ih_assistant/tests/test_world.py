@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
 import mcp_toolbox as M
 import world as W
+from test_character import dot
 from test_outfit import Base
 
 
@@ -111,6 +112,111 @@ class InTheAddOn(Base):
         self.app.stores['clara'].update_state(lambda s: s.__setitem__('world', {'v': 99}))
         self.assertTrue(self.world()[1])
         self.assertNotIn('YOUR WORLD', self.prompt())
+
+
+class TownRules(unittest.TestCase):
+    def test_a_shift_takes_time_is_paid_once_and_holds_her_there(self):
+        s = {}
+        w = W.load(s, 0)
+        with self.assertRaises(W.WorldError):
+            W.work(w, 0, 'cafe')                                   # not in town
+        W.set_off(w, 0, 'town', 'bus')
+        w = W.load(s, 1800)
+        self.assertEqual(W.work(w, 1800, 'cafe'), (180, 12))
+        self.assertEqual(w['spot'], 'cafe')
+        for blocked in (lambda: W.set_off(w, 1900, 'home', 'bus'), lambda: W.visit(w, 'bank'), lambda: W.work(w, 1900, 'bar')):
+            with self.assertRaises(W.WorldError):
+                blocked()
+        self.assertEqual(W.load(s, 1800 + 180 * 60 - 1)['coins'], 16)
+        self.assertEqual(W.load(s, 1800 + 180 * 60)['coins'], 28)
+        self.assertEqual(W.load(s, 10 ** 6)['coins'], 28)
+        W.set_off(w, 10 ** 6, 'home', 'bus')
+        self.assertIsNone(w['spot'])
+
+    def test_drawing_is_at_home_and_shoes_are_bought_once(self):
+        w = W.new()
+        self.assertEqual(W.work(w, 0, 'drawing'), (120, 6))
+        W.settle(w, 7200)
+        self.assertEqual(w['coins'], 26)
+        with self.assertRaises(W.WorldError):
+            W.buy_shoes(w, 7200, 'walking boots')                   # not in town
+        w['place'] = 'town'
+        with self.assertRaises(W.WorldError):
+            W.work(w, 7200, 'drawing')
+        self.assertEqual(W.buy_shoes(w, 7200, 'walking boots'), 'bought')
+        self.assertEqual(W.buy_shoes(w, 7201, 'walking boots'), 'owned')
+        self.assertEqual((w['coins'], w['spot']), (11, 'clothes shop'))
+        w['coins'] = 0
+        with self.assertRaises(W.WorldError):
+            W.buy_shoes(w, 7202, 'wellies')
+
+
+class TownInTheAddOn(Base):
+    def world(self, **args):
+        return self.call('clara_world', args)
+
+    def draw(self, name, slot='torso', colour='c01'):
+        more = {'anchor': 'body'} if slot == 'accessory' else {}
+        text, err = self.call('character_new', dict({'slot': slot, 'name': name, 'layers': {'main': dot(colour)}}, **more))
+        self.assertFalse(err, text)
+        return self.call('character_keep', {'id': self.doc()['pending']['id'], 'keep': True})
+
+    def coins(self):
+        return self.state()['world']['coins']
+
+    def test_town_work_and_pay(self):
+        self.world(action='go', to='town')
+        self.at(2027, 1, 13, 12, 30)
+        self.assertIn('books', self.world(action='visit', place='library')[0])
+        text, err = self.world(action='work', job='garden shop')
+        self.assertFalse(err, text)
+        self.assertIn('until 16:30', text)
+        self.assertIn('working a shift', self.app.behaviour('clara')['prompt'])
+        self.assertTrue(self.world(action='go', to='home')[1])
+        self.at(2027, 1, 13, 16, 30)
+        self.assertIn('"coins": 32', self.world()[0])
+
+    def test_drawing_at_home_shows_in_her_prompt(self):
+        self.assertFalse(self.world(action='work', job='drawing')[1])
+        self.assertIn('drawing for pay until 14:00', self.app.behaviour('clara')['prompt'])
+
+    def test_new_clothes_cost_coins_and_old_ones_are_free(self):
+        self.call('character_wear', {'torso': 'crate'})
+        text, err = self.draw('moon jumper')
+        self.assertFalse(err, text)
+        self.assertIn('You paid 12 coins and have 8 left', text)
+        self.assertIn('paid 6', self.draw('moon pin', 'accessory', 'c02')[0])
+        text, err = self.draw('moon hat', 'accessory', 'c03')
+        self.assertTrue(err)
+        self.assertIn('costs 6 coins and you have 2', text)
+        self.assertNotIn('moon hat', self.doc()['slots']['accessory'])
+        self.assertEqual(self.coins(), 2)
+        self.assertFalse(self.call('character_wear', {'torso': 'moon jumper'})[1])
+        self.assertEqual(self.coins(), 2)
+
+    def test_dropping_a_preview_costs_nothing(self):
+        self.call('character_new', {'slot': 'torso', 'name': 'plan', 'layers': {'main': dot('c01')}})
+        self.call('character_keep', {'id': self.doc()['pending']['id'], 'keep': False})
+        self.assertIn('"coins": 20', self.world()[0])
+
+    def test_the_weekly_trip_says_what_she_can_pay(self):
+        self.at(2027, 1, 16, 11)
+        self.assertTrue(self.app.shop_weekly('clara'))
+        self.assertIn('you have 20, so keep only', self.events()[0]['text'])
+        self.world()
+        self.app.stores['clara'].update_state(lambda s: s['world'].__setitem__('coins', 1))
+        self.assertIn('draw nothing this time', self.call('character_shop')[0])
+
+    def test_game_off_or_unreadable_clothes_are_free(self):
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('world', {'v': 99}))
+        text, err = self.draw('free jumper')
+        self.assertFalse(err, text)
+        self.app = self.make(clara_world=False)
+        self.app.stores['clara'].update_state(lambda s: s.pop('world'))
+        text, err = self.draw('free pin', 'accessory', 'c02')
+        self.assertNotIn('paid', text)
+        self.assertFalse(err, text)
+        self.assertNotIn('world game', self.app.shop_text('clara'))
 
 
 if __name__ == '__main__':
