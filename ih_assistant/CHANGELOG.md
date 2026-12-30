@@ -1,7 +1,7 @@
 # Changelog
 
 ## [0.124.0] - 2026-12-30
-- Her **body in the walk, journey and holiday pictures** is redrawn (task #920): proper elbows and knees, hands with thumbs instead of balls, a shaped body and lap when sitting, better bike and car poses. The head on the bike picture moved a little (the add-on tells the screen where).
+- Her **body in the walk, journey and holiday pictures** is redrawn (task #920): a smaller head and a slim body about 5.5 heads tall. Only a screen whose firmware asks for it (`/screen/place/now?v=2`) gets these; older firmware keeps the old pictures, so the add-on and the screen can be updated in either order.
 - On a walk or at the station in **rain or snow she puts on a coat or warm clothes** (not if an outfit was chosen that day). No screen firmware change.
 
 ## [0.123.0] - 2026-12-30

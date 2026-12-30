@@ -14,16 +14,24 @@ FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'places')
 SCENES = {
     'old-stile': (137, 106), 'bluebell-wood': (161, 106), 'stepping-stones': (163, 106), 'water-mill': (95, 106),
     'sheep-meadow': (139, 106), 'hilltop': (147, 94), 'waterfall': (111, 106), 'old-oak': (225, 124),
-    'bus': (149, 112), 'bike': (147, 70), 'car': (135, 94), 'train-ride': (149, 112), 'flying': (149, 112),
+    'bus': (149, 112), 'bike': (133, 66), 'car': (135, 94), 'train-ride': (149, 112), 'flying': (149, 112),
     'lantern-bay': (141, 106), 'snowcap-peak': (145, 100), 'sunny-sprocket-land': (129, 106),
 }
 # 'town' is the task 915 test picture; then one per place in town (without her: the screen draws her large on top), then the scenes
+# The same scenes with her whole small body (places/v2), for screen firmware that asks with ?v=2: it draws her head and
+# shoulders smaller, in a 110 px box whose top left is here. The picture's name has '-v2' in it, which is how it knows.
+SMALL = {
+    'old-stile': (157, 74), 'bluebell-wood': (181, 74), 'stepping-stones': (183, 82), 'water-mill': (115, 74),
+    'sheep-meadow': (159, 74), 'hilltop': (167, 62), 'waterfall': (131, 74), 'old-oak': (245, 142),
+    'bus': (169, 130), 'bike': (163, 93), 'car': (153, 103), 'train-ride': (169, 130), 'flying': (169, 130),
+    'lantern-bay': (161, 74), 'snowcap-peak': (165, 70), 'sunny-sprocket-land': (149, 74),
+}
 PEOPLE_FOLDER = os.path.join(FOLDER, 'people')   # <number>.png, see-through, 84 x 200; <number>-f.png its face box in FRAMES frames
 W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
 FACE = (14, 32, 56, 48)                           # left, top, width, height in a person: all that a frame changes (clara_crowd.h)
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
-_NAMED = re.compile(r'([a-z-]+?)(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
+_NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
 NAMES = (('town',) + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
 
@@ -52,29 +60,38 @@ def under_sky(name, time, kind):
     return name if (time, kind) == sky_picture.FAIR else '%s-w%d%d%s' % (place, time, kind, name[len(place):])
 
 
-def answer(name):
-    """What the screen is told: the picture name, and for a scene where her head goes ('bike|133|66')."""
+def answer(name, small=False):
+    """What the screen is told: the picture name, and for a scene where her head goes ('bike|133|66'). small: the screen can
+    draw her small, so a scene's name gets '-v2' ('bike-v2-w23|163|93')."""
     place = _SKY.sub('', name)
-    return '%s|%d|%d' % ((name,) + SCENES[place]) if place in SCENES else name
+    if place not in SCENES:
+        return name
+    if small and place in SMALL:
+        return '%s-v2%s|%d|%d' % ((place, name[len(place):]) + SMALL[place])
+    return '%s|%d|%d' % ((name,) + SCENES[place])
 
 
 def png(filename):
-    """'town.png', 'bike-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
+    """'town.png', 'bike-v2-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
     a path cannot be asked for."""
     m = _NAMED.fullmatch(filename)
     if not m:
         return None
-    place, front, sky = m.group(1), m.group(4) or '', m.group(2) and (int(m.group(2)), int(m.group(3)))
-    if place + front not in NAMES or (sky and not sky_picture.has_sky(FOLDER, place + front)):
+    place, small, front, sky = m.group(1), m.group(2), m.group(5) or '', m.group(3) and (int(m.group(3)), int(m.group(4)))
+    people = m.group(6) is not None
+    if place + front not in NAMES or (small and (place not in SMALL or people)):
         return None
-    if m.group(5) is None:
-        return _sky_png(place, front, sky) if sky else _read(os.path.join(FOLDER, place + front + '.png'))
+    folder = os.path.join(FOLDER, 'v2') if small else FOLDER
+    if sky and not sky_picture.has_sky(folder, place + front):
+        return None
+    if not people:
+        return _sky_png(folder, place, front, sky) if sky else _read(os.path.join(folder, place + front + '.png'))
     if front or place not in [world.slug(n) for n in world.TOWN]:
         return None
-    people = tuple(int(n) for n in m.group(5, 6, 7))
-    if any(n > len(customers.PEOPLE) for n in people):
+    who = tuple(int(n) for n in m.group(6, 7, 8))
+    if any(n > len(customers.PEOPLE) for n in who):
         return None
-    return (_anim if m.group(8) else _with)(place, sky, people)
+    return (_anim if m.group(9) else _with)(place, sky, who)
 
 
 def face_at(slot):
@@ -141,22 +158,21 @@ def _paint(under, left, top, people, sprites):
                     _blend(target, x - left, sprite[top + dy - y])
 
 
-def _under(place, front, sky):
+def _under(place, front, sky, folder=FOLDER):
     """The rows of one picture before anybody stands in it, under this sky ((time, kind), or None for as shipped)."""
     channels = 4 if front else 3
-    base = rows(_read(os.path.join(FOLDER, place + front + '.png')), W, H, channels)
+    base = rows(_read(os.path.join(folder, place + front + '.png')), W, H, channels)
     if not sky:
         return base
     time, kind = sky
-    folder = os.path.join(FOLDER, 'sky')
-    mask = rows(_read(os.path.join(folder, place + front + '.mask.png')), W, H, 3)
-    above = rows(_read(os.path.join(folder, '%s%d%d.png' % (sky_picture.PREFIX.get(place, ''), time, kind))), W, H, 3)
+    mask = rows(_read(os.path.join(folder, 'sky', place + front + '.mask.png')), W, H, 3)
+    above = rows(_read(os.path.join(FOLDER, 'sky', '%s%d%d.png' % (sky_picture.PREFIX.get(place, ''), time, kind))), W, H, 3)
     return sky_picture.compose(base, mask, above, time, kind, channels)
 
 
 @functools.lru_cache(maxsize=8)
-def _sky_png(place, front, sky):
-    return _png(_under(place, front, sky), 4 if front else 3)
+def _sky_png(folder, place, front, sky):
+    return _png(_under(place, front, sky, folder), 4 if front else 3)
 
 
 @functools.lru_cache(maxsize=8)
