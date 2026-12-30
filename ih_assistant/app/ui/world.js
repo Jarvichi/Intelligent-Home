@@ -30,8 +30,8 @@
   }
 
   function render(j) {
-    const holidays = j.holidays.map((h) => node(h.name, h.ticket_from ? `Ticket from ${h.ticket_from}` : `${h.price} buttons${h.visited ? ', been there' : ''}`, h.here));
-    const parts = [el('p', 'world-status', `Clara is ${j.where}. Buttons: ${j.buttons}.`), area('Home', [node('Home', '', j.here === 'home')])];
+    const holidays = j.holidays.map((h) => node(h.name, h.ticket_from ? `Ticket from ${h.ticket_from}` : `By ${h.by}, ${h.price} buttons${h.visited ? ', been there' : ''}`, h.here));
+    const parts = [el('p', 'world-status', `Clara is ${j.where}. Buttons: ${j.buttons}. ${j.job ? `Job: ${j.job}.` : 'No job.'}`), area('Home', [node('Home', '', j.here === 'home')])];
     if (j.journey) parts.push(area('On the road', [node(`To ${j.journey.to}`, `By ${j.journey.by}, arrives ${j.journey.arrives}`, true)]));
     parts.push(area(j.town.name, j.town.places.map((p) => node(p.name, p.what, p.here))));
     if (j.here === 'town' && !j.town.places.some((p) => p.here)) parts[parts.length - 1].querySelector('h3').appendChild(el('span', 'world-marker', 'Clara is here'));
