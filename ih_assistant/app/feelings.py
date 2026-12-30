@@ -75,6 +75,15 @@ def cold_of(state, day):
     return (1 if n == days else 2), n, days
 
 
+def remedy(state, day):
+    """Task 929: take a remedy. One per cold, one day shorter (never before today). state is changed in place. -> False when it does nothing."""
+    cold, n, of = cold_of(state, day)
+    if not cold or n >= of or state.get('remedy') == state['since']:
+        return False
+    state['days'], state['remedy'] = of - 1, state['since']
+    return True
+
+
 def step(state, now, day, place, asleep, rain, chilly, combo, rng):
     """One look. state is changed in place. combo = what she is shown in (after dress()). Asleep, nothing happens to her."""
     gone = max(0.0, min(GAP_MAX_S, now - state['at'])) / 60.0 if state.get('at') else 0.0
@@ -175,7 +184,7 @@ class Feelings:
 
         def change(s):
             f = s.setdefault('feelings', {})
-            for k in ('since', 'days', 'exposure', 'immune_until'):
+            for k in ('since', 'days', 'exposure', 'immune_until', 'remedy'):
                 f.pop(k, None)
             if days:
                 f['since'], f['days'] = day, days

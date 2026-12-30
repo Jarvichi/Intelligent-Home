@@ -1,6 +1,9 @@
 """Clara's world (tasks 914, 916, 917, 918, 919, 922): a simple game in code that she chooses to play. Where she is, travel time, the town, jobs, the countryside
 hike, the station and holidays, pretend coins, belongings.
 
+Health (task 929): the pharmacy sells a remedy that shortens a cold (feelings.py) and a visit to the surgery is free and gets her a doctor's
+note for the rest of that cold. Her choice; a cold never changes anything real.
+
 Jobs, shops and money (tasks 923, 924): a shop job is applied for and the answer takes days; rota days missed are judged from the clock and too many lose the job; town
 places have opening times; food, drink, services and things cost buttons; holidays need fare, hotel and holiday money, abroad also a passport; train places allow a
 day trip.
@@ -22,7 +25,7 @@ Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spe
 she is in), 'shift' (a job under way), 'hike', 'hikes',
 'car', 'lesson', 'came_by', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
-'post_read', 'rota_from' and 'sick' keys are optional, so an older version reading the same world simply ignores them."""
+'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime
 
 import customers
@@ -52,13 +55,14 @@ TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quie
         'garden shop': 'plants and seeds, and shifts', 'decoration store': 'things for a room', 'pet store': 'things for pets, and shifts',
         'bank': 'your button statement', 'travel agent': 'holiday posters', 'train station': 'the timetable board', 'bar': 'a drink, and shifts',
         'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools',
-        'town hall': 'the council: the mayor, the clerk and the notice board'}
+        'town hall': 'the council: the mayor, the clerk and the notice board',
+        'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge"}
 # opening times every day, local: place -> (opens, shuts) in minutes after midnight
 HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
     'clothes shop': (9, 18), 'salon': (9, 18), 'spa': (10, 20), 'cafe': (8, 17), 'restaurant': (12, 22), 'garden shop': (9, 18), 'decoration store': (9, 18),
     'pet store': (9, 18), 'bank': (9, 17), 'travel agent': (9, 17.5), 'train station': (0, 24), 'bar': (12, 23), 'pub': (11, 23), 'library': (9, 19),
     'post office': (9, 17.5), 'garage': (8, 18),
-    'town hall': (9, 16.5)}.items()}
+    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5)}.items()}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
 # place -> {item: price}. KEEPS are things she then has (never charged twice); the rest is used up and can be bought again.
@@ -72,7 +76,9 @@ MENU = {'clothes shop': SHOES,
         'garden shop': {'packet of seeds': 3, 'potted plant': 8},
         'decoration store': {'scented candle': 6, 'cushion': 10},
         'pet store': {'tortoise treat': 4},
-        'post office': {'stamps': 2, 'postcard': 3}}
+        'post office': {'stamps': 2, 'postcard': 3},
+        'pharmacy': {'cold remedy': 8, 'honey lozenges': 3}}
+REMEDY = 'cold remedy'                        # the one thing that shortens a cold
 KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = [i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
@@ -111,6 +117,8 @@ NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
 SICK_TEXT = (' You have a cold: with a mild one you can work (sneeze into your hanky), or call in sick (clara_world sick) if you like. It is your choice and a '
              'sick call is not a missed shift.')
+REMEDY_TEXT = ('you have a cold: if you like, the pharmacy in Bramble Bottom sells a remedy that makes it shorter, and Dr Fairweather at the surgery '
+               'sees you for nothing.')
 SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the signal is patchy or that you have one bar. Only say it: never '
                'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
 
@@ -591,6 +599,21 @@ def day_trip(w, now, to, tz=None):
     w['things'].setdefault(ENCLOSURE, {'at': now})
 
 
+def doctor(w, now, cold, day, days, tz=None):
+    """A visit to Dr Fairweather: free. cold/day/days as feelings.cold_of. With a cold she gets a doctor's note: shift days until it is
+    over are not missed (she may still work them). -> the date the note runs to, or None when she is well."""
+    _free(w)
+    visit(w, 'surgery', now, tz)
+    if not cold:
+        return None
+    today = local(now, tz).date()
+    until = today + datetime.timedelta(days=days - day)
+    if w.get('note') != until.isoformat():
+        w['leave'] = w.get('leave', [])[-5:] + [[today.isoformat(), until.isoformat()]]
+        w['note'] = until.isoformat()
+    return until
+
+
 def buy(w, now, item, tz=None):
     """Food, drink, a service or a thing: at the shop that has it, or where her day trip has taken her. -> 'owned' or 'bought'."""
     away = w.get('holiday')
@@ -762,6 +785,39 @@ class World:
         except Exception:
             return 0
 
+    def _world_remedy(self):
+        """Buy and take the remedy: the buttons and the shorter cold are saved together, or neither."""
+        now, day = self.clock(), self.now().date()
+
+        def change(state):
+            w, f = load(state, now, self.tz), state.get('feelings') or {}
+            cold, n, of = feelings.cold_of(f, day)
+            if not cold:
+                raise WorldError('you have not got a cold, so there is nothing for it to do')
+            if f.get('remedy') == f['since']:
+                raise WorldError('you have had a remedy for this cold already: now rest does the rest')
+            if not feelings.remedy(f, day):
+                raise WorldError('you are nearly better already: save your buttons')
+            buy(w, now, REMEDY, self.tz)
+            state['feelings'] = f
+            left = f['days'] - n
+            return 'You took Mrs Honeysett\'s remedy (mostly honey) and have %d buttons left. Your cold will be a day shorter: %s.' % (
+                w['coins'], 'you are already getting better' if not left else 'it is gone after %d more days' % left)
+        return self.stores[KEY].update_state(change)
+
+    def world_doctor(self):
+        day = self.now().date()
+        cold, n, of = feelings.cold_of(self.stores[KEY].state().get('feelings') or {}, day)
+
+        def go(w, now):
+            until = doctor(w, now, cold, n, of, self.tz)
+            if until is None:
+                return 'Dr Fairweather beams: you are splendidly well. "Fresh air, a warm coat, and come back when something is wrong!" No charge.'
+            return ('Dr Fairweather beams: a cold, day %d of %d. "Warm clothes, stay dry, and rest is the thing!" No charge. You have a doctor\'s note until %s: '
+                    'shift days until then are not missed if you stay off (you may still work). A cold remedy from the pharmacy would take a day off it, if '
+                    'you like.' % (n, of, until.strftime('%A %d %B')))
+        return self._world(go)
+
     def world_sick(self):
         cold = self.world_cold()
 
@@ -844,6 +900,8 @@ class World:
         return self._world(go)
 
     def world_buy(self, item):
+        if item == REMEDY:
+            return self._world_remedy()
         def go(w, now):
             if buy(w, now, item, self.tz) == 'owned':
                 return 'You already have %s: nothing paid.' % item
@@ -963,7 +1021,7 @@ class World:
         """At home: a shift day she has not worked yet, or news that the boss let her go (for three days)."""
         d, job, gone = local(now, self.tz), w.get('job'), w.get('sacked')
         today = d.date().isoformat()
-        if job and workrules.works_on(job, d.date()) and today not in w.get('worked', []) and today not in w.get('sick', []):
+        if job and workrules.works_on(job, d.date()) and today not in w.get('worked', []) and today not in w.get('sick', []) and w.get('note', '') < today:
             if d.hour * 60 + d.minute <= workrules.JOBS[job]['start'][1] * 60:
                 return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there between %s; you will be in your uniform (%s).%s'
                                    % (job, workrules.start_words(job), workrules.JOBS[job]['uniform'], SICK_TEXT if cold else ''))
@@ -994,12 +1052,14 @@ class World:
         if key != KEY or not self.world_on():
             return ''
         cold = self.world_cold()
+        state_of = self.stores[KEY].state().get('feelings') or {}
 
         def line(w, now):
             if not w.get('trip') and not w.get('shift') and not w.get('hike') and not w.get('holiday') and w['place'] == 'home':
                 news = newsletter.fresh(w['post_from'], w.get('post_read', 0), now, self.tz)
                 nudge = self._world_nudge(w, now, cold)
-                return (nudge + ' ' if nudge and news else nudge) + (JOB_TEXT % (NEWS_TEXT % news) if news else '')
+                ill = JOB_TEXT % REMEDY_TEXT if cold == 2 and state_of.get('remedy') != state_of.get('since') else ''
+                return ' '.join(x for x in (nudge, JOB_TEXT % (NEWS_TEXT % news) if news else '', ill) if x)
             spot = w.get('spot')
             inside = customers.told(customers.present(spot, local(now, self.tz), HOURS)) if spot in HOURS else ''
             return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')

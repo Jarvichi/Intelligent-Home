@@ -15,7 +15,8 @@ JOBS = {
 # which days a town place shuts all day: 'shop' the big holidays, 'office' bank holidays too, 'pub' only Christmas Day
 CLOSING = {'clothes shop': 'shop', 'salon': 'shop', 'spa': 'shop', 'cafe': 'shop', 'garden shop': 'shop', 'decoration store': 'shop',
            'pet store': 'shop', 'bank': 'office', 'travel agent': 'office', 'library': 'office', 'post office': 'office', 'garage': 'office',
-           'town hall': 'office', 'restaurant': 'pub', 'bar': 'pub', 'pub': 'pub', 'train station': 'station'}
+           'town hall': 'office', 'restaurant': 'pub', 'bar': 'pub', 'pub': 'pub', 'train station': 'station',
+           'pharmacy': 'shop', 'surgery': 'office'}
 
 
 def easter(year):
