@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.125.0] - 2026-12-30
+- Clara can **get into bed**: `screen_face` place `bed`. Needs the screen firmware with the bed (installed separately); older firmware has no such place.
+
 ## [0.124.1] - 2026-12-30
 - Her **arms** in the walk, journey and holiday pictures are redrawn with a real upper arm and forearm (task #920): elbows bend naturally to the handlebar, wheel, balloons, lantern and ski poles. On the **bike and in the car** her body is now turned the way she is going; new screen firmware then draws only her head and hair on top. Firmware without `?v=2` keeps the old pictures.
 
