@@ -53,7 +53,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.113.0"
+VERSION = "0.114.0"
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -4540,6 +4540,8 @@ def make_handler(app):
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 q['op'] = 'read'
                 return self._send(*app.diary(key, q))
+            if method == 'GET' and act == 'world' and len(parts) == 3 and key == 'clara':   # task 922: the map on the add-on page
+                return self._send(200, app.world_map())
             if method == 'GET' and act == 'journal' and len(parts) == 3:
                 return self._send(*app.journal(key, {k: v[0] for k, v in parse_qs(u.query).items()}, False))
             if method == 'GET' and act == 'work' and len(parts) == 4 and parts[3] == 'state':   # for a rollback to the old runner: where the add-on got to

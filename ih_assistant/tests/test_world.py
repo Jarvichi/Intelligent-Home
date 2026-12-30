@@ -72,15 +72,15 @@ class InTheAddOn(Base):
         return self.app.behaviour('clara')['prompt']
 
     def test_she_goes_to_town_and_arrives_by_the_clock(self):
-        self.assertIn('"coins": 20', self.world()[0])
+        self.assertIn('"buttons": 20', self.world()[0])
         self.assertNotIn('YOUR WORLD', self.prompt())
         text, err = self.world(action='go', to='town', by='bus')
         self.assertFalse(err, text)
         self.assertIn('arriving at 12:30 (30 minutes)', text)
-        self.assertIn('on the bus to town', self.prompt())
+        self.assertIn('on the bus to Bramble Bottom', self.prompt())
         self.at(2027, 1, 13, 12, 30)
-        self.assertIn('"where": "in town"', self.world()[0])
-        self.assertIn('you are in town', self.prompt())
+        self.assertIn('"where": "in Bramble Bottom"', self.world()[0])
+        self.assertIn('you are in Bramble Bottom', self.prompt())
         self.assertEqual(self.state()['world']['coins'], 16)
         self.assertTrue(self.world(action='go', to='town')[1])
 
@@ -174,7 +174,7 @@ class TownInTheAddOn(Base):
         self.assertIn('working a shift', self.app.behaviour('clara')['prompt'])
         self.assertTrue(self.world(action='go', to='home')[1])
         self.at(2027, 1, 13, 16, 30)
-        self.assertIn('"coins": 32', self.world()[0])
+        self.assertIn('"buttons": 32', self.world()[0])
 
     def test_drawing_at_home_shows_in_her_prompt(self):
         self.assertFalse(self.world(action='work', job='drawing')[1])
@@ -184,11 +184,11 @@ class TownInTheAddOn(Base):
         self.call('character_wear', {'torso': 'crate'})
         text, err = self.draw('moon jumper')
         self.assertFalse(err, text)
-        self.assertIn('You paid 12 coins and have 8 left', text)
+        self.assertIn('You paid 12 buttons and have 8 left', text)
         self.assertIn('paid 6', self.draw('moon pin', 'accessory', 'c02')[0])
         text, err = self.draw('moon hat', 'accessory', 'c03')
         self.assertTrue(err)
-        self.assertIn('costs 6 coins and you have 2', text)
+        self.assertIn('costs 6 buttons and you have 2', text)
         self.assertNotIn('moon hat', self.doc()['slots']['accessory'])
         self.assertEqual(self.coins(), 2)
         self.assertFalse(self.call('character_wear', {'torso': 'moon jumper'})[1])
@@ -197,7 +197,7 @@ class TownInTheAddOn(Base):
     def test_dropping_a_preview_costs_nothing(self):
         self.call('character_new', {'slot': 'torso', 'name': 'plan', 'layers': {'main': dot('c01')}})
         self.call('character_keep', {'id': self.doc()['pending']['id'], 'keep': False})
-        self.assertIn('"coins": 20', self.world()[0])
+        self.assertIn('"buttons": 20', self.world()[0])
 
     def test_the_weekly_trip_says_what_she_can_pay(self):
         self.at(2027, 1, 16, 11)
@@ -356,7 +356,7 @@ class TravelInTheAddOn(Base):
         self.assertEqual(self.app.world_travel(), '')
         text, err = self.world(action='go', to='town', by='bike')
         self.assertFalse(err, text)
-        self.assertIn('on your bike to town, arriving at 12:20', text)
+        self.assertIn('on your bike to Bramble Bottom, arriving at 12:20', text)
         self.assertEqual(self.app.world_travel(), 'bike|town|20')
         self.at(2027, 1, 13, 12, 20)
         self.assertEqual(self.app.world_travel(), '')
@@ -443,6 +443,28 @@ class HolidayInTheAddOn(Base):
         self.assertEqual(self.app.tick_reminders('clara'), 1)
         self.at(2027, 4, 21, 18)
         self.assertNotIn('YOUR WORLD', self.app.behaviour('clara')['prompt'])
+
+
+class Map(Base):
+    def test_her_names_and_where_she_is(self):
+        m = self.app.world_map()
+        self.assertEqual((m['name'], m['town']['name'], m['buttons'], m['here']), ('The Nook', 'Bramble Bottom', 20, 'home'))
+        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (16, 8))
+        self.assertEqual([h['name'] for h in m['holidays']], ['Lantern Bay', 'Snowcap Peak', 'Sunny Sprocket Land'])
+        self.assertNotIn('world', self.state())          # looking saves nothing
+        self.call('clara_world', {'action': 'go', 'to': 'town'})
+        m = self.app.world_map()
+        self.assertEqual((m['here'], m['journey']), ('road', {'to': 'Bramble Bottom', 'by': 'bus', 'arrives': '12:30'}))
+        self.at(2027, 1, 13, 12, 30)
+        self.call('clara_world', {'action': 'visit', 'place': 'library'})
+        self.assertEqual([p['name'] for p in self.app.world_map()['town']['places'] if p['here']], ['library'])
+        self.assertEqual(self.state()['world']['coins'], 16)          # saved keys are unchanged
+
+    def test_off_or_unreadable(self):
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('world', {'v': 99}))
+        self.assertFalse(self.app.world_map()['ok'])
+        self.app = self.make(clara_world=False)
+        self.assertEqual(self.app.world_map(), {'ok': True, 'on': False, 'name': 'The Nook'})
 
 
 if __name__ == '__main__':

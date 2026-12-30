@@ -1,5 +1,8 @@
-"""Clara's world (tasks 914, 916, 917, 918, 919): a simple game in code that she chooses to play. Where she is, travel time, the town, jobs, the countryside
+"""Clara's world (tasks 914, 916, 917, 918, 919, 922): a simple game in code that she chooses to play. Where she is, travel time, the town, jobs, the countryside
 hike, the station and holidays, pretend coins, belongings.
+
+Her names (task 922): the world is The Nook, the town Bramble Bottom, the coins buttons. Only shown words: the saved keys and the tool values
+stay 'town' and 'coins', so a saved world needs no conversion and an older version reads it as before.
 
 Everything ticks from the clock when somebody looks: no model calls, no timer, no prompts. It is pretend: coins are worth nothing
 and nothing here gates, delays or silences anything real (messages, reminders, alarms, timers). Things she already owns stay hers:
@@ -20,7 +23,9 @@ MIGRATIONS = {}                              # {old format: fn(world) -> world i
 START_COINS = 20
 COINS_MAX = 100000
 LOG_KEEP = 30
-PLACES = {'home': 'at home', 'town': 'in town'}
+WORLD_NAME, TOWN_NAME = 'The Nook', 'Bramble Bottom'
+PLACES = {'home': 'at home', 'town': 'in %s' % TOWN_NAME}
+PLACE_NAMES = {'home': 'home', 'town': TOWN_NAME}
 WAYS = {'bus': (30, 4), 'bike': (20, 0), 'car': (10, 0)}   # way -> (minutes, fare). Paid leaving home only: a return ticket, so she is never stranded.
 WAY_WORDS = {'bus': 'on the bus', 'bike': 'on your bike', 'car': 'in your car'}
 
@@ -32,7 +37,7 @@ FUEL_PRICE, TANK = 8, 4                                           # a full tank 
 # town place -> what is there. Walking between them takes no time.
 TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quiet hour', 'cafe': 'coffee, and shifts', 'restaurant': 'a meal out',
         'garden shop': 'plants and seeds, and shifts', 'decoration store': 'things for a room', 'pet store': 'things for pets, and shifts',
-        'bank': 'your coin statement', 'travel agent': 'holiday posters', 'train station': 'the timetable board', 'bar': 'a drink, and shifts',
+        'bank': 'your button statement', 'travel agent': 'holiday posters', 'train station': 'the timetable board', 'bar': 'a drink, and shifts',
         'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools'}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
@@ -52,7 +57,7 @@ HOLIDAYS = {'Lantern Bay': 30, 'Snowcap Peak': 45, 'Sunny Sprocket Land': 60}   
 WAIT_MONTHS = 3                                                   # calendar months from buying the ticket to the first day she may leave
 TRAIN_MINUTES, FLIGHT_MINUTES, HOLIDAY_DAYS = 60, 180, 7          # train to the airport and a flight each way
 
-AWAY_TEXT = ('YOUR WORLD (a pretend game you chose to play): you are %s. You may mention it. It is only pretend and changes nothing you do for your '
+AWAY_TEXT = ('YOUR WORLD, The Nook (a pretend game you chose to play): you are %s. You may mention it. It is only pretend and changes nothing you do for your '
              'person: answer them at once and in full, and do reminders, alarms, timers and everything else exactly as when you are at home.')
 SIGNAL_TEXT = (' Phone signal is poor out here: when you chat you may say the signal is patchy or that you have one bar. Only say it: never '
                'leave anything out, wait, or answer later because of it. Gerald is safe at home in his new enclosure.')
@@ -113,7 +118,7 @@ def _note(w, now, coins, why):
 
 def _amount(n):
     if type(n) is not int or n < 0:
-        raise ValueError('coins are whole numbers from 0')
+        raise ValueError('buttons are whole numbers from 0')
     return n
 
 
@@ -164,7 +169,7 @@ def set_off(w, now, to, way=None):
     there, or the return ticket). WorldError says why not."""
     _free(w)
     if to not in PLACES:
-        raise WorldError('you can go to: %s' % ', '.join(PLACES))
+        raise WorldError('you can go to: %s (town is %s)' % (', '.join(PLACES), TOWN_NAME))
     home = w['place'] == 'home'
     came = w.get('came_by') or 'bus'                      # a world saved before the bike and car came by bus
     way = way or ('bus' if home else came)
@@ -179,7 +184,7 @@ def set_off(w, now, to, way=None):
     minutes, fare = WAYS[way]
     fare = fare if home else 0
     if not spend(w, now, fare, '%s fare' % way):
-        raise WorldError('the %s costs %d coins and you have %d' % (way, fare, w['coins']))
+        raise WorldError('the %s costs %d buttons and you have %d' % (way, fare, w['coins']))
     if home:
         w['came_by'] = way
         if way == 'car':
@@ -196,7 +201,7 @@ def driving_lesson(w, now):
         raise WorldError('you can drive already')
     visit(w, 'garage')
     if not spend(w, now, LESSON_PRICE, 'driving lesson'):
-        raise WorldError('a driving lesson costs %d coins and you have %d' % (LESSON_PRICE, w['coins']))
+        raise WorldError('a driving lesson costs %d buttons and you have %d' % (LESSON_PRICE, w['coins']))
     w['lesson'] = {'ends': now + LESSON_MINUTES * 60}
     return LESSON_MINUTES
 
@@ -210,7 +215,7 @@ def repair_car(w, now):
     if car(w)['repaired']:
         return 'owned'
     if not spend(w, now, REPAIR_PRICE, 'car repair'):
-        raise WorldError('the repair costs %d coins and you have %d' % (REPAIR_PRICE, w['coins']))
+        raise WorldError('the repair costs %d buttons and you have %d' % (REPAIR_PRICE, w['coins']))
     car(w)['repaired'] = True
     return 'bought'
 
@@ -225,7 +230,7 @@ def fill_up(w, now):
     if c['fuel'] >= TANK:
         return 'owned'
     if not spend(w, now, FUEL_PRICE, 'fuel'):
-        raise WorldError('fuel costs %d coins and you have %d' % (FUEL_PRICE, w['coins']))
+        raise WorldError('fuel costs %d buttons and you have %d' % (FUEL_PRICE, w['coins']))
     c['fuel'] = TANK
     return 'bought'
 
@@ -239,7 +244,7 @@ def _free(w):
     if w.get('lesson'):
         raise WorldError('you are in a driving lesson until it ends')
     if w.get('trip'):
-        raise WorldError('you are already on the way to %s' % w['trip']['to'])
+        raise WorldError('you are already on the way to %s' % PLACE_NAMES.get(w['trip']['to'], w['trip']['to']))
     if w.get('shift'):
         raise WorldError('you are on a %s shift until it ends' % w['shift']['job'])
 
@@ -248,9 +253,9 @@ def visit(w, spot):
     """Walk to a place in town."""
     _free(w)
     if w['place'] != 'town':
-        raise WorldError('that is in town: go there first')
+        raise WorldError('that is in %s: go there first' % TOWN_NAME)
     if spot not in TOWN:
-        raise WorldError('in town there is: %s' % ', '.join(TOWN))
+        raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(TOWN)))
     w['spot'] = spot
 
 
@@ -307,7 +312,7 @@ def get_passport(w, now):
     if w.get('passport'):
         return 'owned'
     if not spend(w, now, PASSPORT_PRICE, 'passport'):
-        raise WorldError('a passport costs %d coins and you have %d' % (PASSPORT_PRICE, w['coins']))
+        raise WorldError('a passport costs %d buttons and you have %d' % (PASSPORT_PRICE, w['coins']))
     w['passport'] = {'at': now}
     return 'bought'
 
@@ -316,14 +321,14 @@ def buy_ticket(w, now, to):
     """A holiday ticket at the travel agent: one at a time, needs the passport. -> the first moment she may leave."""
     _free(w)
     if to not in HOLIDAYS:
-        raise WorldError('the travel agent has: %s' % ', '.join('%s (%d coins)' % p for p in HOLIDAYS.items()))
+        raise WorldError('the travel agent has: %s' % ', '.join('%s (%d buttons)' % p for p in HOLIDAYS.items()))
     if w.get('ticket'):
         raise WorldError('you already have a ticket to %s: go on that holiday first' % w['ticket']['to'])
     if not w.get('passport'):
         raise WorldError('you need a passport first (clara_world passport at the post office)')
     visit(w, 'travel agent')
     if not spend(w, now, HOLIDAYS[to], 'ticket to %s' % to):
-        raise WorldError('the ticket to %s costs %d coins and you have %d' % (to, HOLIDAYS[to], w['coins']))
+        raise WorldError('the ticket to %s costs %d buttons and you have %d' % (to, HOLIDAYS[to], w['coins']))
     w['ticket'] = {'to': to, 'bought': now, 'from': months_later(now)}
     return w['ticket']['from']
 
@@ -352,7 +357,7 @@ def buy_shoes(w, now, item):
     visit(w, 'clothes shop')
     got = acquire(w, now, item, SHOES[item])
     if got == 'short':
-        raise WorldError('%s cost %d coins and you have %d' % (item, SHOES[item], w['coins']))
+        raise WorldError('%s cost %d buttons and you have %d' % (item, SHOES[item], w['coins']))
     return got
 
 
@@ -399,7 +404,7 @@ class World:
             return where
         left = max(1, int(-(-(trip['arrives'] - now) // 60)))
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
-        return '%s to %s, arriving at %s (%d minutes)' % (WAY_WORDS.get(trip['by'], trip['by']), trip['to'], at.strftime('%H:%M'), left)
+        return '%s to %s, arriving at %s (%d minutes)' % (WAY_WORDS.get(trip['by'], trip['by']), PLACE_NAMES.get(trip['to'], trip['to']), at.strftime('%H:%M'), left)
 
     def _world_date(self, at, now):
         return (self.now() + datetime.timedelta(seconds=at - now)).strftime('%d %B %Y')
@@ -408,13 +413,13 @@ class World:
         def go(w, now):
             if get_passport(w, now) == 'owned':
                 return 'You already have a passport: nothing paid.'
-            return 'You have a passport now. %d coins left. Next: a ticket at the travel agent.' % w['coins']
+            return 'You have a passport now. %d buttons left. Next: a ticket at the travel agent.' % w['coins']
         return self._world(go)
 
     def world_ticket(self, to):
         def go(w, now):
             start = buy_ticket(w, now, to)
-            return 'Your ticket to %s is bought and you have %d coins left. You can leave from %s: take the train at the station then.' % (to, w['coins'], self._world_date(start, now))
+            return 'Your ticket to %s is bought and you have %d buttons left. You can leave from %s: take the train at the station then.' % (to, w['coins'], self._world_date(start, now))
         return self._world(go)
 
     def world_train(self):
@@ -425,23 +430,23 @@ class World:
 
     def world_look(self, save=True):
         def look(w, now):
-            return {'where': self._world_where(w, now), 'coins': w['coins'], 'belongings': sorted(w['things']),
+            return {'where': self._world_where(w, now), 'buttons': w['coins'], 'belongings': sorted(w['things']),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
                             'fuel_trips': (w.get('car') or {}).get('fuel', 0), 'next': car_next(w) or 'ready to drive',
                             'prices': {'lesson': LESSON_PRICE, 'repair': REPAIR_PRICE, 'full_tank': FUEL_PRICE}},
                     'station': ['airport'], 'holidays': HOLIDAYS, 'passport': bool(w.get('passport')), 'holidays_taken': w.get('holidays', []),
                     'ticket': {'to': w['ticket']['to'], 'can_leave_from': self._world_date(w['ticket']['from'], now)} if w.get('ticket') else None,
-                    'town': TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
+                    TOWN_NAME: TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
                     'hike': {'miles': HIKE_MILES, 'minutes': HIKE_MINUTES, 'stops': [s for s, _, _ in HIKE], 'needs': 'shoes', 'finished': w.get('hikes', 0)},
                     'shoes': SHOES, 'new_clothes': {'outfit': CLOTHES_PRICES['torso'], 'accessory': CLOTHES_PRICES['accessory']},
-                    'last_coins': [{'coins': x['coins'], 'for': x['why']} for x in w['ledger'][-8:]]}
+                    'last_buttons': [{'buttons': x['coins'], 'for': x['why']} for x in w['ledger'][-8:]]}
         return self._world(look, save)
 
     def world_go(self, to, way=None):
         def go(w, now):
             fare, minutes = set_off(w, now, to, way)
-            paid = 'You paid %d coins (the way back is included) and have %d left.' % (fare, w['coins']) if fare else 'Nothing to pay.'
+            paid = 'You paid %d buttons (the way back is included) and have %d left.' % (fare, w['coins']) if fare else 'Nothing to pay.'
             if w['trip']['by'] == 'car':
                 paid += ' Fuel for %d more trips.' % car(w)['fuel']
             return 'You are %s. %s' % (self._world_where(w, now), paid)
@@ -456,34 +461,34 @@ class World:
     def world_work(self, job):
         def go(w, now):
             minutes, pay = work(w, now, job)
-            return 'You are %s. %d coins when it ends (%d minutes).' % (self._world_where(w, now), pay, minutes)
+            return 'You are %s. %d buttons when it ends (%d minutes).' % (self._world_where(w, now), pay, minutes)
         return self._world(go)
 
     def world_buy(self, item):
         def go(w, now):
             if buy_shoes(w, now, item) == 'owned':
                 return 'You already have %s: nothing paid.' % item
-            return 'You bought %s and have %d coins left.' % (item, w['coins'])
+            return 'You bought %s and have %d buttons left.' % (item, w['coins'])
         return self._world(go)
 
     def world_lesson(self):
         def go(w, now):
             minutes = driving_lesson(w, now)
-            return 'You are %s. %d coins left; the lesson takes %d minutes.' % (self._world_where(w, now), w['coins'], minutes)
+            return 'You are %s. %d buttons left; the lesson takes %d minutes.' % (self._world_where(w, now), w['coins'], minutes)
         return self._world(go)
 
     def world_repair(self):
         def go(w, now):
             if repair_car(w, now) == 'owned':
                 return 'Your car is already mended: nothing paid.'
-            return 'Your car is mended. You have %d coins left. Next: fuel.' % w['coins']
+            return 'Your car is mended. You have %d buttons left. Next: fuel.' % w['coins']
         return self._world(go)
 
     def world_fuel(self):
         def go(w, now):
             if fill_up(w, now) == 'owned':
                 return 'The tank is already full: nothing paid.'
-            return 'Your car has fuel for %d trips. You have %d coins left.' % (TANK, w['coins'])
+            return 'Your car has fuel for %d trips. You have %d buttons left.' % (TANK, w['coins'])
         return self._world(go)
 
     def world_travel(self):
@@ -517,6 +522,28 @@ class World:
         except Exception as e:
             self.log('persona %s: Gerald check left out (%s)' % (KEY, type(e).__name__))
             return ''
+
+    def world_map(self):
+        """Read only, for the add-on page (task 922): the game's own lists with where she is. Nothing is saved."""
+        if not self.world_on():
+            return {'ok': True, 'on': False, 'name': WORLD_NAME}
+        def read(w, now):
+            trip, walk, away, ticket = w.get('trip'), w.get('hike'), w.get('holiday'), w.get('ticket')
+            here = 'holiday' if away else 'hike' if walk else 'road' if trip else w['place']
+            reached = hike_at(w, now) if walk else 0
+            return {'ok': True, 'on': True, 'name': WORLD_NAME, 'buttons': w['coins'], 'where': self._world_where(w, now), 'here': here,
+                    'journey': {'to': PLACE_NAMES.get(trip['to'], trip['to']), 'by': trip['by'],
+                                'arrives': (self.now() + datetime.timedelta(seconds=trip['arrives'] - now)).strftime('%H:%M')} if trip else None,
+                    'town': {'name': TOWN_NAME, 'places': [{'name': n, 'what': t, 'here': here == 'town' and w.get('spot') == n} for n, t in TOWN.items()]},
+                    'hike': {'miles': HIKE_MILES, 'stops': [{'name': s, 'here': bool(walk) and reached == i + 1, 'passed': i < reached} for i, (s, _, _) in enumerate(HIKE)]},
+                    'holidays': [{'name': n, 'price': p, 'here': bool(away) and away['to'] == n,
+                                  'ticket_from': self._world_date(ticket['from'], now) if ticket and ticket['to'] == n else None,
+                                  'visited': n in w.get('holidays', [])} for n, p in HOLIDAYS.items()]}
+        try:
+            return self._world(read, save=False)
+        except Exception as e:
+            self.log('persona %s: map left out (%s)' % (KEY, type(e).__name__))
+            return {'ok': False, 'why': 'the saved world cannot be read'}
 
     def clothes_cost(self, slot):
         """-> (price of a new thing in this slot, her coins), or None when clothes are free (game off, not a wardrobe slot, or a
