@@ -55,6 +55,33 @@ class Sky(unittest.TestCase):
             self.assertIsNone(place_picture.png(name + '.png'), name)
 
 
+class SmallBody(unittest.TestCase):
+    def test_only_a_screen_that_asks_gets_the_small_pictures(self):
+        answer = place_picture.answer
+        self.assertEqual(answer('bike'), 'bike|133|66')                   # old firmware: as before
+        self.assertEqual(answer('bike', True), 'bike-v2|163|93')
+        self.assertEqual(answer('bike-w23', True), 'bike-v2-w23|163|93')
+        for name in ('', 'cafe-c010000', 'garden-shop-w23-c010000', 'town'):
+            self.assertEqual(answer(name, True), name)
+        for name in place_picture.SCENES:
+            got = answer(name + '-w26', True)
+            self.assertLessEqual(len(got), 40)                            # what the screen takes
+            x, y = (int(n) for n in got.split('|')[1:])
+            self.assertTrue(0 <= x <= 298 and 0 <= y <= 218, got)
+
+    def test_every_small_picture_is_served_under_every_kind_of_sky(self):
+        self.assertEqual(set(place_picture.SMALL), set(place_picture.SCENES))
+        for name in place_picture.SMALL:
+            for suffix in ('', '-w23'):
+                for front, channels in (('', 3), ('-front', 4)):
+                    data = place_picture.png('%s-v2%s%s.png' % (name, suffix, front))
+                    self.assertIsNotNone(data, (name, suffix, front))
+                    self.assertEqual(len(place_picture.rows(data, 448, 368, channels)), 368)
+            self.assertNotEqual(place_picture.png(name + '-v2-front.png'), place_picture.png(name + '-front.png'), name)
+        for name in ('cafe-v2', 'town-v2', 'bike-v2-c010000', 'bike-v3'):
+            self.assertIsNone(place_picture.png(name + '.png'), name)
+
+
 class Who(unittest.TestCase):
     def test_every_town_place_has_regulars_with_their_own_name_and_drawing(self):
         self.assertEqual(set(C.PLACES), set(W.TOWN))

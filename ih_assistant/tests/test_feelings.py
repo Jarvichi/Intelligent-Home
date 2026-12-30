@@ -112,6 +112,14 @@ class InTheAddOn(Base):
         self.assertNotIn('YOU HAVE A COLD', self.app.behaviour('clara')['prompt'])
         self.assertEqual(self.app.feelings_set({'cold_days': 9})[0], 400)
 
+    def test_a_coat_on_a_walk_in_rain_or_snow_although_the_screen_names_a_room(self):
+        for sky, temp, away, coat in (('rainy', 12, 'bike', True), ('snowy', 12, 'old-oak', True),
+                                      ('rainy', 12, 'train-station-c120000', True), ('rainy', 12, 'car', False),
+                                      ('rainy', 12, '', False), ('sunny', 20, 'bike', False)):
+            self.weather = {'state': sky, 'attributes': {'temperature': temp, 'temperature_unit': '°C'}}
+            self.app.world_place = lambda: away
+            self.assertEqual(bool(self.look('snug')['wear']), coat, (sky, away))
+
     def test_an_unknown_room_or_no_weather(self):
         self.assertIsNone(self.app.feelings_look('dungeon', False))
         self.weather = None

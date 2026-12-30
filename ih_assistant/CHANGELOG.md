@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.124.0] - 2026-12-30
+- Her **body in the walk, journey and holiday pictures** is redrawn (task #920): a smaller head and a slim body about 5.5 heads tall. Only a screen whose firmware asks for it (`/screen/place/now?v=2`) gets these; older firmware keeps the old pictures, so the add-on and the screen can be updated in either order.
+- On a walk or at the station in **rain or snow she puts on a coat or warm clothes** (not if an outfit was chosen that day). No screen firmware change.
+
 ## [0.123.0] - 2026-12-30
 - The **train station, the walks, journeys and holidays, and the garden shop window** follow the real sun and weather (day, dusk, night; clear to fog), like her own window. The pictures are put together in the add-on from the day picture, a mask and a sky (about 0.7 MB added). Replaces the 0.122.1 evening and night shop pictures. No screen firmware change.
 

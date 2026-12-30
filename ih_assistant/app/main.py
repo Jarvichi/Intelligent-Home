@@ -54,7 +54,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.123.0"
+VERSION = "0.124.0"
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -4405,7 +4405,8 @@ def make_handler(app):
                     return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
                 if parts[1] == 'place':   # task 915: a place picture that is not stored in the screen's flash
                     if parts[2] == 'now':   # task 920: which picture applies where she is now, and for a scene where her head goes ('' = her own room)
-                        return self._send(200, place_picture.answer(place_picture.under_sky(app.world_place(), *sky_picture.now(app.ha))), ct='text/plain; charset=utf-8')
+                        return self._send(200, place_picture.answer(place_picture.under_sky(app.world_place(), *sky_picture.now(app.ha)),
+                                                                   parse_qs(u.query).get('v') == ['2']), ct='text/plain; charset=utf-8')
                     pic = place_picture.png(parts[2])
                     return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no such place'})
                 if parts[1] == 'health':   # task 909: where she is -> cold, wet and what to wear
