@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.116.0] - 2026-12-30
+- Scenes for Clara's screen (task #920): the 8 hike stops, bus, bike, car, the train to the airport, the flight and the 3 holiday places. Each is two pictures, `GET /screen/place/<scene>.png` (behind her) and `<scene>-front.png` (see-through, in front), and the screen draws her own head and shoulders between them at half size, so she still blinks, talks and has moods. `GET /screen/place/now` answers `<scene>|x|y` for them (town places as before). **The screen needs new firmware; safe to update before it.** Tested with fakes only; not yet tried on the screen.
+
 ## [0.115.0] - 2026-12-30
 - Town pictures for Clara's screen (task #920): `GET /screen/place/<place>.png` now serves a 448 x 368 picture of each of the 16 places of Bramble Bottom (without her, the screen draws her on top), and `GET /screen/place/now` says which one applies where she is now (empty = her own room). Screen token, read only. **The screen needs new firmware to use them; safe to update before it.** The hike, travel and holidays have no pictures yet. Tested with fakes only.
 

@@ -510,11 +510,24 @@ class World:
             return ''
 
     def world_place(self):
-        """For her screen (task 920): the picture name of the town place she is at, else '' (her own room)."""
+        """For her screen (task 920): the name of the picture for where she is (a town place or a scene), else '' (her own room)."""
         if not self.world_on():
             return ''
         def read(w, now):
-            if w.get('trip') or w.get('hike') or w.get('holiday') or w['place'] != 'town':
+            away, trip = w.get('holiday'), w.get('trip')
+            if away:
+                # there: train, then flight; the holiday; home: flight, then train
+                train, flight = TRAIN_MINUTES * 60, FLIGHT_MINUTES * 60
+                if now < away['flies'] or now >= away['back'] - train:
+                    return 'train-ride'
+                if now < away['lands'] or now >= away['back'] - train - flight:
+                    return 'flying'
+                return slug(away['to'].lower())
+            if w.get('hike'):
+                return slug(HIKE[max(hike_at(w, now), 1) - 1][0])   # the last stop she reached (the first while setting out)
+            if trip:
+                return trip['by'] if trip['by'] in WAYS else ''
+            if w['place'] != 'town':
                 return ''
             return slug(w['spot']) if w.get('spot') in TOWN else ''
         try:

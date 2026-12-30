@@ -4,6 +4,7 @@ import json, os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
 import mcp_toolbox as M
+import place_picture
 import world as W
 from test_character import dot
 from test_outfit import Base
@@ -355,17 +356,38 @@ class PlaceForTheScreen(Base):
     def test_the_picture_follows_her_and_goes_when_she_is_home(self):
         self.assertEqual(self.app.world_place(), '')
         self.assertFalse(self.world(action='go', to='town', by='bike')[1])
-        self.assertEqual(self.app.world_place(), '')              # on the way: no picture yet
+        self.assertEqual(self.app.world_place(), 'bike')
         self.at(2027, 1, 13, 12, 20)
         self.assertEqual(self.app.world_place(), '')              # in town, not at a place
         self.assertFalse(self.world(action='visit', place='travel agent')[1])
         self.assertEqual(self.app.world_place(), 'travel-agent')
         self.assertFalse(self.world(action='go', to='home')[1])
-        self.assertEqual(self.app.world_place(), '')
+        self.assertEqual(self.app.world_place(), 'bike')
         self.at(2027, 1, 13, 12, 40)
         self.assertEqual(self.app.world_place(), '')
         self.app = self.make(clara_world=False)
         self.assertEqual(self.app.world_place(), '')
+
+    def test_the_hike_and_every_holiday_leg_have_a_scene(self):
+        def show(**world):
+            def put(state):
+                state['world'] = dict(W.new(), **world)
+            self.app.stores[W.KEY].update_state(put)
+            return self.app.world_place()
+
+        now = self.app.clock()
+        stops = []
+        for minutes in (0, 20, 40, 160, 179):
+            stops.append(show(hike={'started': now - minutes * 60, 'ends': now - minutes * 60 + W.HIKE_MINUTES * 60}))
+        self.assertEqual(stops, ['old-stile', 'old-stile', 'bluebell-wood', 'old-oak', 'old-oak'])
+        hour = 3600
+        for flies, lands, back, want in ((1, 4, 200, 'train-ride'), (-1, 2, 200, 'flying'), (-9, -6, 100, 'lantern-bay'),
+                                         (-200, -197, 3, 'flying'), (-200, -197, .5, 'train-ride')):
+            got = show(holiday={'to': 'Lantern Bay', 'leaves': now - 250 * hour, 'flies': now + flies * hour,
+                                'lands': now + lands * hour, 'back': now + back * hour})
+            self.assertEqual(got, want, (flies, lands, back))
+        for name in [W.slug(s) for s, _, _ in W.HIKE] + list(W.WAYS) + [W.slug(h.lower()) for h in W.HOLIDAYS]:
+            self.assertIn(name, place_picture.SCENES)
 
 
 class TravelInTheAddOn(Base):
