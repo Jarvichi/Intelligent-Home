@@ -104,12 +104,16 @@ def _wrap(content):
     return '<svg xmlns="%s" viewBox="%g %g %g %g" width="%d" height="%d">%s</svg>' % ((charmod.NS,) + VIEW + (SIDE, SIDE, content))
 
 
-def layers(doc, combo):
+def layers(doc, combo, uniform=None):
     """-> ({a name in LAYERS: SVG elements ('' = nothing)}, torso only, wears a hat). The date hats are left to the screen.
-    `mouth` is filled only when a mouth was chosen by name: otherwise the screen keeps its own resting face."""
+    `mouth` is filled only when a mouth was chosen by name: otherwise the screen keeps its own resting face.
+    uniform (task 928): the torso layers of her work clothes, shown instead of her outfit; dress code: no hat and nothing on the body."""
     slots = doc['slots']
     torso = slots['torso'].get(combo.get('torso'), {}).get('layers', {})
     names = [n for n in combo.get('accessories') or [] if n not in DATE_HATS]
+    if uniform:
+        torso = uniform
+        names = [n for n in names if slots['accessory'][n]['anchor'] == 'head' and not is_hat(n)]
     worn = [slots['accessory'][n] for n in names]
     acc = lambda anchor, layer: ''.join(a['layers'].get(layer, '') for a in worn if a['anchor'] == anchor)
     cloth = torso.get('under', '') + slots['neck'].get(combo.get('neck'), {}).get('layers', {}).get('main', '') + torso.get('main', '') + torso.get('front', '')
@@ -149,15 +153,16 @@ def lip_colour(png):
 class Screen:
     """The read-only answers for the screen, for Clara only. None = there is no character art (the screen keeps its own jumper)."""
 
-    def __init__(self, character, dress=None):
+    def __init__(self, character, dress=None, uniform=None):
         self.character, self.colours, self.dress = character, {}, dress   # dress(doc, combo) -> combo: the weather (task 909)
+        self.uniform = uniform   # () -> torso layers of her work clothes while she is on shift, else None (task 928)
 
     def _now(self):
         doc = self.character.load(KEY)
         if not doc['slots'].get('torso') or not doc['slots'].get('head'):
             return None
         combo = charmod.current(doc)
-        return layers(doc, self.dress(doc, combo) if self.dress else combo)
+        return layers(doc, self.dress(doc, combo) if self.dress else combo, self.uniform() if self.uniform else None)
 
     def look(self):
         """Her saved outfit without the weather: the screen says it is going to change only when this differs (task 902)."""

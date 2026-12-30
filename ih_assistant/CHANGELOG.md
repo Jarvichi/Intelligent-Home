@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.121.0] - 2026-12-30
+- Work rules in Clara's world (task #928). **Each job has its own shift days, days off and start times**, replacing Monday, Wednesday, Friday for all; the sacking rule follows the job's own days. Garden shop (the job she has): Tuesday, Wednesday, Thursday, Saturday. Places shut on UK holidays (pubs and bars only on Christmas Day), and a shut day is no missed shift. **Each job has a uniform**: her screen shows it while she is on shift and her own outfit after (saved outfit and picture unchanged). With a cold **she may choose to call in sick** (`clara_world` action `sick`, not a missed shift) or work. New `GET /screen/job`. A saved world is kept; the new days count from the day after the update. No AI calls, nothing is sent. The uniform needs no new firmware (it can take up to 5 minutes to appear); **job animations on the screen do; safe to update before it**. Tested with fakes only; not yet seen on the screen.
+
 ## [0.120.0] - 2026-12-30
 - Customers look like Clara (task #927): every customer, the mayor and the clerk now have a head drawn from the same layers as hers (their own hair, skin and clothes), scaled down. New `GET /screen/place/<place>-c<6 digits>-anim.png`: their faces in 4 frames (blink, smile, look left, look right), 168 x 240. **Moving faces need new screen firmware; safe to update before it** (the current screen shows the still pictures as before). Tested with fakes only; not yet seen on the screen.
 

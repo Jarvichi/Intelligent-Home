@@ -447,7 +447,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World):
         self.image_opener = None      # urlopen-like for POST /image of the AI Layer (tests inject a fake)
         self.cutout_run = None        # subprocess.run-like for the background cut-out (tests inject a fake)
         self.character = charmod.Character(self)   # task 861: Clara's layered character (kept in the database)
-        self.screen_outfit, self.outfit_at, self.outfit_seen = outfit.Screen(self.character, self.screen_dress), {}, {}   # tasks 879/903
+        self.screen_outfit, self.outfit_at, self.outfit_seen = outfit.Screen(self.character, self.screen_dress, self.screen_uniform), {}, {}   # tasks 879/903
         self.facts_ai_opener = None   # urlopen-like for the AI Layer fact check (tests inject a fake)
         self.weather_opener = None   # urlopen-like for the weather lookup (tests inject a fake)
         self.news_opener = None      # urlopen-like for the news lookup (tests inject a fake)
@@ -4391,7 +4391,7 @@ def make_handler(app):
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
             outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in [n + '.png' for n in outfit.LAYERS])
-            if method == 'GET' and (outfit_route or (parts[:2] == ['screen', 'place'] and len(parts) == 3) or parts in (['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'], ['screen', 'health'], ['screen', 'travel'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
+            if method == 'GET' and (outfit_route or (parts[:2] == ['screen', 'place'] and len(parts) == 3) or parts in (['screen', 'job'], ['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'], ['screen', 'health'], ['screen', 'travel'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
                 if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
@@ -4411,6 +4411,8 @@ def make_handler(app):
                     q = parse_qs(u.query)
                     got = app.feelings_look((q.get('place') or [''])[0], (q.get('asleep') or ['0'])[0] == '1')
                     return self._send(200, got) if got else self._send(404, {'ok': False, 'why': 'nothing to say'})
+                if parts[1] == 'job':   # task 928: the shop she is on shift in ('' when not), for her job animations
+                    return self._send(200, place_picture.world.slug(app.world_on_shift()), ct='text/plain; charset=utf-8')
                 if parts[1] == 'travel':   # task 918: is she on the way somewhere, and how ('' when not)
                     return self._send(200, app.world_travel(), ct='text/plain; charset=utf-8')
                 if parts[1] == 'moves':
