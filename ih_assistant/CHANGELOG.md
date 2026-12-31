@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.156.0] - 2026-12-31
+- **Guests at Clara's.** `POST /persona/clara/party` loads pictures of some of her rooms and figures of the guests, until a time. While she is at home, the room her screen shows has whoever is visiting it, with her small among them in the clothes she has on. Guests move between the rooms by the clock. It ends by itself; `{"off": true}` ends it at once. The pictures are add-on data. No new screen firmware.
+- **Ten game photos a day, not three.** A photo her person asks for (their message or spoken line in that turn names a selfie, photo or picture) does not count towards the ten, is not refused when they are used up, and is sent even in quiet hours.
+- **Guests arrive one by one.** A guest with a time is not there before it. When it comes and she is up and her screen is quiet, the screen shows the arrival scenes, its own speaker plays a doorbell and a short greeting, and her room becomes the party room. Never while she is out or in bed, in its night hours, muted or mid-talk: the guest is then simply there ten minutes later.
+
 ## [0.155.0] - 2026-12-31
 - **A photo at home shows the room she is in**, not a made-up one: the room her screen last reported (else the room of what she is doing, else the last one, else the snug), with the hour and weather in its windows. Out, a photo shows the place as before and never a room of her house. Seasonal decorations, the wall clock and things on shelves or in garden beds are not in these pictures.
 
