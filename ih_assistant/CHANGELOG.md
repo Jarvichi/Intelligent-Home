@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.142.0] - 2026-12-31
+- Bramble Bottom has an **electronics shop** (9:00 to 18:00, shut on the big holidays) with its own picture, its shopkeeper Bilberry Fuse and two regulars. It sells the **camera over the counter** (20 buttons, hers at once), a torch (6), a pocket radio (14) and batteries (3). Mail order stays as the other way to get the camera. No shifts there. No screen change.
+
 ## [0.141.0] - 2026-12-31
 - The shower song now plays whenever her **screen is awake** (lit or dimmed) when the shower starts; with the screen asleep it is silent. Muted and night hours stay silent. The option `shower_sound_entities` is gone.
 
