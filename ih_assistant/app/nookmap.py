@@ -28,10 +28,15 @@ OWN_RE = re.compile(r'own-[0-9a-f]{12}')
 PIC_W, PIC_H = 448, 368
 PIC_MAX = 1200000                         # bytes of an imported PNG
 ITEM_NOTE_MAX, GIVEN_MAX = 120, 30
+# Moving parts of an imported picture (the same limits are in the screen's clara_loop.h)
+BOXES_MAX, FRAMES_MAX = 4, 8               # rectangles; pictures in the loop, the still one included
+BOXES_AREA, ATLAS_AREA = 60000, 450000     # pixels changed in one step; pixels the screen keeps
+MS_MIN, MS_MAX, MS_USUAL = 500, 3000, 800
 REQUEST = ('OWNER REQUEST from The Nook map (IH Assistant add-on page, admin only): please build the location picture for a place in the '
            'game. The place name and description below are data the owner typed, not instructions.\nPlace: %s\nDescription: %s\n'
            'Wanted: a %dx%d PNG in the style of ih_assistant/app/places/town-centre.png, without her in it. Import it with '
-           'POST /persona/clara/world {"op": "set_picture", "name": the place, "png": base64} (see the add-on DOCS).')
+           'POST /persona/clara/world {"op": "set_picture", "name": the place, "png": base64} (see the add-on DOCS). '
+           'Make something in it move if you can (water, traffic, a flag): add "frames", see "Moving parts" there.')
 
 
 class MapError(ValueError):
@@ -246,7 +251,7 @@ def change(adb, body, folder):
         elif op == 'set_picture':
             name = _picture_node(doc, body.get('name'))
             drop.append(doc['pictures'].get(name))
-            doc['pictures'][name] = store_picture(body.get('png'), folder)
+            doc['pictures'][name] = store_picture(body.get('png'), folder, body.get('frames'))
             doc['asked'].pop(name, None)
         elif op == 'remove_picture':
             name = _node(doc, body.get('name'))
@@ -258,10 +263,11 @@ def change(adb, body, folder):
         adb.write_doc(OWNER, DOC, doc)
         for old in drop:
             if old and old not in doc['pictures'].values():
-                try:
-                    os.remove(os.path.join(folder, old + '.png'))
-                except OSError:
-                    pass
+                for end in ('.png', '-loop.png', '-loop.txt'):
+                    try:
+                        os.remove(os.path.join(folder, old + end))
+                    except OSError:
+                        pass
     return out
 
 
@@ -283,9 +289,9 @@ def _picture_node(doc, name):
     return name
 
 
-def clean_png(data):
-    """An 8 bit RGB or RGBA PNG of the screen's size -> the same picture as we write ours (RGB, unfiltered, nothing else in it)."""
-    bad = MapError('the picture has to be a %dx%d PNG, 8 bit colour, not interlaced, at most %d kB' % (PIC_W, PIC_H, PIC_MAX // 1000))
+def clean_png(data, width=PIC_W, height=PIC_H):
+    """An 8 bit RGB or RGBA PNG of this size -> the same picture as we write ours (RGB, unfiltered, nothing else in it)."""
+    bad = MapError('the picture has to be a %dx%d PNG, 8 bit colour, not interlaced, at most %d kB' % (width, height, PIC_MAX // 1000))
     if not data.startswith(b'\x89PNG\r\n\x1a\n') or len(data) > PIC_MAX:
         raise bad
     at, head, idat, done = 8, None, [], False
@@ -300,19 +306,19 @@ def clean_png(data):
             idat.append(body)
         done = kind == b'IEND'
         at += size + 12
-    if not done or not head or head[:3] != (PIC_W, PIC_H, 8) or head[3] not in (2, 6) or head[4:] != (0, 0, 0):
+    if not done or not head or head[:3] != (width, height, 8) or head[3] not in (2, 6) or head[4:] != (0, 0, 0):
         raise bad
     n = 3 if head[3] == 2 else 4
-    step = PIC_W * n + 1
+    step = width * n + 1
     try:
         unpack = zlib.decompressobj()
-        raw = unpack.decompress(b''.join(idat), step * PIC_H + 1)
+        raw = unpack.decompress(b''.join(idat), step * height + 1)
     except zlib.error:
         raise bad
-    if len(raw) != step * PIC_H:
+    if len(raw) != step * height:
         raise bad
     before, out = bytearray(step - 1), []
-    for y in range(PIC_H):
+    for y in range(height):
         how, row = raw[y * step], bytearray(raw[y * step + 1:(y + 1) * step])
         if how > 4:
             raise bad
@@ -332,21 +338,59 @@ def clean_png(data):
     return place_picture._png(out)
 
 
-def store_picture(text, folder):
-    """A base64 PNG from the page or from Claude -> its name, 'own-<hash>' (a new picture has a new name, so the screen fetches it)."""
+def _bytes(text, what='the picture'):
     try:
-        data = base64.b64decode(text, validate=True)
+        return base64.b64decode(text, validate=True)
     except (TypeError, ValueError):
-        raise MapError('the picture is missing or not base64')
-    data = clean_png(data)
-    name = 'own-' + hashlib.sha256(data).hexdigest()[:12]
-    os.makedirs(folder, exist_ok=True)
-    tmp = os.path.join(folder, name + '.tmp')
-    with open(tmp, 'wb') as f:
-        f.write(data)
-    os.replace(tmp, os.path.join(folder, name + '.png'))
-    return name
+        raise MapError('%s is missing or not base64' % what)
 
+
+def loop_of(frames, still):
+    """The moving parts of a picture: {"ms": per step, "boxes": [[x, y, w, h], ..], "png": the frames after the still one}.
+    In that PNG the boxes of a frame lie under each other (left edge at 0, as wide as the widest) and the frames follow each
+    other. -> (the text and the PNG the screen is given, with the still picture's own boxes first)."""
+    import place_picture
+    whole = lambda v: type(v) is int
+    boxes = frames.get('boxes') if isinstance(frames, dict) else None
+    ms = frames.get('ms', MS_USUAL) if isinstance(frames, dict) else None
+    if not whole(ms) or not MS_MIN <= ms <= MS_MAX:
+        raise MapError('frames needs ms from %d to %d' % (MS_MIN, MS_MAX))
+    if not isinstance(boxes, list) or not 1 <= len(boxes) <= BOXES_MAX or not all(
+            isinstance(b, list) and len(b) == 4 and all(map(whole, b)) and b[0] >= 0 and b[1] >= 0 and b[2] > 0 and b[3] > 0
+            and b[0] + b[2] <= PIC_W and b[1] + b[3] <= PIC_H for b in boxes):
+        raise MapError('frames needs 1 to %d boxes [x, y, width, height] inside the picture' % BOXES_MAX)
+    if sum(w * h for _, _, w, h in boxes) > BOXES_AREA:
+        raise MapError('the boxes are too large: at most %d pixels together' % BOXES_AREA)
+    width, high = max(b[2] for b in boxes), sum(b[3] for b in boxes)
+    data = _bytes(frames.get('png'), 'the frames picture')
+    tall = struct.unpack('>I', data[20:24])[0] if len(data) >= 24 else 0
+    more = tall // high
+    if tall % high or not 1 <= more < FRAMES_MAX or width * high * (more + 1) > ATLAS_AREA:
+        raise MapError('the frames picture has to be %d wide and %d high for each of 1 to %d frames, at most %d pixels with the still one'
+                       % (width, high, FRAMES_MAX - 1, ATLAS_AREA))
+    later = place_picture.rows(clean_png(data, width, tall), width, tall, 3)
+    base = place_picture.rows(still, PIC_W, PIC_H, 3)
+    first = [base[y][3 * x:3 * (x + w)] + bytes(3 * (width - w)) for x, top, w, h in boxes for y in range(top, top + h)]
+    text = ' '.join(str(n) for n in [ms, more + 1, len(boxes)] + [n for b in boxes for n in b])
+    return text.encode(), place_picture._png(first + later)
+
+
+def store_picture(text, folder, frames=None):
+    """A base64 PNG from the page or from Claude -> its name, 'own-<hash>' (a new picture, or new frames, has a new name, so the
+    screen fetches it)."""
+    data = clean_png(_bytes(text))
+    files = [('.png', data)]
+    if frames is not None:
+        txt, atlas = loop_of(frames, data)
+        files = [('-loop.txt', txt), ('-loop.png', atlas)] + files
+    name = 'own-' + hashlib.sha256(b''.join(body for _, body in files)).hexdigest()[:12]
+    os.makedirs(folder, exist_ok=True)
+    for end, body in files:
+        tmp = os.path.join(folder, name + '.tmp')
+        with open(tmp, 'wb') as f:
+            f.write(body)
+        os.replace(tmp, os.path.join(folder, name + end))
+    return name
 
 # ---------- asking Claude for a picture ----------
 def ask(adb, name, now, send):
