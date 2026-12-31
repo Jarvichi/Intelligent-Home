@@ -21,7 +21,9 @@ compose() takes a pose {tilt, lift}; a face may carry its own. A screen can anim
 import base64, json, math, os, re, secrets, threading, time
 import xml.etree.ElementTree as ET
 
-PERSONAS = {'clara'}                     # who may have and edit a character (approved for Clara only)
+import town
+
+PERSONAS = {'clara', 'hearth'}           # residents who have a character; a hearth_* chat works on Hearth's (town.resident_of)
 FEATURES = ('eye_left', 'eye_right', 'brows', 'mouth')       # what a face names, in drawing order
 SLOTS = {'head': ('main',), 'eye_left': ('main',), 'eye_right': ('main',), 'brows': ('main',), 'mouth': ('main',), 'face': ('extra',),
          'hair': ('back', 'front'), 'neck': ('main',), 'torso': ('under', 'main', 'front'), 'accessory': ('back', 'main')}
@@ -292,12 +294,13 @@ class Character:
         self.app, self.lock, self.renderer = app, threading.RLock(), None
 
     def load(self, key):
-        if key not in PERSONAS or key not in self.app.stores:
+        who = town.resident_of(key)
+        if who not in PERSONAS or who not in self.app.stores or key not in self.app.stores:
             raise CharacterError('there is no character for this persona')
-        return self.app.adb.read_doc(key, 'character') or empty()
+        return self.app.adb.read_doc(who, 'character') or empty()
 
     def save(self, key, doc):
-        self.app.adb.write_doc(key, 'character', doc)
+        self.app.adb.write_doc(town.resident_of(key), 'character', doc)
 
     def picture(self, doc, combo, background=None):
         return render(compose(doc, combo), background, self.renderer)
@@ -318,7 +321,9 @@ class Character:
         return self.picture(doc, combo, background), combo
 
     # ---- where her outfits are: in the wardrobe at home, except those with her (bag: worn or taken off since she left, packed, bought)
-    def at_home(self):
+    def at_home(self, key='clara'):
+        if town.resident_of(key) != 'clara':      # only Clara goes anywhere yet
+            return True
         home = getattr(self.app, 'world_home', None)
         return home is None or home()
 
@@ -341,7 +346,7 @@ class Character:
         return state() != before
 
     def sync(self, key):
-        home = self.at_home()                    # asked outside the lock: it reads her world
+        home = self.at_home(key)                    # asked outside the lock: it reads her world
         with self.lock:
             doc = self.load(key)
             if self._carry(doc, home):
@@ -349,7 +354,7 @@ class Character:
 
     def wear(self, key, changes):
         """-> (png, combination, the outfit left at home for later or None)."""
-        home, waiting = self.at_home(), None
+        home, waiting = self.at_home(key), None
         with self.lock:
             doc = self.load(key)
             if self._carry(doc, home):
@@ -370,7 +375,7 @@ class Character:
 
     def pack(self, key, name):
         """Put an outfit from the wardrobe in her bag, to take with her. -> a sentence."""
-        home = self.at_home()
+        home = self.at_home(key)
         with self.lock:
             doc, n = self.load(key), valid_name(name)
             self._carry(doc, home)
@@ -409,7 +414,7 @@ class Character:
 
     def decide(self, key, pid, keep):
         """Keep or drop the pending part. -> a sentence."""
-        home = self.at_home()
+        home = self.at_home(key)
         with self.lock:
             doc = self.load(key)
             p = doc.get('pending')

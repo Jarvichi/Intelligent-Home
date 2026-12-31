@@ -15,6 +15,7 @@ import jobs
 import journal
 import mcp_extra
 import parcels
+import town
 
 PROTOCOL = '2025-03-26'
 SERVER = {'name': 'ih_assistant', 'version': '1'}
@@ -123,8 +124,10 @@ def is_house(key):
 def tools_for(key, opts=None):
     """The persona's tools. The recipe tools also need the cooking_token option, so they are left out without opts."""
     cooking = bool((opts or {}).get('cooking_token'))
+    look = town.dresser(opts or {}, key)          # task 941: a Hearth chat that shares the town may show Hearth's look
     return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS
-            if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key)) and (cooking or n not in mcp_extra.COOKING_TOOLS)]
+            if (look and n == 'show_my_look') or (key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))
+                                                  and (cooking or n not in mcp_extra.COOKING_TOOLS))]
 
 
 OUTSIDE_TOOLS = ('game_trophies', 'parcel_picture', 'fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read') + mcp_extra.COOKING_TOOLS   # they bring outside text into the turn
@@ -150,7 +153,7 @@ class Toolbox(mcp_extra.ExtraTools):
         if method == 'tools/list':
             if base:
                 return 200, self._ok(mid, {'tools': [parcels.TOOLS[n] for n in self.app.parcel_tool_names(base)]})
-            return 200, self._ok(mid, {'tools': tools_for(key, getattr(self.app, 'opts', None))})
+            return 200, self._ok(mid, {'tools': self.offered(key)})
         if method == 'tools/call':
             p = msg.get('params') or {}
             if base:
@@ -169,7 +172,7 @@ class Toolbox(mcp_extra.ExtraTools):
         return {'jsonrpc': '2.0', 'id': mid, 'result': result}
 
     def call(self, key, name, args):
-        names = {t['name'] for t in tools_for(key, getattr(self.app, 'opts', None))}
+        names = {t['name'] for t in self.offered(key)}
         if name not in names:
             return self._res('this tool is not available to you', True)
         if not isinstance(args, dict):
@@ -185,6 +188,16 @@ class Toolbox(mcp_extra.ExtraTools):
         if isinstance(text, dict):                            # a tool that returns its own content (a picture)
             return text
         return self._res(text, err)
+
+    def offered(self, key):
+        """tools_for, plus the drawing tools while Hearth's choice of look is open (the host allows them only in that turn)."""
+        got = tools_for(key, getattr(self.app, 'opts', None))
+        try:
+            if self.app.look_turn(key):
+                got = got + [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS if n in town.LOOK_TOOLS]
+        except Exception:                                  # the town never takes the toolbox down
+            pass
+        return got
 
     def mcp_path(self, key):
         return '/mcp/%s' % key
