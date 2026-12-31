@@ -80,8 +80,10 @@ def svg(data,alerts=None,now=None):
         in_header=y<=187;color=header_color if in_header else 'black';font=header_font if in_header else 'Roboto, sans-serif'
         # The festive fonts (Bangers, Creepster ...) are condensed and tightly spaced: at the normal sizes the small header text was hard to read on e-ink
         # and the letters of the day name touched. Make them a little larger with extra letter-spacing (28 Nov 2026).
+        if in_header and size<52:font='Roboto, sans-serif'   # only the day and date take the themed font: small text in it was unreadable (31 Dec 2026)
         spaced=in_header and not font.startswith('Roboto')
         if spaced:size=round(size*(1.0 if size>=90 else 1.2))
+        if spaced and font in festive_header.WIDE:size=min(size,int(festive_header.DAY_WIDTH/(len(str(value))*festive_header.WIDE[font])))
         if max_width:size=fitted_size(value,size,max_width)
         fit=f' textLength="{max_width}" lengthAdjust="spacingAndGlyphs"' if max_width and text_units(value)*size>max_width else ''
         spacing=f' letter-spacing="{round(size*.06,1)}"' if spaced else ''

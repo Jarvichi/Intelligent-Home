@@ -13,6 +13,10 @@ FONTS={
     'other':'Roboto',
 }
 
+# Width of one character, as a share of the font size (letter spacing included), for fonts much wider than the others.
+WIDE={'Monoton':0.88}
+DAY_WIDTH=560   # the day name stops here, clear of the 'Updated' line and the occasion lines on the right
+
 def style(event):
     event=event if isinstance(event,dict) else {}
     inverted=bool(event.get('active') and event.get('event_today'))
