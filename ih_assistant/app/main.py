@@ -27,6 +27,8 @@ import seasons
 import seasonal_avatars
 import feelings
 import camera
+import party
+import feelings as feelingsmod
 import place_picture
 import sky_picture
 import scene_motion
@@ -59,7 +61,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.152.0"
+VERSION = "0.154.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
@@ -645,6 +647,43 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
 
     def is_live(self, key):
         return self.opts['mode'] == 'live' and self.cfg[key]['live']
+
+    # ---- guests on Clara's screen (task 941, party.py) ----
+    def party_folder(self):
+        return os.path.join(self.data_dir, 'party')
+
+    def party_name(self):
+        """The party picture for her screen, or '': only while she is at home and somebody is visiting the room it shows. Fails to ''."""
+        try:
+            if outfit.KEY not in self.stores or not party.current(self.party_folder(), self.clock()) or self.world_place():
+                return ''
+            return party.answer(self.party_folder(), self.clock(), self.stores[outfit.KEY].state().get('feelings') or {})
+        except Exception as e:
+            ihlog.report(self.log, 'party', e)
+            return ''
+
+    def party_png(self, filename):
+        try:
+            wear = None
+            try:
+                wear = self.screen_wear(filename)
+            except Exception as e:          # without her clothes the loaded picture still shows
+                ihlog.report(self.log, 'party clothes', e)
+            return party.png(self.party_folder(), self.clock(), filename, wear)
+        except Exception as e:
+            ihlog.report(self.log, 'party picture', e)
+            return None
+
+    def party_set(self, body):
+        def until(text):
+            d = datetime.datetime.strptime(text, '%Y-%m-%dT%H:%M')
+            return d.replace(tzinfo=self.now().tzinfo).timestamp()
+        try:
+            got = party.change(self.party_folder(), self.clock(), body, until, feelingsmod.PLACES)
+        except party.PartyError as e:
+            return 400, {'ok': False, 'why': str(e)}
+        self.log('party: %s' % ('on' if got['on'] else 'off'))
+        return 200, dict(got, ok=True)
 
     def authed(self, header):
         tok = self.opts['api_token']
@@ -4405,12 +4444,19 @@ def make_handler(app):
                         return self._send(404, {'ok': False, 'why': 'no outfit'})
                     return self._send(200, got) if len(parts) == 2 else self._send(200, got, 'image/png')
                 if parts[1] == 'place':   # task 915: a place picture that is not stored in the screen's flash
+                    small = parse_qs(u.query).get('v') == ['2']
                     if parts[2] == 'now':   # task 920: which picture applies where she is now, and for a scene where her head goes ('' = her own room)
+                        got = app.party_name() if small else ''   # task 941: guests in her room
+                        if got:
+                            return self._send(200, got, ct='text/plain; charset=utf-8')
                         return self._send(200, place_picture.answer(place_picture.under_sky(app.world_place(), *sky_picture.now(app.ha)),
-                                                                   parse_qs(u.query).get('v') == ['2']), ct='text/plain; charset=utf-8')
+                                                                   small), ct='text/plain; charset=utf-8')
                     if parts[2].endswith('-loop.txt'):   # where the moving parts of an imported picture are
                         text = place_picture.loop_text(parts[2])
                         return self._send(200, text, ct='text/plain; charset=utf-8') if text else self._send(404, {'ok': False, 'why': 'it stays still'})
+                    if party.FILE_RE.fullmatch(parts[2]):
+                        pic = app.party_png(parts[2])
+                        return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no such place'})
                     make = scene_motion.png if parts[2].endswith('-motion.png') else place_picture.png   # task 935: moving scenery
                     pic = make(parts[2], app.screen_wear(parts[2]))
                     return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no such place'})
@@ -4675,6 +4721,8 @@ def make_handler(app):
                 return self._send(*{'claim': app.work.claim, 'result': app.work.result, 'compact': app.work.compact_result}[parts[3]](key, body))
             if act == 'parcels' and len(parts) == 3 and key == 'clara':
                 return self._send(*app.parcel_send(body))
+            if act == 'party' and len(parts) == 3 and key == 'clara':   # task 941: guests on her screen (api token)
+                return self._send(*app.party_set(body))
             if act == 'world' and len(parts) == 3 and key == 'clara':   # the add-on page: the owner's places and links
                 return self._send(*app.world_map_change(body))
             if act == 'handoff_result' and len(parts) == 3:

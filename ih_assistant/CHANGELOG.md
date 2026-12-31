@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.154.0] - 2026-12-31
+- **Guests at Clara's.** `POST /persona/clara/party` loads pictures of some of her rooms and figures of the guests, until a time. While she is at home, the room her screen shows has whoever is visiting it, with her small among them in the clothes she has on. Guests move between the rooms by the clock. It ends by itself; `{"off": true}` ends it at once. The pictures are add-on data. No new screen firmware.
+
 ## [0.152.0] - 2026-12-31
 - **Skies and windows follow the hour and the weather** in the Lantern Bay pictures too: the ten outsides and the seven rooms with a window. Lanterns and lit windows stay lit, moving parts keep the right sky. The workshop, the lighthouse, the restaurant, the bar and the lighthouse keeper's view are now drawn by day.
 - **Only things that would really move, move.** The museum, workshop and trinket shop rooms are now still, and so are the fossil hammer, the claw, the paddle and knife at the fudge shop, the singing shell, the revolving door, the rocking chair and the telescope. Water, flags, lights, steam, flames, birds and fish still move.
