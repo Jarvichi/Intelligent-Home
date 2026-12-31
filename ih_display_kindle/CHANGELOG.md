@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.20.3] - 2026-12-31
+- Fixed the New Year and Bonfire header: the wide Monoton font ran the day name into the text beside it. The day name now shrinks to fit, and the small header text stays in the normal font.
+
 ## [0.20.2] - 2026-12-29
 - Test-only fix: the stylesheet-save test also fakes the news and story screens. No change to the add-on itself.
 
