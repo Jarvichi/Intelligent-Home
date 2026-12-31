@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.157.0] - 2026-12-31
+- **Selfie poses.** In a selfie one arm holds the camera, and she smiles, winks, makes a peace sign or thumbs up, waves, blows a kiss, pulls a silly face, laughs or puts a hand on her heart. The pose suits the moment (poorly, bedtime, work, a party or evening, out, at home) and is never the last one again; looking unhappy, she keeps that face. She can pick one (`take_photo` `pose`). In the small walk and holiday scenes only the face of a pose shows.
+
 ## [0.155.0] - 2026-12-31
 - **A photo at home shows the room she is in**, not a made-up one: the room her screen last reported (else the room of what she is doing, else the last one, else the snug), with the hour and weather in its windows. Out, a photo shows the place as before and never a room of her house. Seasonal decorations, the wall clock and things on shelves or in garden beds are not in these pictures.
 
