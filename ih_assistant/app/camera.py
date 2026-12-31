@@ -15,8 +15,8 @@ KEY = 'clara'
 ITEM = 'camera'
 PHOTOBOMB = 1 / 20          # the chance the tortoise gets into a photo taken at home that is not of him
 W, H = place_picture.W, place_picture.H
-ALBUM_KEEP, SENT_A_DAY, CAPTION_MAX = 20, 3, 200
-SENT_ON = {'2026-12-31': 10}                             # a day with its own number; it ends with that day
+ALBUM_KEEP, SENT_A_DAY, CAPTION_MAX = 20, 10, 200
+ASK_RE = re.compile(r'\b(selfies?|photos?|photographs?|pictures?|pics?|snaps?)\b', re.I)
 ROOM_FOLDER = os.path.join(place_picture.FOLDER, 'rooms')   # her rooms: <key>-<time>.png, <key>.mask.png = where the sky is
 USUAL_ROOM = 'snug'                                     # when her screen has never said where she is
 QUARTERS = ('winter', 'spring', 'summer', 'autumn')     # the garden's look, from December
@@ -229,10 +229,13 @@ class Camera:
         day = self.now().date().isoformat()
         if row.get('sent'):
             raise world.WorldError('you have sent that one already')
-        limit = SENT_ON.get(day, SENT_A_DAY)
-        if sum(1 for p in rows if p.get('sent') == day) >= limit:
-            raise world.WorldError('%d photos sent today is plenty: keep this one for tomorrow' % limit)
-        if self.quiet_now(KEY, self.now()):
+        work = getattr(self, 'work', None)                  # her person asked in this very turn: not counted, not held by the hour
+        asked = bool(work and work.photo_asked(KEY))
+        count = self.stores[KEY].state().get('photos_sent') or {}
+        sent = count.get('n', 0) if count.get('day') == day else 0
+        if not asked and sent >= SENT_A_DAY:
+            raise world.WorldError('%d photos sent today is plenty: keep this one for tomorrow' % SENT_A_DAY)
+        if not asked and self.quiet_now(KEY, self.now()):
             raise world.WorldError('it is quiet hours: send it in the daytime')
         if KEY not in self.discord or not self.is_live(KEY):
             raise world.WorldError('it cannot be sent just now')
@@ -249,5 +252,7 @@ class Camera:
             for p in s.get('album', []):
                 if p['id'] == row['id']:
                     p['sent'] = day
+            if not asked:
+                s['photos_sent'] = {'day': day, 'n': sent + 1}
         self.stores[KEY].update_state(mark)
         return 'Sent to your person.'
