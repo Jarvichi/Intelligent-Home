@@ -33,7 +33,8 @@ SIDE = ('bike', 'car')   # her body is turned: the name ends '|s' and the screen
 WEAR = os.path.join(FOLDER, 'v2', 'wear')
 SKIN = (249, 219, 196)
 OWN_FOLDER = '/data/nook_places'   # imported pictures of the owner's places (nookmap.py); main.py sets it
-_OWN = re.compile(r'own-[0-9a-f]{12}\.png')
+_OWN = re.compile(r'own-[0-9a-f]{12}(-loop)?\.png')   # -loop: its moving parts (nookmap.loop_of)
+_LOOP = re.compile(r'own-[0-9a-f]{12}-loop\.txt')
 PEOPLE_FOLDER = os.path.join(FOLDER, 'people')   # <number>.png, see-through, 84 x 200; <number>-f.png its face box in FRAMES frames
 W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
@@ -173,6 +174,16 @@ def _upper(place, sky, wear):
     if top != 'sleeved':   # under the sky; her own pixels keep their colours
         _paint_garment(upper, top_colour if top == 'bare' else colour, pattern)
     return upper
+
+
+def loop_text(filename):
+    """'own-...-loop.txt' -> b'ms frames boxes x y w h ...' for a picture with moving parts, or None."""
+    if not _LOOP.fullmatch(filename):
+        return None
+    try:
+        return _read(os.path.join(OWN_FOLDER, filename))
+    except OSError:
+        return None
 
 
 def face_at(slot):
