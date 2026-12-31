@@ -35,6 +35,11 @@ def home(time_):
             '<rect x="300" y="196" width="112" height="90" fill="#8d5f3f"/><ellipse cx="356" cy="186" rx="30" ry="16" fill="#6f9b5a"/>' % (top, low))
 
 
+def gerald():
+    """The tortoise, at home, bottom left and facing her: twice his size on the screen so he shows in the photo."""
+    return '<image x="6" y="264" width="136" height="92" href="%s"/>' % data(place_picture._read(os.path.join(place_picture.FOLDER, 'gerald.png')))
+
+
 def her(doc, combo, x, y, size, view=None, clip=''):
     """Her own layers (character.compose), placed in the photo: the same drawing as her screen and profile picture."""
     svg = charmod.compose(doc, combo)
@@ -99,6 +104,8 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve=''):
         if doc and (selfie or not name):
             size = 290 if selfie else 250
             body += her(doc, combo, (W - size) / 2 + (0 if selfie else 20), H - size, size)
+    if not name:
+        body += gerald()                               # he lives at home: in every photo taken there
     return ('<svg xmlns="%s" viewBox="0 0 %d %d" width="%d" height="%d">%s%s</svg>'
             % (charmod.NS, W, H, W, H, '<defs>%s</defs>' % defs if defs else '', body))
 

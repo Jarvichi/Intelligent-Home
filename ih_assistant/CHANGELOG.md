@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.140.0] - 2026-12-31
+- **Gerald is in Clara's photos.** Every photo she takes at home has the tortoise in it, selfies too.
+
 ## [0.139.0] - 2026-12-31
 - Clara can buy a **camera** (mail order, 20 buttons, arrives 2 days later), take photos of where she is (the town with who is in and the weather, herself in walk and holiday scenes, or a selfie), keep an album of 20, and **send one to her own person** if she likes: at most 3 a day, not in quiet hours, never to anyone else. Made from the existing pictures and her own drawing: no AI, no screen change.
 
