@@ -423,6 +423,9 @@ Dry (`live: false`): reads only, logs `session N recorded ...` and `[DRY] would 
 ##### Plugin `car_log`: a second car (0.58.0)
 Add `cars` to the settings. The flat settings stay the first car. An extra car takes no entity ids from the first one, so give it all of them: `{"id": "second", "soc_entity": "...", "plug_entity": "...", "plug_value": "CONNECTED", "target_entity": "...", "rate_entity": "...", "battery_kwh": 79, "publish_entity": "sensor.second_charging_history", "friendly_name": "Second car charging history"}`.
 
+##### Plugin `car_charge`: a second car (0.62.0)
+Add `cars` to the settings. The flat settings stay the first car and behave as before. An extra car is alert only (a DM only when it needs plugging in, or is low and unplugged) and needs all of its own values: `{"id": "second", "user_id": "...", "recipient_name": "...", "signoff": "...", "car_name": "...", "calendar_entity": "calendar.example", "soc_entity": "...", "range_entity": "... (miles)", "charge_state_entity": "...", "plug_entity": "...", "plug_value": "Connected", "target_entity": "...", "ttf_entity": "...", "picture_url": "..."}`. Use the same `id` as in `car_log` so the card shows that car's last charge.
+
 ##### Plugin `car_log` publish_entity (0.14.0)
 `publish_entity` now also writes unit GBP, icon and friendly name, so it can replace the old command_line sensor (set it to that sensor's entity id). Same attributes as before: rows, last, n, month_label, week.
 
