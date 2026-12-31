@@ -1255,7 +1255,7 @@ class World:
                 return trip['by'] if trip['by'] in WAYS else ''
             if w['place'] != 'town':
                 return ''
-            return customers.picture(w['spot'], local(now, self.tz), HOURS) if w.get('spot') in TOWN else ''   # task 925: with who is in
+            return customers.picture(w['spot'], local(now, self.tz), HOURS) if w.get('spot') in TOWN else 'town-centre'   # task 925: with who is in
         try:
             return self._world(read, save=False)
         except Exception as e:
