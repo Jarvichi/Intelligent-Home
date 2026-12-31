@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.135.0] - 2026-12-31
+- At the **bath or shower** step her screen shows the shower: water, steam that fills the whole screen (she is not drawn), notes and a rubber duck, then it clears. Needs newer screen firmware; older firmware is unchanged.
+- **Song** (a hummed tune, `/screen/shower-song.wav`): off unless `shower_sound_entities` is set and every entity in it reads `on` (use one that means nobody is asleep), the screen is not muted and it is outside the screen's night hours. Otherwise silent.
+- In the morning she is **dressed from the shower** on, no longer in pyjamas until the dressing step ends.
+
 ## [0.134.0] - 2026-12-31
 - On a shop shift Clara can **serve the customers**: greet one, hear what they need, suggest something or say it her own way. They end up **delighted, happy, so-so, grumpy or cross**, by how well it fits and their mood; they remember it, and a good visit mends a bad one. She learns names. Mayor Jenkins now looks in at the shops, usually grumpy. All ready written (no AI calls), only when she chooses, and only their attitude is affected.
 

@@ -12,11 +12,13 @@ PLACE = 'select.clara_screen_clara_place'
 
 class HA:
     def __init__(self):
-        self.rooms, self.moves = [], []
+        self.rooms, self.moves, self.showers, self.states = [], [], [], {}
 
     def call_service(self, domain, service, data):
         if service == 'clara_screen_gesture':
             self.moves.append((data['name'], self.rooms[-1]))
+        if service == 'clara_screen_shower':
+            self.showers.append((data['sound'], self.rooms[-1]))
         if data.get('entity_id') == PLACE:
             self.rooms.append(data['option'])
 
@@ -24,7 +26,7 @@ class HA:
         return {}
 
     def state(self, entity):
-        return None
+        return self.states.get(entity)
 
 
 class Steps(unittest.TestCase):
@@ -89,11 +91,12 @@ class InTheAddOn(Base):
         text, err = self.call('screen_face', {'place': 'garden'})          # moving her on the screen gets her up, it is never refused
         self.assertFalse(err, text)
         self.assertIn('No skipping', text)
-        for hour, minute in ((7, 50), (8, 0), (8, 15), (8, 20), (8, 50)):
+        for hour, minute in ((7, 31), (7, 50), (8, 0), (8, 15), (8, 20), (8, 50)):
             self.tick(2027, 1, 14, hour, minute)
-        self.assertEqual(self.ha.rooms[4:], ['bathroom', 'dressing room', 'kitchen', 'garden'])
+        self.assertEqual(self.ha.rooms[4:], ['bathroom', 'bathroom', 'dressing room', 'kitchen', 'garden'])   # asked, then the tick, which showers
         self.assertEqual((self.saved()['trip']['to'], self.app.world_on_shift()), ('town', ''))
         self.assertEqual(self.ha.moves, [('make_tea', 'kitchen')] * 2)
+        self.assertEqual(self.ha.showers, [(False, 'bathroom')] * 2)          # once each wash, silent by default
         self.tick(2027, 1, 14, 9)
         self.assertEqual((self.saved()['spot'], self.saved()['shift']['ends'], self.app.world_on_shift()),
                          ('garden shop', ts(2027, 1, 14, 13), 'garden shop'))
@@ -131,7 +134,27 @@ class InTheAddOn(Base):
         self.at(2027, 1, 13, 18)
         self.assertTrue(self.app.clothes_blocked('accessory'))
 
-    def test_pyjamas_until_dressed(self):
+    def test_shower_is_heard_only_when_nobody_may_be_asleep(self):
+        self.app.opts['shower_sound_entities'] = ['input_boolean.all_up']
+        up = {'input_boolean.all_up': 'on', 'binary_sensor.clara_screen_muted': 'off',
+              'number.clara_screen_night_starts': '23.0', 'number.clara_screen_night_ends': '7.0'}
+        self.at(2027, 1, 13, 8)
+        self.ha.states = dict(up)
+        self.assertTrue(self.app.shower_sound_ok())
+        for entity in up:                                                   # anything unknown is silent
+            self.ha.states = {k: v for k, v in up.items() if k != entity}
+            self.assertFalse(self.app.shower_sound_ok(), entity)
+        for entity, state in (('input_boolean.all_up', 'off'), ('binary_sensor.clara_screen_muted', 'on')):
+            self.ha.states = dict(up, **{entity: state})
+            self.assertFalse(self.app.shower_sound_ok(), entity)
+        self.ha.states = dict(up)
+        self.at(2027, 1, 13, 23, 30)
+        self.assertFalse(self.app.shower_sound_ok())
+        self.app.opts['shower_sound_entities'] = []
+        self.at(2027, 1, 13, 8)
+        self.assertFalse(self.app.shower_sound_ok())
+
+    def test_pyjamas_until_the_morning_shower(self):
         doc = {'slots': {'torso': {'pyjamas': {}, 'crate': {}}}}
         combo = {'torso': 'crate', 'accessories': ['earrings']}
         self.assertIsNone(self.app.world_pyjamas(doc, combo))
@@ -139,10 +162,7 @@ class InTheAddOn(Base):
         self.at(2027, 1, 13, 14)
         self.assertEqual(self.app.screen_dress(doc, combo), {'torso': 'pyjamas', 'accessories': []})
         self.world(action='get_up')
-        self.at(2027, 1, 13, 14, 29)
-        self.assertEqual(self.app.screen_dress(doc, combo)['torso'], 'pyjamas')
-        self.at(2027, 1, 13, 14, 30)
-        self.assertEqual(self.app.screen_dress(doc, combo)['torso'], 'crate')
+        self.assertEqual(self.app.screen_dress(doc, combo)['torso'], 'crate')       # dressed from the shower (task 939)
 
 
 if __name__ == '__main__':

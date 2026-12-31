@@ -35,6 +35,6 @@ def step(routine, now):
 
 
 def pyjamas(routine, now):
-    """Is she in pyjamas: in bed, putting them on, or in the morning until she is dressed."""
-    name = step(routine, now)[0]
-    return name in ('bed', 'pjs') or (bool(routine) and routine['to'] == 'day' and name in ('wash', 'dress'))
+    """Is she in pyjamas: in bed or putting them on. In the morning her clothes are on from the shower (task 939: the steam hides
+    the change, and she comes out of it dressed)."""
+    return step(routine, now)[0] in ('bed', 'pjs')
