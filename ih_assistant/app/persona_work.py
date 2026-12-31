@@ -12,6 +12,7 @@ import chatmemory
 import looks
 import mcp_prompt
 import parcels
+import camera
 import town
 import voicechat
 from ihlib import log as ihlog
@@ -52,6 +53,11 @@ class Work:
         """True while the open turn answers something SPOKEN on a screen (task 887): voice_reply is what gets said there."""
         fl = self.state(key).get('inflight') or {}
         return bool(fl.get('spoken')) and self.app.clock() - fl.get('at', 0) < CLAIM_TTL_S
+
+    def photo_asked(self, key):
+        """True while the open turn has a message or spoken line from their person that speaks of a photo (camera.ASK_RE)."""
+        fl = self.state(key).get('inflight') or {}
+        return bool(fl.get('photo')) and self.app.clock() - fl.get('at', 0) < CLAIM_TTL_S
 
     # ---- rendering one event for the persona (what `show` printed) ----
     def render(self, key, ev):
@@ -208,6 +214,7 @@ class Work:
         sid = st.get('sid')
         st['inflight'] = {'at': now, 'id': wid, 'upto': upto, 'refs': [r['ref'] for r in pend], 'had_message': bool(mids),
                           'spoken': any(e.get('type') == 'voice' for e in evs),
+                          'photo': any(e.get('type') in ('message', 'voice') and camera.ASK_RE.search(str(e.get('text') or '')) for e in evs),
                           **self.app.picture_turn(key, evs, pend)}
         self.save(key, st)
         self.claims[key] = wid

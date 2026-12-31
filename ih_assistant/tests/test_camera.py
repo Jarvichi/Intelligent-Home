@@ -43,12 +43,42 @@ class Photos(Base):
         self.assertFalse(err, text)
         self.assertEqual((self.sent[0][0], self.sent[0][4]), ('dm-1', 'Me at the post office'))
         self.assertTrue(self.world(action='send_photo')[1])                # not the same one twice
-        for minute in (1, 2, 3):
+        for minute in range(1, C.SENT_A_DAY + 2):
             self.at(2027, 1, 16, 12, minute)
             self.world(action='take_photo')
             self.world(action='send_photo')
         self.assertEqual(len(self.sent), C.SENT_A_DAY)
         self.assertIn('Me at the post office', self.world(action='album')[0])
+
+    def test_ten_a_day_and_an_asked_for_one_is_outside_the_count_and_the_hour(self):
+        self.put(things={'camera': {}})
+
+        def send(day, hour, minute):
+            self.at(2027, 1, day, hour, minute)
+            self.world(action='take_photo', selfie=True)
+            return self.world(action='send_photo')
+
+        def asks(text, kind='message'):                  # what claim() notes about the open turn
+            st = self.app.work.state('clara')
+            st['inflight'] = {'at': self.t[0], 'id': 'w', 'photo': bool(C.ASK_RE.search(text))}
+            self.app.work.save('clara', st)
+
+        for minute in range(10):
+            self.assertFalse(send(16, 12, minute)[1])
+        self.assertIn('10 photos', send(16, 12, 11)[0])
+        self.at(2027, 1, 16, 12, 12)
+        asks('Send me a selfie!')
+        self.assertFalse(send(16, 12, 12)[1])            # asked: not refused at ten
+        self.at(2027, 1, 16, 12, 30)
+        self.assertTrue(self.world(action='send_photo')[1])      # the ask was that turn's, not for good
+        self.assertFalse(send(17, 12, 0)[1])             # a new day
+        self.at(2027, 1, 17, 23, 30)
+        self.assertIn('quiet hours', send(17, 23, 30)[0])
+        asks('how are you?')
+        self.assertIn('quiet hours', self.world(action='send_photo')[0])
+        asks('can I have a pic?')
+        self.assertFalse(self.world(action='send_photo')[1])
+        self.assertEqual(self.state()['photos_sent'], {'day': '2027-01-17', 'n': 1})
 
     def test_quiet_hours_home_scenes_and_the_album_limit(self):
         self.put(things={'camera': {}})
