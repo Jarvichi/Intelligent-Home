@@ -84,10 +84,10 @@ MENU = {'clothes shop': SHOES,
         'garden shop': {'packet of seeds': 3, 'potted plant': 8},
         'decoration store': {'scented candle': 6, 'cushion': 10},
         'pet store': {'tortoise treat': 4},
-        'post office': {'stamps': 2, 'postcard': 3},
+        'post office': {'stamps': 2, 'postcard': 3, 'camera': 20},
         'pharmacy': {'cold remedy': 8, 'honey lozenges': 3}}
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
-KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion'}
+KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = [i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.139.0] - 2026-12-31
+- Clara can buy a **camera** (post office, 20 buttons), take photos of where she is (the town with who is in and the weather, herself in walk and holiday scenes, or a selfie), keep an album of 20, and **send one to her own person** if she likes: at most 3 a day, not in quiet hours, never to anyone else. Made from the existing pictures and her own drawing: no AI, no screen change.
+
 ## [0.136.0] - 2026-12-31
 - **The town can never hold up real work.** Town ticks (profile picture, outfit, screen room, garden, parcels, decorations) run after reminders and check-ins, in their own threads, with a 10 second limit; three failures switch one off for an hour. Reminder, check-in, task and hand-over turns get no town line; chat turns at most one.
 - **Game turns have their own lane** (shopping trip, garden, decorations, parcels): they are no longer answered from the reply queue. **They wait until the house computer runs a town lane** (a second executor, key `clara_town`); replies, reminders and check-ins need nothing.

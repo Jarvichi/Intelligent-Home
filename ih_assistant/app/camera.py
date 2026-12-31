@@ -1,0 +1,216 @@
+"""Clara's camera (her world game). She buys it in town with buttons, takes a photo of where she is, keeps a small album and, if she
+likes, sends one to her own person. A photo is composed here from the pictures already made for her screen and her own drawing:
+no AI, no network but the send, nothing on the screen, no timers. Never to anyone but her person, a few a day at most."""
+import base64, copy, os, re, time
+
+import character as charmod
+import outfit
+import place_picture
+import routine
+import sky_picture
+import world
+
+KEY = 'clara'
+ITEM = 'camera'
+W, H = place_picture.W, place_picture.H
+ALBUM_KEEP, SENT_A_DAY, CAPTION_MAX = 20, 3, 200
+SKY = (('#bfe0f5', '#8fc3ea'), ('#f4b183', '#d98a8a'), ('#2b3566', '#171f45'))     # day, dusk, night, for the window at home
+SMALL_BOX = 110                                        # her live head in a small scene (place_picture.SMALL)
+
+
+def data(png):
+    return 'data:image/png;base64,' + base64.b64encode(png).decode()
+
+
+def _image(png):
+    return '<image x="0" y="0" width="%d" height="%d" href="%s"/>' % (W, H, data(png))
+
+
+def home(time_):
+    """The add-on has no picture of her rooms (the screen draws them), so home is a plain wall, floor and window with the hour."""
+    top, low = SKY[time_]
+    return ('<rect width="448" height="368" fill="#e8d5bd"/><rect y="286" width="448" height="82" fill="#a9774f"/>'
+            '<rect x="36" y="48" width="132" height="116" fill="%s"/><rect x="36" y="112" width="132" height="52" fill="%s"/>'
+            '<path d="M36 48H168V164H36Z M102 48V164 M36 106H168" fill="none" stroke="#fffaf0" stroke-width="9"/>'
+            '<rect x="300" y="196" width="112" height="90" fill="#8d5f3f"/><ellipse cx="356" cy="186" rx="30" ry="16" fill="#6f9b5a"/>' % (top, low))
+
+
+def her(doc, combo, x, y, size, view=None, clip=''):
+    """Her own layers (character.compose), placed in the photo: the same drawing as her screen and profile picture."""
+    svg = charmod.compose(doc, combo)
+    inner = svg[svg.index('>') + 1:svg.rindex('</svg>')]
+    box = view or doc['viewbox']
+    out = ('<svg x="%g" y="%g" width="%g" height="%g" viewBox="%g %g %g %g">%s</svg>' % ((x, y, size, size) + tuple(box) + (inner,)))
+    return '<g clip-path="url(#%s)">%s</g>' % (clip, out) if clip else out
+
+
+def dressed(doc, combo, uniform):
+    """Her work clothes over a copy of the drawing while she is on shift (no hat, nothing on the body), as on the screen."""
+    if not uniform:
+        return doc, combo
+    doc = copy.deepcopy(doc)
+    doc['slots']['torso']['__uniform'] = {'layers': dict(uniform)}
+    names = [n for n in combo.get('accessories') or [] if doc['slots']['accessory'][n]['anchor'] == 'head' and not outfit.is_hat(n)]
+    return doc, dict(combo, torso='__uniform', accessories=names)
+
+
+def sleeved(png, colour):
+    """The scene's sleeves are magenta (the screen paints them): paint them in her outfit's colour."""
+    if not re.fullmatch('#[0-9a-fA-F]{6}', colour or ''):
+        colour = '#46608c'
+    rgb = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    picture = place_picture.rows(png, W, H, 4 if png[25] == 6 else 3)
+    step = 4 if png[25] == 6 else 3
+    for row in picture:
+        for i in range(0, len(row), step):
+            r, g, b = row[i:i + 3]
+            if g < 60 and r > 90 and b > 90 and abs(r - b) < 40:
+                row[i:i + 3] = bytes(c * r // 255 for c in rgb)
+    return place_picture._png(picture, step)
+
+
+def svg(name, sky, doc, combo, selfie, wear=None, sleeve=''):
+    """The photo as one SVG. name: world_place() ('' = at home). sky: (time, kind). doc None: no drawing of her is loaded."""
+    body, defs = '', ''
+    scene = name in place_picture.SCENES
+    if scene:
+        told = place_picture.answer(place_picture.under_sky(name, *sky), True).split('|')
+        picture, side = told[0], told[-1] == 's'
+        at = place_picture.SMALL[name]
+        back = place_picture.png(picture + '.png', wear)
+        front = place_picture.png(picture + '-front.png', wear)
+        body = _image(sleeved(back, sleeve))
+        if doc:
+            head = combo
+            if side:                                       # turned body: head and hair only
+                head = dict(combo, torso=None, neck=None, accessories=[n for n in combo.get('accessories') or []
+                                                                      if doc['slots']['accessory'][n]['anchor'] == 'head'])
+            x, y = at
+            defs = ('<clipPath id="bust"><path d="M%d %d h110 v72 l-30 8 l-14 30 h-22 l-14 -30 l-30 -8 Z"/></clipPath>' % (x, y))
+            body += her(doc, head, x, y, SMALL_BOX, outfit.VIEW, 'bust')
+        body += _image(sleeved(front, sleeve))
+    else:
+        if name:
+            shown = place_picture.under_sky(name, *sky)
+            back = place_picture.png(shown + '.png') or place_picture.png(name + '.png')
+            body = _image(back) if back else home(sky[0])
+        else:
+            body = home(sky[0])
+        if doc and (selfie or not name):
+            size = 290 if selfie else 250
+            body += her(doc, combo, (W - size) / 2 + (0 if selfie else 20), H - size, size)
+    return ('<svg xmlns="%s" viewBox="0 0 %d %d" width="%d" height="%d">%s%s</svg>'
+            % (charmod.NS, W, H, W, H, '<defs>%s</defs>' % defs if defs else '', body))
+
+
+def render(svg_, renderer=None):
+    try:
+        if renderer is None:
+            import resvg_py
+            renderer = resvg_py.svg_to_bytes
+        png = bytes(renderer(svg_string=svg_, width=W, height=H, background=None, skip_system_fonts=True))
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:
+        raise world.WorldError('the photo did not come out: try again later')
+    if png[:8] != b'\x89PNG\r\n\x1a\n':
+        raise world.WorldError('the photo did not come out: try again later')
+    return png
+
+
+def folder():
+    return os.path.join(os.environ.get('IHP_PHOTOS', '/data/photos'), KEY)
+
+
+class Camera:
+    """Methods mixed into the Assistant."""
+
+    def _camera_owned(self):
+        def check(w, now):
+            if ITEM not in w.get('things', {}):
+                raise world.WorldError('you have no camera: the post office in Bramble Bottom sells one (clara_world buy item=camera)')
+            return w, now
+        return self._world(check, save=False)
+
+    def world_take_photo(self, selfie=False, caption=''):
+        w, now = self._camera_owned()
+        name = self.world_place()
+        step = routine.step(w.get('routine'), now)[0] if w.get('place') == 'home' and not w.get('trip') else 'up'
+        if step == 'wash':
+            raise world.WorldError('not while you are in the bath or shower')
+        sky = sky_picture.now(getattr(self, 'ha', None))
+        try:
+            doc = self.character.load(KEY)
+            combo = charmod.current(doc)
+            if not doc['slots'].get('head') or not doc['slots'].get('torso'):
+                doc = None
+        except charmod.CharacterError:
+            doc, combo = None, None
+        wear, sleeve = None, ''
+        if doc:
+            info = self.screen_outfit.info() or {}
+            sleeve = info.get('sleeve', '')
+            doc, combo = dressed(doc, self.screen_dress(doc, combo), self.screen_uniform())
+            if name in place_picture.SCENES:
+                wear = self.screen_wear(place_picture.answer(name, True).split('|')[0] + '.png')
+        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve), self.character.renderer)
+        where = self._world_where(w, now).split(',')[0] if not w.get('spot') else 'at the %s' % w['spot']
+        caption = ' '.join(str(caption or '').split())[:CAPTION_MAX]
+        pid = time.strftime('%Y%m%d%H%M%S', time.gmtime(now))
+        os.makedirs(folder(), exist_ok=True)
+        with open(os.path.join(folder(), pid + '.png'), 'wb') as f:
+            f.write(picture)
+        row = {'id': pid, 'at': now, 'where': where, 'selfie': bool(selfie), 'caption': caption}
+        gone = []
+
+        def add(s):
+            album = [p for p in s.get('album', []) if p['id'] != pid] + [row]
+            gone.extend(album[:-ALBUM_KEEP])
+            s['album'] = album[-ALBUM_KEEP:]
+        self.stores[KEY].update_state(add)
+        for old in gone:
+            try:
+                os.remove(os.path.join(folder(), old['id'] + '.png'))
+            except OSError:
+                pass
+        return ('You took a photo (%s), id %s. It is in your album. Only if you would like your person to see it: clara_world send_photo '
+                '(photo = %s).' % (where, pid, pid))
+
+    def world_album(self):
+        rows = self.stores[KEY].state().get('album', [])
+        if not rows:
+            return 'your album is empty'
+        return 'your album, newest first: ' + '; '.join('%s: %s%s%s' % (p['id'], p['where'], ' (%s)' % p['caption'] if p['caption'] else '',
+                                                                      ', sent' if p.get('sent') else '') for p in reversed(rows))
+
+    def world_send_photo(self, pid='', caption=''):
+        """To her own person's chat, and nowhere else."""
+        self._camera_owned()
+        rows = self.stores[KEY].state().get('album', [])
+        row = next((p for p in reversed(rows) if p['id'] == pid or not pid), None)
+        if not row:
+            raise world.WorldError('there is no such photo in your album (clara_world album)')
+        day = self.now().date().isoformat()
+        if row.get('sent'):
+            raise world.WorldError('you have sent that one already')
+        if sum(1 for p in rows if p.get('sent') == day) >= SENT_A_DAY:
+            raise world.WorldError('%d photos sent today is plenty: keep this one for tomorrow' % SENT_A_DAY)
+        if self.quiet_now(KEY, self.now()):
+            raise world.WorldError('it is quiet hours: send it in the daytime')
+        if KEY not in self.discord or not self.is_live(KEY):
+            raise world.WorldError('it cannot be sent just now')
+        text = ' '.join(str(caption or '').split())[:CAPTION_MAX] or row['caption'] or 'A photo from %s.' % world.WORLD_NAME
+        try:
+            ok = self.discord[KEY].send_file(self._channel(KEY), os.path.join(folder(), row['id'] + '.png'), 'photo.png', 'image/png', text)
+        except Exception as e:
+            self.log('persona %s: photo not sent (%s)' % (KEY, type(e).__name__))
+            ok = False
+        if not ok:
+            raise world.WorldError('it could not be sent: try again later')
+
+        def mark(s):
+            for p in s.get('album', []):
+                if p['id'] == row['id']:
+                    p['sent'] = day
+        self.stores[KEY].update_state(mark)
+        return 'Sent to your person.'
