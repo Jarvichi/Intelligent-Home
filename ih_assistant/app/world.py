@@ -910,6 +910,16 @@ class World:
     def world_on(self):
         return self.opts.get('clara_world', True) and KEY in self.stores and town.shared(self.opts, KEY)
 
+    def world_home(self):
+        """Is she at home, where her wardrobe is? Also True with no game to ask."""
+        if not self.world_on():
+            return True
+        try:
+            return self._world(lambda w, now: w['place'] == 'home' and not any(w.get(k) for k in ('trip', 'hike', 'holiday')), save=False)
+        except Exception as e:
+            self.log('persona %s: where her wardrobe is was left out (%s)' % (KEY, type(e).__name__))
+            return True
+
     def _world(self, fn, save=True, who=KEY):
         """Run fn(world, now) on the up-to-date world. -> its answer. WorldError: nothing is saved."""
         if who != KEY:

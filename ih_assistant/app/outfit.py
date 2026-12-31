@@ -279,6 +279,10 @@ class Wardrobe:
     def tick_outfit(self, key):
         if key != KEY or not self.is_live(key):
             return
+        try:
+            self.character.sync(key)          # home again: the outfit she was waiting for goes on
+        except charmod.CharacterError as e:
+            self.log('persona %s: wardrobe not checked (%s)' % (key, e))
         if self.opts.get('daily_outfit', True):
             self.outfit_daily(key)
         self.outfit_picture(key)
@@ -290,6 +294,7 @@ class Wardrobe:
         now, st, day = self.now(), self.stores[key], self._day()
         if '%02d:%02d' % (now.hour, now.minute) < DAILY_AT or st.state().get('outfit_day') == day:
             return None
+        self.character.sync(key)
         with self.character.lock:
             doc = self.character.load(key)
             if not doc['slots']['torso']:
@@ -297,8 +302,11 @@ class Wardrobe:
             st.update_state(lambda s: s.__setitem__('outfit_day', day))
             if doc.get('worn_day') == day:
                 return None
+            pool = doc['slots']['torso']
+            if doc.get('out'):        # away from home she can only choose from what is with her
+                pool = {n: i for n, i in pool.items() if n in doc.get('bag', [])}
             try:
-                combo = daily(doc, now.date(), self.rng)
+                combo = daily(dict(doc, slots=dict(doc['slots'], torso=pool)), now.date(), self.rng)
             except charmod.CharacterError as e:
                 self.log('persona %s: no daily outfit (%s)' % (key, e))
                 return None

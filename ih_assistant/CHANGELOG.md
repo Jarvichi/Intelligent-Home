@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.151.0] - 2026-12-31
+- **Clara's outfits are where she is.** Her wardrobe is at home; out of the house (town, travelling, hike, holiday) she can only change into what is with her: what she has worn since leaving, what she packed (`clara_world` `pack`, at home) and what she bought there. Any other outfit is remembered and goes on when she gets home, and `character_wear` says so. The daily outfit follows the same rule. Accessories, hair and face still change anywhere; work uniforms and the weather coat are as before.
+
 ## [0.148.0] - 2026-12-31
 - An imported place picture can have **moving parts**: `set_picture` takes an optional `frames` (up to 4 rectangles, up to 8 frames with the still one), served as `/screen/place/<name>-loop.txt` and `<name>-loop.png`. The "Build picture" request now asks for them. **The screen needs new firmware** to move them; without it, or without frames, the picture is still as before.
 
