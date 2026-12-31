@@ -88,12 +88,14 @@ SVG may use only `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `
 
 **Work rules (task 928, `app/workrules.py`).** One shift a shift day; the other days are days off and a shift is refused.
 
-| Job | Shift days | A shift may start | Shut all day | Uniform (no hat, nothing on her front) |
+Each job starts at a fixed time (task 936). She may clock on from then until 1 hour late; the shift still ends at its usual time and is paid in full. Breaks sit halfway through and only the largest applies: over 3 hours 5 minutes, 6 hours or more 15 minutes, 8 hours or more 1 hour. So the garden shop has one at 11:00 and the bar at 20:00; the 3 hour shifts have none. Her shift line says when it is. Nothing new is saved.
+
+| Job | Shift days | Starts | Shut all day | Uniform (no hat, nothing on her front) |
 | --- | --- | --- | --- | --- |
-| garden shop (4 h) | Tue, Wed, Thu, Sat | 9:00-14:00 | 25 and 26 Dec, 1 Jan, Easter Sunday | cream top, green apron, leaf badge |
-| cafe (3 h) | Mon, Wed, Fri, Sat | 8:00-14:00 | the same | black top, brick red apron, cup badge |
-| pet store (3 h) | Wed, Fri, Sun | 9:00-15:00 | the same | purple polo shirt, paw badge |
-| bar (4 h) | Thu, Fri, Sat, Sun | 17:00-19:00 | 25 Dec only | black shirt, waistcoat, bow tie |
+| garden shop (4 h) | Tue, Wed, Thu, Sat | 9:00 | 25 and 26 Dec, 1 Jan, Easter Sunday | cream top, green apron, leaf badge |
+| cafe (3 h) | Mon, Wed, Fri, Sat | 8:00 | the same | black top, brick red apron, cup badge |
+| pet store (3 h) | Wed, Fri, Sun | 9:00 | the same | purple polo shirt, paw badge |
+| bar (4 h) | Thu, Fri, Sat, Sun | 18:00 | 25 Dec only | black shirt, waistcoat, bow tie |
 
 Other places: clothes shop, salon, spa and decoration store shut like the shops above; restaurant and pub only on 25 Dec; the station on 25 and 26 Dec; bank, travel agent, library, post office, garage and town hall also on England's bank holidays. The uniform is only drawn on the screen (`/screen/outfit`) while a shift runs: her saved outfit and profile picture are not changed. With a cold, `clara_world` action `sick` calls in for today's shift if she chooses: it is not a missed shift. She may also work with it. When 0.121.0 first looks at a saved world, the new shift days count from the next day.
 

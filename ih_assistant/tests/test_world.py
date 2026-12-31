@@ -120,7 +120,7 @@ class InTheAddOn(Base):
 
 class TownRules(unittest.TestCase):
     def test_a_shift_takes_time_is_paid_once_and_holds_her_there(self):
-        s, t = {}, NOON
+        s, t = {}, NOON - 4 * HOUR                                # 8:00, when the cafe shift starts
         w = W.load(s, t)
         w['job'] = 'cafe'
         with self.assertRaises(W.WorldError):
@@ -132,8 +132,8 @@ class TownRules(unittest.TestCase):
         for blocked in (lambda: W.set_off(w, t + 1900, 'home', 'bus'), lambda: W.visit(w, 'bank', t + 1900), lambda: W.work(w, t + 1900, 'bar')):
             with self.assertRaises(W.WorldError):
                 blocked()
-        self.assertEqual(W.load(s, t + 1800 + 180 * 60 - 1)['coins'], 16)
-        self.assertEqual(W.load(s, t + 1800 + 180 * 60)['coins'], 28)
+        self.assertEqual(W.load(s, t + 180 * 60 - 1)['coins'], 16)
+        self.assertEqual(W.load(s, t + 180 * 60)['coins'], 28)
         self.assertEqual(W.load(s, t + 6 * HOUR)['coins'], 28)
         W.set_off(w, t + 6 * HOUR, 'home', 'bus')
         self.assertIsNone(w['spot'])
@@ -172,14 +172,14 @@ class TownInTheAddOn(Base):
     def test_town_work_and_pay(self):
         self.world(action='go', to='town')
         self.app.stores['clara'].update_state(lambda s: s['world'].__setitem__('job', 'garden shop'))
-        self.at(2027, 1, 13, 12, 30)
+        self.at(2027, 1, 14, 9, 30)
         self.assertIn('books', self.world(action='visit', place='library')[0])
         text, err = self.world(action='work', job='garden shop')
         self.assertFalse(err, text)
-        self.assertIn('until 16:30', text)
+        self.assertIn('until 13:00', text)
         self.assertIn('working a shift', self.app.behaviour('clara')['prompt'])
         self.assertTrue(self.world(action='go', to='home')[1])
-        self.at(2027, 1, 13, 16, 30)
+        self.at(2027, 1, 14, 13)
         self.assertIn('"buttons": 32', self.world()[0])
 
     def test_drawing_at_home_shows_in_her_prompt(self):
@@ -584,10 +584,11 @@ class Jobs(unittest.TestCase):
 
     def test_a_shift_has_to_start_in_its_window(self):
         w = dict(W.new(), place='town', job='garden shop')
-        for hour, minute in ((8, 59), (14, 1), (19, 0)):
-            with self.assertRaisesRegex(W.WorldError, 'starts between 9:00 and 14:00'):
+        for hour, minute in ((8, 59), (10, 1), (14, 0)):
+            with self.assertRaisesRegex(W.WorldError, 'starts at 9:00: you may clock on from then until 10:00'):
                 W.work(w, ts(2027, 1, 13, hour, minute), 'garden shop')
-        W.work(w, ts(2027, 1, 13, 14), 'garden shop')
+        W.work(w, ts(2027, 1, 13, 10), 'garden shop')
+        self.assertEqual(w['shift']['ends'], ts(2027, 1, 13, 13))
         self.assertEqual(w['worked'], ['2027-01-13'])
 
     def test_a_saved_world_keeps_everything_and_the_garden_shop_job_mid_shift(self):
@@ -617,12 +618,12 @@ class JobsInTheAddOn(Base):
         self.assertFalse(err, text)
         self.assertIn('15 January 2027', text)
         self.put(place='home')
-        self.at(2027, 1, 15, 12, 30)
+        self.at(2027, 1, 16, 8, 30)
         prompt = self.app.behaviour('clara')['prompt']
         self.assertIn('shift days at the cafe', prompt)
-        self.assertIn('between 8:00 and 14:00', prompt)
-        self.assertEqual(self.app.remind_add('clara', {'when': '2027-01-15 12:40', 'text': 'bins'})[0], 200)
-        self.at(2027, 1, 15, 12, 40)
+        self.assertIn('at 8:00 (you may clock on until 9:00)', prompt)
+        self.assertEqual(self.app.remind_add('clara', {'when': '2027-01-16 08:40', 'text': 'bins'})[0], 200)
+        self.at(2027, 1, 16, 8, 40)
         self.assertEqual(self.app.tick_reminders('clara'), 1)
         self.at(2027, 1, 30, 12)                                           # a Saturday, weeks later
         self.assertIn('"works_at": null', self.world()[0])

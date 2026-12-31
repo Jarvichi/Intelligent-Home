@@ -224,8 +224,9 @@ class InTheAddOn(Base):
         self.app.stores[W.KEY].update_state(lambda s: s.__setitem__('world', dict(W.new(), **world)))
 
     def at_a_time_with_regulars(self):
-        for hour in range(9, 14):
-            self.at(2027, 1, 13, hour)
+        for day, hour, minute in [(d, h, m) for d in (13, 14, 16) for h, m in ((9, 0), (9, 30), (10, 0))]:    # clock-on time, her shift days
+            self.at(2027, 1, day, hour, minute)
+            self.day = day
             here = C.present('garden shop', W.local(self.app.clock(), self.app.tz), W.HOURS)
             if any(not C.stranger(n) for n in here):
                 return here
@@ -249,7 +250,7 @@ class InTheAddOn(Base):
         self.put(place='town', job='garden shop', checked='2027-01-13')
         here = self.at_a_time_with_regulars()
         self.call('clara_world', {'action': 'work', 'job': 'garden shop'})
-        self.at(2027, 1, 13, 21)
+        self.at(2027, 1, self.day, 21)
         self.app.stores[W.KEY].update_state(lambda s: s['world'].update(place='home', spot=None))
         got = self.look()['customers']
         self.assertEqual((got['in_now'], got['you_are_there']), ('nobody', False))

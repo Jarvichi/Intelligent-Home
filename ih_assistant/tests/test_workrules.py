@@ -34,12 +34,26 @@ class Days(unittest.TestCase):
         self.assertEqual(len({r['days'] for r in R.JOBS.values()}), len(R.JOBS))
         for job, rules in R.JOBS.items():
             self.assertTrue(0 < len(rules['days']) < 7, job)
-            first, last = rules['start']                                   # a shift started at any allowed time fits the opening times
+            first = rules['start'] * 60                                    # the whole shift, and the latest clock on, fit the opening times
             opens, shuts = W.HOURS[job]
-            self.assertTrue(opens <= first * 60 and last * 60 + W.JOBS[job][0] <= shuts, job)
+            self.assertTrue(opens <= first and first + max(W.JOBS[job][0], R.LATE_MINUTES) <= shuts, job)
             for layer in R.UNIFORMS[job].values():
                 if layer:
                     C.sanitise(layer)
+
+
+class Breaks(unittest.TestCase):
+    def test_only_the_largest_break_applies(self):
+        for minutes, length in ((120, 0), (180, 0), (181, 5), (240, 5), (359, 5), (360, 15), (479, 15), (480, 60), (600, 60)):
+            self.assertEqual(R.break_of(minutes), (minutes // 2, length) if length else None, minutes)
+        self.assertEqual(R.break_words('garden shop', 240), '5 minutes at 11:00')
+        self.assertEqual(R.break_words('cafe', 180), 'none')
+
+    def test_the_break_is_found_from_the_saved_shift(self):
+        shift = {'job': 'bar', 'ends': ts(2027, 1, 14, 22), 'pay': 18}
+        self.assertEqual(W.shift_break(shift, ts(2027, 1, 14, 18)), (ts(2027, 1, 14, 20), ts(2027, 1, 14, 20, 5)))
+        self.assertIsNone(W.shift_break(shift, ts(2027, 1, 14, 20, 5)))
+        self.assertIsNone(W.shift_break({'job': 'drawing', 'ends': 0}, 0))
 
 
 class Rules(unittest.TestCase):
@@ -53,7 +67,7 @@ class Rules(unittest.TestCase):
         _, w = self.world('bar', ts(2027, 1, 13, 17))                     # a Wednesday: her day off
         with self.assertRaisesRegex(W.WorldError, 'day off'):
             W.work(w, ts(2027, 1, 13, 17), 'bar')
-        with self.assertRaisesRegex(W.WorldError, 'starts between 17:00 and 19:00'):
+        with self.assertRaisesRegex(W.WorldError, 'starts at 18:00'):
             W.work(w, ts(2027, 1, 14, 12), 'bar')
         W.work(w, ts(2027, 1, 14, 18), 'bar')
         W.settle(w, ts(2027, 1, 14, 22, 30))
@@ -96,7 +110,7 @@ class Rules(unittest.TestCase):
         with self.assertRaisesRegex(W.WorldError, 'already'):
             W.call_sick(w, now, 1)
         with self.assertRaisesRegex(W.WorldError, 'called in sick'):
-            W.work(w, ts(2027, 1, 14, 10), 'garden shop')
+            W.work(w, ts(2027, 1, 14, 9), 'garden shop')
         W.load(s, ts(2027, 1, 16, 9))
         self.assertEqual((w['checked'], w.get('missed', [])), ('2027-01-15', []))
 
@@ -153,6 +167,18 @@ class InTheAddOn(Base):
         self.assertFalse(err, text)
         self.assertNotIn('shift days at the garden shop', self.app.behaviour('clara')['prompt'])
         self.assertIn('"called_in_sick_today": true', self.world()[0])
+
+    def test_late_is_fine_for_an_hour_and_the_break_is_told(self):
+        self.put(place='town', job='garden shop')
+        self.at(2027, 1, 14, 10)
+        text, err = self.world(action='work', job='garden shop')
+        self.assertFalse(err, text)
+        self.assertIn('until 13:00 (your 5 minute break is at 11:00)', text)
+        self.assertEqual(sorted(self.state()['world']['shift']), ['ends', 'job', 'pay'])
+        self.at(2027, 1, 14, 11, 2)
+        self.assertIn('on your break until 11:05', self.app.behaviour('clara')['prompt'])
+        self.at(2027, 1, 14, 11, 5)
+        self.assertNotIn('break', self.app.behaviour('clara')['prompt'])
 
     def test_with_a_cold_she_may_still_work(self):
         self.put(place='town', job='garden shop')

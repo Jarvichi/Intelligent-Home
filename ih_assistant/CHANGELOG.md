@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.129.0] - 2026-12-31
+- Clara's shifts have **fixed start times**: cafe 8:00, garden shop and pet store 9:00, bar 18:00. She may clock on up to 1 hour late; the shift still ends at its usual time, paid in full.
+- **Breaks**, halfway through: over 3 hours 5 minutes, 6 hours or more 15, 8 hours or more 1 hour (only the largest). Her job details and shift line say when. No screen firmware change.
+
 ## [0.128.0] - 2026-12-30
 - **Send Clara a parcel** from the add-on page: what it is, a note and what it does. It arrives in her world now or in about a day (it waits while she is on holiday), she is told, and keeps it among her belongings. Not shown on her screen.
 
