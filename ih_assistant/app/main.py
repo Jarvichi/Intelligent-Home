@@ -58,7 +58,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.145.0"
+VERSION = "0.146.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
@@ -446,6 +446,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
+        place_picture.OWN_FOLDER = os.path.join(data_dir, 'nook_places')
         self._caldav = None
         self.caldav_factory = caldav_factory
         self.gif_opener = gif_opener   # urlopen-like for GIPHY (tests inject a fake)

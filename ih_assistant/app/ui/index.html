@@ -107,8 +107,13 @@
           </div>
           <p id="nook-result" class="ih-metadata" role="status" aria-live="polite"></p>
           <div id="nook-picture"></div>
+          <h3 class="owner-sub">Places without a picture</h3>
+          <div id="nook-nopic"></div>
+          <h3 class="owner-sub">Belongings</h3>
+          <div id="nook-belongings"></div>
           <h3 class="owner-sub">Your places and links</h3>
           <div id="nook-own"></div>
+          <input id="nook-file" type="file" accept="image/png" hidden>
           <div class="nook-list-heading">
             <h3 id="nook-list-title" class="owner-sub">All places as a list</h3>
             <button id="nook-list-toggle" class="ih-disclosure" type="button" aria-expanded="false" aria-controls="nook-list" aria-labelledby="nook-list-title"></button>
@@ -126,8 +131,10 @@
         <input id="nook-opens" class="owner-field" type="time" value="09:00">
         <label class="owner-label" for="nook-shuts">Shuts</label>
         <input id="nook-shuts" class="owner-field" type="time" value="18:00">
-        <label class="owner-label" for="nook-next">Linked to</label>
-        <select id="nook-next" class="owner-field"></select>
+        <div id="nook-next-row">
+          <label class="owner-label" for="nook-next">Linked to</label>
+          <select id="nook-next" class="owner-field"></select>
+        </div>
         <p id="nook-place-error" class="ih-metadata" role="alert"></p>
         <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
         <ih-button slot="actions" variant="primary" data-save>Add place</ih-button>
@@ -141,6 +148,24 @@
         <p id="nook-link-error" class="ih-metadata" role="alert"></p>
         <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
         <ih-button slot="actions" variant="primary" data-save>Add link</ih-button>
+      </ih-dialog>
+      <ih-dialog id="nook-describe-dialog" heading="Description">
+        <p class="ih-metadata">What Clara is told is there. Leave it empty to go back to the game's own words.</p>
+        <label class="owner-label" for="nook-describe">What is there?</label>
+        <input id="nook-describe" class="owner-field" type="text" maxlength="80" autocomplete="off">
+        <p id="nook-describe-error" class="ih-metadata" role="alert"></p>
+        <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
+        <ih-button slot="actions" variant="primary" data-save>Save</ih-button>
+      </ih-dialog>
+      <ih-dialog id="nook-item-dialog" heading="Add item">
+        <p class="ih-metadata">A thing from you. It costs no buttons and changes no rule of the game.</p>
+        <label class="owner-label" for="nook-item">Name</label>
+        <input id="nook-item" class="owner-field" type="text" maxlength="30" autocomplete="off">
+        <label class="owner-label" for="nook-item-note">Note (optional)</label>
+        <input id="nook-item-note" class="owner-field" type="text" maxlength="120" autocomplete="off">
+        <p id="nook-item-error" class="ih-metadata" role="alert"></p>
+        <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
+        <ih-button slot="actions" variant="primary" data-save>Add item</ih-button>
       </ih-dialog>
       <ih-card id="today-card" class="status-card" hidden>
         <h2 id="today-title">Today</h2>

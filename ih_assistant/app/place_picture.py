@@ -32,6 +32,8 @@ SIDE = ('bike', 'car')   # her body is turned: the name ends '|s' and the screen
 # where the garment's own colour goes. Magenta is still the sleeve, painted by the screen.
 WEAR = os.path.join(FOLDER, 'v2', 'wear')
 SKIN = (249, 219, 196)
+OWN_FOLDER = '/data/nook_places'   # imported pictures of the owner's places (nookmap.py); main.py sets it
+_OWN = re.compile(r'own-[0-9a-f]{12}\.png')
 PEOPLE_FOLDER = os.path.join(FOLDER, 'people')   # <number>.png, see-through, 84 x 200; <number>-f.png its face box in FRAMES frames
 W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
@@ -80,6 +82,11 @@ def answer(name, small=False):
 def png(filename, wear=None):
     """'town.png', 'bike-v2-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
     a path cannot be asked for."""
+    if _OWN.fullmatch(filename):
+        try:
+            return _read(os.path.join(OWN_FOLDER, filename))
+        except OSError:
+            return None
     m = _NAMED.fullmatch(filename)
     if not m:
         return None

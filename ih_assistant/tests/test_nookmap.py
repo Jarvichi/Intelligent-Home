@@ -1,9 +1,11 @@
 """The map of The Nook: default links, the owner's own places and links, and where each resident is."""
-import json, os, sys, unittest
+import base64, io, json, os, struct, sys, unittest, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
 import nookmap as N
+import place_picture as P
+import ui_server as U
 import world as W
 from test_outfit import Base
 
@@ -91,6 +93,174 @@ class Map(Base):
         self.app = self.make(clara_world=False)
         self.assertEqual(self.app.world_map_change(PIE)[0], 409)
         self.assertEqual(N.saved(self.app.adb)['places'], [])
+
+
+def png(colour=2, size=(448, 368), how=0, pixel=(10, 20, 30, 255)):
+    n = 3 if colour == 2 else 4
+    raw = (bytes([how]) + bytes(pixel[:n]) * size[0]) * size[1]
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size[0], size[1], 8, colour, 0, 0, 0))
+            + chunk(b'tEXt', b'a\0secret') + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+class Inbox:
+    def __init__(self, fail=False):
+        self.sent, self.fail = [], fail
+
+    def __call__(self, req, timeout=0):
+        if self.fail:
+            raise OSError('down')
+        self.sent.append((req.full_url, json.loads(req.data)))
+        return io.BytesIO(b'{}')
+
+
+class Editing(Base):
+    def change(self, **body):
+        code, out = self.app.world_map_change(body)
+        return code if code == 200 else (code, out['why'])
+
+    def graph(self):
+        return self.app.world_map()['graph']
+
+    def node(self, name):
+        return next(n for n in self.graph()['nodes'] if n['id'] == name)
+
+    def pairs(self):
+        return {(x['a'], x['b']) for x in self.graph()['links']}
+
+    def in_town(self):
+        self.call('clara_world', {'action': 'go', 'to': 'town'})
+        self.at(2027, 1, 13, 12, 30)
+
+    def test_places_show_a_shipped_picture_or_none(self):
+        self.app.world_map_change(PIE)
+        got = {n['id']: n['picture'] for n in self.graph()['nodes']}
+        self.assertEqual((got['library'], got['Bramble Bottom'], got['old stile'], got['Lantern Bay']), ('library', 'town-centre', 'old-stile', 'lantern-bay'))
+        self.assertEqual({n for n, p in got.items() if not p}, {'home', 'airport', 'Pie Stall'})
+        self.assertFalse(self.node('home')['may_ask'])
+        self.assertTrue(self.node('Pie Stall')['may_ask'])
+
+    def test_edit_a_place_keeps_links_and_the_one_in_it(self):
+        self.app.world_map_change(PIE)
+        self.change(op='add_link', a='Pie Stall', b='library')
+        self.in_town()
+        self.call('clara_world', {'action': 'visit', 'place': 'Pie Stall'})
+        self.assertEqual(self.change(op='edit_place', name='pie stall', to='Cake Stall', what='cakes', opens='08:00', shuts='20:00'), 200)
+        self.assertEqual(self.state()['world']['spot'], 'Cake Stall')
+        self.assertIn(('Cake Stall', 'library'), self.pairs())
+        self.assertIn('at the Cake Stall', self.call('clara_world')[0])
+        self.assertEqual(self.change(op='edit_place', name='Cake Stall', what='cakes', opens='08:00', shuts='09:00'), 200)      # now shut
+        self.assertIsNone(self.state()['world']['spot'])
+        for extra in ({'to': 'library'}, {'name': 'library'}, {'what': ''}):
+            self.assertEqual(self.change(**dict({'op': 'edit_place', 'name': 'Cake Stall', 'what': 'x'}, **extra))[0], 400, extra)
+
+    def test_a_game_places_description_only(self):
+        self.assertEqual(self.change(op='describe', name='library', what='a quiet corner with a cat'), 200)
+        self.assertEqual(self.node('library')['what'], 'a quiet corner with a cat')
+        self.in_town()
+        self.assertIn('a quiet corner with a cat.', self.call('clara_world', {'action': 'visit', 'place': 'library'})[0])
+        self.assertIn('a quiet corner with a cat', self.call('clara_world')[0])
+        self.assertEqual(self.change(op='describe', name='library', what=''), 200)
+        self.assertEqual(self.node('library')['what'], W.TOWN['library'])
+        self.assertEqual(self.change(op='describe', name='library', what='{x}\n<b>')[0], 400)
+        self.assertEqual(self.change(op='edit_place', name='library', to='Books', what='x')[0], 400)
+
+    def test_game_links_are_hidden_and_restored_and_strand_nobody(self):
+        for a, b, _ in N.builtin_links():
+            self.assertEqual(self.change(op='hide_link', a=a, b=b), 200)
+        self.assertEqual(self.graph()['links'], [])
+        self.assertEqual(self.change(op='add_link', a='home', b='Bramble Bottom')[0], 400)
+        self.assertFalse(self.call('clara_world', {'action': 'go', 'to': 'town'})[1])
+        self.at(2027, 1, 13, 12, 30)
+        self.assertFalse(self.call('clara_world', {'action': 'visit', 'place': 'library'})[1])
+        self.assertEqual(self.change(op='restore_link', a='Bramble Bottom', b='home'), 200)
+        self.assertEqual(self.pairs(), {('home', 'Bramble Bottom')})
+        self.assertEqual(self.change(op='hide_link', a='library', b='pub')[0], 400)
+
+    def test_edit_an_own_link(self):
+        self.change(op='add_link', a='library', b='pub')
+        self.assertEqual(self.change(op='edit_link', a='pub', b='library', to_a='library', to_b='bar'), 200)
+        self.assertIn(('library', 'bar'), self.pairs())
+        self.assertNotIn(('library', 'pub'), self.pairs())
+        self.assertEqual(self.change(op='edit_link', a='library', b='bar', to_a='bar', to_b='bar')[0], 400)
+        self.assertIn(('library', 'bar'), self.pairs())
+        self.assertEqual(self.change(op='edit_link', a='home', b='Bramble Bottom', to_a='home', to_b='bar')[0], 400)
+
+    def test_an_imported_picture_is_validated_shown_and_removed(self):
+        self.app.world_map_change(PIE)
+        for bad in ('!!', b64(b'nope'), b64(png(size=(447, 368))), b64(png()[:-20]), b64(png(how=7)), None):
+            self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=bad)[0], 400)
+        for name in ('library', 'home', 'moon'):
+            self.assertEqual(self.change(op='set_picture', name=name, png=b64(png()))[0], 400, name)
+        self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png(6, how=1, pixel=(0, 0, 0, 0)))), 200)
+        first = self.node('Pie Stall')['picture']
+        self.assertRegex(first, r'^own-[0-9a-f]{12}$')
+        self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png(how=2))), 200)
+        name = self.node('Pie Stall')['picture']
+        stored = P.png(name + '.png')
+        self.assertNotIn(b'secret', stored)
+        self.assertEqual(len(P.rows(stored, 448, 368, 3)), 368)
+        self.assertIsNone(P.png(first + '.png'))
+        self.in_town()
+        self.call('clara_world', {'action': 'visit', 'place': 'Pie Stall'})
+        self.assertEqual(self.app.world_place(), name)
+        os.environ['IHP_DATA'] = self.tmp.name; self.addCleanup(os.environ.pop, 'IHP_DATA', None)
+        self.assertEqual(U.picture('/api/picture/%s.png' % name), stored)
+        self.assertEqual(self.change(op='remove_picture', name='Pie Stall'), 200)
+        self.assertEqual(self.app.world_place(), 'town-centre')
+        self.assertIsNone(P.png(name + '.png'))
+
+    def test_the_page_serves_only_pictures(self):
+        self.assertTrue(U.picture('/api/picture/library.png').startswith(b'\x89PNG'))
+        for path in ('/api/picture/../main.png', '/api/picture/v2/bike.png', '/api/picture/own-zz.png', '/api/picture/nothing.png', '/api/picture/library'):
+            self.assertIsNone(U.picture(path), path)
+
+    def test_asking_claude_once(self):
+        self.app.world_map_change(PIE)
+        self.assertIn('not set up', self.app.world_map()['no_inbox'])
+        self.assertEqual(self.change(op='ask_picture', name='Pie Stall')[0], 503)
+        self.app = self.make(inbox_token='it', inbox_url='http://inbox.test')
+        self.app.inbox_opener = Inbox(fail=True)
+        self.assertEqual(self.change(op='ask_picture', name='Pie Stall')[0], 400)
+        self.assertFalse(self.node('Pie Stall')['asked'])
+        inbox = self.app.inbox_opener = Inbox()
+        self.assertEqual(self.app.world_map_change({'op': 'ask_picture', 'name': 'pie stall'}), (200, {'ok': True, 'already': False}))
+        self.assertEqual(self.app.world_map_change({'op': 'ask_picture', 'name': 'Pie Stall'}), (200, {'ok': True, 'already': True}))
+        url, body = inbox.sent[0]
+        self.assertEqual((len(inbox.sent), url, body['kind'], body['source']), (1, 'http://inbox.test/events', 'owner_request', 'nook_map'))
+        self.assertIn('OWNER REQUEST', body['text'])
+        self.assertIn('Place: Pie Stall\nDescription: hot pies from a cart', body['text'])
+        self.assertLess(len(body['text']), 1900)
+        self.assertTrue(self.node('Pie Stall')['asked'])
+        self.assertEqual(self.change(op='ask_picture', name='library')[0], 400)
+        self.change(op='set_picture', name='Pie Stall', png=b64(png()))
+        self.assertFalse(self.node('Pie Stall')['asked'])
+
+    def test_the_owners_items(self):
+        self.app = self.make(town_residents=['clara', 'rob'])
+        coins = self.app.world_map()['buttons']
+        self.assertEqual(self.change(op='give', resident='clara', name='Blue Kite', note='from the beach'), 200)
+        self.assertEqual(self.change(op='give', resident='rob', name='Fishing Rod'), 200)
+        got = {r['key']: r['belongings'] for r in self.app.world_map()['residents']}
+        self.assertIn({'name': 'Blue Kite', 'note': 'from the beach', 'from': 'you'}, got['clara'])
+        self.assertEqual([t['name'] for t in got['rob'] if t['from'] == 'you'], ['Fishing Rod'])
+        self.assertEqual(self.app.world_map()['buttons'], coins)
+        self.assertNotIn('Blue Kite', self.state()['world']['things'])
+        self.assertIn('Blue Kite', self.call('clara_world')[0])
+        for name in ('camera', 'Trainers', 'walking boots', 'blue kite', W.ENCLOSURE, 'torch', 'x', '<i>', 'a' * 31):
+            self.assertEqual(self.change(op='give', resident='clara', name=name)[0], 400, name)
+        self.assertEqual(self.change(op='give', resident='clara', name='Ball', note='two\n{lines}')[0], 400)
+        self.assertEqual(self.change(op='give', resident='claire', name='Ball')[0], 400)
+        self.assertEqual(self.change(op='take', resident='clara', name='camera')[0], 400)
+        self.assertEqual(self.change(op='take', resident='clara', name='blue kite'), 200)
+        self.assertNotIn('Blue Kite', self.call('clara_world')[0])
+        for i in range(N.GIVEN_MAX):
+            self.assertEqual(self.change(op='give', resident='clara', name='Thing %d' % i), 200)
+        self.assertEqual(self.change(op='give', resident='clara', name='One more')[0], 400)
 
 
 if __name__ == '__main__':
