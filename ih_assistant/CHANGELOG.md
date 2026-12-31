@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.145.0] - 2026-12-31
+- Clara can **look up the house recipes in chat**: `recipe_search` (list or search by name) and `recipe_read` (ingredients and method), read only from IH Cooking. Clara only, offered when `cooking_token` is set (`cooking_recipes` not needed). Answers are cached for 10 minutes. No new token or option.
+
 ## [0.144.0] - 2026-12-31
 - The add-on page's **map of The Nook draws lines between linked places**, and shows **where everyone who lives in the town is**. Tap a place to see what is there and what it is linked to; the old list is under "All places as a list".
 - You can **add your own places** (name, what is there, opening times) and **add or remove your own links**. Your places are in Bramble Bottom and Clara can visit them (general town-centre picture, no customers or shop menu). Links describe the map and what is next door only; they never change how she travels, and the game's own places and routes cannot be changed.
