@@ -1,9 +1,10 @@
 """Clara's camera (her world game). She buys it with buttons (by mail order or at the electronics shop), takes a photo of where she is, keeps a small album and, if she
-likes, sends one to her own person. A photo is composed here from the pictures already made for her screen and her own drawing:
+likes, sends one to her own person. A photo is composed here from the pictures already made for her screen (at home: the room she is in) and her own drawing:
 no AI, no network but the send, nothing on the screen, no timers. Never to anyone but her person, a few a day at most."""
 import base64, copy, os, random, re, time
 
 import character as charmod
+import houserooms
 import outfit
 import place_picture
 import routine
@@ -15,7 +16,9 @@ ITEM = 'camera'
 PHOTOBOMB = 1 / 20          # the chance the tortoise gets into a photo taken at home that is not of him
 W, H = place_picture.W, place_picture.H
 ALBUM_KEEP, SENT_A_DAY, CAPTION_MAX = 20, 3, 200
-SKY = (('#bfe0f5', '#8fc3ea'), ('#f4b183', '#d98a8a'), ('#2b3566', '#171f45'))     # day, dusk, night, for the window at home
+ROOM_FOLDER = os.path.join(place_picture.FOLDER, 'rooms')   # her rooms: <key>-<time>.png, <key>.mask.png = where the sky is
+USUAL_ROOM = 'snug'                                     # when her screen has never said where she is
+QUARTERS = ('winter', 'spring', 'summer', 'autumn')     # the garden's look, from December
 SMALL_BOX = 110                                        # her live head in a small scene (place_picture.SMALL)
 
 
@@ -27,13 +30,27 @@ def _image(png):
     return '<image x="0" y="0" width="%d" height="%d" href="%s"/>' % (W, H, data(png))
 
 
-def home(time_):
-    """The add-on has no picture of her rooms (the screen draws them), so home is a plain wall, floor and window with the hour."""
-    top, low = SKY[time_]
-    return ('<rect width="448" height="368" fill="#e8d5bd"/><rect y="286" width="448" height="82" fill="#a9774f"/>'
-            '<rect x="36" y="48" width="132" height="116" fill="%s"/><rect x="36" y="112" width="132" height="52" fill="%s"/>'
-            '<path d="M36 48H168V164H36Z M102 48V164 M36 106H168" fill="none" stroke="#fffaf0" stroke-width="9"/>'
-            '<rect x="300" y="196" width="112" height="90" fill="#8d5f3f"/><ellipse cx="356" cy="186" rx="30" ry="16" fill="#6f9b5a"/>' % (top, low))
+def room_key(seen, step, now):
+    """Which room of her house: what her screen said in the last minutes (seen: feelings {'place', 'at'}), else the room of
+    what she is doing (step: routine.step), else the last one the screen said."""
+    keys = {name: key for key, name, _, _ in houserooms.ROOMS}
+    keys.update({key: key for key, _, _, _ in houserooms.ROOMS})
+    said = keys.get(seen.get('place'))
+    if said and now - (seen.get('at') or 0) < houserooms.FRESH_S:
+        return said
+    doing = keys.get('bedroom' if step == 'bed' else routine.ROOMS.get(step))
+    return doing or said or USUAL_ROOM
+
+
+def room(key, sky, month):
+    """The picture of that room under this sky ((time, kind)). Only what is seen of the sky changes with the weather."""
+    if key == 'garden':
+        key += '-' + QUARTERS[month % 12 // 3]
+    still = os.path.join(ROOM_FOLDER, '%s-%d.png' % (key, sky[0]))
+    mask = os.path.join(ROOM_FOLDER, key + '.mask.png')
+    if sky[1] == sky_picture.FAIR[1] or not os.path.exists(mask):
+        return place_picture._read(still)
+    return place_picture._png(place_picture._under('', '', sky, picture=still, mask=mask))
 
 
 def gerald(close=False):
@@ -77,8 +94,8 @@ def sleeved(png, colour):
     return place_picture._png(picture, step)
 
 
-def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise=''):
-    """The photo as one SVG. tortoise (at home only): 'of' = a photo of him, 'in' = he is in it too. name: world_place() ('' = at home). sky: (time, kind). doc None: no drawing of her is loaded."""
+def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_home=b''):
+    """The photo as one SVG. tortoise (at home only): 'of' = a photo of him, 'in' = he is in it too. name: world_place() ('' = at home, and at_home is the picture of the room). sky: (time, kind). doc None: no drawing of her is loaded."""
     body, defs = '', ''
     scene = name in place_picture.SCENES
     if scene:
@@ -98,12 +115,11 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise=''):
             body += her(doc, head, x, y, SMALL_BOX, outfit.VIEW, 'bust')
         body += _image(sleeved(front, sleeve))
     else:
-        if name:
+        if name:                                           # out: the place, never a room of her house
             shown = place_picture.under_sky(name, *sky)
-            back = place_picture.png(shown + '.png') or place_picture.png(name + '.png')
-            body = _image(back) if back else home(sky[0])
+            body = _image(place_picture.png(shown + '.png') or place_picture.png(name + '.png') or place_picture.png('town-centre.png'))
         else:
-            body = home(sky[0])
+            body = _image(at_home)
         if doc and (selfie or not (name or tortoise == 'of')):
             size = 290 if selfie else 250
             body += her(doc, combo, (W - size) / 2 + (0 if selfie else 20), H - size, size)
@@ -166,7 +182,11 @@ class Camera:
             doc, combo = dressed(doc, self.screen_dress(doc, combo), self.screen_uniform())
             if name in place_picture.SCENES:
                 wear = self.screen_wear(place_picture.answer(name, True).split('|')[0] + '.png')
-        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise), self.character.renderer)
+        at_home = b''
+        if not name:
+            here = room_key(self.stores[KEY].state().get('feelings') or {}, step, now)
+            at_home = room(here, sky, self.now().month)
+        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise, at_home), self.character.renderer)
         where = self._world_where(w, now).split(',')[0] if not w.get('spot') else 'at the %s' % w['spot']
         caption = ' '.join(str(caption or '').split())[:CAPTION_MAX]
         pid = time.strftime('%Y%m%d%H%M%S', time.gmtime(now))
