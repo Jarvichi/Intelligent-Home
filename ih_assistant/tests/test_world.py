@@ -727,7 +727,7 @@ class Map(Base):
     def test_her_names_and_where_she_is(self):
         m = self.app.world_map()
         self.assertEqual((m['name'], m['town']['name'], m['buttons'], m['here']), ('The Nook', 'Bramble Bottom', 20, 'home'))
-        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (20, 8))
+        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (21, 8))
         self.assertEqual([h['name'] for h in m['holidays']], ['Lantern Bay', 'Snowcap Peak', 'Sunny Sprocket Land'])
         self.assertNotIn('world', self.state())          # looking saves nothing
         self.call('clara_world', {'action': 'go', 'to': 'town'})
