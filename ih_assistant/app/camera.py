@@ -7,6 +7,7 @@ import character as charmod
 import houserooms
 import outfit
 import place_picture
+import poses
 import routine
 import sky_picture
 import world
@@ -20,6 +21,7 @@ ASK_RE = re.compile(r'\b(selfies?|photos?|photographs?|pictures?|pics?|snaps?)\b
 ROOM_FOLDER = os.path.join(place_picture.FOLDER, 'rooms')   # her rooms: <key>-<time>.png, <key>.mask.png = where the sky is
 USUAL_ROOM = 'snug'                                     # when her screen has never said where she is
 QUARTERS = ('winter', 'spring', 'summer', 'autumn')     # the garden's look, from December
+SLEEVE = ('#46608c', False)                            # the sleeve when the outfit's colour is not known (as in sleeved())
 SMALL_BOX = 110                                        # her live head in a small scene (place_picture.SMALL)
 
 
@@ -61,6 +63,16 @@ def gerald(close=False):
     return '<image x="%d" y="%d" width="%d" height="%d" href="%s"/>' % (x, y, w, h, href)
 
 
+def sleeve_for(doc, combo, sleeve):
+    """-> (the colour of her sleeves, whether her arms are bare). In work clothes the colour is that of the uniform."""
+    torso = combo.get('torso')
+    if torso == '__uniform':
+        found = re.search('fill="(#[0-9a-fA-F]{6})"', doc['slots']['torso'][torso]['layers'].get('main', ''))
+        sleeve = found.group(1) if found else ''
+    bare = torso != '__uniform' and outfit.scene_wear(torso, torso, [], [], False)[0] == 'bare'
+    return (sleeve if re.fullmatch('#[0-9a-fA-F]{6}', sleeve or '') else SLEEVE[0]), bare
+
+
 def her(doc, combo, x, y, size, view=None, clip=''):
     """Her own layers (character.compose), placed in the photo: the same drawing as her screen and profile picture."""
     svg = charmod.compose(doc, combo)
@@ -95,8 +107,9 @@ def sleeved(png, colour):
     return place_picture._png(picture, step)
 
 
-def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_home=b''):
-    """The photo as one SVG. tortoise (at home only): 'of' = a photo of him, 'in' = he is in it too. name: world_place() ('' = at home, and at_home is the picture of the room). sky: (time, kind). doc None: no drawing of her is loaded."""
+def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_home=b'', pose='', sleeve_of=None):
+    """The photo as one SVG. tortoise (at home only): 'of' = a photo of him, 'in' = he is in it too. name: world_place() ('' = at home, and at_home is the picture of the room). sky: (time, kind). doc None: no drawing of her is loaded.
+    pose: a name in poses.POSES for a selfie ('' = none); sleeve_of: (sleeve colour, bare arms) for its arms."""
     body, defs = '', ''
     scene = name in place_picture.SCENES
     if scene:
@@ -107,9 +120,9 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_hom
         front = place_picture.png(picture + '-front.png', wear)
         body = _image(sleeved(back, sleeve))
         if doc:
-            head = combo
+            head = poses.with_face(doc, combo, pose) if pose else combo
             if side:                                       # turned body: head and hair only
-                head = dict(combo, torso=None, neck=None, accessories=[n for n in combo.get('accessories') or []
+                head = dict(head, torso=None, neck=None, accessories=[n for n in head.get('accessories') or []
                                                                       if doc['slots']['accessory'][n]['anchor'] == 'head'])
             x, y = at
             defs = ('<clipPath id="bust"><path d="M%d %d h110 v72 l-30 8 l-14 30 h-22 l-14 -30 l-30 -8 Z"/></clipPath>' % (x, y))
@@ -123,7 +136,12 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_hom
             body = _image(at_home)
         if doc and (selfie or not (name or tortoise == 'of')):
             size = 290 if selfie else 250
-            body += her(doc, combo, (W - size) / 2 + (0 if selfie else 20), H - size, size)
+            x, y = (W - size) / 2 + (0 if selfie else 20), H - size
+            body += her(doc, poses.with_face(doc, combo, pose) if pose else combo, x, y, size)
+            if pose and selfie:                            # her arms reach outside her own square, so they are not clipped to it
+                left, top, wide, _ = doc['viewbox']
+                k = size / wide
+                body += '<g transform="translate(%g %g) scale(%g)">%s</g>' % (x - left * k, y - top * k, k, poses.arms(pose, *(sleeve_of or SLEEVE)))
     if not name and tortoise:                          # he lives at home
         body += gerald(tortoise == 'of' and not selfie)
     return ('<svg xmlns="%s" viewBox="0 0 %d %d" width="%d" height="%d">%s%s</svg>'
@@ -159,7 +177,11 @@ class Camera:
             return w, now
         return self._world(check, save=False)
 
-    def world_take_photo(self, selfie=False, caption='', of_gerald=False):
+    def world_take_photo(self, selfie=False, caption='', of_gerald=False, pose=''):
+        pose = ' '.join(str(pose or '').split()).lower()
+        if pose and pose not in poses.POSES:
+            raise world.WorldError('there is no such pose: %s' % ', '.join(poses.POSES))
+        selfie = selfie or bool(pose)                      # a pose is for the camera in her own hand
         w, now = self._camera_owned()
         name = self.world_place()
         step = routine.step(w.get('routine'), now)[0] if w.get('place') == 'home' and not w.get('trip') else 'up'
@@ -183,11 +205,20 @@ class Camera:
             doc, combo = dressed(doc, self.screen_dress(doc, combo), self.screen_uniform())
             if name in place_picture.SCENES:
                 wear = self.screen_wear(place_picture.answer(name, True).split('|')[0] + '.png')
-        at_home = b''
+        here, at_home = '', b''
         if not name:
             here = room_key(self.stores[KEY].state().get('feelings') or {}, step, now)
             at_home = room(here, sky, self.now().month)
-        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise, at_home), self.character.renderer)
+        sleeve_of = None
+        if doc and selfie:
+            if not pose:
+                when = poses.occasion(self.world_cold(), self.world_on_shift(), step, self.now().hour, bool(name), here, w.get('spot'))
+                pose = poses.pick(when, combo.get('face'), name in place_picture.SCENES,
+                                  self.stores[KEY].state().get('last_pose'), random)
+            sleeve_of = sleeve_for(doc, combo, sleeve)
+        else:
+            pose = ''
+        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise, at_home, pose, sleeve_of), self.character.renderer)
         where = self._world_where(w, now).split(',')[0] if not w.get('spot') else 'at the %s' % w['spot']
         caption = ' '.join(str(caption or '').split())[:CAPTION_MAX]
         pid = time.strftime('%Y%m%d%H%M%S', time.gmtime(now))
@@ -195,18 +226,24 @@ class Camera:
         with open(os.path.join(folder(), pid + '.png'), 'wb') as f:
             f.write(picture)
         row = {'id': pid, 'at': now, 'where': where, 'selfie': bool(selfie), 'caption': caption}
+        if pose:
+            row['pose'] = pose
         gone = []
 
         def add(s):
             album = [p for p in s.get('album', []) if p['id'] != pid] + [row]
             gone.extend(album[:-ALBUM_KEEP])
             s['album'] = album[-ALBUM_KEEP:]
+            if pose:
+                s['last_pose'] = pose
         self.stores[KEY].update_state(add)
         for old in gone:
             try:
                 os.remove(os.path.join(folder(), old['id'] + '.png'))
             except OSError:
                 pass
+        if pose:
+            where += ', with %s%s' % (poses.POSES[pose][0], ': only your face shows there' if name in place_picture.SCENES else '')
         if tortoise == 'in':
             where += ', and Gerald has wandered into it'
         return ('You took a photo (%s), id %s. It is in your album. Only if you would like your person to see it: clara_world send_photo '

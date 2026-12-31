@@ -138,6 +138,56 @@ class Photos(Base):
         self.assertNotEqual(C.room('window', (2, 1), 1), C.room('window', (0, 1), 1))
         self.assertEqual(C.room('snug', (0, 3), 1), C.room('snug', (0, 1), 1))     # no window
 
+    def test_a_selfie_has_a_pose_and_never_the_last_one_again(self):
+        self.put(things={'camera': {}})
+        seen = []
+        for minute in range(12):
+            self.at(2027, 1, 16, 12, minute)
+            self.assertFalse(self.world(action='take_photo', selfie=True)[1])
+            seen.append(self.state()['album'][-1]['pose'])
+            self.assertIn('transform="translate(', self.drawn[-1]['svg_string'])
+        self.assertTrue(set(seen) <= set(C.poses.SUITS['home']))
+        self.assertTrue(all(a != b for a, b in zip(seen, seen[1:])))
+        self.assertFalse(self.world(action='take_photo')[1])              # not a selfie: no pose, no arms
+        self.assertNotIn('pose', self.state()['album'][-1])
+        self.assertNotIn('<line', self.drawn[-1]['svg_string'])
+
+    def test_she_can_choose_a_pose(self):
+        self.put(things={'camera': {}})
+        text, err = self.world(action='take_photo', pose='peace')
+        self.assertFalse(err, text)
+        self.assertIn('a peace sign', text)
+        row = self.state()['album'][-1]
+        self.assertEqual((row['pose'], row['selfie']), ('peace', True))
+        self.assertIn('no such pose', self.world(action='take_photo', pose='handstand')[0])
+
+    def test_the_pose_suits_the_moment(self):
+        import random
+        P = C.poses
+        self.assertEqual(P.occasion(2, 'cafe', 'up', 12, False, 'snug', None), 'poorly')
+        self.assertEqual(P.occasion(0, 'cafe', 'up', 12, True, '', 'cafe'), 'work')
+        self.assertEqual(P.occasion(0, '', 'pjs', 20, False, 'dressing', None), 'bedtime')
+        self.assertEqual(P.occasion(0, '', 'up', 15, False, 'ballroom', None), 'party')
+        self.assertEqual(P.occasion(0, '', 'up', 12, True, '', 'library'), 'out')
+        rng = random.Random(1)
+        self.assertEqual(P.pick('party', 'sad', False, '', rng), 'smile')
+        for when in P.SUITS:
+            self.assertIn(P.pick(when, 'normal', True, 'smile', rng), P.FACE_ONLY + P.SUITS[when])
+            self.assertTrue(set(P.SUITS[when]) <= set(P.POSES))
+
+    def test_the_face_and_the_arms_of_a_pose(self):
+        P = C.poses
+        doc = {'slots': {'face': {'wink': {}}}}
+        self.assertEqual(P.with_face(doc, {'face': 'normal', 'mouth': 'x', 'torso': 't'}, 'wink'), {'face': 'wink', 'torso': 't'})
+        self.assertEqual(P.with_face(doc, {'face': 'normal'}, 'laughing'), {'face': 'normal'})
+        for name in P.POSES:
+            self.assertIn('#112233', P.arms(name, '#112233'))
+            self.assertNotIn('#112233', P.arms(name, '#112233', True))
+        uniform = {'slots': {'torso': {'__uniform': {'layers': {'main': '<path fill="#33303a"/>'}}}}}
+        self.assertEqual(C.sleeve_for(uniform, {'torso': '__uniform'}, '#ffffff'), ('#33303a', False))
+        self.assertEqual(C.sleeve_for({}, {'torso': 'party dress'}, '#ffffff'), ('#ffffff', True))
+        self.assertEqual(C.sleeve_for({}, {'torso': 'jumper'}, ''), C.SLEEVE)
+
 
 if __name__ == '__main__':
     unittest.main()

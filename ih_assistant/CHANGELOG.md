@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.157.0] - 2026-12-31
+- **Selfie poses.** In a selfie one arm holds the camera, and she smiles, winks, makes a peace sign or thumbs up, waves, blows a kiss, pulls a silly face, laughs or puts a hand on her heart. The pose suits the moment (poorly, bedtime, work, a party or evening, out, at home) and is never the last one again; looking unhappy, she keeps that face. She can pick one (`take_photo` `pose`). In the small walk and holiday scenes only the face of a pose shows.
+
 ## [0.156.0] - 2026-12-31
 - **Guests at Clara's.** `POST /persona/clara/party` loads pictures of some of her rooms and figures of the guests, until a time. While she is at home, the room her screen shows has whoever is visiting it, with her small among them in the clothes she has on. Guests move between the rooms by the clock. It ends by itself; `{"off": true}` ends it at once. The pictures are add-on data. No new screen firmware.
 - **Ten game photos a day, not three.** A photo her person asks for (their message or spoken line in that turn names a selfie, photo or picture) does not count towards the ten, is not refused when they are used up, and is sent even in quiet hours.
