@@ -64,13 +64,14 @@ TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quie
         'bank': 'your button statement', 'travel agent': 'holiday posters', 'train station': 'the timetable board', 'bar': 'a drink, and shifts',
         'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools',
         'town hall': 'the council: the mayor, the clerk and the notice board',
-        'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge"}
+        'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge",
+        'electronics shop': 'a camera, a torch, a pocket radio and batteries'}
 # opening times every day, local: place -> (opens, shuts) in minutes after midnight
 HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
     'clothes shop': (9, 18), 'salon': (9, 18), 'spa': (10, 20), 'cafe': (8, 17), 'restaurant': (12, 22), 'garden shop': (9, 18), 'decoration store': (9, 18),
     'pet store': (9, 18), 'bank': (9, 17), 'travel agent': (9, 17.5), 'train station': (0, 24), 'bar': (12, 23), 'pub': (11, 23), 'library': (9, 19),
     'post office': (9, 17.5), 'garage': (8, 18),
-    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5)}.items()}
+    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5), 'electronics shop': (9, 18)}.items()}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
 # place -> {item: price}. KEEPS are things she then has (never charged twice); the rest is used up and can be bought again.
@@ -85,9 +86,10 @@ MENU = {'clothes shop': SHOES,
         'decoration store': {'scented candle': 6, 'cushion': 10},
         'pet store': {'tortoise treat': 4},
         'post office': {'stamps': 2, 'postcard': 3},
-        'pharmacy': {'cold remedy': 8, 'honey lozenges': 3}}
+        'pharmacy': {'cold remedy': 8, 'honey lozenges': 3},
+        'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3}}
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
-KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion'}
+KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = [i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
 
@@ -108,7 +110,7 @@ ENCLOSURE = "Gerald's new enclosure"                              # built for hi
 
 # The station, the airport and holidays (tasks 919, 923). In her country she goes by train; abroad she flies and needs a passport.
 PASSPORT_PRICE, PASSPORT_DAYS = 90, 42
-CAMERA_PRICE, CAMERA_DAYS = 20, 2       # mail order
+CAMERA_PRICE, CAMERA_DAYS = 20, 2       # mail order; the electronics shop sells it over the counter at the same price
 HOLIDAYS = {'Lantern Bay': 30, 'Snowcap Peak': 300, 'Sunny Sprocket Land': 900}   # place -> return fare
 ABROAD = ('Snowcap Peak', 'Sunny Sprocket Land')                   # the rest are a train ride away
 HOTEL_PRICE, NIGHTS_MAX = 100, 7                                   # per night; a week at most
@@ -757,9 +759,13 @@ def order_camera(w, now):
 
 def buy(w, now, item, tz=None):
     """Food, drink, a service or a thing: at the shop that has it, or where her day trip has taken her. -> 'owned' or 'bought'.
-    The camera is mail order (order_camera)."""
+    The camera is over the counter while she is in town, free and the electronics shop is open; else mail order (order_camera)."""
     if item == 'camera':
-        return order_camera(w, now)
+        busy = any(w.get(k) for k in ('holiday', 'hike', 'lesson', 'trip', 'shift'))
+        if busy or w['place'] != 'town' or not is_open('electronics shop', now, tz):
+            return order_camera(w, now)
+        if w.get('order') and item not in w['things']:
+            return 'waiting'                  # paid already: never twice
     away = w.get('holiday')
     if away and away.get('day') and item in AWAY_MENU.get(away['to'], {}):
         if not away['lands'] <= now < away['back'] - RIDE_MINUTES * 60:

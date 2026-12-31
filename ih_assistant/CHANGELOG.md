@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.141.0] - 2026-12-31
+- Bramble Bottom has an **electronics shop** (9:00 to 18:00, shut on the big holidays) with its own picture, its shopkeeper Bilberry Fuse and two regulars. It sells the **camera over the counter** (20 buttons, hers at once), a torch (6), a pocket radio (14) and batteries (3). Mail order stays as the other way to get the camera. No shifts there. No screen change.
+
 ## [0.139.0] - 2026-12-31
 - Clara can buy a **camera** (mail order, 20 buttons, arrives 2 days later), take photos of where she is (the town with who is in and the weather, herself in walk and holiday scenes, or a selfie), keep an album of 20, and **send one to her own person** if she likes: at most 3 a day, not in quiet hours, never to anyone else. Made from the existing pictures and her own drawing: no AI, no screen change.
 
