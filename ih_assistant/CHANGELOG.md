@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.154.0] - 2026-12-31
+- **A photo at home shows the room she is in**, not a made-up one: the room her screen last reported (else the room of what she is doing, else the last one, else the snug), with the hour and weather in its windows. Out, a photo shows the place as before and never a room of her house. Seasonal decorations, the wall clock and things on shelves or in garden beds are not in these pictures.
+
 ## [0.152.0] - 2026-12-31
 - **Skies and windows follow the hour and the weather** in the Lantern Bay pictures too: the ten outsides and the seven rooms with a window. Lanterns and lit windows stay lit, moving parts keep the right sky. The workshop, the lighthouse, the restaurant, the bar and the lighthouse keeper's view are now drawn by day.
 - **Only things that would really move, move.** The museum, workshop and trinket shop rooms are now still, and so are the fossil hammer, the claw, the paddle and knife at the fudge shop, the singing shell, the revolving door, the rocking chair and the telescope. Water, flags, lights, steam, flames, birds and fish still move.
