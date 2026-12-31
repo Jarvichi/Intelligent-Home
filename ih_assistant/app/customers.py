@@ -68,9 +68,12 @@ _HEALTH = (
     ('surgery', 'Mr Grumbold', 'is sure he has something very rare'),
     ('surgery', 'Nan Pettigrew', 'brings the doctor a jar of jam'),
 )
+MAYOR, CALL_CHANCE = 'Mayor Jenkins', 0.35
+CALLS_ON = ('garden shop', 'cafe', 'pet store', 'bar')     # the shops with shifts
 # a person's number is 1 + the index
 PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS)) + _OFFICIALS + _HEALTH
 _FIRST_STRANGER = len(_REGULARS) + 1
+_NUMBER = {p[1]: n for n, p in enumerate(PEOPLE, 1)}
 PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS + _HEALTH))
 
 
@@ -109,11 +112,17 @@ def _day(spot, day, opens, shuts):
             start = r.randrange(0, max(1, slots - stay + 1))
             visits.append((start, stay, n))
     visits.sort()
+    r = random.Random('%s|%s|call' % (day, spot))
+    free = [i for i in range(slots) if not any(a <= opens + i * SLOT < b for a, b in DUTY[MAYOR])]
+    call = r.choice(free) if free and r.random() < CALL_CHANCE else -1
     out = []
     for i in range(slots):
         minute = opens + i * SLOT
         here = [n for n in regulars(spot) if any(a <= minute < b for a, b in DUTY.get(name(n), ()))]
-        here = (here + [n for start, stay, n in visits if start <= i < start + stay])[:ROOM]
+        here = here + [n for start, stay, n in visits if start <= i < start + stay]
+        if spot in CALLS_ON and i == call:      # task 940: the Mayor looks in at the shops, when he is not at the town hall
+            here.insert(0, _NUMBER[MAYOR])
+        here = here[:ROOM]
         r = random.Random('%s|%s|%d' % (day, spot, i))
         chance = r.random()
         more = 0 if chance < 0.3 else 1 if chance < 0.85 else 2
@@ -144,10 +153,12 @@ def between(spot, start, end, hours):
     return seen
 
 
-def told(numbers):
-    """-> words for her: the regulars with their small thing, then how many she does not know."""
-    known = ['%s (%s)' % PEOPLE[n - 1][1:] for n in numbers if not stranger(n)]
-    others = sum(1 for n in numbers if stranger(n))
+def told(numbers, met=None):
+    """-> words for her: the regulars with their small thing, then how many she does not know. met = {number: name} of the
+    strangers whose names she has learned (serving.py)."""
+    met = met or {}
+    known = ['%s (%s)' % PEOPLE[n - 1][1:] if not stranger(n) else met[n] for n in numbers if not stranger(n) or n in met]
+    others = sum(1 for n in numbers if stranger(n) and n not in met)
     if others:
         known.append(('%d other people' % others if known else '%d people' % others) + ' you do not know' if others > 1 else
                      ('one other person' if known else 'one person') + ' you do not know')
