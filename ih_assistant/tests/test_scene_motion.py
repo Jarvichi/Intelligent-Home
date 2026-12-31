@@ -33,7 +33,7 @@ class SceneMotion(unittest.TestCase):
         self.assertEqual(night[at][3::4], day[at][3::4])
 
     def test_bike_without_her_legs_when_she_wears_something_else(self):
-        self.assertNotEqual(M.png('bike-v2-motion.png'), M.png('bike-v2-motion.png', ('bare',)))
+        self.assertNotEqual(M.png('bike-v2-motion.png'), M.png('bike-v2-motion.png', ('bare', 'skirt', 'heels', (90, 60, 120), (90, 60, 120), '')))
 
     def test_bike_legs_go_round_in_what_she_has_on(self):
         d = layout('bike')

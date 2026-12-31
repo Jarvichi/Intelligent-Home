@@ -306,6 +306,11 @@ class Picture(Base):
 
 
 class Shopping(Base):
+    def setUp(self):
+        super().setUp()
+        self.app.world_look()
+        self.app.stores['clara'].update_state(lambda s: s['world'].update(place='town', spot='clothes shop'))    # task 937: kept only there
+
     def draw(self, name, slot='torso', colour='c01'):
         more = {'anchor': 'body'} if slot == 'accessory' else {}
         text, err = self.call('character_new', dict({'slot': slot, 'name': name, 'layers': {'main': dot(colour)}, 'seasons': ['winter']}, **more))

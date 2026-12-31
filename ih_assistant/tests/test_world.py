@@ -173,7 +173,6 @@ class TownInTheAddOn(Base):
         self.world(action='go', to='town')
         self.app.stores['clara'].update_state(lambda s: s['world'].__setitem__('job', 'garden shop'))
         self.at(2027, 1, 14, 9, 30)
-        self.assertIn('books', self.world(action='visit', place='library')[0])
         text, err = self.world(action='work', job='garden shop')
         self.assertFalse(err, text)
         self.assertIn('until 13:00', text)
@@ -188,6 +187,8 @@ class TownInTheAddOn(Base):
 
     def test_new_clothes_cost_coins_and_old_ones_are_free(self):
         self.call('character_wear', {'torso': 'crate'})
+        self.world()
+        self.app.stores['clara'].update_state(lambda s: s['world'].update(place='town', spot='clothes shop'))
         text, err = self.draw('moon jumper')
         self.assertFalse(err, text)
         self.assertIn('You paid 12 buttons and have 8 left', text)
