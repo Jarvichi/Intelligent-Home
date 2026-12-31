@@ -127,6 +127,7 @@ class Model(Base):
 class Tools(Base):
     def setUp(self):
         super().setUp()
+        self.app.opts['clara_world'] = False      # task 937: with the game on, new clothes are kept only in its clothes shop (test_routine)
         self.app.character.import_bundle('clara', bundle())
 
     def test_only_clara_has_the_tools(self):

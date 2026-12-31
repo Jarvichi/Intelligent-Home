@@ -11,6 +11,10 @@ day trip.
 Work rules (task 928, workrules.py): each job has its own shift days (the rest are days off), a fixed start time and breaks in long shifts (task 936), places shut on UK holidays (pubs and bars only on
 Christmas Day), each job has a uniform she wears on shift (on the screen only: her own outfit is never changed) and with a cold she may call in sick.
 
+Getting up and going to bed (task 937, routine.py): bath or shower, dressed, tea in the morning; tea, bath, pyjamas, bed in the
+evening, in that order, by the clock. Until she is up she cannot set off, hike or draw for pay. Bedtime is hers to choose. New
+clothes and accessories are kept only in the clothes shop while it is open. None of this touches anything real.
+
 Her names (task 922): the world is The Nook, the town Bramble Bottom, the coins buttons. Only shown words: the saved keys and the tool values
 stay 'town' and 'coins', so a saved world needs no conversion and an older version reads it as before.
 
@@ -31,6 +35,7 @@ import calendar, copy, datetime
 import customers
 import feelings
 import newsletter
+import routine
 import workrules
 
 KEY = 'clara'
@@ -234,8 +239,34 @@ def settle(w, now, tz=None):
         w['shift'] = None
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
     _attend(w, now, tz)
+    _to_work(w, now, tz)
     if w.get('spot') in HOURS and not w.get('shift') and not w.get('lesson') and not is_open(w['spot'], now, tz):
         w['spot'] = None
+
+
+def _to_work(w, now, tz):
+    """Task 937: on a shift day she goes without being asked. Up after her morning, she sets off within the hour before the start
+    (by bus, else by bike); in town, she is in the shop, in uniform, from the start time. A sick call stops both."""
+    job = w.get('job')
+    if job not in workrules.JOBS or any(w.get(k) for k in ('shift', 'trip', 'hike', 'holiday', 'lesson')):
+        return
+    d = local(now, tz)
+    today = d.date().isoformat()
+    if not workrules.works_on(job, d.date()) or today in w.get('worked', []) or today in w.get('sick', []):
+        return
+    start = d.replace(hour=workrules.JOBS[job]['start'], minute=0, second=0, microsecond=0).timestamp()
+    late = start + workrules.LATE_MINUTES * 60
+    if w['place'] == 'town':
+        if start <= now < late + 60:
+            work(w, now, job, tz)
+        return
+    r = w.get('routine')
+    if not r or r['to'] != 'day' or routine.step(r, now)[0] != 'up' or local(r['at'], tz).date() != d.date():
+        return
+    for way in ('bus', 'bike'):
+        if start - 3600 <= now <= late - WAYS[way][0] * 60 and (way == 'bike' or w['coins'] >= WAYS[way][1]):
+            set_off(w, now, 'town', way)
+            return
 
 
 def _note(w, now, coins, why):
@@ -298,6 +329,8 @@ def set_off(w, now, to, way=None):
         raise WorldError('you can go to: %s (town is %s)' % (', '.join(PLACES), TOWN_NAME))
     home = w['place'] == 'home'
     came = w.get('came_by') or 'bus'                      # a world saved before the bike and car came by bus
+    if home:
+        _ready(w, now)
     way = way or ('bus' if home else came)
     if way not in WAYS:
         raise WorldError('you can travel by: %s' % ', '.join(WAYS))
@@ -377,7 +410,40 @@ def _free(w):
         raise WorldError('you are on a %s shift until it ends' % w['shift']['job'])
 
 
-def bedtime(w, now, tz=None):
+def _ready(w, now):
+    """At home, going out waits until she is up and dressed (task 937)."""
+    r = w.get('routine')
+    name, until = routine.step(r, now)
+    if name == 'bed':
+        raise WorldError('you are in bed: get up first (clara_world get_up). Bath or shower, getting dressed and a cup of tea take %d minutes'
+                         % routine.minutes(routine.MORNING))
+    if name != 'up':
+        raise WorldError('you are %s: %d more minutes, no skipping%s' % (routine.WORDS[name], int(-(-(until - now) // 60)),
+                         ' (clara_world get_up if you have changed your mind about bed)' if r['to'] == 'bed' else ''))
+
+
+def _turn_in(w, at, room):
+    """Bedtime begins at `at` (when she is home): tea, bath, pyjamas, bed. Already on the way to bed: only sleep or read changes."""
+    r = w.get('routine')
+    if r and r['to'] == 'bed':
+        r['room'] = room
+    else:
+        w['routine'] = {'to': 'bed', 'at': int(at), 'room': room}
+
+
+def get_up(w, now):
+    """Out of bed: the whole morning. Changed her mind early in the evening: nothing to undo; later, she gets dressed again."""
+    r = w.get('routine')
+    if not r or r['to'] != 'bed':
+        return
+    name = routine.step(r, now)[0]
+    if name in ('up', 'tea'):
+        w['routine'] = None
+    else:
+        w['routine'] = {'to': 'day', 'at': int(now) if name == 'bed' else int(now) - routine.MORNING[0][1] * 60}
+
+
+def bedtime(w, now, tz=None, room='bed'):
     """She decides to go to bed, wherever she is: end the outing and head for her bed. -> 'home' (she can get in now), 'going'
     (she is on the way home; she gets in when she arrives) or 'hotel' (in her hotel room on holiday). WorldError says why not."""
     away = w.get('holiday')
@@ -385,6 +451,7 @@ def bedtime(w, now, tz=None):
         ride_home = RIDE_MINUTES if away.get('by') == 'train' else TRAIN_MINUTES + FLIGHT_MINUTES
         if away.get('day'):                                   # no room there: the next train home
             away['back'] = min(away['back'], now + RIDE_MINUTES * 60)
+            _turn_in(w, away['back'], room)
             return 'going'
         if not away['lands'] <= now < away['back'] - ride_home * 60:
             raise WorldError('you are travelling: go to bed once you are there')
@@ -401,11 +468,14 @@ def bedtime(w, now, tz=None):
             w['place'], w['trip'] = trip['to'], {'from': trip['to'], 'to': 'home', 'by': trip['by'], 'leaves': now,
                                                  'arrives': now + max(60, now - trip['leaves'])}
         w['spot'] = None
+        _turn_in(w, w['trip']['arrives'], room)
         return 'going'
     if w['place'] != 'home':
         set_off(w, now, 'home')
+        _turn_in(w, w['trip']['arrives'], room)
         return 'going'
     w['spot'] = None
+    _turn_in(w, now, room)
     return 'home'
 
 
@@ -426,6 +496,8 @@ def visit(w, spot, now, tz=None):
 
 def work(w, now, job, tz=None):
     """Start a shift (paid when it ends). A shop shift needs the job, and fits inside the opening times. -> (minutes, pay)."""
+    if job != 'drawing' and (w.get('shift') or {}).get('job') == job:
+        return JOBS[job]                  # she is on it already: she clocked on by herself at the start
     _free(w)
     if job not in JOBS:
         raise WorldError('the jobs are: %s' % ', '.join(JOBS))
@@ -433,6 +505,7 @@ def work(w, now, job, tz=None):
     if job == 'drawing':
         if w['place'] != 'home':
             raise WorldError('you draw at home')
+        _ready(w, now)
         ends = now + minutes * 60
     else:
         if w.get('job') != job:
@@ -512,6 +585,7 @@ def call_sick(w, now, cold, tz=None):
 def hike(w, now):
     """Set out on the loop from home. There is no way off it: only the clock brings her back. Needs shoes from the clothes shop."""
     _free(w)
+    _ready(w, now)
     if w['place'] != 'home':
         raise WorldError('the hike starts from home: go home first')
     if not any(s in w['things'] for s in SHOES):
@@ -731,6 +805,16 @@ class World:
             return 'on the countryside hike, %s, %s, home at %s' % (at, ahead, back.strftime('%H:%M'))
         if not trip:
             where = PLACES.get(w['place'], w['place'])
+            r = w.get('routine') if w['place'] == 'home' else None
+            name, until = routine.step(r, now)
+            if name == 'bed':
+                where += ', in bed'
+            elif name != 'up':
+                after = [routine.WORDS[n] for n, _ in routine.steps(r)]
+                after = after[after.index(routine.WORDS[name]) + 1:] + (['in bed'] if r['to'] == 'bed' else [])
+                where += ', %s until %s%s' % (routine.WORDS[name], self._world_clock(until, now), ', then ' + ', then '.join(after) if after else '')
+            elif r and r['to'] == 'day' and not shift and local(r['at'], self.tz).date() == local(now, self.tz).date():
+                where += ', up and dressed: jobs around the house and looking after Gerald'
             if w.get('spot'):
                 where += ', at the %s' % w['spot']
             if w.get('lesson'):
@@ -751,6 +835,9 @@ class World:
         left = max(1, int(-(-(trip['arrives'] - now) // 60)))
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
         return '%s to %s, arriving at %s (%d minutes)' % (WAY_WORDS.get(trip['by'], trip['by']), PLACE_NAMES.get(trip['to'], trip['to']), at.strftime('%H:%M'), left)
+
+    def _world_clock(self, at, now):
+        return (self.now() + datetime.timedelta(seconds=at - now)).strftime('%H:%M')
 
     def _world_presents(self, w):
         """What came by parcel (parcels.py): the note and what it does, so she can speak of it and use it."""
@@ -953,18 +1040,134 @@ class World:
             return 'You are %s. %s' % (self._world_where(w, now), paid)
         return self._world(go)
 
-    def world_bedtime(self):
+    def world_bedtime(self, room='bed'):
         """-> (how it went: 'home', 'going' or 'hotel', what she is told)."""
         def go(w, now):
-            how = bedtime(w, now, self.tz)
-            return how, {'home': 'You get into your own bed.', 'hotel': 'You get into bed in your hotel room.',
-                         'going': 'You are %s; you get into bed when you are home.' % self._world_where(w, now)}[how]
+            how = bedtime(w, now, self.tz, room)
+            if how == 'hotel':
+                return how, 'You get into bed in your hotel room.'
+            r = w['routine']
+            done = self._world_clock(routine.ends(r), now)
+            if how == 'going':
+                return how, 'You are %s. When you are home: tea, bath or shower, pyjamas, and in bed at about %s.' % (self._world_where(w, now), done)
+            if routine.step(r, now)[0] == 'bed':
+                return how, 'You are in your own bed.'
+            return how, 'You are %s. You are in bed at %s; it happens by itself.' % (self._world_where(w, now), done)
         return self._world(go)
 
     def world_get_up(self):
         def go(w, now):
             (w.get('holiday') or {}).pop('in_bed', None)
+            get_up(w, now)
         return self._world(go)
+
+    def world_routine(self):
+        """-> (routine, step name, mark) while bedtime or getting up is on, or done; None before it begins, or with none."""
+        def read(w, now):
+            r = w.get('routine')
+            if not r or now < r['at']:
+                return None
+            name = routine.step(r, now)[0]
+            return dict(r), name, '%d:%s' % (r['at'], name)
+        return self._world(read, save=False)
+
+    def _world_shown(self, mark):
+        self.stores[KEY].update_state(lambda s: s.__setitem__('routine_screen', mark))
+
+    def world_screen(self, place):
+        """She asks for a room on her screen. -> (the room to show now, what she is told). Never refused for getting up: the room
+        she asked for follows by itself once she is dressed."""
+        if place in ('bed', 'bed reading'):
+            how, text = self.world_bedtime(place)
+            if how == 'hotel':
+                return place, text
+            got = self.world_routine()
+            if not got:
+                return 'auto', text                       # still on the way home: the tick starts the evening when she is in
+            self._world_shown(got[2])
+            return routine.ROOMS.get(got[1], place), text
+        self.world_get_up()
+        got = self.world_routine()
+        if not got or got[0]['to'] != 'day':
+            return place, ''
+        self._world_shown(got[2])
+        if got[1] not in routine.ROOMS:
+            return place, ''
+
+        def later(w, now):
+            w['routine']['then'] = place
+            return 'You are %s. No skipping: you are in the %s from %s, by itself.' % (
+                self._world_where(w, now), 'room of the hour' if place == 'auto' else place, self._world_clock(routine.ends(w['routine']), now))
+        return routine.ROOMS[got[1]], self._world(later)
+
+    def tick_routine(self, key):
+        """Move her screen's room along with the step. It selects a room and nothing else: no model call, no sound."""
+        ha = getattr(self, 'ha', None)
+        if key != KEY or ha is None or not self.is_live(key) or not self.world_on():
+            return
+        # the game is worked out when looked at: save it when she has just set off or clocked on by herself, so it stays so
+        doing = lambda w: ((w.get('trip') or {}).get('leaves'), (w.get('shift') or {}).get('ends'))
+        new = self._world(lambda w, now: doing(w), save=False)
+        if any(new) and new != doing(self.stores[KEY].state().get('world') or {}):
+            self._world(lambda w, now: None)
+        got = self.world_routine()
+        if not got or self.stores[KEY].state().get('routine_screen') == got[2]:
+            return
+        r, name, mark = got
+        room = routine.ROOMS.get(name) or (r.get('room', 'bed') if name == 'bed' else r.get('then', 'auto'))
+        ha.call_service('select', 'select_option', {'entity_id': 'select.clara_screen_clara_place', 'option': room})
+        self._world_shown(mark)
+
+    def world_screen_report(self, place, asleep):
+        """The screen's own night puts her to bed (asleep in the bedroom) and gets her out (awake elsewhere in the morning): the
+        game follows it, so the morning is not skipped."""
+        if not self.world_on():
+            return
+        hour = self.now().hour
+
+        def go(w, now):
+            if w['place'] != 'home' or w.get('trip') or w.get('shift') or w.get('holiday') or w.get('hike'):
+                return None
+            r = w.get('routine')
+            name = routine.step(r, now)[0]
+            if asleep and place == 'bedroom' and (hour >= 20 or hour < 5) and name != 'bed':
+                w['routine'] = {'to': 'bed', 'at': int(now) - routine.minutes(routine.EVENING) * 60, 'room': 'bed'}
+                return '%d:bed' % w['routine']['at']      # the screen already shows it: nothing to move
+            night_over = self.now().replace(hour=5, minute=0, second=0, microsecond=0).timestamp()
+            if not asleep and place != 'bedroom' and 5 <= hour < 12 and name == 'bed' and routine.ends(r) < night_over:   # not a lie down today
+                get_up(w, now)
+            return None
+        try:
+            mark = self._world(go)
+            if mark:
+                self._world_shown(mark)
+        except Exception as e:     # a game must never stop her screen's health answer
+            self.log('persona %s: bed report left out (%s)' % (KEY, type(e).__name__))
+
+    def world_pyjamas(self, doc, combo):
+        """What her screen dresses her in while she is in pyjamas, else None (also with no pyjamas drawn, or no readable game)."""
+        if not self.world_on():
+            return None
+        try:
+            on = self._world(lambda w, now: bool((w.get('holiday') or {}).get('in_bed')) or routine.pyjamas(w.get('routine'), now), save=False)
+        except Exception as e:
+            self.log('persona %s: pyjamas left out (%s)' % (KEY, type(e).__name__))
+            return None
+        name = next((n for n in sorted(doc['slots']['torso']) if {'pyjamas', 'pyjama', 'nightie', 'nightdress'} & set(n.split())), None)
+        return dict(combo, torso=name, accessories=[]) if on and name else None
+
+    def clothes_blocked(self, slot):
+        """Why a new wardrobe thing cannot be kept just now ('' = it can: in the open clothes shop, or no game to ask)."""
+        if slot not in CLOTHES_PRICES or not self.world_on():
+            return ''
+        try:
+            if self._world(lambda w, now: w.get('spot') == 'clothes shop', save=False):
+                return ''
+        except Exception as e:
+            self.log('persona %s: clothes shop rule left out (%s)' % (KEY, type(e).__name__))
+            return ''
+        return ('new clothes and accessories are only kept while you are in the clothes shop (open %s): clara_world go to=town, then visit '
+                'place=clothes shop, then character_keep. It stays a preview until then or until your next one' % hours_words('clothes shop'))
 
     def world_visit(self, spot):
         def go(w, now):
@@ -1110,7 +1313,7 @@ class World:
         today = d.date().isoformat()
         if job and workrules.works_on(job, d.date()) and today not in w.get('worked', []) and today not in w.get('sick', []) and w.get('note', '') < today:
             if d.hour * 60 + d.minute <= workrules.JOBS[job]['start'] * 60 + workrules.LATE_MINUTES:
-                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there at %s (you may clock on until %s); you will be in your uniform (%s).%s'
+                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there at %s (you may clock on until %s); you will be in your uniform (%s). From town, or after your morning, you go and clock on by yourself.%s'
                                    % (job, workrules.start_words(job), workrules.late_words(job), workrules.JOBS[job]['uniform'], SICK_TEXT if cold else ''))
         if not job and gone and not w.get('application') and (d.date() - datetime.date.fromisoformat(gone['on'])).days <= 3:
             return JOB_TEXT % ('the %s has let you go because you missed too many shifts. You can apply for another job (clara_world apply).' % gone['job'])
@@ -1142,6 +1345,11 @@ class World:
         state_of = self.stores[KEY].state().get('feelings') or {}
 
         def line(w, now):
+            if w['place'] == 'home' and not w.get('trip') and not w.get('holiday') and routine.step(w.get('routine'), now)[0] != 'up':
+                nudge = self._world_nudge(w, now, cold)
+                if nudge and routine.step(w.get('routine'), now)[0] == 'bed':
+                    nudge += ' Getting ready takes %d minutes: clara_world get_up in time.' % routine.minutes(routine.MORNING)
+                return ' '.join(x for x in (AWAY_TEXT % self._world_where(w, now), nudge) if x)
             if not w.get('trip') and not w.get('shift') and not w.get('hike') and not w.get('holiday') and w['place'] == 'home':
                 news = newsletter.fresh(w['post_from'], w.get('post_read', 0), now, self.tz)
                 nudge = self._world_nudge(w, now, cold)

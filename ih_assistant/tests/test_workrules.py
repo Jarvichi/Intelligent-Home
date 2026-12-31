@@ -130,8 +130,9 @@ class InTheAddOn(Base):
         self.call('character_wear', {'torso': 'crate'})
         saved, own = self.doc()['current'], self.app.screen_outfit.info()
         self.put(place='town', job='garden shop')
-        self.at(2027, 1, 14, 9)
+        self.at(2027, 1, 14, 8, 59)
         self.assertEqual(self.app.world_on_shift(), '')
+        self.at(2027, 1, 14, 9)
         self.assertFalse(self.world(action='work', job='garden shop')[1])
         self.assertEqual(self.app.world_on_shift(), 'garden shop')
         parts = self.app.screen_outfit._now()[0]

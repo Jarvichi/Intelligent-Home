@@ -137,6 +137,7 @@ class Feelings:
         """The screen says where she is. -> {cold, wet, wear} or None (no Clara, or she is not live)."""
         if KEY not in self.stores or not self.is_live(KEY) or place not in PLACES:
             return None
+        self.world_screen_report(place, asleep)
         rain, chilly = self.weather_now()
         now, day = self.clock(), self.now().date()
         combo = shown = None
@@ -167,6 +168,9 @@ class Feelings:
 
     def screen_dress(self, doc, combo):
         """For the screen's outfit layers only: her saved outfit and profile picture are never changed by the weather."""
+        night = self.world_pyjamas(doc, combo)        # task 937: in bed, or not dressed yet
+        if night:
+            return night
         f = self.stores[KEY].state().get('feelings') or {}
         w = f.get('wear')
         if not w or self.clock() - f.get('at', 0) > 10 * 60:

@@ -55,7 +55,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.129.0"
+VERSION = "0.131.0"
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -2846,6 +2846,10 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
             self.tick_outfit(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: outfit' % key, e)
+        try:
+            self.tick_routine(key)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: routine' % key, e)
         try:
             self.tick_dates(key)
         except Exception as e:
