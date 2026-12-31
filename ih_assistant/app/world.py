@@ -8,7 +8,7 @@ Jobs, shops and money (tasks 923, 924): a shop job is applied for and the answer
 places have opening times; food, drink, services and things cost buttons; holidays need fare, hotel and holiday money, abroad also a passport; train places allow a
 day trip.
 
-Work rules (task 928, workrules.py): each job has its own shift days and start times (the rest are days off), places shut on UK holidays (pubs and bars only on
+Work rules (task 928, workrules.py): each job has its own shift days (the rest are days off), a fixed start time and breaks in long shifts (task 936), places shut on UK holidays (pubs and bars only on
 Christmas Day), each job has a uniform she wears on shift (on the screen only: her own outfit is never changed) and with a cold she may call in sick.
 
 Her names (task 922): the world is The Nook, the town Bramble Bottom, the coins buttons. Only shown words: the saved keys and the tool values
@@ -433,6 +433,7 @@ def work(w, now, job, tz=None):
     if job == 'drawing':
         if w['place'] != 'home':
             raise WorldError('you draw at home')
+        ends = now + minutes * 60
     else:
         if w.get('job') != job:
             raise WorldError('you do not work at the %s: %s' % (job, 'your job is at the %s' % w['job'] if w.get('job') else 'apply for it first (clara_world apply)'))
@@ -447,14 +448,29 @@ def work(w, now, job, tz=None):
             raise WorldError('you called in sick today')
         if today in w.get('worked', []):
             raise WorldError('you have done your shift for today')
-        first, last = workrules.JOBS[job]['start']
-        if not first * 60 <= d.hour * 60 + d.minute <= last * 60:
-            raise WorldError('a shift at the %s starts between %s' % (job, workrules.start_words(job)))
+        first = workrules.JOBS[job]['start']
+        if not 0 <= d.hour * 60 + d.minute - first * 60 <= workrules.LATE_MINUTES:
+            raise WorldError('a shift at the %s starts at %s: you may clock on from then until %s' % (job, workrules.start_words(job), workrules.late_words(job)))
         visit(w, job, now, tz)
+        ends = int(d.replace(hour=first, minute=0, second=0, microsecond=0).timestamp()) + minutes * 60   # late or not, it ends at its usual time
         w['worked'] = [d for d in w.get('worked', []) if d != today][-MISS_DAYS:] + [today]
-        w['last_shift'] = {'job': job, 'from': now, 'ends': now + minutes * 60}
-    w['shift'] = {'job': job, 'ends': now + minutes * 60, 'pay': pay}
+        w['last_shift'] = {'job': job, 'from': now, 'ends': ends}
+    w['shift'] = {'job': job, 'ends': ends, 'pay': pay}
     return minutes, pay
+
+
+def shift_break(shift, now):
+    """-> (starts, ends) of the break in the shift under way, as timestamps, while it is still to come or running; else None.
+    Worked out from when the shift ends, so nothing extra is saved. Drawing at home is not a shift with a set break."""
+    if shift['job'] not in workrules.JOBS:
+        return None
+    minutes = JOBS[shift['job']][0]
+    rest = workrules.break_of(minutes)
+    if not rest:
+        return None
+    start = shift['ends'] - (minutes - rest[0]) * 60
+    end = start + rest[1] * 60
+    return (start, end) if now < end else None
 
 
 def apply_for(w, now, job, tz=None):
@@ -724,6 +740,13 @@ class World:
                 until = self.now() + datetime.timedelta(seconds=shift['ends'] - now)
                 what = 'drawing for pay' if shift['job'] == 'drawing' else 'working a shift'
                 where += ', %s until %s' % (what, until.strftime('%H:%M'))
+                rest = shift_break(shift, now)
+                if rest:
+                    start, end = (self.now() + datetime.timedelta(seconds=t - now) for t in rest)
+                    if now < rest[0]:
+                        where += ' (your %d minute break is at %s)' % ((rest[1] - rest[0]) // 60, start.strftime('%H:%M'))
+                    else:
+                        where += ' (on your break until %s)' % end.strftime('%H:%M')
             return where
         left = max(1, int(-(-(trip['arrives'] - now) // 60)))
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
@@ -814,8 +837,9 @@ class World:
     def world_apply(self, job):
         def go(w, now):
             answer = apply_for(w, now, job, self.tz)
-            return 'You have applied at the %s. You will hear on %s. Shifts there: %s, starting between %s. You must wear %s.' % (
-                job, self._world_date(answer, now), workrules.rota_words(job), workrules.start_words(job), workrules.JOBS[job]['uniform'])
+            return 'You have applied at the %s. You will hear on %s. Shifts there: %s, starting at %s (break: %s). You must wear %s.' % (
+                job, self._world_date(answer, now), workrules.rota_words(job), workrules.start_words(job), workrules.break_words(job, JOBS[job][0]),
+                workrules.JOBS[job]['uniform'])
         return self._world(go)
 
     def world_cold(self):
@@ -886,10 +910,11 @@ class World:
         gone, letter, job = w.get('sacked'), w.get('application'), w.get('job')
         d = local(now, self.tz).date()
         rules = workrules.JOBS.get(job)
-        return {'works_at': job, 'shift_days': workrules.rota_words(job) if job else None, 'shift_starts_between': workrules.start_words(job) if job else None,
+        return {'works_at': job, 'shift_days': workrules.rota_words(job) if job else None, 'shift_starts_at': workrules.start_words(job) if job else None,
+                'clock_on_until': workrules.late_words(job) if job else None, 'break': workrules.break_words(job, JOBS[job][0]) if job else None,
                 'uniform': rules['uniform'] if rules else None, 'today': (workrules.closed(job, d) or ('shift day' if d.weekday() in rules['days'] else 'day off')) if job else None,
                 'called_in_sick_today': d.isoformat() in w.get('sick', []), 'you_have_a_cold': bool(self.world_cold()),
-                'all_jobs': {n: {'shift_days': workrules.rota_words(n), 'starts_between': workrules.start_words(n), 'uniform': r['uniform']} for n, r in workrules.JOBS.items()},
+                'all_jobs': {n: {'shift_days': workrules.rota_words(n), 'starts_at': workrules.start_words(n), 'break': workrules.break_words(n, JOBS[n][0]), 'uniform': r['uniform']} for n, r in workrules.JOBS.items()},
                 'missed_lately': len(w.get('missed', [])), 'sacked_at_missed': MISS_LIMIT,
                 'within_days': MISS_DAYS, 'applied_at': letter['job'] if letter else None,
                 'answer_on': self._world_date(letter['answer'], now) if letter else None, 'last_sacked_by': gone['job'] if gone else None}
@@ -1084,9 +1109,9 @@ class World:
         d, job, gone = local(now, self.tz), w.get('job'), w.get('sacked')
         today = d.date().isoformat()
         if job and workrules.works_on(job, d.date()) and today not in w.get('worked', []) and today not in w.get('sick', []) and w.get('note', '') < today:
-            if d.hour * 60 + d.minute <= workrules.JOBS[job]['start'][1] * 60:
-                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there between %s; you will be in your uniform (%s).%s'
-                                   % (job, workrules.start_words(job), workrules.JOBS[job]['uniform'], SICK_TEXT if cold else ''))
+            if d.hour * 60 + d.minute <= workrules.JOBS[job]['start'] * 60 + workrules.LATE_MINUTES:
+                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there at %s (you may clock on until %s); you will be in your uniform (%s).%s'
+                                   % (job, workrules.start_words(job), workrules.late_words(job), workrules.JOBS[job]['uniform'], SICK_TEXT if cold else ''))
         if not job and gone and not w.get('application') and (d.date() - datetime.date.fromisoformat(gone['on'])).days <= 3:
             return JOB_TEXT % ('the %s has let you go because you missed too many shifts. You can apply for another job (clara_world apply).' % gone['job'])
         return ''

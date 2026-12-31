@@ -4,13 +4,16 @@ import datetime
 
 DAY_NAMES = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
-# shop job -> days she works (0 = Monday; the rest are days off), when a shift may start (hours) and what she must wear
+# shop job -> days she works (0 = Monday; the rest are days off), the hour its shift starts and what she must wear
 JOBS = {
-    'garden shop': {'days': (1, 2, 3, 5), 'start': (9, 14), 'uniform': 'a cream top and a green apron with a leaf badge, no hat'},
-    'cafe': {'days': (0, 2, 4, 5), 'start': (8, 14), 'uniform': 'a black top and a brick red apron with a cup badge, no hat'},
-    'pet store': {'days': (2, 4, 6), 'start': (9, 15), 'uniform': 'a purple polo shirt with a paw badge, no hat'},
-    'bar': {'days': (3, 4, 5, 6), 'start': (17, 19), 'uniform': 'all black: a black shirt, a waistcoat and a bow tie, no hat'},
+    'garden shop': {'days': (1, 2, 3, 5), 'start': 9, 'uniform': 'a cream top and a green apron with a leaf badge, no hat'},
+    'cafe': {'days': (0, 2, 4, 5), 'start': 8, 'uniform': 'a black top and a brick red apron with a cup badge, no hat'},
+    'pet store': {'days': (2, 4, 6), 'start': 9, 'uniform': 'a purple polo shirt with a paw badge, no hat'},
+    'bar': {'days': (3, 4, 5, 6), 'start': 18, 'uniform': 'all black: a black shirt, a waistcoat and a bow tie, no hat'},
 }
+
+LATE_MINUTES = 60   # task 936: the latest she may clock on after the start; the shift still ends at its usual time, paid in full
+BREAKS = ((480, 60), (360, 15), (181, 5))   # (shift of at least this many minutes, its one break): over 3 h, 6 h, 8 h; only the largest
 
 # which days a town place shuts all day: 'shop' the big holidays, 'office' bank holidays too, 'pub' only Christmas Day
 CLOSING = {'clothes shop': 'shop', 'salon': 'shop', 'spa': 'shop', 'cafe': 'shop', 'garden shop': 'shop', 'decoration store': 'shop',
@@ -72,8 +75,29 @@ def rota_words(job):
     return '%s and %s' % (', '.join(names[:-1]), names[-1])
 
 
+def clock(minutes):
+    """Minutes after midnight as '9:00'."""
+    return '%d:%02d' % divmod(minutes, 60)
+
+
 def start_words(job):
-    return '%d:00 and %d:00' % JOBS[job]['start']
+    return clock(JOBS[job]['start'] * 60)
+
+
+def late_words(job):
+    return clock(JOBS[job]['start'] * 60 + LATE_MINUTES)
+
+
+def break_of(minutes):
+    """-> (minutes into a shift of this length that her break starts, how long it is), or None. It sits halfway through."""
+    length = next((b for at_least, b in BREAKS if minutes >= at_least), 0)
+    return (minutes // 2, length) if length else None
+
+
+def break_words(job, minutes):
+    """The job's break as clock times, e.g. '5 minutes at 11:00', else 'none'."""
+    rest = break_of(minutes)
+    return '%d minutes at %s' % (rest[1], clock(JOBS[job]['start'] * 60 + rest[0])) if rest else 'none'
 
 
 def works_on(job, date):
