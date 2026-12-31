@@ -50,6 +50,20 @@ class Photos(Base):
         self.assertEqual(len(self.sent), C.SENT_A_DAY)
         self.assertIn('Me at the post office', self.world(action='album')[0])
 
+    def test_ten_may_be_sent_on_new_years_eve_and_three_any_other_day(self):
+        self.put(things={'camera': {}})
+
+        def send(month, day, year, tries):
+            before = len(self.sent)
+            for minute in range(tries):
+                self.at(year, month, day, 12, minute)
+                self.world(action='take_photo')
+                self.world(action='send_photo')
+            return len(self.sent) - before
+        self.assertEqual(send(12, 30, 2026, 5), 3)
+        self.assertEqual(send(12, 31, 2026, 12), 10)
+        self.assertEqual(send(1, 1, 2027, 5), 3)
+
     def test_quiet_hours_home_scenes_and_the_album_limit(self):
         self.put(things={'camera': {}})
         for minute in range(C.ALBUM_KEEP + 3):
