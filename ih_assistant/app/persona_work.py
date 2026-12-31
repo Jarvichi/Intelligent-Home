@@ -10,6 +10,7 @@ import re, time
 
 import chatmemory
 import mcp_prompt
+import town
 import voicechat
 from ihlib import log as ihlog
 
@@ -94,8 +95,8 @@ class Work:
             return '#%s from persona %s: %s' % (i, ev.get('from'), ev.get('text'))
         return '#%s %s %s' % (i, t, ev.get('slot', ''))
 
-    def behaviour_text(self, key):
-        b = self.app.behaviour(key)
+    def behaviour_text(self, key, in_chat=True):
+        b = self.app.behaviour(key, in_chat)
         p = b.get('prompt')
         p = '\n'.join(p) if isinstance(p, list) else str(p or '')
         return '%s\n(emoji max %s per reply; GIF %s this time)' % (p.strip(), b.get('emoji_max', '?'), 'ALLOWED' if b.get('gif_ok') else 'NOT allowed')
@@ -162,9 +163,14 @@ class Work:
         after = st.get('cursor')
         if after is None:          # first run: start from the newest event, never replay history
             evs = self.app.stores[key].read_inbox(0, 1000)
-            st['cursor'] = max([e['id'] for e in evs] or [0]); self.save(key, st)
+            st['cursor'] = st['town_from'] = max([e['id'] for e in evs] or [0]); self.save(key, st)
             return 200, {'ok': True, 'work': None, 'why': 'cursor started'}
-        evs = self.app.stores[key].read_inbox(after, BATCH)
+        st.setdefault('town_from', after)          # task 941: the town lane never replays what came before it existed
+        got = self.app.stores[key].read_inbox(after, BATCH)
+        evs = [e for e in got if not town.game_turn(e)]          # game turns are never part of the reply queue
+        if got and not evs:
+            st['cursor'] = after = got[-1]['id']
+        upto = max([e['id'] for e in got] or [after])
         pend = self.results_pending(key)
         if not evs:
             woke = bool(pend) and not self.quiet_now(key)
@@ -177,7 +183,7 @@ class Work:
         text = '\n'.join(lines)
         if evs and any(e.get('type') == 'message' for e in evs):
             text += '\nProgress receipt: when replying to a DM, call send_message with reply_to=<msg id>; completion is recorded only after the send succeeds.'
-        text += '\nbehaviour for your reply (follow it):\n' + self.behaviour_text(key)
+        text += '\nbehaviour for your reply (follow it):\n' + self.behaviour_text(key, town.chat_turn(evs, pend))
         for ln in self.app.tuning.calibration_lines(key, evs, self.app.behaviour(key)['levels']):
             text += '\n' + ln
         if key in chatmemory.MEMORY_PERSONAS:
@@ -196,7 +202,7 @@ class Work:
         mids = [e.get('msg_id') for e in evs if e.get('type') == 'message' and e.get('msg_id')]
         wid = '%s-%d' % (key, int(now * 1000))
         sid = st.get('sid')
-        st['inflight'] = {'at': now, 'id': wid, 'upto': max([e['id'] for e in evs] or [after]), 'refs': [r['ref'] for r in pend], 'had_message': bool(mids),
+        st['inflight'] = {'at': now, 'id': wid, 'upto': upto, 'refs': [r['ref'] for r in pend], 'had_message': bool(mids),
                           'spoken': any(e.get('type') == 'voice' for e in evs),
                           **self.app.picture_turn(key, evs, pend)}
         self.save(key, st)
@@ -204,6 +210,46 @@ class Work:
         mcp = self.app.toolbox.mcp_path(key)
         return 200, {'ok': True, 'work': {'id': wid, 'prompt': text + ('\n' + vr if vr else ''), 'system': self.system_prompt(key) + '\n' + mcp_prompt.setup(key), 'sid': sid, 'new_session': not sid,
                                           'typing_msg': mids[-1] if mids else None, 'model': MODEL, 'mcp': mcp, 'allowed_tools': self.app.toolbox.allowed_tool_names(key), 'events': [e['id'] for e in evs]}}
+
+    # ---- the town lane (task 941): game turns, one at a time, apart from the reply queue ----
+    def town_claim(self, key, body):
+        body = body if isinstance(body, dict) else {}
+        lane = key + town.LANE
+        code, lr = self.app.lease(lane, {'holder': str(body.get('holder') or ''), 'ttl_s': 90})
+        if code != 200:
+            return code, lr
+        st, now = self.state(lane), self.app.clock()
+        idle = (200, {'ok': True, 'work': None})
+        floor = self.state(key).get('town_from')
+        if floor is None or (st.get('inflight') and now - st['inflight'].get('at', 0) < CLAIM_TTL_S):
+            return idle
+        if self.app.quiet_now(key, self.app.now()) or self.app.usage_out()[0]:
+            return idle
+        oldest = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now - town.EVENT_MAX_AGE_S))
+        evs = self.app.stores[key].read_inbox(max(st.get('cursor', 0), floor), 1000)
+        ev = next((e for e in evs if town.game_turn(e) and str(e.get('ts', '')) >= oldest), None)
+        if not ev:
+            return idle
+        wid = '%s-%d' % (lane, int(now * 1000))
+        st['inflight'] = {'at': now, 'id': wid, 'upto': ev['id']}
+        self.save(lane, st)
+        allowed = [n for n in self.app.toolbox.allowed_tool_names(key) if n.rsplit('__', 1)[-1] in town.GAME_TOOLS]
+        return 200, {'ok': True, 'work': {'id': wid, 'prompt': self.render(key, ev) + '\nbehaviour (follow it):\n' + self.behaviour_text(key, False),
+                                          'system': self.system_prompt(key) + '\n' + mcp_prompt.setup(key), 'sid': None, 'new_session': True, 'typing_msg': None,
+                                          'model': MODEL, 'mcp': self.app.toolbox.mcp_path(key), 'allowed_tools': allowed, 'events': [ev['id']]}}
+
+    def town_result(self, key, body):
+        body = body if isinstance(body, dict) else {}
+        lane = key + town.LANE
+        st = self.state(lane); fl = st.get('inflight')
+        if not fl or fl.get('id') != body.get('id'):
+            return 409, {'ok': False, 'why': 'no such open claim'}
+        st.pop('inflight')
+        st['fails'] = 0 if body.get('ok') else int(st.get('fails', 0)) + 1
+        if body.get('ok') or st['fails'] >= town.FAILS_MAX:      # a game turn is given up rather than retried for ever
+            st['cursor'], st['fails'] = fl['upto'], 0
+        self.save(lane, st)
+        return 200, {'ok': True, 'wait_s': 0 if body.get('ok') else RETRY_LONG_S}
 
     # ---- result ----
     def result(self, key, body):

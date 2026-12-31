@@ -34,6 +34,7 @@ import parcels
 import screen_face
 import screen_moves
 import screen_tour
+import town
 import avatar_art
 import cutout
 import character as charmod
@@ -56,7 +57,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.135.0"
+VERSION = "0.136.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
@@ -399,7 +400,7 @@ def load_options(path):
             USAGE_SENSORS[ak] = o[uk].strip()
     cp = o.get('cutout_personas')
     cutout_personas = [k for k in cp if valid_key(k)] if isinstance(cp, list) else ['clara']   # task 783: absent = Clara only, [] = off
-    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'clara_world': o.get('clara_world') is not False, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'clara_world': o.get('clara_world') is not False, **{n: [str(k) for k in o[n]] if isinstance(o.get(n), list) else list(town.DEFAULT) for n in ('town_residents', 'town_share')}, 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
@@ -473,6 +474,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
         self.work = persona_work.Work(self)
         self.voice = voicechat.VoiceChat(self)
         self.tour = screen_tour.Tour(self)
+        self.town = town.Ticks(self)   # task 941: town ticks, out of the way of everything else
         self.cfg, self.stores, self.discord = {}, {}, {}
         for p in opts['personas']:
             k = p['key']
@@ -1752,7 +1754,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
         vals = {k: v for k, v in vals.items() if k in self.cfg}
         return 200, {'ok': True, 'written': self.tuning.import_levels(vals, body.get('overwrite') is True)}
 
-    def behaviour(self, key):
+    def behaviour(self, key, in_chat=True):
         """The levels (with the chat overrides applied), the prompt block for the persona prompt, and a fresh gif decision (random draw each call)."""
         base = self.lv(key)
         lv, eleven = self.tuning.effective(key, base)
@@ -1771,7 +1773,11 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
         how = self.feelings_line(key)   # task 909: a cold, wet, the attic (Clara only)
         if how:
             out['prompt'] = out['prompt'] + '\n- ' + how
-        away = self.world_line(key)   # task 914: where she is in her game (Clara only, '' at home)
+        try:   # task 914: where she is in her game (Clara only, '' at home). Task 941: one line, chat turns only
+            away = town.line(self.world_line(key)) if in_chat else ''
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: world line' % key, e)
+            away = ''
         if away:
             out['prompt'] = out['prompt'] + '\n- ' + away
         out['prompt'] = out['prompt'] + '\n- ' + levels.DOCUMENT_TEXT   # every persona incl. Hearth (task #498)
@@ -2842,18 +2848,6 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
         except Exception as e:
             ihlog.report(self.log, 'persona %s: usage auto-reply' % key, e)
         try:
-            self.tick_avatar(key)
-        except Exception as e:
-            ihlog.report(self.log, 'persona %s: seasonal avatar' % key, e)
-        try:
-            self.tick_outfit(key)
-        except Exception as e:
-            ihlog.report(self.log, 'persona %s: outfit' % key, e)
-        try:
-            self.tick_routine(key)
-        except Exception as e:
-            ihlog.report(self.log, 'persona %s: routine' % key, e)
-        try:
             self.tick_dates(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: dates' % key, e)
@@ -2869,18 +2863,6 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
             self.tick_jobs(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: stuck jobs' % key, e)
-        try:
-            self.tick_garden(key)
-        except Exception as e:
-            ihlog.report(self.log, 'persona %s: garden' % key, e)
-        try:
-            self.tick_parcels(key)
-        except Exception as e:
-            ihlog.report(self.log, 'persona %s: parcels' % key, e)
-        try:
-            self.tick_decor(key)
-        except Exception as e:
-            ihlog.report(self.log, 'persona %s: decorations' % key, e)
         try:
             self.tick_self(key)
         except Exception as e:
@@ -2901,6 +2883,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
             self.publish_reply_progress(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: progress publish' % key, e)
+        self.town.kick(key)   # last: nothing above ever waits for the town
         return n, f
 
     def publish_reply_progress(self, key, force=False):
@@ -4504,6 +4487,19 @@ def make_handler(app):
                     ib = {}
                 app.tuning.import_files((ib or {}).get('overrides'), (ib or {}).get('calibration'))
                 return self._send(200, {'ok': True})
+            # task 941: <chat>_town is the town lane of that chat: its own executor, so a game turn never holds up a reply
+            if len(parts) >= 3 and parts[0] == 'persona' and parts[1].endswith(town.LANE) and parts[1][:-len(town.LANE)] in app.stores:
+                base = parts[1][:-len(town.LANE)]
+                if method == 'GET' and parts[2:] == ['mcp_config']:
+                    return self._send(200, {'ok': True, 'path': '/mcp/%s' % base, 'token': mcp_toolbox.persona_token(app.opts['api_token'], base)})
+                if method == 'POST' and len(parts) == 4 and parts[2] == 'work' and parts[3] in ('claim', 'result'):
+                    try:
+                        n = int(self.headers.get('Content-Length') or 0)
+                        tb = json.loads(self.rfile.read(n) or b'{}') if n <= 20000 else {}
+                    except ValueError:
+                        tb = {}
+                    return self._send(*{'claim': app.work.town_claim, 'result': app.work.town_result}[parts[3]](base, tb))
+                return self._send(404, {'ok': False})
             if len(parts) < 3 or parts[0] != 'persona' or parts[1] not in app.stores:
                 return self._send(404, {'ok': False})
             key, act = parts[1], parts[2]
