@@ -34,6 +34,7 @@ class Town(Base):
         a.ha = HA()
         a.usage_out = lambda: (False, None)
         a.discord['clara'].messages_after = lambda *x, **k: []
+        a.discord['clara'].send = lambda *x, **k: 'sent-1'
         a.poll_due = lambda key: False
         return a
 
@@ -63,7 +64,13 @@ class Town(Base):
         return self.app.stores['clara'].append_event(dict({'type': type}, **kw))
 
     def due(self):
-        self.app.remind_add('clara', {'when': self.app.now().strftime('%Y-%m-%d %H:%M'), 'text': 'bins out'})
+        """A reminder that is due on the next tick."""
+        self.t[0] += 60
+        when = self.app.now().strftime('%Y-%m-%d %H:%M')
+        self.t[0] -= 60
+        code, got = self.app.remind_add('clara', {'when': when, 'text': 'bins out'})
+        self.assertEqual(code, 200, got)
+        self.t[0] += 60
 
     def reminders(self):
         return [e for e in self.events() if e.get('type') == 'reminder_due' and e.get('source') not in town.GAME_SOURCES]
@@ -84,6 +91,7 @@ class FailOpen(Town):
         seen = []
         for broken, extra in ((False, {}), (False, OFF), (True, {})):
             self.tmp.cleanup(); os.makedirs(self.av)
+            self.at(2027, 1, 13, 12)
             self.app = self.fresh(broken, **extra)
             self.claim()
             self.due()
