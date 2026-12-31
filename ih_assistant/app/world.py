@@ -1172,7 +1172,7 @@ class World:
 
     def tick_routine(self, key):
         """Move her screen's room along with the step; at the tea step have her make it, at the bath or shower step run the shower
-        (task 939). No model call, nothing wakes a dark screen, and the only sound is the shower's, when nobody may be asleep."""
+        (task 939). No model call, nothing wakes a dark screen, and the only sound is the shower's, when her screen is awake."""
         ha = getattr(self, 'ha', None)
         if not town.has_screen(town.resident_of(key)) or key != KEY or ha is None or not self.is_live(key) or not self.world_on():
             return
@@ -1194,12 +1194,11 @@ class World:
             self.screen_shower()
 
     def shower_sound_ok(self):
-        """May the shower be heard? Only on positive evidence: the owner's `shower_sound_entities` (none by default) all read
-        'on' (nobody may be asleep), the screen is not muted and it is outside the screen's night hours. Anything unknown,
-        unreadable or missing means silent."""
-        ha, needed = self.ha, self.opts.get('shower_sound_entities') or []
+        """May the shower be heard? Only while her screen is awake (lit; asleep = nobody there to hear it, owner 31 Dec), not
+        muted and outside its night hours. Anything unknown, unreadable or missing means silent."""
+        ha = self.ha
         try:
-            if not needed or any(ha.state(e) != 'on' for e in needed) or ha.state('binary_sensor.clara_screen_muted') != 'off':
+            if ha.state('light.clara_screen_screen_brightness') != 'on' or ha.state('binary_sensor.clara_screen_muted') != 'off':
                 return False
             first, last = (int(float(ha.state('number.clara_screen_night_%s' % n))) for n in ('starts', 'ends'))
         except Exception:

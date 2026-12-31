@@ -1,7 +1,7 @@
 """Clara's camera (her world game). She buys it with buttons (by mail order or at the electronics shop), takes a photo of where she is, keeps a small album and, if she
 likes, sends one to her own person. A photo is composed here from the pictures already made for her screen and her own drawing:
 no AI, no network but the send, nothing on the screen, no timers. Never to anyone but her person, a few a day at most."""
-import base64, copy, os, re, time
+import base64, copy, os, random, re, time
 
 import character as charmod
 import outfit
@@ -12,6 +12,7 @@ import world
 
 KEY = 'clara'
 ITEM = 'camera'
+PHOTOBOMB = 1 / 20          # the chance the tortoise gets into a photo taken at home that is not of him
 W, H = place_picture.W, place_picture.H
 ALBUM_KEEP, SENT_A_DAY, CAPTION_MAX = 20, 3, 200
 SKY = (('#bfe0f5', '#8fc3ea'), ('#f4b183', '#d98a8a'), ('#2b3566', '#171f45'))     # day, dusk, night, for the window at home
@@ -33,6 +34,13 @@ def home(time_):
             '<rect x="36" y="48" width="132" height="116" fill="%s"/><rect x="36" y="112" width="132" height="52" fill="%s"/>'
             '<path d="M36 48H168V164H36Z M102 48V164 M36 106H168" fill="none" stroke="#fffaf0" stroke-width="9"/>'
             '<rect x="300" y="196" width="112" height="90" fill="#8d5f3f"/><ellipse cx="356" cy="186" rx="30" ry="16" fill="#6f9b5a"/>' % (top, low))
+
+
+def gerald(close=False):
+    """The tortoise. close: the photo is of him, big and in the middle. Else bottom left, twice his size on the screen."""
+    x, y, w, h = (88, 180, 272, 184) if close else (6, 264, 136, 92)
+    href = data(place_picture._read(os.path.join(place_picture.FOLDER, 'gerald.png')))
+    return '<image x="%d" y="%d" width="%d" height="%d" href="%s"/>' % (x, y, w, h, href)
 
 
 def her(doc, combo, x, y, size, view=None, clip=''):
@@ -69,8 +77,8 @@ def sleeved(png, colour):
     return place_picture._png(picture, step)
 
 
-def svg(name, sky, doc, combo, selfie, wear=None, sleeve=''):
-    """The photo as one SVG. name: world_place() ('' = at home). sky: (time, kind). doc None: no drawing of her is loaded."""
+def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise=''):
+    """The photo as one SVG. tortoise (at home only): 'of' = a photo of him, 'in' = he is in it too. name: world_place() ('' = at home). sky: (time, kind). doc None: no drawing of her is loaded."""
     body, defs = '', ''
     scene = name in place_picture.SCENES
     if scene:
@@ -96,9 +104,11 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve=''):
             body = _image(back) if back else home(sky[0])
         else:
             body = home(sky[0])
-        if doc and (selfie or not name):
+        if doc and (selfie or not (name or tortoise == 'of')):
             size = 290 if selfie else 250
             body += her(doc, combo, (W - size) / 2 + (0 if selfie else 20), H - size, size)
+    if not name and tortoise:                          # he lives at home
+        body += gerald(tortoise == 'of' and not selfie)
     return ('<svg xmlns="%s" viewBox="0 0 %d %d" width="%d" height="%d">%s%s</svg>'
             % (charmod.NS, W, H, W, H, '<defs>%s</defs>' % defs if defs else '', body))
 
@@ -132,12 +142,15 @@ class Camera:
             return w, now
         return self._world(check, save=False)
 
-    def world_take_photo(self, selfie=False, caption=''):
+    def world_take_photo(self, selfie=False, caption='', of_gerald=False):
         w, now = self._camera_owned()
         name = self.world_place()
         step = routine.step(w.get('routine'), now)[0] if w.get('place') == 'home' and not w.get('trip') else 'up'
         if step == 'wash':
             raise world.WorldError('not while you are in the bath or shower')
+        if of_gerald and name:
+            raise world.WorldError('Gerald is at home: photograph him when you are there')
+        tortoise = 'of' if of_gerald else 'in' if not name and random.random() < PHOTOBOMB else ''
         sky = sky_picture.now(getattr(self, 'ha', None))
         try:
             doc = self.character.load(KEY)
@@ -153,7 +166,7 @@ class Camera:
             doc, combo = dressed(doc, self.screen_dress(doc, combo), self.screen_uniform())
             if name in place_picture.SCENES:
                 wear = self.screen_wear(place_picture.answer(name, True).split('|')[0] + '.png')
-        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve), self.character.renderer)
+        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise), self.character.renderer)
         where = self._world_where(w, now).split(',')[0] if not w.get('spot') else 'at the %s' % w['spot']
         caption = ' '.join(str(caption or '').split())[:CAPTION_MAX]
         pid = time.strftime('%Y%m%d%H%M%S', time.gmtime(now))
@@ -173,6 +186,8 @@ class Camera:
                 os.remove(os.path.join(folder(), old['id'] + '.png'))
             except OSError:
                 pass
+        if tortoise == 'in':
+            where += ', and Gerald has wandered into it'
         return ('You took a photo (%s), id %s. It is in your album. Only if you would like your person to see it: clara_world send_photo '
                 '(photo = %s).' % (where, pid, pid))
 
