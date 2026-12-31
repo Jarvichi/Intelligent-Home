@@ -380,7 +380,12 @@ class Wardrobe:
         user = self.stores[key].profile().get('person_name') or 'the person you chat with'
         text = SHOP_TEXT.replace('{user}', user).replace('{torso}', ', '.join(sorted(doc['slots']['torso'])) or 'none')
         text = text.replace('{accessories}', ', '.join(sorted(doc['slots']['accessory'])) or 'none')
-        return text + self.shop_money()
+        return text + self.shop_money() + self.shop_where(key)
+
+    def shop_where(self, key):
+        """Task 937: keeping happens in the clothes shop. The trip itself never fails for being somewhere else."""
+        why = self.clothes_blocked('accessory')
+        return ' In your world game %s. If you cannot go now, keep nothing: that is fine, finish as usual.' % why if why else ''
 
     def shop_money(self):
         """Task 916: what new things cost in her world game ('' when clothes are free)."""

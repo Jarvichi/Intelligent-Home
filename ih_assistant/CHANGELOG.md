@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.131.0] - 2026-12-31
+- Clara has a **morning and a bedtime**, and cannot skip steps: out of bed, bath or shower (20 min), dressed (10), tea (15); in the evening tea, bath or shower, pyjamas, bed. She still chooses when. Until she is up she cannot set off, hike or draw for pay. Her screen's room follows, and it shows her pyjamas until she is dressed. No screen firmware change.
+- On a shift day she **goes to work by herself** after her morning, and from the start time is in the shop in her uniform; waiting in town counts. A sick call stops it.
+- **New clothes and accessories are kept only in the clothes shop** while it is open; the weekly shopping trip says so.
+- Reminders, alarms, timers and answers are not affected, and with the game off or unreadable nothing is held back.
+
 ## [0.129.1] - 2026-12-31
 - Clara's screen: in town but not in any one place (just off the bus, say) she is shown in the **town centre** with the shop fronts behind her, not her kitchen. Follows the real sun and weather. No screen firmware change.
 
