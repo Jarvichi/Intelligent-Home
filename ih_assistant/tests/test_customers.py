@@ -1,10 +1,12 @@
 """Task 925: the invented customers of the town. Who is in comes from the clock alone, fits the opening times, shows in her screen's
 picture (drawn into it by the add-on) and in what she is told."""
+from unittest import mock
 import datetime, json, os, re, sys, unittest, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
 import customers as C
+import outfit
 import place_picture
 import sky_picture
 import world as W
@@ -81,6 +83,57 @@ class SmallBody(unittest.TestCase):
             self.assertNotEqual(place_picture.png(name + '-v2-front.png'), place_picture.png(name + '-front.png'), name)
         for name in ('cafe-v2', 'town-v2', 'bike-v2-c010000', 'bike-v3'):
             self.assertIsNone(place_picture.png(name + '.png'), name)
+
+
+class Clothes(unittest.TestCase):
+    def test_what_she_has_on_is_what_the_pictures_show(self):
+        w = lambda torso, on=None, acc=(), owned=(), walking=False: outfit.scene_wear(torso, on or torso, list(acc), owned, walking)
+        self.assertEqual(w('hoodie', owned=['walking boots'], walking=True)[:3], ('sleeved', 'trousers', 'boots'))
+        self.assertEqual(w('hoodie', owned=['walking boots', 'trainers'])[2], 'trainers')   # off the paths
+        self.assertEqual(w('hoodie', owned=['wellies'], walking=True)[2], 'wellies')
+        # no practical overrides: her party dress, heels and sequins go on the hike, and the dress stays under a coat
+        self.assertEqual(w('party dress', owned=['walking boots'], walking=True), ('bare', 'skirt', 'heels', 'party dress', 'party dress', 'sequins'))
+        self.assertEqual(w('party dress', on='raincoat'), ('sleeved', 'skirt', 'heels', None, 'party dress', 'sequins'))
+        self.assertEqual(w('summer dress')[:3], ('bare', 'skirt', 'trainers'))
+        self.assertEqual(w('denim skirt')[:2], ('sleeved', 'skirt'))
+        self.assertEqual(w('beach shorts')[1], 'shorts')
+        self.assertEqual(w('pyjamas')[1:3], ('trousers', 'slippers'))
+        self.assertEqual(w('dungarees')[:2], ('bib', 'trousers'))
+        self.assertEqual(w('summer vest')[:2], ('bare', 'trousers'))
+        self.assertEqual(w('hoodie', acc=['red heels'])[2], 'heels')
+
+    def test_the_add_on_reads_it_from_her_wardrobe(self):
+        class Wardrobe:
+            renderer = None
+
+            def __init__(self, torso):
+                self.doc = {'slots': {'torso': {torso: {'layers': {}}}}, 'current': {'torso': torso}}
+
+            def load(self, key):
+                return self.doc
+        with mock.patch.object(outfit.charmod, 'current', lambda doc: dict(doc['current'])):
+            party = outfit.Screen(Wardrobe('party dress')).wear([], True)
+            self.assertEqual(party[:3] + party[5:], ('bare', 'skirt', 'heels', 'sequins'))
+            self.assertIsNone(outfit.Screen(Wardrobe('hoodie')).wear(['walking boots'], True))       # the shipped pictures
+            self.assertIsNone(outfit.Screen(Wardrobe('party dress'), uniform=lambda: {'main': 'x'}).wear([], False))
+
+    def test_every_scene_can_be_put_together_in_every_kind_of_clothes(self):
+        for name in place_picture.SMALL:
+            for part in ['upper-sleeved', 'upper-bare', 'upper-bib', 'legs-trousers', 'legs-skirt', 'legs-shorts'] + [
+                    'shoes-' + s for _, s in outfit.FOOTWEAR]:
+                self.assertTrue(os.path.exists(os.path.join(place_picture.WEAR, '%s-%s.png' % (name, part))), (name, part))
+        party = ('bare', 'skirt', 'heels', (91, 42, 110), (91, 42, 110), 'sequins')
+        for name in ('bike', 'car', 'old-oak'):
+            for suffix in ('', '-w23'):
+                for front, channels in (('', 3), ('-front', 4)):
+                    data = place_picture.png('%s-v2%s%s.png' % (name, suffix, front), party)
+                    self.assertEqual(len(place_picture.rows(data, 448, 368, channels)), 368, (name, suffix, front))
+        worn = place_picture.rows(place_picture.png('old-oak-v2-front.png', party), 448, 368, 4)
+        plain = place_picture.rows(place_picture.png('old-oak-v2-front.png'), 448, 368, 4)
+        self.assertNotEqual(worn, plain)
+        key = sum(1 for row in worn for i in range(0, len(row), 4) if row[i + 3] == 255 and row[i] < 20 and row[i + 1] > 200 and row[i + 2] > 200)
+        self.assertEqual(key, 0)   # nothing left in the "paint me" colour
+        self.assertEqual(place_picture.png('old-oak-front.png', party), place_picture.png('old-oak-front.png'))   # old firmware: as before
 
 
 class Who(unittest.TestCase):
