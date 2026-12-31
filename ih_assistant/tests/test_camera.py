@@ -1,0 +1,77 @@
+"""Clara's camera: bought with buttons, photos from the existing art, sent only to her person and only a few a day."""
+import os, sys, unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+sys.path.insert(0, os.path.dirname(__file__))
+import camera as C
+import place_picture
+from test_outfit import Base, PNG
+
+
+class Photos(Base):
+    def setUp(self):
+        super().setUp()
+        os.environ['IHP_PHOTOS'] = os.path.join(self.tmp.name, 'photos'); self.addCleanup(os.environ.pop, 'IHP_PHOTOS', None)
+        self.sent = []
+        self.app.discord['clara'].send_file = lambda *a: self.sent.append(a) or True
+        self.app.discord['clara'].open_dm = lambda user: 'dm-' + str(user)
+        self.world()
+
+    def world(self, **args):
+        return self.call('clara_world', args)
+
+    def put(self, **keys):
+        self.app.stores['clara'].update_state(lambda s: s['world'].update(keys))
+
+    def test_no_camera_no_photo_then_bought_taken_and_sent(self):
+        self.assertIn('no camera', self.world(action='take_photo')[0])
+        self.put(coins=30)
+        self.assertIn('mail order', self.world(action='buy', item='camera')[0])
+        self.assertIn('Nothing more paid', self.world(action='buy', item='camera')[0])
+        self.assertEqual(self.state()['world']['coins'], 10)
+        self.assertIn('no camera', self.world(action='take_photo')[0])
+        self.at(2027, 1, 16, 12, 0)
+        self.world()                                                       # it has arrived
+        self.put(place='town', spot='post office')
+        text, err = self.world(action='take_photo', selfie=True, caption='Me at the post office')
+        self.assertFalse(err, text)
+        self.assertIn('at the post office', text)
+        self.assertIn('<image', self.drawn[-1]['svg_string'])
+        self.assertEqual((self.drawn[-1]['width'], self.drawn[-1]['height']), (448, 368))
+        self.assertEqual(self.sent, [])                                    # taking never sends
+        text, err = self.world(action='send_photo')
+        self.assertFalse(err, text)
+        self.assertEqual((self.sent[0][0], self.sent[0][4]), ('dm-1', 'Me at the post office'))
+        self.assertTrue(self.world(action='send_photo')[1])                # not the same one twice
+        for minute in (1, 2, 3):
+            self.at(2027, 1, 16, 12, minute)
+            self.world(action='take_photo')
+            self.world(action='send_photo')
+        self.assertEqual(len(self.sent), C.SENT_A_DAY)
+        self.assertIn('Me at the post office', self.world(action='album')[0])
+
+    def test_quiet_hours_home_scenes_and_the_album_limit(self):
+        self.put(things={'camera': {}})
+        for minute in range(C.ALBUM_KEEP + 3):
+            self.at(2027, 1, 16, 12, minute)
+            self.assertFalse(self.world(action='take_photo')[1])
+        self.assertEqual(len(self.state()['album']), C.ALBUM_KEEP)
+        self.assertEqual(len(os.listdir(C.folder())), C.ALBUM_KEEP)
+        self.at(2027, 1, 16, 23, 30)
+        self.assertIn('quiet hours', self.world(action='send_photo')[0])
+        for name in ('bike', 'hilltop', 'cafe', ''):
+            svg = C.svg(name, (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False)
+            self.assertIn('</svg>', svg)
+        bomb, close = 'x="6" y="264"', 'x="88" y="180"'
+        self.assertNotIn('<image', C.svg('', (1, 3), None, None, False))
+        self.assertIn(bomb, C.svg('', (1, 3), None, None, False, tortoise='in'))
+        self.assertIn(close, C.svg('', (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False, tortoise='of'))
+        self.assertIn(bomb, C.svg('', (1, 3), None, None, True, tortoise='of'))
+        self.assertNotIn(bomb, C.svg('cafe', ('day', 'clear'), None, None, False, tortoise='in'))
+        self.assertFalse(self.world(action='take_photo', gerald=True)[1])
+        self.assertIn(close, self.drawn[-1]['svg_string'])
+        self.assertEqual(place_picture.rows(C.sleeved(place_picture.png('bus-v2-front.png'), '#112233'), 448, 368, 4)[0][3], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

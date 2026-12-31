@@ -26,6 +26,7 @@ import dates as datesmod
 import seasons
 import seasonal_avatars
 import feelings
+import camera
 import place_picture
 import sky_picture
 import scene_motion
@@ -57,7 +58,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.137.0"
+VERSION = "0.141.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
@@ -441,7 +442,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels):
+class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels, camera.Camera):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir

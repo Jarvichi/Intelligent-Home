@@ -1,7 +1,13 @@
 # Changelog
 
-## [0.137.0] - 2026-12-31
+## [0.141.0] - 2026-12-31
 - The shower song now plays whenever her **screen is awake** (lit or dimmed) when the shower starts; with the screen asleep it is silent. Muted and night hours stay silent. The option `shower_sound_entities` is gone.
+
+## [0.140.0] - 2026-12-31
+- **Clara can photograph Gerald.** At home, `take_photo` with `gerald` is a picture of the tortoise (with `selfie`, both of them). Other photos taken at home have a 1 in 20 chance of him wandering into them.
+
+## [0.139.0] - 2026-12-31
+- Clara can buy a **camera** (mail order, 20 buttons, arrives 2 days later), take photos of where she is (the town with who is in and the weather, herself in walk and holiday scenes, or a selfie), keep an album of 20, and **send one to her own person** if she likes: at most 3 a day, not in quiet hours, never to anyone else. Made from the existing pictures and her own drawing: no AI, no screen change.
 
 ## [0.136.0] - 2026-12-31
 - **The town can never hold up real work.** Town ticks (profile picture, outfit, screen room, garden, parcels, decorations) run after reminders and check-ins, in their own threads, with a 10 second limit; three failures switch one off for an hour. Reminder, check-in, task and hand-over turns get no town line; chat turns at most one.
