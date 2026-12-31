@@ -41,6 +41,7 @@ ITEMS_MAX = 80                           # parts in one slot
 ACCESSORIES_MAX = 8                      # worn at the same time
 WARDROBE_SLOTS = ('torso', 'accessory')
 WARDROBE_MAX = 80                        # outfits and accessories together: a new one is refused above this
+BAG_MAX = 8                                # outfits she may pack
 SEASON_TAGS = ('spring', 'summer', 'autumn', 'winter', 'christmas', 'halloween')
 PICTURES_KEEP = 6
 
@@ -302,8 +303,11 @@ class Character:
         return render(compose(doc, combo), background, self.renderer)
 
     def library(self, key):
+        self.sync(key)
         doc = self.load(key)
-        return {'parts': {s: sorted(doc['slots'][s]) for s in SLOTS}, 'wearing': current(doc), 'pending': (doc.get('pending') or {}).get('name')}
+        out = {'parts': {s: sorted(doc['slots'][s]) for s in SLOTS}, 'wearing': current(doc), 'pending': (doc.get('pending') or {}).get('name')}
+        out.update({n: doc[k] for k, n in (('bag', 'outfits_with_you'), ('later', 'put_on_when_home')) if doc.get(k)})
+        return out
 
     def look(self, key, changes, background=None):
         """-> (png, combination). Nothing is saved."""
@@ -313,14 +317,74 @@ class Character:
         combo = merged(doc, current(doc), changes)
         return self.picture(doc, combo, background), combo
 
-    def wear(self, key, changes):
+    # ---- where her outfits are: in the wardrobe at home, except those with her (bag: worn or taken off since she left, packed, bought)
+    def at_home(self):
+        home = getattr(self.app, 'world_home', None)
+        return home is None or home()
+
+    def _carry(self, doc, home):
+        """Bring the bag up to date with where she is (in place). Home again: the outfit she was waiting for goes on. -> changed."""
+        state = lambda: [doc.get(k) for k in ('current', 'bag', 'out', 'later')]
+        before = state()
+        if not home:
+            torso, bag = current(doc).get('torso'), doc.get('bag') or []
+            doc['out'] = True
+            if torso and torso not in bag:
+                doc['bag'] = bag + [torso]
+        else:
+            later = doc.pop('later', None)
+            if later in doc['slots']['torso']:
+                doc['current'] = dict(current(doc), torso=later)
+                doc['worn_day'] = self.app._day()
+            if doc.pop('out', None):
+                doc.pop('bag', None)
+        return state() != before
+
+    def sync(self, key):
+        home = self.at_home()                    # asked outside the lock: it reads her world
         with self.lock:
-            png, combo = self.look(key, changes)
             doc = self.load(key)
-            doc['current'] = combo
-            doc['worn_day'] = self.app._day()        # task 879: a choice made today is not replaced by the daily outfit
+            if self._carry(doc, home):
+                self.save(key, doc)
+
+    def wear(self, key, changes):
+        """-> (png, combination, the outfit left at home for later or None)."""
+        home, waiting = self.at_home(), None
+        with self.lock:
+            doc = self.load(key)
+            if self._carry(doc, home):
+                self.save(key, doc)
+            png, combo = self.look(key, changes)
+            if changes.get('torso'):
+                if not home and combo['torso'] not in doc.get('bag', []):
+                    waiting = doc['later'] = combo['torso']
+                    changes = {k: v for k, v in changes.items() if k != 'torso'}
+                    png, combo = self.look(key, changes)
+                else:
+                    doc.pop('later', None)
+            if changes or not waiting:
+                doc['current'] = combo
+                doc['worn_day'] = self.app._day()    # task 879: a choice made today is not replaced by the daily outfit
             self.save(key, doc)
-        return png, combo
+        return png, combo, waiting
+
+    def pack(self, key, name):
+        """Put an outfit from the wardrobe in her bag, to take with her. -> a sentence."""
+        home = self.at_home()
+        with self.lock:
+            doc, n = self.load(key), valid_name(name)
+            self._carry(doc, home)
+            if n not in doc['slots']['torso']:
+                raise CharacterError('no torso called "%s"' % n)
+            bag = doc.get('bag') or []
+            if n not in bag:
+                if not home:
+                    raise CharacterError('the "%s" is at home in your wardrobe: you can only pack while you are at home' % n)
+                if len(bag) >= BAG_MAX:
+                    raise CharacterError('your bag is full (%d outfits)' % BAG_MAX)
+                doc['bag'] = bag + [n]
+            self.save(key, doc)
+        return 'the "%s" is with you. Outfits with you: %s' % (n, ', '.join(doc['bag']))
 
     def propose(self, key, slot, name, part):
         """Draw a new part on the current combination and hold it as the one pending part. -> (png, pending id)."""
@@ -345,6 +409,7 @@ class Character:
 
     def decide(self, key, pid, keep):
         """Keep or drop the pending part. -> a sentence."""
+        home = self.at_home()
         with self.lock:
             doc = self.load(key)
             p = doc.get('pending')
@@ -353,6 +418,9 @@ class Character:
             doc['pending'] = None
             if keep:
                 doc['slots'][p['slot']][p['name']] = dict(p['item'], made=int(self.app.clock()))      # made = she drew it: she may remove it
+                self._carry(doc, home)
+                if p['slot'] == 'torso' and not home:        # bought where she is, so it is with her
+                    doc['bag'] = (doc.get('bag') or []) + [p['name']]
             self.save(key, doc)
         return ('kept the %s "%s" (not worn yet: use character_wear)' if keep else 'dropped the %s "%s"') % (p['slot'], p['name'])
 
