@@ -27,7 +27,7 @@ The saved document is state()['world']. Before its format is ever changed, the o
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'shift' (a job under way), 'hike', 'hikes',
-'car', 'lesson', 'came_by', 'passport', 'ticket', 'holiday',
+'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime, threading
@@ -84,10 +84,10 @@ MENU = {'clothes shop': SHOES,
         'garden shop': {'packet of seeds': 3, 'potted plant': 8},
         'decoration store': {'scented candle': 6, 'cushion': 10},
         'pet store': {'tortoise treat': 4},
-        'post office': {'stamps': 2, 'postcard': 3, 'camera': 20},
+        'post office': {'stamps': 2, 'postcard': 3},
         'pharmacy': {'cold remedy': 8, 'honey lozenges': 3}}
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
-KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera'}
+KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = [i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
 
@@ -108,6 +108,7 @@ ENCLOSURE = "Gerald's new enclosure"                              # built for hi
 
 # The station, the airport and holidays (tasks 919, 923). In her country she goes by train; abroad she flies and needs a passport.
 PASSPORT_PRICE, PASSPORT_DAYS = 90, 42
+CAMERA_PRICE, CAMERA_DAYS = 20, 2       # mail order
 HOLIDAYS = {'Lantern Bay': 30, 'Snowcap Peak': 300, 'Sunny Sprocket Land': 900}   # place -> return fare
 ABROAD = ('Snowcap Peak', 'Sunny Sprocket Land')                   # the rest are a train ride away
 HOTEL_PRICE, NIGHTS_MAX = 100, 7                                   # per night; a week at most
@@ -226,6 +227,9 @@ def settle(w, now, tz=None):
         w['holiday'], w['place'], w['came_by'] = None, 'home', None
         if not away.get('day'):
             w['holidays'] = w.get('holidays', []) + [away['to']]
+    order = w.get('order')
+    if order and now >= order['arrives']:
+        w['order'], w['things'][order['item']] = None, {'at': order['arrives']}
     lesson = w.get('lesson')
     if lesson and now >= lesson['ends']:
         w['lesson'] = None
@@ -739,8 +743,23 @@ def doctor(w, now, cold, day, days, tz=None):
     return until
 
 
+def order_camera(w, now):
+    """By mail order, from wherever she is: paid now, in the post CAMERA_DAYS later. -> 'owned', 'waiting' or 'ordered'."""
+    if 'camera' in w['things']:
+        return 'owned'
+    if w.get('order'):
+        return 'waiting'
+    if not spend(w, now, CAMERA_PRICE, 'camera by mail order'):
+        raise WorldError('camera costs %d buttons and you have %d' % (CAMERA_PRICE, w['coins']))
+    w['order'] = {'item': 'camera', 'arrives': now + CAMERA_DAYS * 86400}
+    return 'ordered'
+
+
 def buy(w, now, item, tz=None):
-    """Food, drink, a service or a thing: at the shop that has it, or where her day trip has taken her. -> 'owned' or 'bought'."""
+    """Food, drink, a service or a thing: at the shop that has it, or where her day trip has taken her. -> 'owned' or 'bought'.
+    The camera is mail order (order_camera)."""
+    if item == 'camera':
+        return order_camera(w, now)
     away = w.get('holiday')
     if away and away.get('day') and item in AWAY_MENU.get(away['to'], {}):
         if not away['lands'] <= now < away['back'] - RIDE_MINUTES * 60:
@@ -1066,6 +1085,8 @@ class World:
                     'post': self._world_post(w, now), 'job': self._world_job(w, now), 'open': {p: hours_words(p) for p in HOURS},
                     'shut_today': {p: why for p, why in ((p, workrules.closed(p, local(now, self.tz).date())) for p in HOURS) if why},
                     'for_sale': {p: m for p, m in MENU.items() if p != 'clothes shop'}, 'for_sale_on_day_trips': AWAY_MENU,
+                    'mail_order': {'camera': CAMERA_PRICE, 'days': CAMERA_DAYS},
+                    'on_order_arrives': self._world_date(w['order']['arrives'], now) if w.get('order') else None,
                     TOWN_NAME: TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
                     'hike': {'miles': HIKE_MILES, 'minutes': HIKE_MINUTES, 'stops': [s for s, _, _ in HIKE], 'needs': 'shoes', 'finished': w.get('hikes', 0)},
                     'shoes': SHOES, 'new_clothes': {'outfit': CLOTHES_PRICES['torso'], 'accessory': CLOTHES_PRICES['accessory']},
@@ -1255,8 +1276,12 @@ class World:
         if item == REMEDY:
             return self._world_remedy()
         def go(w, now):
-            if buy(w, now, item, self.tz) == 'owned':
+            got = buy(w, now, item, self.tz)
+            if got == 'owned':
                 return 'You already have %s: nothing paid.' % item
+            if got in ('ordered', 'waiting'):
+                return 'Your camera is coming by mail order: it arrives on %s. %s %d buttons left.' % (
+                    self._world_date(w['order']['arrives'], now), 'You have paid.' if got == 'ordered' else 'Nothing more paid.', w['coins'])
             return 'You bought %s and have %d buttons left.' % (item, w['coins'])
         return self._world(go)
 

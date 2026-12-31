@@ -1,4 +1,4 @@
-"""Clara's camera (her world game). She buys it in town with buttons, takes a photo of where she is, keeps a small album and, if she
+"""Clara's camera (her world game). She orders it by mail with buttons, takes a photo of where she is, keeps a small album and, if she
 likes, sends one to her own person. A photo is composed here from the pictures already made for her screen and her own drawing:
 no AI, no network but the send, nothing on the screen, no timers. Never to anyone but her person, a few a day at most."""
 import base64, copy, os, re, time
@@ -128,7 +128,7 @@ class Camera:
     def _camera_owned(self):
         def check(w, now):
             if ITEM not in w.get('things', {}):
-                raise world.WorldError('you have no camera: the post office in Bramble Bottom sells one (clara_world buy item=camera)')
+                raise world.WorldError('you have no camera: order one by mail (clara_world buy item=camera), it takes 2 days')
             return w, now
         return self._world(check, save=False)
 

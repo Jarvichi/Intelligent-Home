@@ -25,8 +25,14 @@ class Photos(Base):
 
     def test_no_camera_no_photo_then_bought_taken_and_sent(self):
         self.assertIn('no camera', self.world(action='take_photo')[0])
-        self.put(place='town', coins=30)
-        self.assertFalse(self.world(action='buy', item='camera')[1])
+        self.put(coins=30)
+        self.assertIn('mail order', self.world(action='buy', item='camera')[0])
+        self.assertIn('Nothing more paid', self.world(action='buy', item='camera')[0])
+        self.assertEqual(self.state()['world']['coins'], 10)
+        self.assertIn('no camera', self.world(action='take_photo')[0])
+        self.at(2027, 1, 16, 12, 0)
+        self.world()                                                       # it has arrived
+        self.put(place='town', spot='post office')
         text, err = self.world(action='take_photo', selfie=True, caption='Me at the post office')
         self.assertFalse(err, text)
         self.assertIn('at the post office', text)
@@ -38,7 +44,7 @@ class Photos(Base):
         self.assertEqual((self.sent[0][0], self.sent[0][4]), ('dm-1', 'Me at the post office'))
         self.assertTrue(self.world(action='send_photo')[1])                # not the same one twice
         for minute in (1, 2, 3):
-            self.at(2027, 1, 13, 12, minute)
+            self.at(2027, 1, 16, 12, minute)
             self.world(action='take_photo')
             self.world(action='send_photo')
         self.assertEqual(len(self.sent), C.SENT_A_DAY)
@@ -47,11 +53,11 @@ class Photos(Base):
     def test_quiet_hours_home_scenes_and_the_album_limit(self):
         self.put(things={'camera': {}})
         for minute in range(C.ALBUM_KEEP + 3):
-            self.at(2027, 1, 13, 12, minute)
+            self.at(2027, 1, 16, 12, minute)
             self.assertFalse(self.world(action='take_photo')[1])
         self.assertEqual(len(self.state()['album']), C.ALBUM_KEEP)
         self.assertEqual(len(os.listdir(C.folder())), C.ALBUM_KEEP)
-        self.at(2027, 1, 13, 23, 30)
+        self.at(2027, 1, 16, 23, 30)
         self.assertIn('quiet hours', self.world(action='send_photo')[0])
         for name in ('bike', 'hilltop', 'cafe', ''):
             svg = C.svg(name, (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False)
