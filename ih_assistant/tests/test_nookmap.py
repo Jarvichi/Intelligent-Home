@@ -259,6 +259,36 @@ class Editing(Base):
         self.assertIsNone(P.loop_text(name + '-loop.txt'))
         self.assertIsNone(P.loop_text('../x-loop.txt'))
 
+    def test_a_picture_with_a_sky_mask(self):
+        self.app.world_map_change(PIE)
+        frames = {'ms': 700, 'boxes': [[10, 0, 40, 8]], 'png': b64(png(size=(40, 8), pixel=(200, 0, 0, 255)))}
+        sky = b64(png(pixel=(255, 0, 0, 255)))
+        moving = b64(png(size=(40, 8), pixel=(0, 255, 0, 255)))     # in the later frame something of its own covers the sky
+        for bad in ({'mask': '!!'}, {'mask': b64(png(size=(40, 8)))}, {'mask': sky, 'frames': frames},
+                    {'frames': dict(frames, mask=moving)}, {'mask': sky, 'frames': dict(frames, mask=b64(png(size=(40, 16))))}):
+            self.assertEqual(self.change(**dict({'op': 'set_picture', 'name': 'Pie Stall', 'png': b64(png())}, **bad))[0], 400, bad)
+        self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png()), mask=sky, frames=dict(frames, mask=moving)), 200)
+        name = self.node('Pie Stall')['picture']
+        self.assertEqual(P.under_sky(name, 0, 1), name)                                     # a fair day: as drawn
+        night = P.under_sky(name, 2, 3)
+        self.assertEqual(night, name + '-w23')
+        dark = bytes(P.rows(P._read(os.path.join(P.FOLDER, 'sky', '23.png')), 448, 368, 3)[0][30:150])
+        self.assertEqual(bytes(P.rows(P.png(night + '.png'), 448, 368, 3)[0][30:150]), dark)
+        self.assertEqual(P.loop_text(night + '-loop.txt'), P.loop_text(name + '-loop.txt'))
+        atlas = P.rows(P.png(night + '-loop.png'), 40, 16, 3)
+        self.assertEqual(bytes(atlas[0]), dark)                                             # still frame: the night sky
+        self.assertEqual(bytes(atlas[8]), bytes((200, 0, 0)) * 40)                          # later frame: its own colour
+        self.assertEqual(self.change(op='remove_picture', name='Pie Stall'), 200)
+        self.assertEqual(os.listdir(P.OWN_FOLDER), [])
+        self.assertIsNone(P.png(night + '.png'))
+
+    def test_a_picture_without_a_mask_stays_as_drawn(self):
+        self.app.world_map_change(PIE)
+        self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png())), 200)
+        name = self.node('Pie Stall')['picture']
+        self.assertEqual(P.under_sky(name, 2, 3), name)
+        self.assertIsNone(P.png(name + '-w23.png'))
+
     def test_the_page_serves_only_pictures(self):
         self.assertTrue(U.picture('/api/picture/library.png').startswith(b'\x89PNG'))
         for path in ('/api/picture/../main.png', '/api/picture/v2/bike.png', '/api/picture/own-zz.png', '/api/picture/nothing.png', '/api/picture/library'):

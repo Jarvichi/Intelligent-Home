@@ -86,7 +86,26 @@ class Rules(unittest.TestCase):
         self.assertEqual((w['coins'], w['holiday']['purse']), (50, 150))
 
 
+STILL = ('fossil-museum-inside', 'lantern-workshop-inside', 'trinket-shop-inside')
+WINDOWLESS = STILL + ('kittiwake-hotel-inside',)
+
+
 class Pictures(unittest.TestCase):
+    def test_every_picture_with_a_sky_follows_it(self):
+        for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s and s != 'train-station']:
+            name = place_picture.moving(slug)
+            night = place_picture.under_sky(name, 2, 3)
+            if slug in WINDOWLESS:
+                self.assertEqual(night, name, slug)
+                continue
+            self.assertEqual(night, name + '-w23', slug)
+            self.assertNotEqual(place_picture.png(night + '.png'), place_picture.png(name + '.png'), slug)
+            text = place_picture.loop_text(night + '-loop.txt')
+            self.assertEqual(text, place_picture.loop_text(name + '-loop.txt'))
+            _, frames, _, *n = [int(v) for v in text.split()]
+            width, height = max(n[2::4]), sum(n[3::4]) * frames
+            self.assertEqual(len(place_picture.rows(place_picture.png(night + '-loop.png'), width, height, 3)), height, slug)
+
     def test_every_place_has_pictures_the_screen_can_move(self):
         for name, p in bay.PLACES.items():
             for slug in (p['outside'], p['inside']):
@@ -94,8 +113,9 @@ class Pictures(unittest.TestCase):
                     continue
                 alias = place_picture.moving(slug)
                 self.assertEqual(place_picture.slug_of(alias), slug)
-                if slug == 'train-station':                                # the game's own, still
+                if slug == 'train-station' or slug in STILL:               # nothing there that would move
                     self.assertEqual(alias, slug)
+                    self.assertTrue(place_picture.png(alias + '.png'))
                     continue
                 self.assertRegex(alias, r'^own-[0-9a-f]{12}$')
                 still = place_picture.png(alias + '.png')

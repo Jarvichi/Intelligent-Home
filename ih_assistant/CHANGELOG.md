@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.152.0] - 2026-12-31
+- **Skies and windows follow the hour and the weather** in the Lantern Bay pictures too: the ten outsides and the seven rooms with a window. Lanterns and lit windows stay lit, moving parts keep the right sky. The workshop, the lighthouse, the restaurant, the bar and the lighthouse keeper's view are now drawn by day.
+- **Only things that would really move, move.** The museum, workshop and trinket shop rooms are now still, and so are the fossil hammer, the claw, the paddle and knife at the fudge shop, the singing shell, the revolving door, the rocking chair and the telescope. Water, flags, lights, steam, flames, birds and fish still move.
+- `set_picture` takes an optional sky `mask` (and `frames.mask` for moving parts), so imported pictures can do the same. "Build picture" asks for it. No new screen firmware.
+
 ## [0.151.0] - 2026-12-31
 - **Clara's outfits are where she is.** Her wardrobe is at home; out of the house (town, travelling, hike, holiday) she can only change into what is with her: what she has worn since leaving, what she packed (`clara_world` `pack`, at home) and what she bought there. Any other outfit is remembered and goes on when she gets home, and `character_wear` says so. The daily outfit follows the same rule. Accessories, hair and face still change anywhere; work uniforms and the weather coat are as before.
 

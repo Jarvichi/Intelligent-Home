@@ -2,7 +2,8 @@
 The pictures in places/ are day with a fair sky. For any other sky the picture name gets '-w<time><kind>' (time 0 day, 1 dusk,
 2 night; kind 0 clear, 1 partly, 2 cloudy, 3 rain, 4 storm, 5 snow, 6 fog) and it is put together here from the day picture,
 places/sky/<name>.mask.png (R = how much is sky, G = how much keeps its own colour: her body, lamps, indoor things) and a sky.
-The masks and skies are made by build_scene_weather.py outside this add-on."""
+The masks and skies are made by build_scene_weather.py outside this add-on. Pictures that move (the 'own-' ones) have a second
+mask for their moving parts, and the owner's imported ones may bring their own two (nookmap.py)."""
 import os
 
 # the same words and limits as her own window on the screen (clara_room.h kind_of and time_of)
