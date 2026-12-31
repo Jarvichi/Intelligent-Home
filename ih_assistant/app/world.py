@@ -729,6 +729,12 @@ class World:
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
         return '%s to %s, arriving at %s (%d minutes)' % (WAY_WORDS.get(trip['by'], trip['by']), PLACE_NAMES.get(trip['to'], trip['to']), at.strftime('%H:%M'), left)
 
+    def _world_presents(self, w):
+        """What came by parcel (parcels.py): the note and what it does, so she can speak of it and use it."""
+        rows = {p['id']: p for p in self.stores[KEY].state().get('parcels') or []}
+        return [{'name': n, 'note': rows[v['parcel']]['note'], 'does': rows[v['parcel']]['does']}
+                for n, v in sorted(w['things'].items()) if isinstance(v, dict) and v.get('parcel') in rows]
+
     def _world_customers(self, w, now):
         """Task 925: who is and was in, at the place she is at (else at the shop she works for). None when there is no such place."""
         spot = w.get('spot') if w.get('spot') in HOURS else w.get('job')
@@ -891,6 +897,7 @@ class World:
     def world_look(self, save=True):
         def look(w, now):
             return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'buttons': w['coins'], 'belongings': sorted(w['things']),
+                    'presents': self._world_presents(w),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
                             'fuel_trips': (w.get('car') or {}).get('fuel', 0), 'next': car_next(w) or 'ready to drive',

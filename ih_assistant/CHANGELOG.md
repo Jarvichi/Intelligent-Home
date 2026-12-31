@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.128.0] - 2026-12-30
+- **Send Clara a parcel** from the add-on page: what it is, a note and what it does. It arrives in her world now or in about a day (it waits while she is on holiday), she is told, and keeps it among her belongings. Not shown on her screen.
+
 ## [0.127.0] - 2026-12-30
 - In the walk, journey and holiday pictures she **wears what she has on**, not always jeans and boots: dresses, skirts, shorts, pyjamas and dungarees in their own colours, with fitting shoes (the ones she has bought, else trainers; a party dress keeps its sequins and heels, even on a hike). No screen firmware change.
 
