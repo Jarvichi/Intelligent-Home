@@ -52,13 +52,17 @@
 
       <ih-card id="parcel-card" class="status-card">
         <h2>Send Clara a parcel</h2>
-        <p class="status-sub">A present in her pretend world. She is told when it arrives and keeps it. It does not show on her screen.</p>
+        <p class="status-sub">A present in her pretend world. She is told when it arrives and keeps it. She reads a book about 250 words a day and looks at a picture. It does not show on her screen.</p>
         <label class="owner-label" for="parcel-name">What is it?</label>
         <input id="parcel-name" class="owner-field" type="text" maxlength="60" autocomplete="off">
         <label class="owner-label" for="parcel-note">Note from you (optional)</label>
         <textarea id="parcel-note" class="owner-field" rows="3" maxlength="400"></textarea>
         <label class="owner-label" for="parcel-does">What it does (optional)</label>
         <input id="parcel-does" class="owner-field" type="text" maxlength="200" autocomplete="off">
+        <label class="owner-label" for="parcel-book">A book for her to read (optional, .txt or .md, up to 1 MB)</label>
+        <input id="parcel-book" class="owner-field" type="file" accept=".txt,.md,text/plain,text/markdown">
+        <label class="owner-label" for="parcel-picture">A picture (optional, PNG or JPEG, up to 3 MB)</label>
+        <input id="parcel-picture" class="owner-field" type="file" accept="image/png,image/jpeg">
         <label class="owner-label" for="parcel-when">Arrives</label>
         <select id="parcel-when" class="owner-field">
           <option value="tomorrow">In about a day</option>
@@ -69,6 +73,7 @@
           <button id="parcel-send" class="ih-button" type="button">Send parcel</button>
         </div>
         <h3 class="owner-sub">Parcels sent</h3>
+        <p id="parcel-reading-off" class="ih-metadata" hidden>Reading has not started: the host that runs her game turns does not yet lock its tools.</p>
         <div id="parcel-list"></div>
         <p id="parcel-empty" class="ih-empty-inline" hidden>No parcels sent yet.</p>
       </ih-card>

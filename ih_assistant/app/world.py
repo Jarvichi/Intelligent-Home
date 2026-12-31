@@ -1024,9 +1024,18 @@ class World:
 
     def _world_presents(self, w):
         """What came by parcel (parcels.py): the note and what it does, so she can speak of it and use it."""
-        rows = {p['id']: p for p in self.stores[KEY].state().get('parcels') or []}
-        return [{'name': n, 'note': rows[v['parcel']]['note'], 'does': rows[v['parcel']]['does']}
-                for n, v in sorted(w['things'].items()) if isinstance(v, dict) and v.get('parcel') in rows]
+        state = self.stores[KEY].state()
+        rows = {p['id']: p for p in state.get('parcels') or []}
+        out = []
+        for n, v in sorted(w['things'].items()):
+            if not isinstance(v, dict) or v.get('parcel') not in rows:
+                continue
+            p = rows[v['parcel']]
+            books = [{'title': b['title'], 'days_read': b['parts'], 'finished': b['finished'], 'you_last_told_them': b['thought']}
+                     for b in state.get('books') or [] if b['parcel'] == p['id']]
+            out.append(dict({'name': n, 'note': p['note'], 'does': p['does']},
+                            **({'picture': 'parcel_picture n=%d' % p['id']} if p.get('picture') else {}), **({'books': books} if books else {})))
+        return out
 
     def _world_customers(self, w, now):
         """Task 925: who is and was in, at the place she is at (else at the shop she works for). None when there is no such place."""

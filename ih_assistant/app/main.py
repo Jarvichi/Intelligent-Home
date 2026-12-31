@@ -31,6 +31,7 @@ import place_picture
 import sky_picture
 import scene_motion
 import world
+import parcelfiles
 import parcels
 import screen_face
 import screen_moves
@@ -58,7 +59,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.146.0"
+VERSION = "0.147.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
@@ -4376,7 +4377,8 @@ def make_handler(app):
             if method == 'GET' and parts == ['screen', 'shower-song.wav']:   # task 939: the screen's player sends no token; a fixed hummed tune, nothing private
                 with open(SHOWER_SONG, 'rb') as f:
                     return self._send(200, f.read(), 'audio/wav')
-            if len(parts) == 2 and parts[0] == 'mcp' and parts[1] in app.stores:   # task #737 P2: the persona's MCP toolbox, its OWN token (not the api token)
+            # task #737 P2: the persona's MCP toolbox, its OWN token (not the api token); <key>_parcel is the small one of a parcel turn
+            if len(parts) == 2 and parts[0] == 'mcp' and (parts[1] in app.stores or (parts[1].endswith(parcels.TOOL_KEY) and parts[1][:-len(parcels.TOOL_KEY)] in app.stores)):
                 if not mcp_toolbox.token_ok(app.opts['api_token'], parts[1], self.headers.get('Authorization')):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})
                 if os.path.exists(os.path.join(os.environ.get('IHP_DATA', '/data'), 'STOP')):
@@ -4492,7 +4494,8 @@ def make_handler(app):
             if len(parts) >= 3 and parts[0] == 'persona' and parts[1].endswith(town.LANE) and parts[1][:-len(town.LANE)] in app.stores:
                 base = parts[1][:-len(town.LANE)]
                 if method == 'GET' and parts[2:] == ['mcp_config']:
-                    return self._send(200, {'ok': True, 'path': '/mcp/%s' % base, 'token': mcp_toolbox.persona_token(app.opts['api_token'], base)})
+                    box = base + parcels.TOOL_KEY if (app.work.state(parts[1]).get('inflight') or {}).get('restrict') else base
+                    return self._send(200, {'ok': True, 'path': '/mcp/%s' % box, 'token': mcp_toolbox.persona_token(app.opts['api_token'], box)})
                 if method == 'POST' and len(parts) == 4 and parts[2] == 'work' and parts[3] in ('claim', 'result'):
                     try:
                         n = int(self.headers.get('Content-Length') or 0)
@@ -4603,7 +4606,7 @@ def make_handler(app):
                 n = int(self.headers.get('Content-Length') or 0)
             except ValueError:
                 n = -1
-            if n < 0 or n > MAX_BODY:
+            if n < 0 or n > (parcelfiles.BODY_MAX if act == 'parcels' else MAX_BODY):
                 return self._send(413, {'ok': False, 'why': 'body too large'})
             try:
                 body = json.loads(self.rfile.read(n) or b'{}')

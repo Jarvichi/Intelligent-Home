@@ -9,6 +9,7 @@ ROOT=Path(__file__).with_name('ui'); INFO=json.loads((ROOT/'ui.json').read_text(
 ASSETS={'/':'index.html','/index.html':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/ih-ui.css':'ih-ui.css','/ih-ui.js':'ih-ui.js','/ih-patterns.css':'ih-patterns.css','/owner.js':'owner.js','/owner.css':'owner.css','/diary.js':'diary.js','/journal.js':'journal.js','/world.js':'world.js','/parcel.js':'parcel.js','/ih-elements.js':'ih-elements.js','/ih-elements.css':'ih-elements.css'}
 BODY_MAX=20000
 PICTURE_BODY_MAX=1700000   # an imported place picture, base64, on /api/world only
+PARCEL_BODY_MAX=6000000    # a book and a picture, base64, on /api/parcel only
 PICTURE_RE=re.compile(r'/api/picture/(own-[0-9a-f]{12}|[a-z]+(?:-[a-z]+)*)\.png')
 def picture(path):
  """-> the bytes of a place picture (the game's own, or an imported one from /data), or None. The pattern allows no other file."""
@@ -79,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
   if not (self.headers.get('Content-Type') or '').startswith('application/json'): return self.json(415,{'ok':False,'why':'json only'})
   try: n=int(self.headers.get('Content-Length') or 0)
   except ValueError: n=-1
-  if n<=0 or n>(PICTURE_BODY_MAX if path=='/api/world' else BODY_MAX): return self.json(400,{'ok':False,'why':'body too large or missing'})
+  if n<=0 or n>{'/api/world':PICTURE_BODY_MAX,'/api/parcel':PARCEL_BODY_MAX}.get(path,BODY_MAX): return self.json(400,{'ok':False,'why':'body too large or missing'})
   try: b=json.loads(self.rfile.read(n))
   except ValueError: return self.json(400,{'ok':False,'why':'bad json'})
   if path=='/api/parcel': return self.json(*call('POST','/persona/clara/parcels',b))   # only her world takes parcels

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.147.0] - 2026-12-31
+- **Send a parcel** can carry a **book** (.txt or .md, UTF-8, up to 1 MB) and a **picture** (PNG or JPEG, up to 3 MB). A book can also be added to a parcel already sent. She reads about **250 words a day** in the town lane and may say what she thinks, at most once a day; missed days are never skipped. The page shows progress and can stop, resume or remove a book. She looks at a picture when the parcel arrives (`parcel_picture`), and can look again later.
+- A turn carrying a parcel's files has its own toolbox (`send_message` plus `book_note` or `parcel_picture`), enforced by the add-on.
+- **Host change needed before reading starts:** the town executor must send `can_lock_tools` with its claim and pass `--tools ""` when the work has `tools_locked` (see DOCS "Books and pictures").
+
 ## [0.146.0] - 2026-12-31
 - The **map of The Nook shows a small picture of each place**. A place with none (your own places, the airport) has **Build picture**, which sends one request to Claude's inbox (option `inbox_token`, live mode) and then shows "Requested". A 448x368 PNG can be imported for it, on the page or over the API; Clara's screen then shows it too.
 - **Belongings** of everyone in the town, and you can **add items** of your own (name and note, no buttons) and remove them. No game rule reads them.
