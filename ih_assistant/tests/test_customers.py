@@ -159,7 +159,7 @@ class Who(unittest.TestCase):
                     self.assertEqual(here, (), (spot, t))
                 self.assertLessEqual(len(here), C.ROOM)
                 self.assertEqual(len(here), len(set(here)))
-                self.assertTrue(all(C.stranger(n) or C.PEOPLE[n - 1][0] == spot for n in here))
+                self.assertTrue(all(C.stranger(n) or C.PEOPLE[n - 1][0] == spot or (C.name(n) == C.MAYOR and spot in C.CALLS_ON) for n in here))
 
     def test_the_garden_shop_is_usually_busy_and_its_regulars_come_back(self):
         open_now = [C.present('garden shop', t, W.HOURS) for t in moments() if 9 <= t.hour < 18]

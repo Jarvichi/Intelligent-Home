@@ -36,6 +36,7 @@ import customers
 import feelings
 import newsletter
 import routine
+import serving
 import workrules
 
 KEY = 'clara'
@@ -854,14 +855,39 @@ class World:
         shut = workrules.closed(spot, d.date())
         inside = () if shut else customers.present(spot, d, HOURS)
         earlier = [] if shut else [n for n in customers.between(spot, d.replace(hour=0, minute=0), d, HOURS) if n not in inside]
-        out = {'place': spot, 'you_are_there': w.get('spot') == spot, 'in_now': customers.told(inside) or 'nobody',
-               'in_earlier_today': customers.told(earlier) or 'nobody',
+        met = {n: serving.name_of(n) for n in serving.met(w)}
+        out = {'place': spot, 'you_are_there': w.get('spot') == spot, 'in_now': customers.told(inside, met) or 'nobody',
+               'in_earlier_today': customers.told(earlier, met) or 'nobody',
                'regulars': ['%s (%s)' % customers.PEOPLE[n - 1][1:] for n in customers.regulars(spot)]}
         last = w.get('last_shift')
         if last and last['job'] == spot and local(last['from'], self.tz).date() == d.date():
             seen = customers.between(spot, local(last['from'], self.tz), local(min(now, last['ends']), self.tz), HOURS)
-            out['in_during_your_shift_today'] = customers.told(seen) or 'nobody'
+            out['in_during_your_shift_today'] = customers.told(seen, met) or 'nobody'
         return out
+
+    def _world_counter(self, w, now):
+        """Task 940: the shop she is on shift in and who is in it now."""
+        spot = (w.get('shift') or {}).get('job')
+        if spot not in serving.NEEDS:
+            raise WorldError('you can serve customers only while you are on a shift in a shop')
+        d = local(now, self.tz)
+        return spot, customers.present(spot, d, HOURS), d.date().isoformat()
+
+    def world_greet(self, who=''):
+        def go(w, now):
+            try:
+                return serving.greet(w, *self._world_counter(w, now), who)
+            except serving.NotNow as e:
+                raise WorldError(str(e))
+        return self._world(go)
+
+    def world_serve(self, suggestion):
+        def go(w, now):
+            try:
+                return serving.serve(w, *self._world_counter(w, now), suggestion)[0]
+            except serving.NotNow as e:
+                raise WorldError(str(e))
+        return self._world(go)
 
     def _world_date(self, at, now):
         return (self.now() + datetime.timedelta(seconds=at - now)).strftime('%d %B %Y')
@@ -1008,7 +1034,7 @@ class World:
 
     def world_look(self, save=True):
         def look(w, now):
-            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'buttons': w['coins'], 'belongings': sorted(w['things']),
+            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'belongings': sorted(w['things']),
                     'presents': self._world_presents(w),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
@@ -1360,7 +1386,7 @@ class World:
                 ill = JOB_TEXT % REMEDY_TEXT if cold == 2 and state_of.get('remedy') != state_of.get('since') else ''
                 return ' '.join(x for x in (nudge, JOB_TEXT % (NEWS_TEXT % news) if news else '', ill) if x)
             spot = w.get('spot')
-            inside = customers.told(customers.present(spot, local(now, self.tz), HOURS)) if spot in HOURS else ''
+            inside = customers.told(customers.present(spot, local(now, self.tz), HOURS), {n: serving.name_of(n) for n in serving.met(w)}) if spot in HOURS else ''
             return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')
                     + (SIGNAL_TEXT if w.get('hike') else ''))
         try:

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.134.0] - 2026-12-31
+- On a shop shift Clara can **serve the customers**: greet one, hear what they need, suggest something or say it her own way. They end up **delighted, happy, so-so, grumpy or cross**, by how well it fits and their mood; they remember it, and a good visit mends a bad one. She learns names. Mayor Jenkins now looks in at the shops, usually grumpy. All ready written (no AI calls), only when she chooses, and only their attitude is affected.
+
 ## [0.132.0] - 2026-12-31
 - On the bus, bike, car, train and plane the **scenery moves** past her, the wheels turn and on the bike her legs pedal. The add-on serves `/screen/place/<scene>-v2-motion.png`; only newer screen firmware asks for it (switch "Clara moving scenery", off by default). Older firmware is unchanged.
 
