@@ -15,6 +15,9 @@ Getting up and going to bed (task 937, routine.py): bath or shower, dressed, tea
 evening, in that order, by the clock. Until she is up she cannot set off, hike or draw for pay. Bedtime is hers to choose. New
 clothes and accessories are kept only in the clothes shop while it is open. None of this touches anything real.
 
+Food (meals.py): a cupboard, breakfast, a packed lunch on shift days, dinner at home and her own shopping at the grocery shop,
+by itself where the rest of her day is. Free toast when there is nothing in, so it never blocks her.
+
 Her names (task 922): the world is The Nook, the town Bramble Bottom, the coins buttons. Only shown words: the saved keys and the tool values
 stay 'town' and 'coins', so a saved world needs no conversion and an older version reads it as before.
 
@@ -32,8 +35,10 @@ she is in), 'shift' (a job under way), 'hike', 'hikes',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime, threading
 
+import cooking
 import customers
 import feelings
+import meals
 import newsletter
 import routine
 import serving
@@ -65,13 +70,14 @@ TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quie
         'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools',
         'town hall': 'the council: the mayor, the clerk and the notice board',
         'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge",
-        'electronics shop': 'a camera, a torch, a pocket radio and batteries'}
+        'electronics shop': 'a camera, a torch, a pocket radio and batteries',
+        'grocery shop': 'food for your cupboard, from Tilly Nettlecombe'}
 # opening times every day, local: place -> (opens, shuts) in minutes after midnight
 HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
     'clothes shop': (9, 18), 'salon': (9, 18), 'spa': (10, 20), 'cafe': (8, 17), 'restaurant': (12, 22), 'garden shop': (9, 18), 'decoration store': (9, 18),
     'pet store': (9, 18), 'bank': (9, 17), 'travel agent': (9, 17.5), 'train station': (0, 24), 'bar': (12, 23), 'pub': (11, 23), 'library': (9, 19),
     'post office': (9, 17.5), 'garage': (8, 18),
-    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5), 'electronics shop': (9, 18)}.items()}
+    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5), 'electronics shop': (9, 18), 'grocery shop': (8, 20)}.items()}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
 # place -> {item: price}. KEEPS are things she then has (never charged twice); the rest is used up and can be bought again.
@@ -87,7 +93,8 @@ MENU = {'clothes shop': SHOES,
         'pet store': {'tortoise treat': 4},
         'post office': {'stamps': 2, 'postcard': 3},
         'pharmacy': {'cold remedy': 8, 'honey lozenges': 3},
-        'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3}}
+        'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3},
+        meals.SHOP: meals.PRICES}                              # a pack of meals.PACK portions, into her cupboard
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
 KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
@@ -248,9 +255,114 @@ def settle(w, now, tz=None):
         w['shift'] = None
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
     _attend(w, now, tz)
+    _food(w, now, tz)                        # before she leaves: breakfast, and the packed lunch on a shift day
     _to_work(w, now, tz)
     if w.get('spot') in HOURS and not w.get('shift') and not w.get('lesson') and not is_open(w['spot'], now, tz):
         w['spot'] = None
+
+
+def _food(w, now, tz):
+    """Meals by the clock, and the shopping she does by herself: she eats once she is up, takes a packed lunch on a shift day and
+    eats it at her break, has dinner at home in the evening, pops into the grocery shop when she is short and in town, and on a
+    day with no shift to go to she cycles there and back. Never blocks anything: with nothing in, it is toast."""
+    meals.pantry(w)
+    if w.get('holiday') or w.get('hike'):
+        w.pop('errand', None)
+        return
+    d = local(now, tz)
+    date, today = d.date(), d.date().isoformat()
+    if d.hour < meals.MORNING_FROM:
+        return
+    r = w.get('routine')
+    home = w['place'] == 'home' and not w.get('trip')
+    step = routine.step(r, now)[0] if home else 'up'
+    m = meals.today_meals(w, date)
+    if step in ('bed', 'wash', 'dress') and 'breakfast' not in m:
+        return
+    if 'breakfast' not in m:
+        m['breakfast'] = meals.take(w, 'breakfast', date)
+    shift = w.get('shift')
+    going = (w.get('trip') or {}).get('to') == 'town' or bool(shift and shift['job'] in workrules.JOBS)
+    if meals.works(w, date) and not {'box', 'lunch'} & set(m) and (going or (home and today not in w.get('worked', []))):
+        m['box'] = meals.take(w, 'lunch', date)
+    last = w.get('last_shift')
+    if 'box' in m and last and local(last['from'], tz).date() == date and now >= last['ends'] - JOBS[last['job']][0] * 30:
+        m['lunch'] = m.pop('box')
+    if home and not shift and step != 'bed' and d.hour >= meals.DINNER_FROM and 'dinner' not in m:
+        m['dinner'] = meals.take(w, 'dinner', date)
+    _shopping(w, now, tz, d, home and step == 'up')
+
+
+def _shopping(w, now, tz, d, free_at_home):
+    today = d.date().isoformat()
+    busy = any(w.get(k) for k in ('shift', 'trip', 'lesson'))
+    errand = w.get('errand')
+    if errand and errand['day'] != today:
+        errand = w.pop('errand') and None
+    if errand and w['place'] == 'town' and not busy:
+        if 'until' not in errand:
+            if is_open(meals.SHOP, now, tz):
+                w['spot'] = meals.SHOP
+                groceries(w, now, tz)
+            errand['until'] = now + meals.ERRAND_MINUTES * 60
+        elif w.get('spot') not in (meals.SHOP, None):
+            w.pop('errand')                          # she went on to something else: she comes home when she likes
+        elif now >= errand['until']:
+            w.pop('errand')
+            set_off(w, now, 'home')
+        return
+    if errand and 'until' in errand and w['place'] == 'home' and not busy:
+        w.pop('errand')                              # she came home by herself
+    if busy or not _short(w, d.date()):
+        return
+    if w['place'] == 'town':
+        if is_open(meals.SHOP, now, tz):
+            groceries(w, now, tz)
+        return
+    shift_to_come = meals.works(w, d.date()) and today not in w.get('worked', [])
+    if (free_at_home and not shift_to_come and w.get('errand_day') != today and today not in w.get('sick', [])
+            and meals.ERRAND[0] <= d.hour < meals.ERRAND[1] and is_open(meals.SHOP, now, tz, 60)):
+        w['errand'], w['errand_day'] = {'day': today}, today
+        set_off(w, now, 'town', 'bike')
+
+
+def _short(w, date):
+    """Is she short of something for today or tomorrow that she can pay for?"""
+    buy = meals.plan(w, date, 2)[1]
+    return any(meals.price(i) <= w['coins'] for i in buy)
+
+
+def groceries(w, now, tz, days=None):
+    """Buy her shopping list for `days` (else her usual) days, as far as her buttons go. -> ({ingredient: packs} bought,
+    {ingredient: packs} left on the list). She is taken to be at the shop."""
+    date = local(now, tz).date()
+    buy = meals.plan(w, date, days or w.get('shop_days', meals.SHOP_DAYS))[1]
+    got, left = {}, {}
+    for item, packs in buy.items():
+        n = min(packs, w['coins'] // meals.price(item))
+        if n:
+            spend(w, now, n * meals.price(item), 'groceries: %s' % item)
+            meals.pantry(w)[item] = meals.pantry(w).get(item, 0) + n * meals.PACK
+            got[item] = n
+        if packs - n:
+            left[item] = packs - n
+    return got, left
+
+
+def cook(w, now, dish='', tz=None):
+    """Cook and eat dinner at home. -> what she had."""
+    _free(w)
+    _ready(w, now)
+    if w['place'] != 'home':
+        raise WorldError('you cook at home: go home first')
+    m = meals.today_meals(w, local(now, tz).date())
+    if 'dinner' in m:
+        raise WorldError('you have had your dinner today (%s)' % m['dinner'])
+    if dish and dish not in meals.can_cook(w):
+        ready = meals.can_cook(w)
+        raise WorldError('you cannot cook that with what is in your cupboard. You can cook: %s' % (', '.join(ready) or 'only toast (leave dish out)'))
+    m['dinner'] = meals.take(w, 'dinner', local(now, tz).date(), dish or None)
+    return m['dinner']
 
 
 def _to_work(w, now, tz):
@@ -778,7 +890,11 @@ def buy(w, now, item, tz=None):
             raise WorldError('for sale: %s (clothes are the things you draw)' % '; '.join('%s: %s' % (p, ', '.join(m)) for p, m in MENU.items()))
         visit(w, spot, now, tz)
         price = MENU[spot][item]
-    if item in KEEPS:
+    if item in meals.PRICES:
+        got = 'bought' if spend(w, now, price, item) else 'short'
+        if got == 'bought':
+            meals.pantry(w)[item] = meals.pantry(w).get(item, 0) + meals.PACK
+    elif item in KEEPS:
         got = acquire(w, now, item, price)
     else:
         got = 'bought' if spend(w, now, price, item) else 'short'
@@ -853,7 +969,11 @@ class World:
             elif name != 'up':
                 after = [routine.WORDS[n] for n, _ in routine.steps(r)]
                 after = after[after.index(routine.WORDS[name]) + 1:] + (['in bed'] if r['to'] == 'bed' else [])
-                where += ', %s until %s%s' % (routine.WORDS[name], self._world_clock(until, now), ', then ' + ', then '.join(after) if after else '')
+                doing = routine.WORDS[name]
+                had = (w.get('meals') or {}).get('breakfast')
+                if r['to'] == 'day' and name == 'tea' and had:
+                    doing = 'having breakfast (%s) and a cup of tea' % had
+                where += ', %s until %s%s' % (doing, self._world_clock(until, now), ', then ' + ', then '.join(after) if after else '')
             elif r and r['to'] == 'day' and not shift and local(r['at'], self.tz).date() == local(now, self.tz).date():
                 where += ', up and dressed: jobs around the house and looking after Gerald'
             if w.get('spot'):
@@ -871,7 +991,8 @@ class World:
                     if now < rest[0]:
                         where += ' (your %d minute break is at %s)' % ((rest[1] - rest[0]) // 60, start.strftime('%H:%M'))
                     else:
-                        where += ' (on your break until %s)' % end.strftime('%H:%M')
+                        had = (w.get('meals') or {}).get('lunch')
+                        where += ' (on your break until %s%s)' % (end.strftime('%H:%M'), ', eating your packed lunch: %s' % had if had else '')
             return where
         left = max(1, int(-(-(trip['arrives'] - now) // 60)))
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
@@ -1075,7 +1196,7 @@ class World:
     def world_look(self, save=True):
         def look(w, now):
             return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'belongings': sorted(w['things']),
-                    'presents': self._world_presents(w),
+                    'presents': self._world_presents(w), 'food': self._world_food(w, now),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
                             'fuel_trips': (w.get('car') or {}).get('fuel', 0), 'next': car_next(w) or 'ready to drive',
@@ -1098,6 +1219,68 @@ class World:
                     'shoes': SHOES, 'new_clothes': {'outfit': CLOTHES_PRICES['torso'], 'accessory': CLOTHES_PRICES['accessory']},
                     'last_buttons': [{'buttons': x['coins'], 'for': x['why']} for x in w['ledger'][-8:]]}
         return self._world(look, save)
+
+    def _world_food(self, w, now):
+        date, days = local(now, self.tz).date(), w.get('shop_days', meals.SHOP_DAYS)
+        buy = meals.plan(w, date, days)[1]
+        had = dict((w.get('meals') or {}) if (w.get('meals') or {}).get('date') == date.isoformat() else {})
+        had.pop('date', None)
+        if 'box' in had:
+            had['packed_lunch_with_you'] = had.pop('box')
+        return {'today': had, 'cupboard_portions': dict(w.get('pantry', meals.STARTER)), 'dinners_you_can_cook': meals.can_cook(w),
+                'you_shop_for_days': days, 'shopping_list': meals.list_words(buy) or 'nothing needed', 'shopping_cost': meals.cost(buy),
+                'recipes': 'built in and %d from IH Cooking' % meals.extra_count() if meals.extra_count() else 'built in'}
+
+    def world_shopping_list(self, days=None):
+        def go(w, now):
+            if days is not None:
+                if type(days) is not int or not 1 <= days <= 7:
+                    raise WorldError('say how many days to shop for, 1 to 7')
+                w['shop_days'] = days
+            n = w.get('shop_days', meals.SHOP_DAYS)
+            planned, buy = meals.plan(w, local(now, self.tz).date(), n)
+            menu = '; '.join('%s %s: %s' % (d.strftime('%a'), slot, dish) for d, slot, dish in planned)
+            return 'Your shopping list for %d day(s) (portions and buttons): %s. Total %d, you have %d. The meals: %s.' % (
+                n, meals.list_words(buy) or 'nothing, your cupboard has it all', meals.cost(buy), w['coins'], menu or 'you have eaten')
+        return self._world(go)
+
+    def world_shop(self, days=None):
+        if days is not None:
+            self.world_shopping_list(days)
+        def go(w, now):
+            visit(w, meals.SHOP, now, self.tz)
+            got, left = groceries(w, now, self.tz)
+            if not got and not left:
+                return 'You are at the grocery shop: your cupboard has all you need, nothing bought.'
+            short = ' Not enough buttons for: %s (there is always toast).' % meals.list_words(left) if left else ''
+            return 'At the grocery shop you bought: %s. %d buttons left.%s' % (meals.list_words(got) or 'nothing', w['coins'], short)
+        return self._world(go)
+
+    def world_cook(self, dish=''):
+        def go(w, now):
+            return 'You had %s for dinner at home.' % cook(w, now, dish, self.tz)
+        return self._world(go)
+
+    def world_recipes_refresh(self, wait=False):
+        """With the cooking_recipes option: read IH Cooking's recipes (read only) in the background, at most every 6 hours. It never
+        delays anything; when it cannot be read the built-in recipes are used."""
+        opts = self.opts
+        if not (opts.get('cooking_recipes') and opts.get('cooking_url') and opts.get('cooking_token')):
+            return
+        now = self.clock()
+        if now < getattr(self, '_recipes_next', 0):
+            return
+        self._recipes_next = now + 6 * 3600
+
+        def read():
+            try:
+                meals.add_recipes(cooking.dinners(opts['cooking_url'], opts['cooking_token']))
+            except Exception as e:
+                self.log('persona %s: IH Cooking recipes not read (%s)' % (KEY, type(e).__name__))
+        thread = threading.Thread(target=read, daemon=True)
+        thread.start()
+        if wait:
+            thread.join()
 
     def world_go(self, to, way=None):
         def go(w, now):
@@ -1177,9 +1360,12 @@ class World:
         if not town.has_screen(town.resident_of(key)) or key != KEY or ha is None or not self.is_live(key) or not self.world_on():
             return
         # the game is worked out when looked at: save it when she has just set off or clocked on by herself, so it stays so
+        self.world_recipes_refresh()
         doing = lambda w: ((w.get('trip') or {}).get('leaves'), (w.get('shift') or {}).get('ends'))
-        new = self._world(lambda w, now: doing(w), save=False)
-        if any(new) and new != doing(self.stores[KEY].state().get('world') or {}):
+        food = lambda w: (w.get('meals'), w.get('errand'))
+        new, ate = self._world(lambda w, now: (doing(w), food(w)), save=False)
+        old = self.stores[KEY].state().get('world') or {}
+        if (any(new) and new != doing(old)) or ate != food(old):
             self._world(lambda w, now: None)
         got = self.world_routine()
         if not got or self.stores[KEY].state().get('routine_screen') == got[2]:
