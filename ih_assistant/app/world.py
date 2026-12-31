@@ -41,6 +41,7 @@ import customers
 import feelings
 import meals
 import newsletter
+import houserooms
 import nookmap
 import routine
 import serving
@@ -1819,7 +1820,8 @@ class World:
             reached = hike_at(w, now) if walk else 0
             own = self._nook()
             graph = nookmap.graph(own)
-            return {'ok': True, 'on': True, 'name': WORLD_NAME, 'graph': graph, 'no_inbox': self.nook_inbox(),
+            seen = self.stores[KEY].state().get('feelings') or {}
+            return {'ok': True, 'on': True, 'name': WORLD_NAME, 'house': houserooms.view(seen, now, here == 'home'), 'graph': graph, 'no_inbox': self.nook_inbox(),
                     'residents': self._world_residents({n['id'] for n in graph['nodes']}), 'buttons': w['coins'], 'where': self._world_where(w, now), 'here': here,
                     'journey': {'to': PLACE_NAMES.get(trip['to'], trip['to']), 'by': trip['by'],
                                 'arrives': (self.now() + datetime.timedelta(seconds=trip['arrives'] - now)).strftime('%H:%M')} if trip else None,
