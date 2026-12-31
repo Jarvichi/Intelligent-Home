@@ -3,11 +3,35 @@ import base64, io, json, os, struct, sys, unittest, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
+import feelings as F
+import houserooms as H
 import nookmap as N
 import place_picture as P
 import ui_server as U
 import world as W
 from test_outfit import Base
+
+class House(Base):
+    def test_home_has_rooms_with_pictures_and_no_crossed_layout(self):
+        h = self.app.world_map()['house']
+        at = {r['id']: (r['col'], r['row']) for r in h['rooms']}
+        self.assertEqual(len(at), len(F.PLACES))
+        self.assertEqual({r['name'] for r in h['rooms']}, {{'lights': 'soft lights'}.get(p, p) for p in F.PLACES})
+        self.assertEqual(len(set(at.values())), len(at))
+        for r in h['rooms']:
+            self.assertTrue(U.picture('/api/picture/%s.png' % r['picture']), r['picture'])
+        for a, b in h['links']:
+            self.assertEqual(max(abs(at[a][0] - at[b][0]), abs(at[a][1] - at[b][1])), 1, (a, b))
+
+    def test_the_room_is_marked_only_when_the_screen_said_so_lately(self):
+        self.assertEqual(self.app.world_map()['house']['now'], '')
+        for said, room in (('snug', 'snug'), ('dressing room', 'dressing'), ('lights', 'lights')):
+            self.app.stores['clara'].update_state(lambda s: s.__setitem__('feelings', {'place': said, 'at': self.t[0]}))
+            self.assertEqual(self.app.world_map()['house']['now'], room)
+        self.t[0] += H.FRESH_S
+        self.assertEqual(self.app.world_map()['house']['now'], '')
+        self.assertEqual(H.view({'place': 'snug', 'at': 100}, 100, False)['note'], 'She is not at home just now.')
+
 
 PIE = {'op': 'add_place', 'name': 'Pie Stall', 'what': 'hot pies from a cart'}
 

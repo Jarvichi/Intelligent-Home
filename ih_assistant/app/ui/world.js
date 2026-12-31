@@ -5,6 +5,7 @@
   const map = $('world-map'), loading = $('world-loading'), error = $('world-error'), empty = $('world-empty');
   if (!map) return;
   const SVG = 'http://www.w3.org/2000/svg';
+  const BAY = 'Lantern Bay';
   const W = 360, BW = 164, BH = 40, TW = 44, TH = 36, LEFT = 90, MID = 180, RIGHT = 270;
   let data = null, picked = '', seen = null;
   const pictureUrl = (name) => base + 'api/picture/' + name + '.png';
@@ -55,8 +56,16 @@
     heads.push(['Far away', station + 40]);
     const far = nodes.filter((n) => n.kind === 'away' && n.id !== 'airport');
     put('airport', RIGHT, station + 72);
-    far.filter((n) => n.by === 'train').forEach((n, i) => put(n.id, LEFT, station + 72 + i * 56));
-    far.filter((n) => n.by !== 'train').forEach((n, i) => put(n.id, i % 2 ? RIGHT : LEFT, station + 140 + Math.floor(i / 2) * 56));
+    const near = nodes.filter((n) => n.kind === 'bay');
+    far.filter((n) => n.by === 'train' && !(near.length && n.id === BAY)).forEach((n, i) => put(n.id, LEFT, station + 72 + i * 56));
+    const abroad = far.filter((n) => n.by !== 'train');
+    abroad.forEach((n, i) => put(n.id, i % 2 ? RIGHT : LEFT, station + 140 + Math.floor(i / 2) * 56));
+    if (near.length) {
+      const top = station + 140 + Math.ceil(abroad.length / 2) * 56;
+      heads.push([BAY, top]);
+      put(BAY, MID, top + 28);
+      near.forEach((n, i) => put(n.id, i % 2 ? RIGHT : LEFT, top + 80 + Math.floor(i / 2) * 46));
+    }
     const height = Math.max(...Object.values(at).map((p) => p.y)) + 34;
     return { at, heads, height };
   }
@@ -66,6 +75,8 @@
     let a = at[l.a], b = at[l.b];
     const town = data.town.name, other = l.a === town ? l.b : l.b === town ? l.a : '';
     const kind = other && (data.graph.nodes.find((n) => n.id === other) || {}).kind;
+    const near = [l.a, l.b].find((id) => (data.graph.nodes.find((n) => n.id === id) || {}).kind === 'bay');
+    if (near && !l.custom && at[BAY]) return `M${MID} ${at[BAY].y} V${at[near].y} H${at[near].x}`;     // off the front at Lantern Bay
     if (kind === 'custom') return `M${MID} ${at[other].y} H${at[other].x}`;     // a stub off the high street
     if (!l.custom) {
       if (kind === 'shop') {
@@ -246,6 +257,36 @@
       : [button('Hide', 'Hide ' + what, () => act({ op: 'hide_link', a: l.a, b: l.b }, 'Hidden. Restore it under "Your places and links".'))]);
   }
 
+  /* ---------- her house, shown instead of the map while Home is picked; read only ---------- */
+  function house() {
+    const h = data.house, box = el('div', 'nook-house');
+    const back = button('Back to the map', '', () => select('home'));
+    back.dataset.back = '1';
+    const here = h.rooms.find((r) => r.id === h.now);
+    box.append(back, el('h3', 'owner-sub', 'Home: the rooms'), el('p', 'ih-metadata', here ? `Clara is in the ${here.name}.` : h.note));
+    const RW = 76, PH = 62, at = {};
+    for (const r of h.rooms) at[r.id] = { x: 45 + r.col * 90, y: 8 + r.row * 108 };
+    const height = Math.max(...h.rooms.map((r) => at[r.id].y)) + PH + 24;
+    const svg = draw('svg', { viewBox: `0 0 ${W} ${height}`, class: 'nook-svg', role: 'group', 'aria-label': 'The rooms of the house and the lines between them' });
+    for (const [a, b] of h.links) svg.appendChild(draw('path', { d: `M${at[a].x} ${at[a].y + PH / 2} L${at[b].x} ${at[b].y + PH / 2}`, class: 'nook-link' }));
+    for (const r of h.rooms) {
+      const p = at[r.id], now = r.id === h.now;
+      const g = draw('g', { class: 'nook-room' + (now ? ' nook-here' : ''), role: 'img', 'aria-label': r.name + (now ? ', Clara is here' : '') });
+      g.appendChild(draw('image', { x: p.x - RW / 2, y: p.y, width: RW, height: PH, preserveAspectRatio: 'xMidYMid slice', href: pictureUrl(r.picture) }));
+      g.appendChild(draw('rect', { x: p.x - RW / 2, y: p.y, width: RW, height: PH, class: 'nook-frame' }));
+      g.appendChild(draw('rect', { x: p.x - RW / 2, y: p.y + PH + 2, width: RW, height: 15, rx: 4, class: 'nook-plate' }));
+      g.appendChild(draw('text', { x: p.x, y: p.y + PH + 13, class: 'nook-name' }, r.name));
+      if (now) {
+        g.appendChild(draw('circle', { cx: p.x + RW / 2 - 6, cy: p.y + 4, r: 9, class: 'nook-who' }));
+        g.appendChild(draw('text', { x: p.x + RW / 2 - 6, y: p.y + 8, class: 'nook-initial' }, 'C'));
+      }
+      svg.appendChild(g);
+    }
+    box.appendChild(svg);
+    return box;
+  }
+  const view = () => picked === 'home' && data.house ? house() : watch(picture());
+
   function about() {
     const n = data.graph.nodes.find((x) => x.id === picked);
     const box = el('div', 'nook-about');
@@ -363,22 +404,27 @@
     const mine = j.graph.nodes.filter((n) => n.custom).map((n) => card(n.id, n.what, j.residents.some((r) => r.key === 'clara' && r.node === n.id)));
     parts.push(area(j.town.name, [...j.town.places.map((p) => card(p.name, p.what, p.here)), ...mine]));
     parts.push(area(`Countryside loop, ${j.hike.miles} miles`, j.hike.stops.map((s) => card(s.name, '', s.here, s.passed))));
+    parts.push(area(BAY, j.graph.nodes.filter((n) => n.kind === 'bay').map((n) => card(n.id, n.what, j.residents.some((r) => r.key === 'clara' && r.node === n.id)))));
     parts.push(area('Far away, by train and plane', j.holidays.map((h) => card(h.name, h.ticket_from ? `Ticket from ${h.ticket_from}` : `By ${h.by}, ${h.price} buttons${h.visited ? ', been there' : ''}`, h.here))));
     $('nook-list').replaceChildren(...parts);
   }
 
   function select(id) {
     picked = picked === id ? '' : id;
-    $('nook-picture').replaceChildren(watch(picture()), about());
+    $('nook-picture').replaceChildren(view(), about());
     const again = [...map.querySelectorAll('[data-node]')].find((g) => g.getAttribute('data-node') === id);
     if (again) again.focus({ preventScroll: true });
+    else {
+      const back = map.querySelector('[data-back]');
+      if (back) { back.focus({ preventScroll: true }); back.scrollIntoView({ block: 'start' }); }
+    }
   }
 
   function render(j) {
     data = j;
     $('nook-status').textContent = `Buttons: ${j.buttons}. ${j.job ? `Job: ${j.job}.` : 'No job.'}`;
     $('nook-residents').replaceChildren(...j.residents.map((r) => el('li', '', `${r.name}: ${r.where}`)));
-    $('nook-picture').replaceChildren(watch(picture()), about());
+    $('nook-picture').replaceChildren(view(), about());
     without();
     belongings();
     own();
