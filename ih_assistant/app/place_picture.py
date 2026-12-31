@@ -155,11 +155,17 @@ def _worn(place, front, sky, wear):
     legs = rows(_read(path('legs-' + bottom)), W, H, 4)
     _paint_garment(legs, colour, pattern)
     _over(legs, rows(_read(path('shoes-' + shoes)), W, H, 4))
-    upper = _under(place, '-front', sky, folder, path('upper-' + top))   # under the sky; her own pixels keep their colours
-    if top != 'sleeved':
-        _paint_garment(upper, top_colour if top == 'bare' else colour, pattern)
-    _over(legs, upper)
+    _over(legs, _upper(place, sky, wear))
     return _png(legs, 4)
+
+
+def _upper(place, sky, wear):
+    """The rows of the front picture without her legs and shoes, in these clothes."""
+    top, _, _, top_colour, colour, pattern = wear
+    upper = _under(place, '-front', sky, os.path.join(FOLDER, 'v2'), os.path.join(WEAR, '%s-upper-%s.png' % (place, top)))
+    if top != 'sleeved':   # under the sky; her own pixels keep their colours
+        _paint_garment(upper, top_colour if top == 'bare' else colour, pattern)
+    return upper
 
 
 def face_at(slot):
