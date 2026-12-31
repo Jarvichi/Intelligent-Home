@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.130.0] - 2026-12-31
+- On the bus, bike, car, train and plane the **scenery moves** past her and the wheels turn. The add-on serves `/screen/place/<scene>-v2-motion.png`; only newer screen firmware asks for it (switch "Clara moving scenery", off by default). Older firmware is unchanged.
+
 ## [0.129.0] - 2026-12-31
 - Clara's shifts have **fixed start times**: cafe 8:00, garden shop and pet store 9:00, bar 18:00. She may clock on up to 1 hour late; the shift still ends at its usual time, paid in full.
 - **Breaks**, halfway through: over 3 hours 5 minutes, 6 hours or more 15, 8 hours or more 1 hour (only the largest). Her job details and shift line say when. No screen firmware change.
