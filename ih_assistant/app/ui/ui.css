@@ -62,4 +62,13 @@
 .nook-about{margin-top:8px;padding:12px;border:1px solid var(--ih-line);border-radius:var(--radius);overflow-wrap:anywhere}
 .nook-about p{margin:4px 0 0;font-size:13px}.nook-row .nook-cap{text-transform:none}.nook-row .nook-cap::first-letter{text-transform:uppercase}.nook-cap{text-transform:capitalize}
 .nook-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--ih-line)}.nook-row span{display:block;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.nook-thumb{pointer-events:none}.nook-blank{fill:none!important;stroke:var(--ih-muted)!important;stroke-width:1!important;stroke-dasharray:3 2!important}
+.nook-none{fill:var(--ih-muted);font-size:9px;text-anchor:middle}
+.nook-preview{display:block;width:100%;max-width:320px;height:auto;margin:8px 0 0;border-radius:var(--radius)}
+.nook-card-picture{display:block;width:100%;height:auto;border-radius:calc(var(--radius) - 2px)}
+.nook-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.nook-row-actions:empty{display:none}
+.nook-row{flex-wrap:wrap}.nook-row .nook-row-text{flex:1 1 120px}.nook-row small{display:block;color:var(--ih-muted);font-size:12px;overflow-wrap:anywhere}
+.nook-item-name{text-transform:none}.nook-item-name::first-letter{text-transform:uppercase}
+.nook-person h4{margin:12px 0 4px;font-size:14px}.nook-about .nook-actions .ih-button,.nook-row .ih-button{padding:8px 12px}
+#nook-next-row[hidden]{display:none}
 .nook-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}

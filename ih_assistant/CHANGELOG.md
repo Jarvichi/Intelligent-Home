@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.146.0] - 2026-12-31
+- The **map of The Nook shows a small picture of each place**. A place with none (your own places, the airport) has **Build picture**, which sends one request to Claude's inbox (option `inbox_token`, live mode) and then shows "Requested". A 448x368 PNG can be imported for it, on the page or over the API; Clara's screen then shows it too.
+- **Belongings** of everyone in the town, and you can **add items** of your own (name and note, no buttons) and remove them. No game rule reads them.
+- You can **edit your own places** (name, description, opening times) and links. Of the game's places you can change the description; its links can be **hidden and restored**. Travel, routines, shops and jobs are unchanged.
+
 ## [0.145.0] - 2026-12-31
 - Clara can **look up the house recipes in chat**: `recipe_search` (list or search by name) and `recipe_read` (ingredients and method), read only from IH Cooking. Clara only, offered when `cooking_token` is set (`cooking_recipes` not needed). Answers are cached for 10 minutes. No new token or option.
 
