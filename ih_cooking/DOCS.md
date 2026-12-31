@@ -23,7 +23,8 @@ Set these in the add-on Configuration tab. Required = must be filled before it c
 | Option | Required? | What it is |
 |---|---|---|
 | `log_payloads` | No | Off: logs one line of metadata per request. On: the line also holds the first 200 characters of the request and reply. Keys are never logged. Default: `false`. |
-| `api_token` | Yes | Bearer token callers must send. Empty = everything refused. |
+| `api_token` | Yes | Bearer token callers must send; full access, including writing and the oven. Empty = everything refused (except what `read_token` allows). |
+| `read_token` | No | Read-only key for programs that only need recipes: `GET /recipes` and `GET /recipes/<slug>`, everything else is refused. Use a long random value that differs from `api_token` (the same value would give full access). Empty = off. |
 | `ha_url` | No | Home Assistant (default `http://supervisor/core`) and a token (calendars, states, services). |
 | `ha_token` | No | Home Assistant (default `http://supervisor/core`) and a token (calendars, states, services). |
 | `plan_entity_prefix` | No | Optional, see above. |
@@ -78,6 +79,9 @@ Calendars, the oven, the speaker and the cooking sensor are your own Home Assist
 ## More details
 
 ### API (all but `/healthz` need `Authorization: Bearer <api_token>`)
+
+`Authorization: Bearer <read_token>` is also accepted, on `GET /recipes` and `GET /recipes/<slug>` only; on any other request it gets 403.
+
 | Path | What it does |
 |---|---|
 | `GET /healthz` | `ok` (no token) |

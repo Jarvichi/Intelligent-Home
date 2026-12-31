@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.17.0] - 2026-12-31
+- New optional `read_token` option (default empty = off): a read-only key that opens only `GET /recipes` and `GET /recipes/<slug>`. Anything else with it is refused (403): adding or editing recipes, the meal plan, shopping, cooking, the oven and status. `api_token` works as before.
+- Tested with the add-on's own test server only, not on an installed add-on.
+
 ## [0.16.0] - 2026-12-28
 - New optional `broker_url` and `broker_key` options: the shared Discord bot token is asked from the Orchestrator broker first (secret name `discord_bot_token`). The broker token is used only when it matches `discord_token`, or that option is empty; if it differs, your option is kept. With the broker off, unset or not answering, the option is used as before. The log says only `broker`, `option` or `differs`.
 - The add-on now sends its registration (`app/manifest.json`) and status to the Orchestrator every minute when `ingest_url` and `ingest_token` are set.
