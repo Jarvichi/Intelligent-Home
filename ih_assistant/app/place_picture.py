@@ -34,8 +34,9 @@ SIDE = ('bike', 'car')   # her body is turned: the name ends '|s' and the screen
 WEAR = os.path.join(FOLDER, 'v2', 'wear')
 SKIN = (249, 219, 196)
 OWN_FOLDER = '/data/nook_places'   # imported pictures of the owner's places (nookmap.py); main.py sets it
-_OWN = re.compile(r'own-[0-9a-f]{12}(-loop)?\.png')   # -loop: its moving parts (nookmap.loop_of)
-_LOOP = re.compile(r'own-[0-9a-f]{12}-loop\.txt')
+# -w<time><kind>: under another sky (under_sky); -loop: its moving parts (nookmap.loop_of)
+_OWN = re.compile(r'(own-[0-9a-f]{12})(?:-w([0-2])([0-6]))?(-loop)?\.png')
+_LOOP = re.compile(r'(own-[0-9a-f]{12})(?:-w[0-2][0-6])?-loop\.txt')
 PEOPLE_FOLDER = os.path.join(FOLDER, 'people')   # <number>.png, see-through, 84 x 200; <number>-f.png its face box in FRAMES frames
 W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
@@ -43,7 +44,8 @@ FACE = (14, 32, 56, 48)                           # left, top, width, height in 
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
-NAMES = (('town', 'town-centre', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+NAMES = (('town', 'town-centre', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
+         + tuple(s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s and s != 'train-station'))   # the still ones
 
 
 def lit(name, elevation):
@@ -63,7 +65,7 @@ def under_sky(name, time, kind):
     place = name.split('|')[0]
     people = re.search(r'-c\d{6}$', place)
     place = place[:people.start()] if people else place
-    if not sky_picture.has_sky(FOLDER, place):
+    if not (_own_sky_ok(place) if place.startswith('own-') else sky_picture.has_sky(FOLDER, place)):
         return name
     if place in sky_picture.ABOVE_THE_WEATHER:
         kind = 1 if time == 0 else 0
@@ -90,6 +92,9 @@ def _shipped_moving():
             data = b''.join(_read(os.path.join(FOLDER, slug + end)) for end in ('-loop.txt', '-loop.png', '.png'))
         except OSError:
             continue
+        for end in ('.mask.png', '.loop-mask.png'):     # a new mask gives a new name, so no stale sky is kept
+            path = os.path.join(FOLDER, 'sky', slug + end)
+            data += _read(path) if os.path.exists(path) else b''
         out['own-' + hashlib.sha256(data).hexdigest()[:12]] = slug
     return out
 
@@ -110,12 +115,55 @@ def _own_path(filename):
     return os.path.join(FOLDER, slug + end) if slug else os.path.join(OWN_FOLDER, filename)
 
 
+def _mask_path(name, loop=False):
+    """The sky mask of an 'own-' picture, or the mask of its moving parts (laid out as the -loop.png)."""
+    slug = _shipped_moving().get(name)
+    if slug:
+        return os.path.join(FOLDER, 'sky', slug + ('.loop-mask.png' if loop else '.mask.png'))
+    return os.path.join(OWN_FOLDER, name + ('-loop-mask.png' if loop else '-mask.png'))
+
+
+def _own_sky_ok(name):
+    """Whether an 'own-' picture can be put under another sky: it has a mask, and if it moves, one for the moving parts too
+    (without it a step would paste a patch of the day sky into the night)."""
+    if not os.path.exists(_mask_path(name)):
+        return False
+    return not os.path.exists(_own_path(name + '-loop.txt')) or os.path.exists(_mask_path(name, True))
+
+
+@functools.lru_cache(maxsize=8)
+def _own_still(picture, mask, sky):
+    above = rows(_read(os.path.join(FOLDER, 'sky', '%d%d.png' % sky)), W, H, 3)
+    return _png(sky_picture.compose(rows(picture, W, H, 3), rows(mask, W, H, 3), above, *sky))
+
+
+@functools.lru_cache(maxsize=8)
+def _own_loop(text, atlas, mask, sky):
+    """The moving parts under this sky: every frame's boxes get the piece of the sky that lies where they are."""
+    _, frames, _, *n = [int(v) for v in text.split()]
+    boxes = [n[i:i + 4] for i in range(0, len(n), 4)]
+    width, height = max(b[2] for b in boxes), sum(b[3] for b in boxes) * frames
+    above = rows(_read(os.path.join(FOLDER, 'sky', '%d%d.png' % sky)), W, H, 3)
+    pieces = [above[y][3 * x:3 * (x + w)] + bytes(3 * (width - w)) for x, top, w, h in boxes for y in range(top, top + h)]
+    return _png(sky_picture.compose(rows(atlas, width, height, 3), rows(mask, width, height, 3), pieces * frames, *sky))
+
+
 def png(filename, wear=None):
     """'town.png', 'bike-v2-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
     a path cannot be asked for."""
-    if _OWN.fullmatch(filename):
+    own = _OWN.fullmatch(filename)
+    if own:
+        name, time, kind, loop = own.groups()
         try:
-            return _read(_own_path(filename))
+            data = _read(_own_path(name + (loop or '') + '.png'))
+            if time is None:
+                return data
+            if not _own_sky_ok(name):
+                return None
+            sky = int(time), int(kind)
+            if not loop:
+                return _own_still(data, _read(_mask_path(name)), sky)
+            return _own_loop(_read(_own_path(name + '-loop.txt')), data, _read(_mask_path(name, True)), sky)
         except OSError:
             return None
     m = _NAMED.fullmatch(filename)
@@ -208,10 +256,11 @@ def _upper(place, sky, wear):
 
 def loop_text(filename):
     """'own-...-loop.txt' -> b'ms frames boxes x y w h ...' for a picture with moving parts, or None."""
-    if not _LOOP.fullmatch(filename):
+    m = _LOOP.fullmatch(filename)
+    if not m:
         return None
     try:
-        return _read(_own_path(filename))
+        return _read(_own_path(m.group(1) + '-loop.txt'))
     except OSError:
         return None
 
