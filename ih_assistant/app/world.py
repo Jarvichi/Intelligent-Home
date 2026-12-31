@@ -30,16 +30,18 @@ she is in), 'shift' (a job under way), 'hike', 'hikes',
 'car', 'lesson', 'came_by', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
-import calendar, copy, datetime
+import calendar, copy, datetime, threading
 
 import customers
 import feelings
 import newsletter
 import routine
 import serving
+import town
 import workrules
 
 KEY = 'clara'
+TOWN_DOC = 'town'       # task 941: a neighbour's saved town, apart from the state document that holds reminders
 FORMAT = 1
 MIGRATIONS = {}                              # {old format: fn(world) -> world in the next format}
 START_COINS = 20
@@ -764,10 +766,12 @@ class World:
     """Methods mixed into the Assistant. All of them are shut when the clara_world option is off; the saved world is then not touched."""
 
     def world_on(self):
-        return self.opts.get('clara_world', True) and KEY in self.stores
+        return self.opts.get('clara_world', True) and KEY in self.stores and town.shared(self.opts, KEY)
 
-    def _world(self, fn, save=True):
+    def _world(self, fn, save=True, who=KEY):
         """Run fn(world, now) on the up-to-date world. -> its answer. WorldError: nothing is saved."""
+        if who != KEY:
+            return self._neighbour(who, fn, save)
         now, store = self.clock(), self.stores[KEY]
         change = lambda state: fn(load(state, now, self.tz), now)
         if save:
@@ -776,6 +780,17 @@ class World:
         if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from'} <= old.keys():      # keep the job, first post day and rota day from the first look on
             store.update_state(lambda state: load(state, now, self.tz) and None)
         return change(copy.deepcopy(store.state()))
+
+    def _neighbour(self, who, fn, save):
+        """A neighbour's world: its own document, never Clara's state."""
+        if not (self.opts.get('clara_world', True) and town.lives(self.opts, who)):
+            raise WorldError('nobody of that name lives in the town')
+        with self.__dict__.setdefault('_town_lock', threading.Lock()):
+            doc, now = self.adb.read_doc(who, TOWN_DOC) or {}, self.clock()
+            got = fn(load(doc, now, self.tz), now)
+            if save:
+                self.adb.write_doc(who, TOWN_DOC, doc)
+            return got
 
     def _world_where(self, w, now):
         trip, shift, away = w.get('trip'), w.get('shift'), w.get('holiday')
@@ -1131,7 +1146,7 @@ class World:
         """Move her screen's room along with the step, and at the tea step have her make it. No model call, no sound, and neither
         wakes a dark screen."""
         ha = getattr(self, 'ha', None)
-        if key != KEY or ha is None or not self.is_live(key) or not self.world_on():
+        if not town.has_screen(town.resident_of(key)) or key != KEY or ha is None or not self.is_live(key) or not self.world_on():
             return
         # the game is worked out when looked at: save it when she has just set off or clocked on by herself, so it stays so
         doing = lambda w: ((w.get('trip') or {}).get('leaves'), (w.get('shift') or {}).get('ends'))
@@ -1371,8 +1386,12 @@ class World:
         """The sentence added to her behaviour block ('' at home, when the game is off, and for every other persona)."""
         if key != KEY or not self.world_on():
             return ''
-        cold = self.world_cold()
-        state_of = self.stores[KEY].state().get('feelings') or {}
+        try:
+            cold = self.world_cold()
+            state_of = self.stores[KEY].state().get('feelings') or {}
+        except Exception as e:
+            self.log('persona %s: world line left out (%s)' % (KEY, type(e).__name__))
+            return ''
 
         def line(w, now):
             if w['place'] == 'home' and not w.get('trip') and not w.get('holiday') and routine.step(w.get('routine'), now)[0] != 'up':

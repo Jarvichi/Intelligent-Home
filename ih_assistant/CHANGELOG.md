@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.135.0] - 2026-12-31
+- **The town can never hold up real work.** Town ticks (profile picture, outfit, screen room, garden, parcels, decorations) run after reminders and check-ins, in their own threads, with a 10 second limit; three failures switch one off for an hour. Reminder, check-in, task and hand-over turns get no town line; chat turns at most one.
+- **Game turns have their own lane** (shopping trip, garden, decorations, parcels): they are no longer answered from the reply queue. **They wait until the house computer runs a town lane** (a second executor, key `clara_town`); replies, reminders and check-ins need nothing.
+- New options `town_residents` and `town_share` (both `clara`): who lives in the town and which chats see it. A resident other than Clara is saved apart from her. Nobody else gets anything yet.
+
 ## [0.134.0] - 2026-12-31
 - On a shop shift Clara can **serve the customers**: greet one, hear what they need, suggest something or say it her own way. They end up **delighted, happy, so-so, grumpy or cross**, by how well it fits and their mood; they remember it, and a good visit mends a bad one. She learns names. Mayor Jenkins now looks in at the shops, usually grumpy. All ready written (no AI calls), only when she chooses, and only their attitude is affected.
 
