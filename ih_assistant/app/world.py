@@ -1084,7 +1084,8 @@ class World:
             got = self.world_routine()
             if not got:
                 return 'auto', text                       # still on the way home: the tick starts the evening when she is in
-            self._world_shown(got[2])
+            if got[1] != 'tea':                           # tea is left to the tick, which also has her make it
+                self._world_shown(got[2])
             return routine.ROOMS.get(got[1], place), text
         self.world_get_up()
         got = self.world_routine()
@@ -1101,7 +1102,8 @@ class World:
         return routine.ROOMS[got[1]], self._world(later)
 
     def tick_routine(self, key):
-        """Move her screen's room along with the step. It selects a room and nothing else: no model call, no sound."""
+        """Move her screen's room along with the step, and at the tea step have her make it. No model call, no sound, and neither
+        wakes a dark screen."""
         ha = getattr(self, 'ha', None)
         if key != KEY or ha is None or not self.is_live(key) or not self.world_on():
             return
@@ -1117,6 +1119,8 @@ class World:
         room = routine.ROOMS.get(name) or (r.get('room', 'bed') if name == 'bed' else r.get('then', 'auto'))
         ha.call_service('select', 'select_option', {'entity_id': 'select.clara_screen_clara_place', 'option': room})
         self._world_shown(mark)
+        if name == 'tea':       # task 888's movement, as screen_face plays it; the screen walks her into the kitchen first
+            ha.call_service('esphome', 'clara_screen_gesture', {'name': 'make_tea'})
 
     def world_screen_report(self, place, asleep):
         """The screen's own night puts her to bed (asleep in the bedroom) and gets her out (awake elsewhere in the morning): the

@@ -12,9 +12,11 @@ PLACE = 'select.clara_screen_clara_place'
 
 class HA:
     def __init__(self):
-        self.rooms = []
+        self.rooms, self.moves = [], []
 
     def call_service(self, domain, service, data):
+        if service == 'clara_screen_gesture':
+            self.moves.append((data['name'], self.rooms[-1]))
         if data.get('entity_id') == PLACE:
             self.rooms.append(data['option'])
 
@@ -76,6 +78,10 @@ class InTheAddOn(Base):
         self.put(job='garden shop', checked='2027-01-13')
         self.at(2027, 1, 13, 21)
         self.assertFalse(self.call('screen_face', {'place': 'bed reading'})[1])
+        self.tick(2027, 1, 13, 21, 0)
+        self.tick(2027, 1, 13, 21, 1)                                      # once a step, not once a tick
+        self.assertEqual(self.ha.moves, [('make_tea', 'kitchen')])
+        self.ha.rooms.pop()                                                # the tick chose the kitchen again
         for minute in (15, 35, 45):
             self.tick(2027, 1, 13, 21, minute)
         self.assertEqual(self.ha.rooms, ['kitchen', 'bathroom', 'dressing room', 'bed reading'])
@@ -87,6 +93,7 @@ class InTheAddOn(Base):
             self.tick(2027, 1, 14, hour, minute)
         self.assertEqual(self.ha.rooms[4:], ['bathroom', 'dressing room', 'kitchen', 'garden'])
         self.assertEqual((self.saved()['trip']['to'], self.app.world_on_shift()), ('town', ''))
+        self.assertEqual(self.ha.moves, [('make_tea', 'kitchen')] * 2)
         self.tick(2027, 1, 14, 9)
         self.assertEqual((self.saved()['spot'], self.saved()['shift']['ends'], self.app.world_on_shift()),
                          ('garden shop', ts(2027, 1, 14, 13), 'garden shop'))
