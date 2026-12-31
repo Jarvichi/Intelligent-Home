@@ -9,6 +9,7 @@ Also here: the pictures of places that have none of their own (a PNG the owner o
 and what the owner puts in a resident's belongings (the world's own list `given`, which no game rule reads)."""
 import base64, hashlib, os, re, struct, threading, zlib
 
+import bay
 import meals
 import world
 
@@ -51,6 +52,7 @@ def builtin_nodes():
     out.append((AIRPORT, 'away', 'For the holidays abroad'))
     out += [(n, 'away', 'A holiday by %s, %d buttons return' % ('plane' if n in world.ABROAD else 'train', p))
             for n, p in world.HOLIDAYS.items()]
+    out += [(n, 'bay', p['what']) for n, p in bay.PLACES.items()]
     return out
 
 
@@ -62,6 +64,7 @@ def builtin_links():
     out += [(a, b, 'on the hike') for a, b in zip(stops, stops[1:])]
     out += [(STATION, AIRPORT, 'by train')]
     out += [(AIRPORT if n in world.ABROAD else STATION, n, 'by plane' if n in world.ABROAD else 'by train') for n in world.HOLIDAYS]
+    out += [(bay.TOWN, n, 'on foot') for n in bay.PLACES]
     return out
 
 
@@ -276,7 +279,10 @@ def shipped_picture(name, kind):
     """The file name of the game's own picture of one of its places, '' when it has none."""
     if kind == 'custom':
         return ''
-    file = 'town-centre' if name == world.TOWN_NAME else world.slug(name.casefold())
+    if name in bay.PLACES:
+        file = bay.PLACES[name]['outside'] or bay.PLACES[name]['inside']
+    else:
+        file = 'town-centre' if name == world.TOWN_NAME else world.slug(name.casefold())
     return file if os.path.exists(os.path.join(FOLDER, file + '.png')) else ''
 
 
@@ -455,7 +461,7 @@ def graph(doc):
     for n, k, t in builtin_nodes():
         nodes.append({'id': n, 'kind': k, 'what': doc['whats'].get(n, t), 'custom': False, 'own_words': n in doc['whats'],
                       'by': 'plane' if n in world.ABROAD else 'train' if n in world.HOLIDAYS else '',
-                      'hours': world.hours_words(n) if n in world.HOURS else ''})
+                      'hours': world.hours_words(n) if n in world.HOURS else bay.span_words(bay.PLACES[n]['hours']) if k == 'bay' else ''})
     nodes += [{'id': p['name'], 'kind': 'custom', 'what': p['what'], 'custom': True, 'own_words': False, 'by': '', 'hours': hours_words(p),
                'opens': '%02d:%02d' % divmod(p['opens'], 60), 'shuts': '%02d:%02d' % divmod(p['shuts'], 60)} for p in doc['places']]
     for n in nodes:

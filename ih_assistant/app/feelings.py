@@ -6,6 +6,7 @@ A cold changes her tone and optional favours, never anything that matters (see l
 import datetime
 import re
 
+import bay
 import character as charmod
 
 KEY = 'clara'
@@ -18,7 +19,7 @@ CHILLY_C = 8.0            # at or below this she needs warm clothes outdoors
 SNOW = ('snowy', 'snowy-rainy')
 # pictures on her screen where she is out in the weather (the others are indoors or in the car)
 OUT_AND_ABOUT = ('old-stile', 'bluebell-wood', 'stepping-stones', 'water-mill', 'sheep-meadow', 'hilltop', 'waterfall', 'old-oak',
-                 'bike', 'lantern-bay', 'snowcap-peak', 'sunny-sprocket-land', 'train-station')
+                 'bike', 'lantern-bay', 'snowcap-peak', 'sunny-sprocket-land', 'train-station') + bay.OUTSIDES
 CATCH_AT = 15.0           # exposure points that give her a cold
 RAIN_PER_MIN, CHILL_PER_MIN, DRY_PER_MIN = 1.0, 0.5, 0.5   # exposure gained outdoors and unprotected; lost otherwise
 GAP_MAX_S = 120           # a longer gap between two looks counts as this (screen or add-on was off)
@@ -148,7 +149,8 @@ class Feelings:
                 shown = combo
                 # a choice made today (by her or for her) is respected: that is how she can still get wet
                 # the screen names her room even while its picture shows her somewhere else (a walk, the station)
-                away = re.sub(r'-c\d{6}$', '', str(self.world_place()))
+                import place_picture                  # here: it reads world, which reads this module
+                away = place_picture.slug_of(re.sub(r'-c\d{6}$', '', str(self.world_place())))
                 if (place in OUTSIDE or away in OUT_AND_ABOUT) and not asleep and doc.get('worn_day') != self._day():
                     shown = dress(doc, combo, rain, chilly or (away in OUT_AND_ABOUT and self.weather_sky() in SNOW))
         except charmod.CharacterError:

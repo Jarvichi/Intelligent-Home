@@ -35,6 +35,7 @@ she is in), 'shift' (a job under way), 'hike', 'hikes',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime, json, os, threading, urllib.request
 
+import bay
 import cooking
 import customers
 import feelings
@@ -99,7 +100,8 @@ MENU = {'clothes shop': SHOES,
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
 KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio'}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
-ITEMS = [i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
+ITEMS = list(dict.fromkeys([i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
+                           + bay.ITEMS + [bay.PRIZE, 'painted lantern']))   # AWAY_MENU: the carts, bought from anywhere there
 
 # Shop jobs (task 924; shift days, start times and uniforms: workrules.JOBS). Drawing is her own work at home: no application and no rota.
 FIRST_JOB = 'garden shop'                    # a world saved before applications existed keeps this job
@@ -260,6 +262,9 @@ def settle(w, now, tz=None):
     _to_work(w, now, tz)
     if w.get('spot') in HOURS and not w.get('shift') and not w.get('lesson') and not is_open(w['spot'], now, tz):
         w['spot'] = None
+    away = w.get('holiday')
+    if away and away.get('spot') and (away['spot'] not in bay.PLACES or not bay.within(bay.PLACES[away['spot']]['hours'], local(now, tz))):
+        away.pop('spot')                     # it has shut
 
 
 def _food(w, now, tz):
@@ -573,11 +578,13 @@ def bedtime(w, now, tz=None, room='bed'):
         ride_home = RIDE_MINUTES if away.get('by') == 'train' else TRAIN_MINUTES + FLIGHT_MINUTES
         if away.get('day'):                                   # no room there: the next train home
             away['back'] = min(away['back'], now + RIDE_MINUTES * 60)
+            away.pop('spot', None)
             _turn_in(w, away['back'], room)
             return 'going'
         if not away['lands'] <= now < away['back'] - ride_home * 60:
             raise WorldError('you are travelling: go to bed once you are there')
         away['in_bed'] = True
+        away.pop('spot', None)
         return 'hotel'
     if w.get('shift'):
         raise WorldError('you are on a %s shift until it ends' % w['shift']['job'])
@@ -614,6 +621,79 @@ def visit(w, spot, now, tz=None):
     if not is_open(spot, now, tz):
         raise WorldError('the %s is shut: it is open %s' % (spot, hours_words(spot)))
     w['spot'] = spot
+
+
+def _at_the_bay(away, now):
+    """WorldError unless she is in Lantern Bay now: there, and not yet on the train home."""
+    if not away['lands'] <= now < away['back'] - RIDE_MINUTES * 60:
+        raise WorldError('you are on the train')
+    if away.get('in_bed'):
+        raise WorldError('you are in bed: get up first (clara_world get_up)')
+
+
+def visit_bay(w, spot, now, tz=None):
+    """Walk to a place in Lantern Bay that is open, while she is there."""
+    away = w.get('holiday')
+    if not away or away['to'] != bay.TOWN:
+        raise WorldError('that is in %s: you have to be there (a day trip or a holiday)' % bay.TOWN)
+    if spot not in bay.PLACES:
+        raise WorldError('in %s there is: %s' % (bay.TOWN, ', '.join(bay.PLACES)))
+    _at_the_bay(away, now)
+    hours = bay.PLACES[spot]['hours']
+    if not bay.within(hours, local(now, tz)):
+        raise WorldError('the %s is shut: it is open %s' % (spot, bay.span_words(hours)))
+    if away.get('spot') != spot:
+        away['spot'], away['at'] = spot, int(now)
+
+
+def holiday_money(away):
+    """What is left of the food and spending money taken with her. A holiday that started before this was counted had it paid too."""
+    if 'purse' in away or away.get('day'):
+        return away.get('purse', 0)
+    ride = RIDE_MINUTES if away.get('by') == 'train' else TRAIN_MINUTES + FLIGHT_MINUTES
+    return max(0, round((away['back'] - away['lands'] - ride * 60) / 86400)) * NIGHT_MONEY
+
+
+def _pay_away(w, now, price, why):
+    """The holiday money first, then her buttons. -> False (and nothing changes) when both together are not enough."""
+    away = w['holiday']
+    purse = holiday_money(away)
+    rest = max(0, price - purse)
+    if rest > w['coins']:
+        return False
+    if purse:
+        away['purse'] = purse - (price - rest)
+    if rest:
+        spend(w, now, rest, why)
+    return True
+
+
+def _buy_away(w, now, item, tz):
+    """At Lantern Bay: the place she is in, or a cart on the front. -> 'bought', 'owned', 'done' (free), 'won' or 'played'."""
+    away = w['holiday']
+    _at_the_bay(away, now)
+    spot = bay.PLACES.get(away.get('spot'))
+    if spot and item in spot['menu']:
+        price = spot['menu'][item]
+        if item in bay.ITEM_HOURS and not bay.within(bay.ITEM_HOURS[item], local(now, tz)):
+            raise WorldError('%s is served %s' % (item, bay.span_words(bay.ITEM_HOURS[item])))
+    elif item in AWAY_MENU.get(bay.TOWN, {}):
+        price = AWAY_MENU[bay.TOWN][item]
+    else:
+        raise WorldError('that is at the %s: clara_world visit there first' % next(n for n, p in bay.PLACES.items() if item in p['menu']))
+    keep = bay.KEPT.get(item)
+    if keep and keep in w['things']:
+        return 'owned'
+    if not _pay_away(w, now, price, item):
+        raise WorldError('%s costs %d buttons and you have %d' % (item, price, w['coins'] + holiday_money(away)))
+    if keep:
+        w['things'][keep] = {'at': now}
+    if item == 'claw machine':
+        if bay.PRIZE not in w['things'] and int(now) % 3 == 0:     # the claw drops most of them
+            w['things'][bay.PRIZE] = {'at': now}
+            return 'won'
+        return 'played'
+    return 'bought' if price else 'done'
 
 
 def work(w, now, job, tz=None):
@@ -818,7 +898,7 @@ def take_train(w, now, tz=None):
     else:
         lands = now + RIDE_MINUTES * 60
         away = {'flies': lands, 'lands': lands, 'back': lands + days * 86400 + RIDE_MINUTES * 60, 'by': 'train'}
-    w['holiday'] = dict(away, to=to, leaves=now)
+    w['holiday'] = dict(away, to=to, leaves=now, purse=money)
     w['ticket'], w['spot'] = None, None
     w['things'].setdefault(ENCLOSURE, {'at': now})
     _leave(w, now, away['back'], tz)
@@ -880,10 +960,8 @@ def buy(w, now, item, tz=None):
         if w.get('order') and item not in w['things']:
             return 'waiting'                  # paid already: never twice
     away = w.get('holiday')
-    if away and away.get('day') and item in AWAY_MENU.get(away['to'], {}):
-        if not away['lands'] <= now < away['back'] - RIDE_MINUTES * 60:
-            raise WorldError('you are on the train')
-        price = AWAY_MENU[away['to']][item]
+    if away and away['to'] == bay.TOWN and (item in bay.ITEMS or item in AWAY_MENU[bay.TOWN]):
+        return _buy_away(w, now, item, tz)
     else:
         _free(w)
         spot = next((p for p, menu in MENU.items() if item in menu), None)
@@ -972,6 +1050,8 @@ class World:
                 what = 'flying to %s' % away['to']
             else:
                 what = 'on holiday at %s' % away['to']
+            if away.get('spot') and not away.get('in_bed') and not what.startswith(('on the train', 'flying')):
+                what += ', at the %s' % away['spot']
             if away.get('in_bed') and not what.startswith(('on the train', 'flying')):
                 what += ', in bed in your hotel room'
             return '%s, home %s' % (what, back)
@@ -1244,6 +1324,10 @@ class World:
                     'post': self._world_post(w, now), 'job': self._world_job(w, now), 'open': dict({p: hours_words(p) for p in HOURS}, **{p['name']: nookmap.hours_words(p) for p in own['places']}),
                     'shut_today': {p: why for p, why in ((p, workrules.closed(p, local(now, self.tz).date())) for p in HOURS) if why},
                     'for_sale': {p: m for p, m in MENU.items() if p != 'clothes shop'}, 'for_sale_on_day_trips': AWAY_MENU,
+                    **({'at_lantern_bay': {'places (clara_world visit)': {n: {'what': p['what'], 'open': bay.span_words(p['hours']), 'buy': p['menu']}
+                                                                          for n, p in bay.PLACES.items()},
+                                           'carts_on_the_front': AWAY_MENU[bay.TOWN], 'holiday_money_left': holiday_money(w['holiday'])}}
+                       if (w.get('holiday') or {}).get('to') == bay.TOWN else {}),
                     'mail_order': {'camera': CAMERA_PRICE, 'days': CAMERA_DAYS},
                     'on_order_arrives': self._world_date(w['order']['arrives'], now) if w.get('order') else None,
                     **({'given_to_you_by_your_person': [{'name': n, 'their_description': v.get('note', '')} for n, v in sorted(w['given'].items())]} if w.get('given') else {}),
@@ -1491,6 +1575,10 @@ class World:
         p = None if spot in TOWN else nookmap.place(own, spot)
 
         def go(w, now):
+            if w.get('holiday') and (w['holiday']['to'] == bay.TOWN or spot in bay.PLACES):
+                visit_bay(w, spot, now, self.tz)
+                return 'You are %s. There: %s. You can: %s.' % (self._world_where(w, now), bay.PLACES[spot]['what'].rstrip('.'),
+                                                               ', '.join('%s (%s)' % (i, c or 'free') for i, c in bay.PLACES[spot]['menu'].items()))
             if not p:
                 if spot not in TOWN and w['place'] == 'town' and own['places']:
                     _free(w)
@@ -1576,7 +1664,7 @@ class World:
         def read(w, now):
             trip, away = w.get('trip'), w.get('holiday')
             if away:
-                node = away['to']
+                node = away.get('spot') if away.get('spot') in bay.PLACES else away['to']
             elif w.get('hike'):
                 node = HIKE[max(hike_at(w, now), 1) - 1][0]
             else:
@@ -1608,6 +1696,11 @@ class World:
             got = buy(w, now, item, self.tz)
             if got == 'owned':
                 return 'You already have %s: nothing paid.' % item
+            away = w.get('holiday')
+            if away and away['to'] == bay.TOWN and got in ('bought', 'done', 'won', 'played'):
+                done = {'bought': 'You paid for %s.' % item, 'done': 'You did that: %s. It is free.' % item,
+                        'won': 'The claw held on: you won a %s.' % bay.PRIZE, 'played': 'The claw let go this time.'}[got]
+                return '%s %d buttons of holiday money left, and %d buttons of your own.' % (done, holiday_money(away), w['coins'])
             if got in ('ordered', 'waiting'):
                 return 'Your camera is coming by mail order: it arrives on %s. %s %d buttons left.' % (
                     self._world_date(w['order']['arrives'], now), 'You have paid.' if got == 'ordered' else 'Nothing more paid.', w['coins'])
@@ -1659,12 +1752,17 @@ class World:
         """For her screen (task 920): the name of the picture for where she is (a town place or a scene), else '' (her own room)."""
         if not self.world_on():
             return ''
+        import place_picture                   # here: it reads world
         def read(w, now):
             away, trip = w.get('holiday'), w.get('trip')
             if away and away.get('by') == 'train':
                 if now < away['lands'] or now >= away['back'] - RIDE_MINUTES * 60:
                     return 'train-ride'
-                return 'hotel-room' if away.get('in_bed') else slug(away['to'].lower())
+                if away.get('in_bed'):
+                    return 'hotel-room'
+                if away.get('spot') in bay.PLACES:
+                    return place_picture.moving(bay.slug(away['spot'], now - away['at']))
+                return slug(away['to'].lower())
             if away:
                 # there: train, then flight; the holiday; home: flight, then train
                 train, flight = TRAIN_MINUTES * 60, FLIGHT_MINUTES * 60

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.150.0] - 2026-12-31
+- **Lantern Bay has places to visit** (day trip or holiday): a penny arcade, a fudge shop, a fossil museum, a shell shop, the Grand Kittiwake Hotel (lobby, restaurant, bar), the station, a lantern workshop, a trinket shop, a fish bar and a lighthouse. `clara_world visit` walks to one while it is open, `buy` does or buys what is there, and `look` lists them. They are on the map of The Nook under Lantern Bay.
+- **Holiday money is used first.** The 50 buttons a night taken at departure now pays for what she buys at Lantern Bay, holidays included (she could not buy there on a holiday before); her own buttons pay only what it does not cover.
+- Each place has a picture outside and inside, shipped with **moving parts**. The screen is told them by an `own-<hash>` name, so it needs only the moving-parts firmware of 0.148.0, nothing new; without it they show still.
+
 ## [0.148.0] - 2026-12-31
 - An imported place picture can have **moving parts**: `set_picture` takes an optional `frames` (up to 4 rectangles, up to 8 frames with the still one), served as `/screen/place/<name>-loop.txt` and `<name>-loop.png`. The "Build picture" request now asks for them. **The screen needs new firmware** to move them; without it, or without frames, the picture is still as before.
 
