@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.155.0] - 2026-12-31
+- **A photo at home shows the room she is in**, not a made-up one: the room her screen last reported (else the room of what she is doing, else the last one, else the snug), with the hour and weather in its windows. Out, a photo shows the place as before and never a room of her house. Seasonal decorations, the wall clock and things on shelves or in garden beds are not in these pictures.
+
 ## [0.153.0] - 2026-12-31
 - **Hearth moves into the town, look and wardrobe first** (task 941, stage 2). Only with `hearth` in `town_residents` and a `hearth_*` chat in `town_share`; with the defaults nothing changes.
 - Hearth chooses its own look once, in a town-lane turn that has only the four drawing tools. A new outfit each morning follows the season rules (no model call). The first look is sent to that chat's person once; after that `show_my_look` sends a picture when asked (3 a day).

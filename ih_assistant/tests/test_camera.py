@@ -59,11 +59,12 @@ class Photos(Base):
         self.assertEqual(len(os.listdir(C.folder())), C.ALBUM_KEEP)
         self.at(2027, 1, 16, 23, 30)
         self.assertIn('quiet hours', self.world(action='send_photo')[0])
+        snug = C.room('snug', (1, 3), 1)
         for name in ('bike', 'hilltop', 'cafe', ''):
-            svg = C.svg(name, (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False)
+            svg = C.svg(name, (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False, at_home=snug)
             self.assertIn('</svg>', svg)
         bomb, close = 'x="6" y="264"', 'x="88" y="180"'
-        self.assertNotIn('<image', C.svg('', (1, 3), None, None, False))
+        self.assertEqual(C.svg('', (1, 3), None, None, False, at_home=snug).count('<image'), 1)
         self.assertIn(bomb, C.svg('', (1, 3), None, None, False, tortoise='in'))
         self.assertIn(close, C.svg('', (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False, tortoise='of'))
         self.assertIn(bomb, C.svg('', (1, 3), None, None, True, tortoise='of'))
@@ -71,6 +72,41 @@ class Photos(Base):
         self.assertFalse(self.world(action='take_photo', gerald=True)[1])
         self.assertIn(close, self.drawn[-1]['svg_string'])
         self.assertEqual(place_picture.rows(C.sleeved(place_picture.png('bus-v2-front.png'), '#112233'), 448, 368, 4)[0][3], 0)
+
+    def test_the_room_is_the_one_she_is_in(self):
+        now = 1000000
+        said = {'place': 'kitchen', 'at': now - 60}
+        self.assertEqual(C.room_key(said, 'up', now), 'kitchen')
+        self.assertEqual(C.room_key({'place': 'dressing room', 'at': now}, 'up', now), 'dressing')
+        old = {'place': 'library', 'at': now - 3600}
+        self.assertEqual(C.room_key(old, 'tea', now), 'kitchen')
+        self.assertEqual(C.room_key(old, 'bed', now), 'bedroom')
+        self.assertEqual(C.room_key(old, 'up', now), 'library')
+        self.assertEqual(C.room_key({}, 'up', now), C.USUAL_ROOM)
+
+    def test_home_shows_that_room_and_out_shows_the_place(self):
+        self.put(things={'camera': {}})
+        self.app.stores['clara'].update_state(lambda s: s.update(feelings={'place': 'ballroom', 'at': self.app.clock()}))
+        asked, real = [], C.room
+        self.addCleanup(setattr, C, 'room', real)
+        C.room = lambda key, sky, month: asked.append((key, real(key, sky, month))) or asked[-1][1]
+        self.assertFalse(self.world(action='take_photo', selfie=True)[1])
+        self.assertEqual([k for k, _ in asked], ['ballroom'])
+        self.assertIn(C.data(asked[0][1]), self.drawn[-1]['svg_string'])
+        self.put(place='town', spot='library')
+        self.assertFalse(self.world(action='take_photo', selfie=True)[1])
+        shown = place_picture.under_sky(self.app.world_place(), *C.sky_picture.now(getattr(self.app, 'ha', None)))
+        self.assertIn(C.data(place_picture.png(shown + '.png')), self.drawn[-1]['svg_string'])
+        self.assertEqual(len(asked), 1)                    # out: no room of her house
+
+    def test_every_room_has_pictures_and_its_sky_follows_the_weather(self):
+        for key, _, _, _ in C.houserooms.ROOMS:
+            for month in (1, 4, 7, 10):
+                for time in (0, 1, 2):
+                    self.assertEqual(place_picture.rows(C.room(key, (time, 1), month), 448, 368, 3)[0].__len__(), 1344)
+        self.assertNotEqual(C.room('window', (0, 3), 1), C.room('window', (0, 1), 1))
+        self.assertNotEqual(C.room('window', (2, 1), 1), C.room('window', (0, 1), 1))
+        self.assertEqual(C.room('snug', (0, 3), 1), C.room('snug', (0, 1), 1))     # no window
 
 
 if __name__ == '__main__':
