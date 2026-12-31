@@ -28,7 +28,6 @@ import seasonal_avatars
 import feelings
 import camera
 import party
-import feelings as feelingsmod
 import place_picture
 import sky_picture
 import scene_motion
@@ -42,6 +41,7 @@ import town
 import avatar_art
 import cutout
 import character as charmod
+import looks
 import outfit
 import reminders as remmod
 import gateway as gatewaymod
@@ -445,7 +445,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels, camera.Camera):
+class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels, camera.Camera):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
@@ -679,7 +679,7 @@ class Assistant(outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels
             d = datetime.datetime.strptime(text, '%Y-%m-%dT%H:%M')
             return d.replace(tzinfo=self.now().tzinfo).timestamp()
         try:
-            got = party.change(self.party_folder(), self.clock(), body, until, feelingsmod.PLACES)
+            got = party.change(self.party_folder(), self.clock(), body, until, feelings.PLACES)
         except party.PartyError as e:
             return 400, {'ok': False, 'why': str(e)}
         self.log('party: %s' % ('on' if got['on'] else 'off'))

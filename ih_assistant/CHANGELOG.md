@@ -3,6 +3,12 @@
 ## [0.154.0] - 2026-12-31
 - **Guests at Clara's.** `POST /persona/clara/party` loads pictures of some of her rooms and figures of the guests, until a time. While she is at home, the room her screen shows has whoever is visiting it, with her small among them in the clothes she has on. Guests move between the rooms by the clock. It ends by itself; `{"off": true}` ends it at once. The pictures are add-on data. No new screen firmware.
 
+## [0.153.0] - 2026-12-31
+- **Hearth moves into the town, look and wardrobe first** (task 941, stage 2). Only with `hearth` in `town_residents` and a `hearth_*` chat in `town_share`; with the defaults nothing changes.
+- Hearth chooses its own look once, in a town-lane turn that has only the four drawing tools. A new outfit each morning follows the season rules (no model call). The first look is sent to that chat's person once; after that `show_my_look` sends a picture when asked (3 a day).
+- The profile picture follows the look only when **every** `hearth_*` chat is in `town_share` (one bot for all of them), at most once a day.
+- The art is loaded by the owner (`/persona/hearth/character/import`). The town lane needs the host executor started with `hearth_andrew_town`.
+
 ## [0.152.0] - 2026-12-31
 - **Skies and windows follow the hour and the weather** in the Lantern Bay pictures too: the ten outsides and the seven rooms with a window. Lanterns and lit windows stay lit, moving parts keep the right sky. The workshop, the lighthouse, the restaurant, the bar and the lighthouse keeper's view are now drawn by day.
 - **Only things that would really move, move.** The museum, workshop and trinket shop rooms are now still, and so are the fossil hammer, the claw, the paddle and knife at the fudge shop, the singing shell, the revolving door, the rocking chair and the telescope. Water, flags, lights, steam, flames, birds and fish still move.
