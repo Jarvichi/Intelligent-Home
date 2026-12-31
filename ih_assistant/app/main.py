@@ -58,7 +58,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.143.0"
+VERSION = "0.144.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
@@ -4668,6 +4668,8 @@ def make_handler(app):
                 return self._send(*{'claim': app.work.claim, 'result': app.work.result, 'compact': app.work.compact_result}[parts[3]](key, body))
             if act == 'parcels' and len(parts) == 3 and key == 'clara':
                 return self._send(*app.parcel_send(body))
+            if act == 'world' and len(parts) == 3 and key == 'clara':   # the add-on page: the owner's places and links
+                return self._send(*app.world_map_change(body))
             if act == 'handoff_result' and len(parts) == 3:
                 return self._send(*app.work.results_add(key, body))
             if act == 'work' and len(parts) == 4 and parts[3] == 'cursor':

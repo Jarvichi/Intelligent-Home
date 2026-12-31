@@ -63,7 +63,7 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if self.client_address[0]!=PEER: return self.send_error(403)
   path=self.path.split('?',1)[0]
-  if path not in ('/api/owner_message','/api/parcel'): return self.send_error(404)
+  if path not in ('/api/owner_message','/api/parcel','/api/world'): return self.send_error(404)
   if not (self.headers.get('Content-Type') or '').startswith('application/json'): return self.json(415,{'ok':False,'why':'json only'})
   try: n=int(self.headers.get('Content-Length') or 0)
   except ValueError: n=-1
@@ -71,6 +71,7 @@ class Handler(BaseHTTPRequestHandler):
   try: b=json.loads(self.rfile.read(n))
   except ValueError: return self.json(400,{'ok':False,'why':'bad json'})
   if path=='/api/parcel': return self.json(*call('POST','/persona/clara/parcels',b))   # only her world takes parcels
+  if path=='/api/world': return self.json(*call('POST','/persona/clara/world',b))   # the owner's places and links on the map
   if not isinstance(b,dict) or not valid_key(b.get('persona')) or not isinstance(b.get('text'),str): return self.json(400,{'ok':False,'why':'persona and text needed'})
   self.json(*call('POST','/persona/%s/owner_message'%b['persona'],{'text':b['text']}))
  def json(self,code,obj): self.reply(code,json.dumps(obj).encode(),'application/json; charset=utf-8')
