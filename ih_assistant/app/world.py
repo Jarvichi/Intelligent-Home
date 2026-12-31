@@ -1084,14 +1084,15 @@ class World:
             got = self.world_routine()
             if not got:
                 return 'auto', text                       # still on the way home: the tick starts the evening when she is in
-            if got[1] != 'tea':                           # tea is left to the tick, which also has her make it
+            if got[1] not in ('tea', 'wash'):             # left to the tick, which also has her make tea or run the shower
                 self._world_shown(got[2])
             return routine.ROOMS.get(got[1], place), text
         self.world_get_up()
         got = self.world_routine()
         if not got or got[0]['to'] != 'day':
             return place, ''
-        self._world_shown(got[2])
+        if got[1] != 'wash':                              # the tick marks it, and runs the shower
+            self._world_shown(got[2])
         if got[1] not in routine.ROOMS:
             return place, ''
 
@@ -1102,8 +1103,8 @@ class World:
         return routine.ROOMS[got[1]], self._world(later)
 
     def tick_routine(self, key):
-        """Move her screen's room along with the step, and at the tea step have her make it. No model call, no sound, and neither
-        wakes a dark screen."""
+        """Move her screen's room along with the step; at the tea step have her make it, at the bath or shower step run the shower
+        (task 939). No model call, nothing wakes a dark screen, and the only sound is the shower's, when nobody may be asleep."""
         ha = getattr(self, 'ha', None)
         if key != KEY or ha is None or not self.is_live(key) or not self.world_on():
             return
@@ -1121,6 +1122,30 @@ class World:
         self._world_shown(mark)
         if name == 'tea':       # task 888's movement, as screen_face plays it; the screen walks her into the kitchen first
             ha.call_service('esphome', 'clara_screen_gesture', {'name': 'make_tea'})
+        elif name == 'wash':
+            self.screen_shower()
+
+    def shower_sound_ok(self):
+        """May the shower be heard? Only on positive evidence: the owner's `shower_sound_entities` (none by default) all read
+        'on' (nobody may be asleep), the screen is not muted and it is outside the screen's night hours. Anything unknown,
+        unreadable or missing means silent."""
+        ha, needed = self.ha, self.opts.get('shower_sound_entities') or []
+        try:
+            if not needed or any(ha.state(e) != 'on' for e in needed) or ha.state('binary_sensor.clara_screen_muted') != 'off':
+                return False
+            first, last = (int(float(ha.state('number.clara_screen_night_%s' % n))) for n in ('starts', 'ends'))
+        except Exception:
+            return False
+        hour = self.now().hour
+        night = first <= hour < last if first <= last else hour >= first or hour < last
+        return not night
+
+    def screen_shower(self):
+        """Run the steam and song on her screen. Older firmware has no such action: then nothing happens."""
+        try:
+            self.ha.call_service('esphome', 'clara_screen_shower', {'sound': self.shower_sound_ok()})
+        except Exception as e:
+            self.log('persona %s: screen shower left out (%s)' % (KEY, type(e).__name__))
 
     def world_screen_report(self, place, asleep):
         """The screen's own night puts her to bed (asleep in the bedroom) and gets her out (awake elsewhere in the morning): the

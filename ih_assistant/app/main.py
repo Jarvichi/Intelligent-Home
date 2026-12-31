@@ -56,7 +56,8 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.132.0"
+VERSION = "0.133.0"
+SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -412,6 +413,7 @@ def load_options(path):
             'games_url': str(o.get('games_url') or 'http://172.30.32.1:8794').strip().rstrip('/'), 'games_token': str(o.get('games_token') or '').strip(),
             'brain_url': str(o.get('brain_url') or 'http://172.30.32.1:8820').strip().rstrip('/'), 'brain_token': str(o.get('brain_token') or '').strip(), 'inbox_add_token': str(o.get('inbox_add_token') or '').strip(), 'brain_persona_token': str(o.get('brain_persona_token') or '').strip(),
             'email_url': str(o.get('email_url') or 'http://172.30.32.1:8845').strip().rstrip('/'), 'email_token': str(o.get('email_token') or '').strip(),
+            'shower_sound_entities': [e for e in (o.get('shower_sound_entities') or []) if isinstance(e, str) and ENTITY_RE.match(e)][:10],
             'email_enabled': [str(x).strip() for x in (o.get('email_enabled') or []) if isinstance(x, str) and str(x).strip()],
             'serper_key': str(o.get('serper_key') or '').strip(),
             'light_entities': [str(x).strip() for x in (o.get('light_entities') or []) if isinstance(x, str) and str(x).strip()],
@@ -4387,6 +4389,9 @@ def make_handler(app):
             parts = [p for p in u.path.split('/') if p]
             if method == 'GET' and parts == ['healthz']:
                 return self._send(200, 'ok', 'text/plain')
+            if method == 'GET' and parts == ['screen', 'shower-song.wav']:   # task 939: the screen's player sends no token; a fixed hummed tune, nothing private
+                with open(SHOWER_SONG, 'rb') as f:
+                    return self._send(200, f.read(), 'audio/wav')
             if len(parts) == 2 and parts[0] == 'mcp' and parts[1] in app.stores:   # task #737 P2: the persona's MCP toolbox, its OWN token (not the api token)
                 if not mcp_toolbox.token_ok(app.opts['api_token'], parts[1], self.headers.get('Authorization')):
                     return self._send(401, {'ok': False, 'why': 'bearer token required'})

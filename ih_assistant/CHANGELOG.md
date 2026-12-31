@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.133.0] - 2026-12-31
+- At the **bath or shower** step her screen shows the shower: water, steam that fills the whole screen (she is not drawn), notes and a rubber duck, then it clears. Needs newer screen firmware; older firmware is unchanged.
+- **Song** (a hummed tune, `/screen/shower-song.wav`): off unless `shower_sound_entities` is set and every entity in it reads `on` (use one that means nobody is asleep), the screen is not muted and it is outside the screen's night hours. Otherwise silent.
+- In the morning she is **dressed from the shower** on, no longer in pyjamas until the dressing step ends.
+
 ## [0.132.0] - 2026-12-31
 - On the bus, bike, car, train and plane the **scenery moves** past her, the wheels turn and on the bike her legs pedal. The add-on serves `/screen/place/<scene>-v2-motion.png`; only newer screen firmware asks for it (switch "Clara moving scenery", off by default). Older firmware is unchanged.
 
