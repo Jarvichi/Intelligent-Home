@@ -62,6 +62,14 @@ class Photos(Base):
         for name in ('bike', 'hilltop', 'cafe', ''):
             svg = C.svg(name, (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False)
             self.assertIn('</svg>', svg)
+        bomb, close = 'x="6" y="264"', 'x="88" y="180"'
+        self.assertNotIn('<image', C.svg('', (1, 3), None, None, False))
+        self.assertIn(bomb, C.svg('', (1, 3), None, None, False, tortoise='in'))
+        self.assertIn(close, C.svg('', (1, 3), self.doc(), {'torso': next(iter(self.doc()['slots']['torso'])), 'accessories': []}, False, tortoise='of'))
+        self.assertIn(bomb, C.svg('', (1, 3), None, None, True, tortoise='of'))
+        self.assertNotIn(bomb, C.svg('cafe', ('day', 'clear'), None, None, False, tortoise='in'))
+        self.assertFalse(self.world(action='take_photo', gerald=True)[1])
+        self.assertIn(close, self.drawn[-1]['svg_string'])
         self.assertEqual(place_picture.rows(C.sleeved(place_picture.png('bus-v2-front.png'), '#112233'), 448, 368, 4)[0][3], 0)
 
 
