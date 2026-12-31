@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.62.0] - 2026-12-31
+- `car_charge`: can watch more than one car. New optional setting `cars` (one entry per extra car). An extra car is alert only: no daily briefing, and a DM only when it is not plugged in and the charge does not cover later today or tomorrow, or the battery is low. It has its own calendar, sensors, recipient and state. With no `cars` setting nothing changes. Tests in `tests/test_car_charge_multi.py`; not tested against a live car or Discord.
+
 ## [0.61.1] - 2026-12-28
 - Job and plugin failure log lines now say why: `what failed: ErrorType: reason`, with the add-on's secrets removed (they used to show only the error type). The same failure is logged at most once a minute, with a count of the ones held back. Plugins whose log never holds names or file names (mail, brain inbox, receipts, house search, plan writer, spare AI, trust, data views) keep that: network errors show the reason, other errors show the type and code line only.
 

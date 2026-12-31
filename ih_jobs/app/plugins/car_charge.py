@@ -18,6 +18,11 @@ Every house value comes from settings (JSON in plugins[].settings):
   skip_regex                 locations matching this are ignored (online meetings, 'home', links ...)
   user_agent                 no longer used (kept so old settings still load)
   ignore_gates               true = ignore the send window and the 'already sent today' check (manual dry run to see the text now)
+  cars                       optional list of EXTRA cars, each with an `id` (letters, digits, _ -) and its own calendar_entity, car sensors, car_name, user_id and
+                             recipient_name (an extra car never takes the first car's entities, and is skipped without its own user_id and recipient_name).
+                             Extra cars are ALERT ONLY: no daily briefing, so no event titles are read into a message; a DM only when the car is not plugged in and
+                             tonight's charge does not cover later today or tomorrow, or the battery is under low_soc. Each has its own state 'state.<id>'; the
+                             last charge line comes from the car_log car with the same id. The flat settings are the first car and behave as before.
 State: 'state' = {"sent": {day: "sent"|"none"}, "events": {event key: day}}; 'cache' = geocode and route cache. Same shape as the old script's json files.
 The last charge line on the card is read from the car_log plugin's state (if that plugin has run).
 Dry: reads everything, logs the message and card it would send; sends nothing and saves nothing (the cache stays in memory)."""
@@ -32,6 +37,7 @@ HUB_TIMEOUT = 25
 KM_PER_MILE = 1.609344
 
 import plugins.car_log as car_log
+from plugins import _cars
 
 NAME = 'car_charge'
 SCHEDULE = {'kind': 'every', 'minutes': 10}
@@ -165,7 +171,7 @@ def placed_events(s, evs, t0, t1, tz):
 
 
 # ---- messages ----
-def evening(s, day, cars, home_ll, events, geo, seen=(), trace=None):
+def evening(s, day, cars, home_ll, events, geo, seen=(), trace=None, unplugged_only=False):
     """Decide the message for the evening of `day`. events = placed_events(...) for day 19:30 .. day+2. Returns (text or None, [event keys])"""
     trips = {}
     for when, loc, key in events:
@@ -200,7 +206,7 @@ def evening(s, day, cars, home_ll, events, geo, seen=(), trace=None):
     car = s['car_name']
     msg = None
     keys = []
-    if worst and not all(k in seen for k in worst['keys']):
+    if worst and not (unplugged_only and cars['plugged']) and not all(k in seen for k in worst['keys']):
         have = cars['rng_at_target'] if cars['plugged'] else cars['range']
         if worst['need'] > have:
             tom = 'tomorrow' if worst['day'] == day + dt.timedelta(days=1) else 'tonight'
@@ -290,7 +296,25 @@ def card_embed(s, v, plugged, last_charge):
 
 # ---- run ----
 def run(ctx):
-    s = ctx.settings
+    cars = _cars.cars_of(ctx.settings, DEFAULTS)
+    ok = run_car(ctx, cars[0][1])
+    raw = {str(c.get('id', '')): c for c in (ctx.settings.get('cars') or []) if isinstance(c, dict)} if len(cars) > 1 else {}
+    for cid, s in cars[1:]:
+        if not (raw[cid].get('user_id') and raw[cid].get('recipient_name')):
+            ctx.log('[%s] not configured (an extra car needs its own user_id and recipient_name)' % cid)
+            ok = False
+            continue
+        try:   # an extra car must never stop or fail the others
+            ok = run_car(ctx, s, cid) and ok
+        except Exception as e:
+            fail(ctx.log, 'car ' + cid, e)
+            ok = False
+    return ok
+
+
+def run_car(ctx, s, car_id=''):
+    """One car. car_id '' = the first car (flat settings); anything else is an extra, alert-only car."""
+    state_name = _cars.state_key('state', car_id or 'default')
     need = ('user_id', 'calendar_entity', 'soc_entity', 'range_entity', 'charge_state_entity', 'plug_entity', 'target_entity', 'recipient_name', 'signoff')
     if not all(s[k] for k in need):
         ctx.log('not configured (needs %s in settings)' % ', '.join(need))
@@ -300,7 +324,7 @@ def run(ctx):
     gates = not s['ignore_gates']
     if gates and not (_hm(s['send_at']) <= hm <= _hm(s['latest'])):
         return True
-    st = ctx.state.load('state')
+    st = ctx.state.load(state_name)
     st.setdefault('sent', {})
     st.setdefault('events', {})
     key = now.date().isoformat()
@@ -332,9 +356,9 @@ def run(ctx):
     t1 = dt.datetime.combine(day + dt.timedelta(days=2), dt.time(0, 0), tz)
     raw = events_raw(t0, t1)
     try:
-        msg, keys = evening(s, day, cars, home_ll, placed_events(s, raw or [], t0, t1, tz) if raw is not None else [], geo, st['events'], trace)
+        msg, keys = evening(s, day, cars, home_ll, placed_events(s, raw or [], t0, t1, tz) if raw is not None else [], geo, st['events'], trace, unplugged_only=bool(car_id))
         b0 = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(0, 0), tz)
-        rawb = events_raw(b0, b0 + dt.timedelta(days=1))
+        rawb = None if car_id else events_raw(b0, b0 + dt.timedelta(days=1))   # extra cars: no daily briefing
         b = brief(s, rawb, cars, home_ll, geo, tz) if rawb else None   # the daily briefing wins when there is something on tomorrow
     except HubError as e:
         ctx.log('car_charge: %s; nothing sent, will retry' % e)
@@ -351,13 +375,13 @@ def run(ctx):
             return True
         st['sent'][key] = 'none'
         _prune(st, day)
-        ctx.state.save('state', st)
+        ctx.state.save(state_name, st)
         return True
     vals = {k: g(e) for k, e in (('soc', 'soc_entity'), ('target', 'target_entity'), ('range', 'range_entity'), ('ttf', 'ttf_entity'), ('status', 'status_entity'),
                                  ('charge_state', 'charge_state_entity'))}
     plugged = (g('plug_entity') or '').upper() == str(s['plug_value']).upper()
     try:
-        last = car_log.last_line(ctx.sibling_state('car_log').load('charges', {'sessions': [], 'cur': None})) if ctx.data else ''
+        last = car_log.last_line(ctx.sibling_state('car_log').load(_cars.state_key('charges', car_id or 'default'), {'sessions': [], 'cur': None})) if ctx.data else ''
     except Exception:
         last = ''
     try:
@@ -388,7 +412,7 @@ def run(ctx):
     for k in keys:
         st['events'][k] = key
     _prune(st, day)
-    ctx.state.save('state', st)
+    ctx.state.save(state_name, st)
     ctx.log('sent card and message')
     return True
 
