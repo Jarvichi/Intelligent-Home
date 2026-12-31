@@ -15,12 +15,14 @@ SCREEN = ('clara',)                     # residents with a screen: only they mov
 LANE = '_town'                          # executor key <chat><LANE> = that chat's town lane
 CHAT_EVENTS = ('message', 'voice', 'button', 'reaction', 'still_waiting')
 GAME_SOURCES = ('garden', 'decor', 'parcel')
-GAME_PROMPTS = ('shopping_trip',)          # outfit.SHOP_ID
+GAME_PROMPTS = ('shopping_trip', 'look_setup')   # outfit.SHOP_ID, looks.SETUP_ID
+LOOK_TOOLS = ('character_look', 'character_wear', 'character_new', 'character_keep')   # the whole toolbox of the choice of look
+LOOK_TURN_S = 900
 GAME_TOOLS = ('character_look', 'character_wear', 'character_new', 'character_keep', 'character_shop', 'character_remove', 'clara_world',
               'screen_garden', 'screen_decorate', 'parcel_picture', 'send_message', 'selfdone', 'note_read', 'note_append')
 EVENT_MAX_AGE_S = 24 * 3600             # a game turn nobody ran for this long is dropped
 LINE_MAX = 900
-TICKS = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor')
+TICKS = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_look')
 TICK_TIMEOUT_S, FAILS_MAX, OFF_S = 10, 3, 3600
 
 
@@ -35,6 +37,11 @@ def lives(opts, resident):
 def shared(opts, key):
     """May this chat see, hear about or be sent the town? Read on every call, so a change applies at once."""
     return key in opts.get('town_share', DEFAULT) and lives(opts, resident_of(key))
+
+
+def dresser(opts, key):
+    """A Hearth chat that shares the town: it has Hearth's look (looks.py, stage 2). Read on every call, so switching off applies at once."""
+    return key.startswith('hearth_') and shared(opts, key)
 
 
 def has_screen(resident):

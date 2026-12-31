@@ -9,6 +9,7 @@ Nothing here sends Discord traffic except the canned notice (through app.reply, 
 import re, time
 
 import chatmemory
+import looks
 import mcp_prompt
 import parcels
 import town
@@ -234,7 +235,8 @@ class Work:
             return idle
         oldest = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now - town.EVENT_MAX_AGE_S))
         evs = self.app.stores[key].read_inbox(max(st.get('cursor', 0), floor), 1000)
-        ev = next((e for e in evs if town.game_turn(e) and str(e.get('ts', '')) >= oldest), None)
+        ev = next((e for e in evs if town.game_turn(e) and str(e.get('ts', '')) >= oldest
+                   and (e.get('prompt_id') != looks.SETUP_ID or town.dresser(self.app.opts, key))), None)
         wid = '%s-%d' % (lane, int(now * 1000))
         reading = None
         if not ev:
@@ -256,6 +258,9 @@ class Work:
         if flight.get('restrict'):          # a parcel's files are in this turn: its own small toolbox, and no built-in tools on the host
             work.update(mcp=self.app.toolbox.mcp_path(key + parcels.TOOL_KEY), tools_locked=True,
                         allowed_tools=['mcp__ih__%s' % n for n in flight['restrict']])
+        elif ev.get('prompt_id') == looks.SETUP_ID:   # Hearth's choice of look: the drawing tools and nothing else (no notes, no brain)
+            flight['look'] = True
+            work.update(allowed_tools=['mcp__ih__%s' % n for n in town.LOOK_TOOLS], tools_locked=can_lock)
         else:
             work['allowed_tools'] = [n for n in self.app.toolbox.allowed_tool_names(key) if n.rsplit('__', 1)[-1] in town.GAME_TOOLS]
         st['inflight'] = flight
