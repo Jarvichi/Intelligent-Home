@@ -988,6 +988,14 @@ class World:
             self.log('persona %s: travel left out (%s)' % (KEY, type(e).__name__))
             return ''
 
+    def screen_wear(self, picture):
+        """The clothes for one small-body scene picture ('bike-v2-front.png'), None for every other picture."""
+        if '-v2' not in picture or not self.world_on():
+            return None
+        owned = self._world(lambda w, now: list(w.get('things', {})), False)
+        walking = picture.split('-v2')[0] in [slug(s) for s, _, _ in HIKE]
+        return self.screen_outfit.wear(owned, walking)
+
     def world_place(self):
         """For her screen (task 920): the name of the picture for where she is (a town place or a scene), else '' (her own room)."""
         if not self.world_on():
