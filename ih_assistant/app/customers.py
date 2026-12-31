@@ -59,7 +59,7 @@ _OFFICIALS = (
 # name -> the times they are in, minutes after midnight
 DUTY = {'Mayor Jenkins': ((10 * 60, 12 * 60), (14 * 60, 16 * 60)), 'Clerk Addams': ((9 * 60, 12 * 60 + 30), (13 * 60, 16 * 60 + 30)),
         'Mrs Honeysett': ((9 * 60, 18 * 60),), 'Dr Fairweather': ((8 * 60, 18 * 60),),
-        'Bilberry Fuse': ((9 * 60, 18 * 60),)}
+        'Bilberry Fuse': ((9 * 60, 18 * 60),), 'Tilly Nettlecombe': ((8 * 60, 20 * 60),)}
 # Task 929: the pharmacy and the surgery. After the officials, so earlier numbers do not move. The two who work there are in while it is open.
 _HEALTH = (
     ('pharmacy', 'Mrs Honeysett', 'the pharmacist, who has a remedy for everything, mostly honey'),
@@ -75,13 +75,19 @@ _ELECTRONICS = (
     ('electronics shop', 'Norris Crackle', 'turns the radio dial looking for a station with only birdsong'),
     ('electronics shop', 'Hettie Glimmer', 'wears out torches reading under the blankets'),
 )
+# The grocery shop. After everybody else, so earlier numbers do not move. The grocer is in while it is open.
+_GROCERY = (
+    ('grocery shop', 'Tilly Nettlecombe', 'the grocer, who knows which pears are ready today'),
+    ('grocery shop', 'Dobbin Marsh', 'writes a long shopping list and then leaves it at home'),
+    ('grocery shop', 'Kitty Crumb', 'buys one egg at a time, and carries it very carefully'),
+)
 MAYOR, CALL_CHANCE = 'Mayor Jenkins', 0.35
 CALLS_ON = ('garden shop', 'cafe', 'pet store', 'bar')     # the shops with shifts
 # a person's number is 1 + the index
-PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS)) + _OFFICIALS + _HEALTH + _ELECTRONICS
+PEOPLE = _REGULARS + tuple((None, 'someone you do not know', '') for _ in range(STRANGERS)) + _OFFICIALS + _HEALTH + _ELECTRONICS + _GROCERY
 _FIRST_STRANGER = len(_REGULARS) + 1
 _NUMBER = {p[1]: n for n, p in enumerate(PEOPLE, 1)}
-PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS + _HEALTH + _ELECTRONICS))
+PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS + _HEALTH + _ELECTRONICS + _GROCERY))
 
 
 def slug(spot):
