@@ -134,9 +134,9 @@ class InTheAddOn(Base):
         self.at(2027, 1, 13, 18)
         self.assertTrue(self.app.clothes_blocked('accessory'))
 
-    def test_shower_is_heard_only_when_nobody_may_be_asleep(self):
-        self.app.opts['shower_sound_entities'] = ['input_boolean.all_up']
-        up = {'input_boolean.all_up': 'on', 'binary_sensor.clara_screen_muted': 'off',
+    def test_shower_is_heard_only_with_the_screen_awake(self):
+        light = 'light.clara_screen_screen_brightness'
+        up = {light: 'on', 'binary_sensor.clara_screen_muted': 'off',
               'number.clara_screen_night_starts': '23.0', 'number.clara_screen_night_ends': '7.0'}
         self.at(2027, 1, 13, 8)
         self.ha.states = dict(up)
@@ -144,14 +144,11 @@ class InTheAddOn(Base):
         for entity in up:                                                   # anything unknown is silent
             self.ha.states = {k: v for k, v in up.items() if k != entity}
             self.assertFalse(self.app.shower_sound_ok(), entity)
-        for entity, state in (('input_boolean.all_up', 'off'), ('binary_sensor.clara_screen_muted', 'on')):
+        for entity, state in ((light, 'off'), (light, 'unavailable'), ('binary_sensor.clara_screen_muted', 'on')):
             self.ha.states = dict(up, **{entity: state})
             self.assertFalse(self.app.shower_sound_ok(), entity)
         self.ha.states = dict(up)
         self.at(2027, 1, 13, 23, 30)
-        self.assertFalse(self.app.shower_sound_ok())
-        self.app.opts['shower_sound_entities'] = []
-        self.at(2027, 1, 13, 8)
         self.assertFalse(self.app.shower_sound_ok())
 
     def test_pyjamas_until_the_morning_shower(self):

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.141.0] - 2026-12-31
+- The shower song now plays whenever her **screen is awake** (lit or dimmed) when the shower starts; with the screen asleep it is silent. Muted and night hours stay silent. The option `shower_sound_entities` is gone.
+
 ## [0.140.0] - 2026-12-31
 - **Clara can photograph Gerald.** At home, `take_photo` with `gerald` is a picture of the tortoise (with `selfie`, both of them). Other photos taken at home have a 1 in 20 chance of him wandering into them.
 
