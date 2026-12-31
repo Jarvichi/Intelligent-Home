@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.149.0] - 2026-12-31
+- On the **map of The Nook, tapping Home shows the rooms of her house**, each with a small picture, joined by lines. The room she is in is marked when her screen has said so in the last five minutes. "Back to the map" returns. Read only.
+
 ## [0.148.0] - 2026-12-31
 - An imported place picture can have **moving parts**: `set_picture` takes an optional `frames` (up to 4 rectangles, up to 8 frames with the still one), served as `/screen/place/<name>-loop.txt` and `<name>-loop.png`. The "Build picture" request now asks for them. **The screen needs new firmware** to move them; without it, or without frames, the picture is still as before.
 

@@ -246,6 +246,36 @@
       : [button('Hide', 'Hide ' + what, () => act({ op: 'hide_link', a: l.a, b: l.b }, 'Hidden. Restore it under "Your places and links".'))]);
   }
 
+  /* ---------- her house, shown instead of the map while Home is picked; read only ---------- */
+  function house() {
+    const h = data.house, box = el('div', 'nook-house');
+    const back = button('Back to the map', '', () => select('home'));
+    back.dataset.back = '1';
+    const here = h.rooms.find((r) => r.id === h.now);
+    box.append(back, el('h3', 'owner-sub', 'Home: the rooms'), el('p', 'ih-metadata', here ? `Clara is in the ${here.name}.` : h.note));
+    const RW = 76, PH = 62, at = {};
+    for (const r of h.rooms) at[r.id] = { x: 45 + r.col * 90, y: 8 + r.row * 108 };
+    const height = Math.max(...h.rooms.map((r) => at[r.id].y)) + PH + 24;
+    const svg = draw('svg', { viewBox: `0 0 ${W} ${height}`, class: 'nook-svg', role: 'group', 'aria-label': 'The rooms of the house and the lines between them' });
+    for (const [a, b] of h.links) svg.appendChild(draw('path', { d: `M${at[a].x} ${at[a].y + PH / 2} L${at[b].x} ${at[b].y + PH / 2}`, class: 'nook-link' }));
+    for (const r of h.rooms) {
+      const p = at[r.id], now = r.id === h.now;
+      const g = draw('g', { class: 'nook-room' + (now ? ' nook-here' : ''), role: 'img', 'aria-label': r.name + (now ? ', Clara is here' : '') });
+      g.appendChild(draw('image', { x: p.x - RW / 2, y: p.y, width: RW, height: PH, preserveAspectRatio: 'xMidYMid slice', href: pictureUrl(r.picture) }));
+      g.appendChild(draw('rect', { x: p.x - RW / 2, y: p.y, width: RW, height: PH, class: 'nook-frame' }));
+      g.appendChild(draw('rect', { x: p.x - RW / 2, y: p.y + PH + 2, width: RW, height: 15, rx: 4, class: 'nook-plate' }));
+      g.appendChild(draw('text', { x: p.x, y: p.y + PH + 13, class: 'nook-name' }, r.name));
+      if (now) {
+        g.appendChild(draw('circle', { cx: p.x + RW / 2 - 6, cy: p.y + 4, r: 9, class: 'nook-who' }));
+        g.appendChild(draw('text', { x: p.x + RW / 2 - 6, y: p.y + 8, class: 'nook-initial' }, 'C'));
+      }
+      svg.appendChild(g);
+    }
+    box.appendChild(svg);
+    return box;
+  }
+  const view = () => picked === 'home' && data.house ? house() : watch(picture());
+
   function about() {
     const n = data.graph.nodes.find((x) => x.id === picked);
     const box = el('div', 'nook-about');
@@ -369,16 +399,20 @@
 
   function select(id) {
     picked = picked === id ? '' : id;
-    $('nook-picture').replaceChildren(watch(picture()), about());
+    $('nook-picture').replaceChildren(view(), about());
     const again = [...map.querySelectorAll('[data-node]')].find((g) => g.getAttribute('data-node') === id);
     if (again) again.focus({ preventScroll: true });
+    else {
+      const back = map.querySelector('[data-back]');
+      if (back) { back.focus({ preventScroll: true }); back.scrollIntoView({ block: 'start' }); }
+    }
   }
 
   function render(j) {
     data = j;
     $('nook-status').textContent = `Buttons: ${j.buttons}. ${j.job ? `Job: ${j.job}.` : 'No job.'}`;
     $('nook-residents').replaceChildren(...j.residents.map((r) => el('li', '', `${r.name}: ${r.where}`)));
-    $('nook-picture').replaceChildren(watch(picture()), about());
+    $('nook-picture').replaceChildren(view(), about());
     without();
     belongings();
     own();
