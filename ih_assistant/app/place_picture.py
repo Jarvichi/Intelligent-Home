@@ -17,7 +17,7 @@ SCENES = {
     'bus': (149, 112), 'bike': (133, 66), 'car': (135, 94), 'train-ride': (149, 112), 'flying': (149, 112),
     'lantern-bay': (141, 106), 'snowcap-peak': (145, 100), 'sunny-sprocket-land': (129, 106),
 }
-# 'town' is the task 915 test picture; then one per place in town (without her: the screen draws her large on top), then the scenes
+# 'town' is the task 915 test picture; 'town-centre' is where she is in town but in no particular place; then one per place in town (without her: the screen draws her large on top), then the scenes
 # The same scenes with her whole small body (places/v2), for screen firmware that asks with ?v=2: it draws her head and
 # shoulders smaller, in a 110 px box whose top left is here. The picture's name has '-v2' in it, which is how it knows.
 SMALL = {
@@ -39,7 +39,7 @@ FACE = (14, 32, 56, 48)                           # left, top, width, height in 
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
-NAMES = (('town', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+NAMES = (('town', 'town-centre', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
 
 
 def lit(name, elevation):
@@ -155,11 +155,17 @@ def _worn(place, front, sky, wear):
     legs = rows(_read(path('legs-' + bottom)), W, H, 4)
     _paint_garment(legs, colour, pattern)
     _over(legs, rows(_read(path('shoes-' + shoes)), W, H, 4))
-    upper = _under(place, '-front', sky, folder, path('upper-' + top))   # under the sky; her own pixels keep their colours
-    if top != 'sleeved':
-        _paint_garment(upper, top_colour if top == 'bare' else colour, pattern)
-    _over(legs, upper)
+    _over(legs, _upper(place, sky, wear))
     return _png(legs, 4)
+
+
+def _upper(place, sky, wear):
+    """The rows of the front picture without her legs and shoes, in these clothes."""
+    top, _, _, top_colour, colour, pattern = wear
+    upper = _under(place, '-front', sky, os.path.join(FOLDER, 'v2'), os.path.join(WEAR, '%s-upper-%s.png' % (place, top)))
+    if top != 'sleeved':   # under the sky; her own pixels keep their colours
+        _paint_garment(upper, top_colour if top == 'bare' else colour, pattern)
+    return upper
 
 
 def face_at(slot):

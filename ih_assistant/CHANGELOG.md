@@ -1,7 +1,10 @@
 # Changelog
 
 ## [0.130.0] - 2026-12-31
-- On the bus, bike, car, train and plane the **scenery moves** past her and the wheels turn. The add-on serves `/screen/place/<scene>-v2-motion.png`; only newer screen firmware asks for it (switch "Clara moving scenery", off by default). Older firmware is unchanged.
+- On the bus, bike, car, train and plane the **scenery moves** past her , the wheels turn and on the bike her legs pedal. The add-on serves `/screen/place/<scene>-v2-motion.png`; only newer screen firmware asks for it (switch "Clara moving scenery", off by default). Older firmware is unchanged.
+
+## [0.129.1] - 2026-12-31
+- Clara's screen: in town but not in any one place (just off the bus, say) she is shown in the **town centre** with the shop fronts behind her, not her kitchen. Follows the real sun and weather. No screen firmware change.
 
 ## [0.129.0] - 2026-12-31
 - Clara's shifts have **fixed start times**: cafe 8:00, garden shop and pet store 9:00, bar 18:00. She may clock on up to 1 hour late; the shift still ends at its usual time, paid in full.

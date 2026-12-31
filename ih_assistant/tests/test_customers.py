@@ -44,7 +44,7 @@ class Sky(unittest.TestCase):
 
     def test_every_picture_with_a_sky_is_served(self):
         places = [n for n in place_picture.NAMES if sky_picture.has_sky(place_picture.FOLDER, n)]
-        self.assertEqual(len(places), 2 + 2 * 16)                        # station, shop, the scenes and their fronts
+        self.assertEqual(len(places), 3 + 2 * 16)                        # station, shop, town centre, the scenes and their fronts
         for name in places:
             place, front = (name[:-6], '-front') if name.endswith('-front') else (name, '')
             data = place_picture.png('%s-w23%s.png' % (place, front))

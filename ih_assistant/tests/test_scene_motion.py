@@ -35,6 +35,20 @@ class SceneMotion(unittest.TestCase):
     def test_bike_without_her_legs_when_she_wears_something_else(self):
         self.assertNotEqual(M.png('bike-v2-motion.png'), M.png('bike-v2-motion.png', ('bare',)))
 
+    def test_bike_legs_go_round_in_what_she_has_on(self):
+        d = layout('bike')
+        legs, fix = next(s for s in d['spin'] if s.get('legs')), d['fix']
+
+        def box(rows, x, y):
+            return [bytes(r[4 * x:4 * (x + legs['w'])]) for r in rows[y:y + legs['h']]]
+
+        for wear in (None, ('bare', 'skirt', 'heels', (200, 40, 90), (200, 40, 90), '')):
+            rows = P.rows(M.png('bike-v2-motion.png', wear), P.W, d['height'], 4)
+            per = P.W // legs['w']
+            frames = [box(rows, k % per * legs['w'], legs['ay'] + k // per * legs['h']) for k in range(legs['frames'])]
+            self.assertEqual(len({b''.join(f) for f in frames}), legs['frames'])
+            self.assertNotEqual(box(rows, fix['ax'], fix['ay']), frames[0])
+
     def test_only_these_names(self):
         for name in ('bike-motion.png', 'hilltop-v2-motion.png', 'cafe-v2-motion.png', '../bike-v2-motion.png', 'bike-v2.png'):
             self.assertIsNone(M.png(name), name)
