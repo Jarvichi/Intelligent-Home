@@ -10,6 +10,7 @@ import cooking
 import decor as decormod
 import garden as gardenmod
 import screen_moves
+import town
 import voicechat
 import world as worldmod
 
@@ -173,8 +174,10 @@ EXTRA_TOOLS = [
      _obj({'slot': {'type': 'string', 'enum': list(character.WARDROBE_SLOTS)}, 'name': S}, ['slot', 'name'])),
     ('character_picture', 'Save what your character has on now as a square profile picture file (transparent, or background = a colour). It only saves the file: set_picture still needs your person to ask, or a private prompt.',
      _obj({'background': S})),
+    ('show_my_look', 'Send your person a picture of how you look in the town today (your own drawn character), when they ask to see you. wear = the name of one of your outfits, to change into it first.',
+     _obj({'wear': S})),
 ]
-ALLOWED = {'game_trophies': set(VOICE_KEYS), **{n: {'clara'} for n in COOKING_TOOLS}, **{n: {'clara'} for n in ('job_raise', 'job_list', 'job_status', 'job_comment', 'job_remind')}, 'voice_reply': {'clara'}, 'screen_face': {'clara'}, 'screen_garden': {'clara'}, 'screen_decorate': {'clara'}, 'screen_gerald': {'clara'}, 'clara_world': {'clara'}, 'lights_list': LIGHT_PERSONAS, 'lights_set': LIGHT_PERSONAS, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON), **{'character_' + n: set(character.PERSONAS) for n in ('look', 'wear', 'new', 'keep', 'picture', 'shop', 'remove')}}
+ALLOWED = {'game_trophies': set(VOICE_KEYS), **{n: {'clara'} for n in COOKING_TOOLS}, **{n: {'clara'} for n in ('job_raise', 'job_list', 'job_status', 'job_comment', 'job_remind')}, 'voice_reply': {'clara'}, 'screen_face': {'clara'}, 'screen_garden': {'clara'}, 'screen_decorate': {'clara'}, 'screen_gerald': {'clara'}, 'clara_world': {'clara'}, 'lights_list': LIGHT_PERSONAS, 'lights_set': LIGHT_PERSONAS, 'list_voices': set(VOICE_KEYS), 'voice_sample': set(VOICE_KEYS), 'set_voice': set(VOICE_KEYS), 'phone_lookup': {'clara'}, 'check_mail': {'clara'}, 'gift_read': {'clara'}, 'gift_append': {'clara'}, 'send_email': set(PERSON), **{'character_' + n: {'clara'} for n in ('look', 'wear', 'new', 'keep', 'picture', 'shop', 'remove')}, 'show_my_look': set()}
 
 
 class ExtraTools:
@@ -1027,6 +1030,8 @@ class ExtraTools:
                 return '[dry] nothing saved', False
             pid = str(a.get('id') or '')
             part = self.app.character.pending_part(key, pid)
+            if town.resident_of(key) != 'clara':          # no shop, buttons or shopping trip: those are Clara's game
+                return self.app.character.decide(key, pid, a['keep']), False
             if a['keep'] and part and part[0] in character.WARDROBE_SLOTS and self.app.shop_full(key):
                 return 'you have your two new things for this shopping trip: drop this one', True
             why = self.app.clothes_blocked(part[0]) if a['keep'] and part else ''
@@ -1067,6 +1072,9 @@ class ExtraTools:
             name = self.app.character.save_picture(key, os.environ.get('IHP_AVATARS', '/data/avatars'), str(a.get('background') or '').strip(), self.app.clock())
             return 'saved as %s. To use it as your profile picture, call set_picture with file = %s (only when your person asks, or in a private prompt).' % (name, name), False
         return self._character(run)
+
+    def t_show_my_look(self, key, a):
+        return self.app.show_look(key, str(a.get('wear') or '').strip())
 
     def t_set_picture(self, key, a):
         name, desc = str(a.get('file') or '').strip(), str(a.get('describe') or '').strip()
