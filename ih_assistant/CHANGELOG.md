@@ -3,6 +3,9 @@
 ## [0.149.0] - 2026-12-31
 - On the **map of The Nook, tapping Home shows the rooms of her house**, each with a small picture, joined by lines. The room she is in is marked when her screen has said so in the last five minutes. "Back to the map" returns. Read only.
 
+## [0.148.0] - 2026-12-31
+- An imported place picture can have **moving parts**: `set_picture` takes an optional `frames` (up to 4 rectangles, up to 8 frames with the still one), served as `/screen/place/<name>-loop.txt` and `<name>-loop.png`. The "Build picture" request now asks for them. **The screen needs new firmware** to move them; without it, or without frames, the picture is still as before.
+
 ## [0.147.0] - 2026-12-31
 - **Send a parcel** can carry a **book** (.txt or .md, UTF-8, up to 1 MB) and a **picture** (PNG or JPEG, up to 3 MB). A book can also be added to a parcel already sent. She reads about **250 words a day** in the town lane and may say what she thinks, at most once a day; missed days are never skipped. The page shows progress and can stop, resume or remove a book. She looks at a picture when the parcel arrives (`parcel_picture`), and can look again later.
 - A turn carrying a parcel's files has its own toolbox (`send_message` plus `book_note` or `parcel_picture`), enforced by the add-on.

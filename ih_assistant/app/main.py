@@ -4408,6 +4408,9 @@ def make_handler(app):
                     if parts[2] == 'now':   # task 920: which picture applies where she is now, and for a scene where her head goes ('' = her own room)
                         return self._send(200, place_picture.answer(place_picture.under_sky(app.world_place(), *sky_picture.now(app.ha)),
                                                                    parse_qs(u.query).get('v') == ['2']), ct='text/plain; charset=utf-8')
+                    if parts[2].endswith('-loop.txt'):   # where the moving parts of an imported picture are
+                        text = place_picture.loop_text(parts[2])
+                        return self._send(200, text, ct='text/plain; charset=utf-8') if text else self._send(404, {'ok': False, 'why': 'it stays still'})
                     make = scene_motion.png if parts[2].endswith('-motion.png') else place_picture.png   # task 935: moving scenery
                     pic = make(parts[2], app.screen_wear(parts[2]))
                     return self._send(200, pic, 'image/png') if pic else self._send(404, {'ok': False, 'why': 'no such place'})

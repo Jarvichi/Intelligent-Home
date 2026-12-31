@@ -238,6 +238,27 @@ class Editing(Base):
         self.assertEqual(self.app.world_place(), 'town-centre')
         self.assertIsNone(P.png(name + '.png'))
 
+    def test_a_picture_with_moving_parts(self):
+        self.app.world_map_change(PIE)
+        frames = {'ms': 700, 'boxes': [[10, 20, 40, 8], [100, 0, 20, 4]], 'png': b64(png(size=(40, 24), pixel=(200, 0, 0, 255)))}
+        for bad in (dict(frames, ms=100), dict(frames, ms='700'), dict(frames, boxes=[]), dict(frames, boxes=[[440, 0, 9, 4]]),
+                    dict(frames, boxes=[[0, 0, 448, 368]]), dict(frames, png=b64(png(size=(40, 25)))), dict(frames, png='!!'),
+                    dict(frames, png=b64(png(size=(40, 96)))), 'x', {}):
+            self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png()), frames=bad)[0], 400, bad)
+        self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png()), frames=frames), 200)
+        name = self.node('Pie Stall')['picture']
+        self.assertEqual(P.loop_text(name + '-loop.txt'), b'700 3 2 10 20 40 8 100 0 20 4')    # still + 2 frames of 12 rows
+        atlas = P.rows(P.png(name + '-loop.png'), 40, 36, 3)
+        self.assertEqual(bytes(atlas[0]), bytes((10, 20, 30)) * 40)                         # the still picture's own box
+        self.assertEqual(bytes(atlas[8]), bytes((10, 20, 30)) * 20 + bytes(60))             # the narrower box, padded
+        self.assertEqual(bytes(atlas[12]), bytes((200, 0, 0)) * 40)
+        self.assertEqual(self.change(op='set_picture', name='Pie Stall', png=b64(png())), 200)    # still again: another name
+        self.assertNotEqual(self.node('Pie Stall')['picture'], name)
+        for end in ('.png', '-loop.png'):
+            self.assertIsNone(P.png(name + end))
+        self.assertIsNone(P.loop_text(name + '-loop.txt'))
+        self.assertIsNone(P.loop_text('../x-loop.txt'))
+
     def test_the_page_serves_only_pictures(self):
         self.assertTrue(U.picture('/api/picture/library.png').startswith(b'\x89PNG'))
         for path in ('/api/picture/../main.png', '/api/picture/v2/bike.png', '/api/picture/own-zz.png', '/api/picture/nothing.png', '/api/picture/library'):
