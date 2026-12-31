@@ -118,12 +118,14 @@ def is_house(key):
     return str(key).startswith(HOUSE_PREFIX)
 
 
-def tools_for(key):
+def tools_for(key, opts=None):
+    """The persona's tools. The recipe tools also need the cooking_token option, so they are left out without opts."""
+    cooking = bool((opts or {}).get('cooking_token'))
     return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS
-            if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))]
+            if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key)) and (cooking or n not in mcp_extra.COOKING_TOOLS)]
 
 
-OUTSIDE_TOOLS = ('game_trophies', 'fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read')   # they bring outside text into the turn
+OUTSIDE_TOOLS = ('game_trophies', 'fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read') + mcp_extra.COOKING_TOOLS   # they bring outside text into the turn
 
 
 class Toolbox(mcp_extra.ExtraTools):
@@ -143,7 +145,7 @@ class Toolbox(mcp_extra.ExtraTools):
         if method == 'ping':
             return 200, self._ok(mid, {})
         if method == 'tools/list':
-            return 200, self._ok(mid, {'tools': tools_for(key)})
+            return 200, self._ok(mid, {'tools': tools_for(key, getattr(self.app, 'opts', None))})
         if method == 'tools/call':
             p = msg.get('params') or {}
             return 200, self._ok(mid, self.call(key, str(p.get('name') or ''), p.get('arguments') or {}))
@@ -154,7 +156,7 @@ class Toolbox(mcp_extra.ExtraTools):
         return {'jsonrpc': '2.0', 'id': mid, 'result': result}
 
     def call(self, key, name, args):
-        names = {t['name'] for t in tools_for(key)}
+        names = {t['name'] for t in tools_for(key, getattr(self.app, 'opts', None))}
         if name not in names:
             return self._res('this tool is not available to you', True)
         if not isinstance(args, dict):
@@ -175,7 +177,7 @@ class Toolbox(mcp_extra.ExtraTools):
         return '/mcp/%s' % key
 
     def allowed_tool_names(self, key):
-        return ['mcp__ih__%s' % t['name'] for t in tools_for(key)]
+        return ['mcp__ih__%s' % t['name'] for t in tools_for(key, getattr(self.app, 'opts', None))]
 
     @staticmethod
     def _res(text, is_error=False):

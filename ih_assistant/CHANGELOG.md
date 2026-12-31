@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.145.0] - 2026-12-31
+- Clara can **look up the house recipes in chat**: `recipe_search` (list or search by name) and `recipe_read` (ingredients and method), read only from IH Cooking. Clara only, offered when `cooking_token` is set (`cooking_recipes` not needed). Answers are cached for 10 minutes. No new token or option.
+
 ## [0.143.0] - 2026-12-31
 - Clara's world has **meals and grocery shopping**. A **grocery shop** (8:00 to 20:00, shut on the big holidays) with its own picture, the grocer Tilly Nettlecombe and two regulars. She keeps a cupboard: breakfast when she gets up, a packed lunch made before a shift and eaten on the break, dinner at home. She makes her own shopping list (1 to 7 days, her choice; 2 until she chooses), buys it when she is in town and short, and on a day with no shift cycles there and back. With nothing in there is free toast: food never blocks her or costs her the job. New actions `shopping_list`, `shop`, `cook`; no AI calls, no screen firmware change.
 - New option `cooking_recipes` (default **off**, with `cooking_url` and `cooking_token`): also use IH Cooking's recipes for dinners, read only.
