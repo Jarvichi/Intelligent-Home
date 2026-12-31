@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.137.0] - 2026-12-31
+- The shower song now plays whenever her **screen is awake** (lit or dimmed) when the shower starts; with the screen asleep it is silent. Muted and night hours stay silent. The option `shower_sound_entities` is gone.
+
 ## [0.135.0] - 2026-12-31
 - At the **bath or shower** step her screen shows the shower: water, steam that fills the whole screen (she is not drawn), notes and a rubber duck, then it clears. Needs newer screen firmware; older firmware is unchanged.
 - **Song** (a hummed tune, `/screen/shower-song.wav`): off unless `shower_sound_entities` is set and every entity in it reads `on` (use one that means nobody is asleep), the screen is not muted and it is outside the screen's night hours. Otherwise silent.
