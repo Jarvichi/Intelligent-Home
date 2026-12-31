@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.129.1] - 2026-12-31
+- Clara's screen: in town but not in any one place (just off the bus, say) she is shown in the **town centre** with the shop fronts behind her, not her kitchen. Follows the real sun and weather. No screen firmware change.
+
 ## [0.129.0] - 2026-12-31
 - Clara's shifts have **fixed start times**: cafe 8:00, garden shop and pet store 9:00, bar 18:00. She may clock on up to 1 hour late; the shift still ends at its usual time, paid in full.
 - **Breaks**, halfway through: over 3 hours 5 minutes, 6 hours or more 15, 8 hours or more 1 hour (only the largest). Her job details and shift line say when. No screen firmware change.
