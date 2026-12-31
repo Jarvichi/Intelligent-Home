@@ -1,8 +1,9 @@
 """Tasks 915, 920, 925: pictures of places that Clara's screen downloads instead of keeping them in its flash. When people are in a
 town place the picture's name says who ('cafe-c040000') and they are drawn into it here: the screen needs nothing new for that.
 Task 927: '<that name>-anim.png' holds their faces in a few frames, which newer screen firmware copies over the picture."""
-import functools, os, re, struct, zlib
+import functools, hashlib, os, re, struct, zlib
 
+import bay
 import customers
 import sky_picture
 import world
@@ -80,12 +81,41 @@ def answer(name, small=False):
     return '%s|%d|%d' % ((name,) + SCENES[place])
 
 
+@functools.lru_cache(maxsize=1)
+def _shipped_moving():
+    """{'own-<hash>': slug} for the shipped pictures with moving parts. A changed picture gets a new name, so the screen fetches it."""
+    out = {}
+    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s]:
+        try:
+            data = b''.join(_read(os.path.join(FOLDER, slug + end)) for end in ('-loop.txt', '-loop.png', '.png'))
+        except OSError:
+            continue
+        out['own-' + hashlib.sha256(data).hexdigest()[:12]] = slug
+    return out
+
+
+def moving(slug):
+    """The name the screen is told for this shipped picture: the 'own-' one when it has moving parts, else the slug."""
+    return next((name for name, s in _shipped_moving().items() if s == slug), slug)
+
+
+def slug_of(name):
+    """moving() backwards."""
+    return _shipped_moving().get(name, name)
+
+
+def _own_path(filename):
+    name, end = filename[:16], filename[16:]          # 'own-' and 12 hex digits
+    slug = _shipped_moving().get(name)
+    return os.path.join(FOLDER, slug + end) if slug else os.path.join(OWN_FOLDER, filename)
+
+
 def png(filename, wear=None):
     """'town.png', 'bike-v2-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
     a path cannot be asked for."""
     if _OWN.fullmatch(filename):
         try:
-            return _read(os.path.join(OWN_FOLDER, filename))
+            return _read(_own_path(filename))
         except OSError:
             return None
     m = _NAMED.fullmatch(filename)
@@ -181,7 +211,7 @@ def loop_text(filename):
     if not _LOOP.fullmatch(filename):
         return None
     try:
-        return _read(os.path.join(OWN_FOLDER, filename))
+        return _read(_own_path(filename))
     except OSError:
         return None
 

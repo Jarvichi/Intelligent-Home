@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.150.0] - 2026-12-31
+- **Lantern Bay has places to visit** (day trip or holiday): a penny arcade, a fudge shop, a fossil museum, a shell shop, the Grand Kittiwake Hotel (lobby, restaurant, bar), the station, a lantern workshop, a trinket shop, a fish bar and a lighthouse. `clara_world visit` walks to one while it is open, `buy` does or buys what is there, and `look` lists them. They are on the map of The Nook under Lantern Bay.
+- **Holiday money is used first.** The 50 buttons a night taken at departure now pays for what she buys at Lantern Bay, holidays included (she could not buy there on a holiday before); her own buttons pay only what it does not cover.
+- Each place has a picture outside and inside, shipped with **moving parts**. The screen is told them by an `own-<hash>` name, so it needs only the moving-parts firmware of 0.148.0, nothing new; without it they show still.
+
 ## [0.149.0] - 2026-12-31
 - On the **map of The Nook, tapping Home shows the rooms of her house**, each with a small picture, joined by lines. The room she is in is marked when her screen has said so in the last five minutes. "Back to the map" returns. Read only.
 

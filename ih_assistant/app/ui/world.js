@@ -5,6 +5,7 @@
   const map = $('world-map'), loading = $('world-loading'), error = $('world-error'), empty = $('world-empty');
   if (!map) return;
   const SVG = 'http://www.w3.org/2000/svg';
+  const BAY = 'Lantern Bay';
   const W = 360, BW = 164, BH = 40, TW = 44, TH = 36, LEFT = 90, MID = 180, RIGHT = 270;
   let data = null, picked = '', seen = null;
   const pictureUrl = (name) => base + 'api/picture/' + name + '.png';
@@ -55,8 +56,16 @@
     heads.push(['Far away', station + 40]);
     const far = nodes.filter((n) => n.kind === 'away' && n.id !== 'airport');
     put('airport', RIGHT, station + 72);
-    far.filter((n) => n.by === 'train').forEach((n, i) => put(n.id, LEFT, station + 72 + i * 56));
-    far.filter((n) => n.by !== 'train').forEach((n, i) => put(n.id, i % 2 ? RIGHT : LEFT, station + 140 + Math.floor(i / 2) * 56));
+    const near = nodes.filter((n) => n.kind === 'bay');
+    far.filter((n) => n.by === 'train' && !(near.length && n.id === BAY)).forEach((n, i) => put(n.id, LEFT, station + 72 + i * 56));
+    const abroad = far.filter((n) => n.by !== 'train');
+    abroad.forEach((n, i) => put(n.id, i % 2 ? RIGHT : LEFT, station + 140 + Math.floor(i / 2) * 56));
+    if (near.length) {
+      const top = station + 140 + Math.ceil(abroad.length / 2) * 56;
+      heads.push([BAY, top]);
+      put(BAY, MID, top + 28);
+      near.forEach((n, i) => put(n.id, i % 2 ? RIGHT : LEFT, top + 80 + Math.floor(i / 2) * 46));
+    }
     const height = Math.max(...Object.values(at).map((p) => p.y)) + 34;
     return { at, heads, height };
   }
@@ -66,6 +75,8 @@
     let a = at[l.a], b = at[l.b];
     const town = data.town.name, other = l.a === town ? l.b : l.b === town ? l.a : '';
     const kind = other && (data.graph.nodes.find((n) => n.id === other) || {}).kind;
+    const near = [l.a, l.b].find((id) => (data.graph.nodes.find((n) => n.id === id) || {}).kind === 'bay');
+    if (near && !l.custom && at[BAY]) return `M${MID} ${at[BAY].y} V${at[near].y} H${at[near].x}`;     // off the front at Lantern Bay
     if (kind === 'custom') return `M${MID} ${at[other].y} H${at[other].x}`;     // a stub off the high street
     if (!l.custom) {
       if (kind === 'shop') {
@@ -393,6 +404,7 @@
     const mine = j.graph.nodes.filter((n) => n.custom).map((n) => card(n.id, n.what, j.residents.some((r) => r.key === 'clara' && r.node === n.id)));
     parts.push(area(j.town.name, [...j.town.places.map((p) => card(p.name, p.what, p.here)), ...mine]));
     parts.push(area(`Countryside loop, ${j.hike.miles} miles`, j.hike.stops.map((s) => card(s.name, '', s.here, s.passed))));
+    parts.push(area(BAY, j.graph.nodes.filter((n) => n.kind === 'bay').map((n) => card(n.id, n.what, j.residents.some((r) => r.key === 'clara' && r.node === n.id)))));
     parts.push(area('Far away, by train and plane', j.holidays.map((h) => card(h.name, h.ticket_from ? `Ticket from ${h.ticket_from}` : `By ${h.by}, ${h.price} buttons${h.visited ? ', been there' : ''}`, h.here))));
     $('nook-list').replaceChildren(...parts);
   }
