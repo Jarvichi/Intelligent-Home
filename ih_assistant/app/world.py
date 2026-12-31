@@ -40,6 +40,7 @@ import customers
 import feelings
 import meals
 import newsletter
+import nookmap
 import routine
 import serving
 import town
@@ -914,13 +915,33 @@ class World:
         if who != KEY:
             return self._neighbour(who, fn, save)
         now, store = self.clock(), self.stores[KEY]
-        change = lambda state: fn(load(state, now, self.tz), now)
+
+        def change(state):
+            w = load(state, now, self.tz)
+            self._world_own_tidy(w, now)
+            return fn(w, now)
         if save:
             return store.update_state(change)
         old = store.state().get('world')
         if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from'} <= old.keys():      # keep the job, first post day and rota day from the first look on
             store.update_state(lambda state: load(state, now, self.tz) and None)
         return change(copy.deepcopy(store.state()))
+
+    def _nook(self):
+        """The owner's own places and links (nookmap.py)."""
+        try:
+            return nookmap.saved(self.adb)
+        except Exception as e:     # a broken map never stops the game
+            self.log('persona %s: own places left out (%s)' % (KEY, type(e).__name__))
+            return {'places': [], 'links': []}
+
+    def _world_own_tidy(self, w, now):
+        """She leaves one of the owner's places when it shuts, or when it has been removed."""
+        spot = w.get('spot')
+        if spot and spot not in TOWN:
+            p = nookmap.place(self._nook(), spot)
+            if not p or (not w.get('shift') and nookmap.why_shut(p, now, self.tz)):
+                w['spot'] = None
 
     def _neighbour(self, who, fn, save):
         """A neighbour's world: its own document, never Clara's state."""
@@ -1194,6 +1215,8 @@ class World:
                 'answer_on': self._world_date(letter['answer'], now) if letter else None, 'last_sacked_by': gone['job'] if gone else None}
 
     def world_look(self, save=True):
+        own = self._nook()
+
         def look(w, now):
             return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'belongings': sorted(w['things']),
                     'presents': self._world_presents(w), 'food': self._world_food(w, now),
@@ -1209,12 +1232,14 @@ class World:
                     'passport_arrives': self._world_date(w['passport']['ready'], now) if w.get('passport') and not passport_ready(w, now) else None,
                     'ticket': {'to': w['ticket']['to'], 'can_leave_from': self._world_date(w['ticket']['from'], now),
                                'hotel_nights': w['ticket'].get('nights', HOLIDAY_DAYS)} if w.get('ticket') else None,
-                    'post': self._world_post(w, now), 'job': self._world_job(w, now), 'open': {p: hours_words(p) for p in HOURS},
+                    'post': self._world_post(w, now), 'job': self._world_job(w, now), 'open': dict({p: hours_words(p) for p in HOURS}, **{p['name']: nookmap.hours_words(p) for p in own['places']}),
                     'shut_today': {p: why for p, why in ((p, workrules.closed(p, local(now, self.tz).date())) for p in HOURS) if why},
                     'for_sale': {p: m for p, m in MENU.items() if p != 'clothes shop'}, 'for_sale_on_day_trips': AWAY_MENU,
                     'mail_order': {'camera': CAMERA_PRICE, 'days': CAMERA_DAYS},
                     'on_order_arrives': self._world_date(w['order']['arrives'], now) if w.get('order') else None,
-                    TOWN_NAME: TOWN, 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
+                    TOWN_NAME: dict(TOWN, **{p['name']: '%s (next to: %s)' % (p['what'], ', '.join(nookmap.next_to(own, p['name'])) or 'nothing')
+                                             for p in own['places']}),
+                    'links_on_the_map': ['%s - %s' % tuple(x) for x in own['links']], 'jobs': {n: {'minutes': m, 'pay': p} for n, (m, p) in JOBS.items()},
                     'hike': {'miles': HIKE_MILES, 'minutes': HIKE_MINUTES, 'stops': [s for s, _, _ in HIKE], 'needs': 'shoes', 'finished': w.get('hikes', 0)},
                     'shoes': SHOES, 'new_clothes': {'outfit': CLOTHES_PRICES['torso'], 'accessory': CLOTHES_PRICES['accessory']},
                     'last_buttons': [{'buttons': x['coins'], 'for': x['why']} for x in w['ledger'][-8:]]}
@@ -1452,10 +1477,65 @@ class World:
                 'place=clothes shop, then character_keep. It stays a preview until then or until your next one' % hours_words('clothes shop'))
 
     def world_visit(self, spot):
+        own = self._nook()
+        p = None if spot in TOWN else nookmap.place(own, spot)
+
         def go(w, now):
-            visit(w, spot, now, self.tz)
-            return 'You are %s. There: %s.' % (self._world_where(w, now), TOWN[spot])
+            if not p:
+                if spot not in TOWN and w['place'] == 'town' and own['places']:
+                    _free(w)
+                    raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(list(TOWN) + [x['name'] for x in own['places']])))
+                visit(w, spot, now, self.tz)
+                return 'You are %s. There: %s.' % (self._world_where(w, now), TOWN[spot])
+            _free(w)
+            if w['place'] != 'town':
+                raise WorldError('that is in %s: go there first' % TOWN_NAME)
+            why = nookmap.why_shut(p, now, self.tz)
+            if why:
+                raise WorldError(why)
+            w['spot'] = p['name']
+            beside = ', '.join(nookmap.next_to(own, p['name']))
+            return 'You are %s. There: %s.%s' % (self._world_where(w, now), p['what'].rstrip('.'), ' Next to it: %s.' % beside if beside else '')
         return self._world(go)
+
+    def world_map_change(self, body):
+        """The add-on page adds or removes a place or a link. -> (http status, answer)."""
+        if not self.world_on():
+            return 409, {'ok': False, 'why': 'the game is switched off'}
+        try:
+            gone = nookmap.change(self.adb, body)
+        except nookmap.MapError as e:
+            return 400, {'ok': False, 'why': str(e)}
+        if gone:
+            try:
+                self._world(lambda w, now: None)      # sends her out of it, should she be there
+            except WorldError:
+                pass
+        return 200, {'ok': True}
+
+    def _world_residents(self, known):
+        """Where everybody who lives in the town is, each from their own saved world."""
+        def read(w, now):
+            trip, away = w.get('trip'), w.get('holiday')
+            if away:
+                node = away['to']
+            elif w.get('hike'):
+                node = HIKE[max(hike_at(w, now), 1) - 1][0]
+            else:
+                at = trip['from'] if trip else w['place']
+                node = w.get('spot') if not trip and at == 'town' and w.get('spot') in known else TOWN_NAME if at == 'town' else at
+            return node, self._world_where(w, now)
+        out = []
+        for who in town.RESIDENTS:
+            if not town.lives(self.opts, who):
+                continue
+            try:
+                node, where = self._world(read, save=False, who=who)
+            except Exception as e:
+                self.log('persona %s: map marker left out (%s)' % (who, type(e).__name__))
+                node, where = None, 'somewhere (their saved world cannot be read)'
+            out.append({'key': who, 'name': who.capitalize(), 'node': node, 'where': where})
+        return out
 
     def world_work(self, job):
         def go(w, now):
@@ -1578,7 +1658,9 @@ class World:
             trip, walk, away, ticket = w.get('trip'), w.get('hike'), w.get('holiday'), w.get('ticket')
             here = 'holiday' if away else 'hike' if walk else 'road' if trip else w['place']
             reached = hike_at(w, now) if walk else 0
-            return {'ok': True, 'on': True, 'name': WORLD_NAME, 'buttons': w['coins'], 'where': self._world_where(w, now), 'here': here,
+            graph = nookmap.graph(self._nook())
+            return {'ok': True, 'on': True, 'name': WORLD_NAME, 'graph': graph,
+                    'residents': self._world_residents({n['id'] for n in graph['nodes']}), 'buttons': w['coins'], 'where': self._world_where(w, now), 'here': here,
                     'journey': {'to': PLACE_NAMES.get(trip['to'], trip['to']), 'by': trip['by'],
                                 'arrives': (self.now() + datetime.timedelta(seconds=trip['arrives'] - now)).strftime('%H:%M')} if trip else None,
                     'town': {'name': TOWN_NAME, 'places': [{'name': n, 'what': t, 'here': here == 'town' and w.get('spot') == n} for n, t in TOWN.items()]},
