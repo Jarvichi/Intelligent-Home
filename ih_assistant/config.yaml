@@ -41,6 +41,10 @@ options:
   daily_outfit: true
   shopping_trip: true
   clara_world: true
+  town_residents:
+    - "clara"
+  town_share:
+    - "clara"
   seasonal_avatars: true
   seasonal_avatar_auto_swap: false
   cutout_personas:
@@ -111,6 +115,10 @@ schema:
   daily_outfit: bool?
   shopping_trip: bool?
   clara_world: bool?
+  town_residents:
+    - str?
+  town_share:
+    - str?
   seasonal_avatars: bool?
   seasonal_avatar_auto_swap: bool?
   cutout_personas:

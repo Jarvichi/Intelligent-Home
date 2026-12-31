@@ -3,6 +3,11 @@
 ## [0.137.0] - 2026-12-31
 - The shower song now plays whenever her **screen is awake** (lit or dimmed) when the shower starts; with the screen asleep it is silent. Muted and night hours stay silent. The option `shower_sound_entities` is gone.
 
+## [0.136.0] - 2026-12-31
+- **The town can never hold up real work.** Town ticks (profile picture, outfit, screen room, garden, parcels, decorations) run after reminders and check-ins, in their own threads, with a 10 second limit; three failures switch one off for an hour. Reminder, check-in, task and hand-over turns get no town line; chat turns at most one.
+- **Game turns have their own lane** (shopping trip, garden, decorations, parcels): they are no longer answered from the reply queue. **They wait until the house computer runs a town lane** (a second executor, key `clara_town`); replies, reminders and check-ins need nothing.
+- New options `town_residents` and `town_share` (both `clara`): who lives in the town and which chats see it. A resident other than Clara is saved apart from her. Nobody else gets anything yet.
+
 ## [0.135.0] - 2026-12-31
 - At the **bath or shower** step her screen shows the shower: water, steam that fills the whole screen (she is not drawn), notes and a rubber duck, then it clears. Needs newer screen firmware; older firmware is unchanged.
 - **Song** (a hummed tune, `/screen/shower-song.wav`): off unless `shower_sound_entities` is set and every entity in it reads `on` (use one that means nobody is asleep), the screen is not muted and it is outside the screen's night hours. Otherwise silent.
