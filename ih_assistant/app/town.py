@@ -17,7 +17,7 @@ CHAT_EVENTS = ('message', 'voice', 'button', 'reaction', 'still_waiting')
 GAME_SOURCES = ('garden', 'decor', 'parcel')
 GAME_PROMPTS = ('shopping_trip',)          # outfit.SHOP_ID
 GAME_TOOLS = ('character_look', 'character_wear', 'character_new', 'character_keep', 'character_shop', 'character_remove', 'clara_world',
-              'screen_garden', 'screen_decorate', 'send_message', 'selfdone', 'note_read', 'note_append')
+              'screen_garden', 'screen_decorate', 'parcel_picture', 'send_message', 'selfdone', 'note_read', 'note_append')
 EVENT_MAX_AGE_S = 24 * 3600             # a game turn nobody ran for this long is dropped
 LINE_MAX = 900
 TICKS = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor')

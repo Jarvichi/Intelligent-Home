@@ -10,6 +10,7 @@ import re, time
 
 import chatmemory
 import mcp_prompt
+import parcels
 import town
 import voicechat
 from ihlib import log as ihlog
@@ -84,6 +85,8 @@ class Work:
             elif t == 'reminder_due' and ev.get('source') == 'decor':
                 out += '\n   -> a SILENT chore: see to your decorations with screen_decorate, choosing what you like. Send NO message, voice note or reaction to anyone about it, and do not log it.'
             elif t == 'reminder_due':
+                if ev.get('source') == 'parcel':
+                    out += self.app.parcel_arrival_extra(key, f)
                 out += ('\n   -> write ONE short message in your own voice from these facts (the suggested text is the gist) and send it WITHOUT reply_to. '
                         'KEEP EVERY CONCRETE DETAIL (what, when, where, numbers, links).')
             return out
@@ -221,6 +224,10 @@ class Work:
         st, now = self.state(lane), self.app.clock()
         idle = (200, {'ok': True, 'work': None})
         floor = self.state(key).get('town_from')
+        can_lock = body.get('can_lock_tools') is True            # this executor switches its built-in tools off when told (tools_locked)
+        if st.get('can_lock_tools', False) != can_lock:
+            st['can_lock_tools'] = can_lock
+            self.save(lane, st)
         if floor is None or (st.get('inflight') and now - st['inflight'].get('at', 0) < CLAIM_TTL_S):
             return idle
         if self.app.quiet_now(key, self.app.now()) or self.app.usage_out()[0]:
@@ -228,15 +235,32 @@ class Work:
         oldest = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now - town.EVENT_MAX_AGE_S))
         evs = self.app.stores[key].read_inbox(max(st.get('cursor', 0), floor), 1000)
         ev = next((e for e in evs if town.game_turn(e) and str(e.get('ts', '')) >= oldest), None)
-        if not ev:
-            return idle
         wid = '%s-%d' % (lane, int(now * 1000))
-        st['inflight'] = {'at': now, 'id': wid, 'upto': ev['id']}
+        reading = None
+        if not ev:
+            reading = self.app.reading_due(key, can_lock)
+            if not reading:
+                return idle
+        flight = {'at': now, 'id': wid, 'upto': ev['id'] if ev else None}
+        work = {'id': wid, 'system': self.system_prompt(key) + '\n' + mcp_prompt.setup(key), 'sid': None, 'new_session': True, 'typing_msg': None,
+                'model': MODEL, 'mcp': self.app.toolbox.mcp_path(key), 'events': [ev['id']] if ev else []}
+        picture = bool(ev and ev.get('source') == 'parcel' and (ev.get('facts') or {}).get('picture'))
+        if reading:
+            flight.update(restrict=['send_message', 'book_note'], outside=True, reading={k: v for k, v in reading.items() if k != 'prompt'})
+            prompt = reading['prompt']
+        else:
+            prompt = self.render(key, ev)
+            if picture:
+                flight.update(restrict=['send_message', 'parcel_picture'], outside=True, parcel=ev['facts'].get('parcel'))
+        work['prompt'] = prompt + '\nbehaviour (follow it):\n' + self.behaviour_text(key, False)
+        if flight.get('restrict'):          # a parcel's files are in this turn: its own small toolbox, and no built-in tools on the host
+            work.update(mcp=self.app.toolbox.mcp_path(key + parcels.TOOL_KEY), tools_locked=True,
+                        allowed_tools=['mcp__ih__%s' % n for n in flight['restrict']])
+        else:
+            work['allowed_tools'] = [n for n in self.app.toolbox.allowed_tool_names(key) if n.rsplit('__', 1)[-1] in town.GAME_TOOLS]
+        st['inflight'] = flight
         self.save(lane, st)
-        allowed = [n for n in self.app.toolbox.allowed_tool_names(key) if n.rsplit('__', 1)[-1] in town.GAME_TOOLS]
-        return 200, {'ok': True, 'work': {'id': wid, 'prompt': self.render(key, ev) + '\nbehaviour (follow it):\n' + self.behaviour_text(key, False),
-                                          'system': self.system_prompt(key) + '\n' + mcp_prompt.setup(key), 'sid': None, 'new_session': True, 'typing_msg': None,
-                                          'model': MODEL, 'mcp': self.app.toolbox.mcp_path(key), 'allowed_tools': allowed, 'events': [ev['id']]}}
+        return 200, {'ok': True, 'work': work}
 
     def town_result(self, key, body):
         body = body if isinstance(body, dict) else {}
@@ -245,6 +269,10 @@ class Work:
         if not fl or fl.get('id') != body.get('id'):
             return 409, {'ok': False, 'why': 'no such open claim'}
         st.pop('inflight')
+        if fl.get('reading'):          # the bookmark is parcels.py's; the event cursor does not move
+            self.app.reading_done(key, fl['reading'], bool(body.get('ok')))
+            self.save(lane, st)
+            return 200, {'ok': True, 'wait_s': 0 if body.get('ok') else RETRY_LONG_S}
         st['fails'] = 0 if body.get('ok') else int(st.get('fails', 0)) + 1
         if body.get('ok') or st['fails'] >= town.FAILS_MAX:      # a game turn is given up rather than retried for ever
             st['cursor'], st['fails'] = fl['upto'], 0

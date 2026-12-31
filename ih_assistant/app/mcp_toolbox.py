@@ -14,6 +14,7 @@ import chatmemory
 import jobs
 import journal
 import mcp_extra
+import parcels
 
 PROTOCOL = '2025-03-26'
 SERVER = {'name': 'ih_assistant', 'version': '1'}
@@ -100,8 +101,9 @@ TOOLS = [
     ('forget_memory', "Delete messages or promise-list entries for good, by number (find them with recall). Only when your person asks you to forget something.",
      _obj({'messages': {'type': 'array', 'items': {'type': 'integer'}}, 'promises': {'type': 'array', 'items': {'type': 'integer'}}})),
 ]
+TOOLS = TOOLS + [(parcels.TOOLS['parcel_picture']['name'], parcels.TOOLS['parcel_picture']['description'], parcels.TOOLS['parcel_picture']['inputSchema'])]
 SHARED_TOOLS = ('send_card', 'send_poll', 'start_thread', 'forum_post', 'thread_read', 'thread_reply')
-ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), heart_rate={'clara'}, recall=set(chatmemory.MEMORY_PERSONAS), promise_add=set(chatmemory.MEMORY_PERSONAS),
+ALLOWED = dict(mcp_extra.ALLOWED, send_voice_note=set(VOICE_PERSONAS), heart_rate={'clara'}, parcel_picture={'clara'}, recall=set(chatmemory.MEMORY_PERSONAS), promise_add=set(chatmemory.MEMORY_PERSONAS),
                promise_done=set(chatmemory.MEMORY_PERSONAS), forget_memory=set(chatmemory.MEMORY_PERSONAS), **{n: set(OTHER_PERSONAS) for n in SHARED_TOOLS})   # a tool not listed here: every persona
 TOOLS = TOOLS + mcp_extra.EXTRA_TOOLS
 
@@ -125,7 +127,7 @@ def tools_for(key, opts=None):
             if key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key)) and (cooking or n not in mcp_extra.COOKING_TOOLS)]
 
 
-OUTSIDE_TOOLS = ('game_trophies', 'fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read') + mcp_extra.COOKING_TOOLS   # they bring outside text into the turn
+OUTSIDE_TOOLS = ('game_trophies', 'parcel_picture', 'fact_check', 'data_lookup', 'phone_lookup', 'check_mail', 'read_attachment', 'thread_read') + mcp_extra.COOKING_TOOLS   # they bring outside text into the turn
 
 
 class Toolbox(mcp_extra.ExtraTools):
@@ -138,6 +140,7 @@ class Toolbox(mcp_extra.ExtraTools):
         if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0':
             return 400, {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'invalid request'}}
         mid, method = msg.get('id'), msg.get('method')
+        base = key[:-len(parcels.TOOL_KEY)] if key.endswith(parcels.TOOL_KEY) else None   # a parcel turn's small toolbox
         if mid is None:
             return 202, None                                  # notifications (initialized, cancelled): nothing to answer
         if method == 'initialize':
@@ -145,9 +148,19 @@ class Toolbox(mcp_extra.ExtraTools):
         if method == 'ping':
             return 200, self._ok(mid, {})
         if method == 'tools/list':
+            if base:
+                return 200, self._ok(mid, {'tools': [parcels.TOOLS[n] for n in self.app.parcel_tool_names(base)]})
             return 200, self._ok(mid, {'tools': tools_for(key, getattr(self.app, 'opts', None))})
         if method == 'tools/call':
             p = msg.get('params') or {}
+            if base:
+                name = str(p.get('name') or '')
+                try:
+                    got = self.app.parcel_tool(base, name, p.get('arguments') or {})
+                except Exception as e:
+                    self.app.log('persona %s: parcel tool failed (%s)' % (base, type(e).__name__))
+                    got = self._res('the tool failed (%s)' % type(e).__name__, True)
+                return 200, self._ok(mid, got)
             return 200, self._ok(mid, self.call(key, str(p.get('name') or ''), p.get('arguments') or {}))
         return 200, {'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32601, 'message': 'method not found'}}
 
@@ -207,6 +220,10 @@ class Toolbox(mcp_extra.ExtraTools):
         return 'failed %s: %s' % (code, why), True
 
     # ---- tools ----
+    def t_parcel_picture(self, key, a):
+        got = self.app.parcel_picture(key, a.get('n'))
+        return (got, False) if got else ('no picture there', True)
+
     def t_send_message(self, key, a):
         body = {'text': str(a.get('text') or '')}
         for k in ('reply_to', 'gif', 'based_on'):
