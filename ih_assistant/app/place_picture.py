@@ -17,7 +17,7 @@ SCENES = {
     'bus': (149, 112), 'bike': (133, 66), 'car': (135, 94), 'train-ride': (149, 112), 'flying': (149, 112),
     'lantern-bay': (141, 106), 'snowcap-peak': (145, 100), 'sunny-sprocket-land': (129, 106),
 }
-# 'town' is the task 915 test picture; then one per place in town (without her: the screen draws her large on top), then the scenes
+# 'town' is the task 915 test picture; 'town-centre' is where she is in town but in no particular place; then one per place in town (without her: the screen draws her large on top), then the scenes
 # The same scenes with her whole small body (places/v2), for screen firmware that asks with ?v=2: it draws her head and
 # shoulders smaller, in a 110 px box whose top left is here. The picture's name has '-v2' in it, which is how it knows.
 SMALL = {
@@ -39,7 +39,7 @@ FACE = (14, 32, 56, 48)                           # left, top, width, height in 
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
-NAMES = (('town', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
+NAMES = (('town', 'town-centre', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES))
 
 
 def lit(name, elevation):
