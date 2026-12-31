@@ -94,12 +94,54 @@
       </ih-card>
       <ih-card id="world-card" class="status-card">
         <h2>The Nook</h2>
-        <p class="ih-metadata">The map of Clara's pretend world. Read only.</p>
+        <p class="ih-metadata">The map of Clara's pretend world, and where everyone who lives there is.</p>
         <ih-loading id="world-loading" message="Drawing the map…"></ih-loading>
         <ih-error id="world-error" heading="Could not read the map" message="The assistant service or its saved world did not answer." retry="Try again" hidden></ih-error>
         <ih-empty id="world-empty" heading="The game is switched off" message="Turn on the clara_world option to play." hidden></ih-empty>
-        <div id="world-map" hidden></div>
+        <div id="world-map" hidden>
+          <ul id="nook-residents" class="nook-residents"></ul>
+          <p id="nook-status" class="ih-metadata"></p>
+          <div class="nook-actions">
+            <button id="nook-add-place" class="ih-button" type="button">+ New place</button>
+            <button id="nook-add-link" class="ih-button" type="button">+ New link</button>
+          </div>
+          <p id="nook-result" class="ih-metadata" role="status" aria-live="polite"></p>
+          <div id="nook-picture"></div>
+          <h3 class="owner-sub">Your places and links</h3>
+          <div id="nook-own"></div>
+          <div class="nook-list-heading">
+            <h3 id="nook-list-title" class="owner-sub">All places as a list</h3>
+            <button id="nook-list-toggle" class="ih-disclosure" type="button" aria-expanded="false" aria-controls="nook-list" aria-labelledby="nook-list-title"></button>
+          </div>
+          <div id="nook-list" hidden></div>
+        </div>
       </ih-card>
+      <ih-dialog id="nook-place-dialog" heading="New place">
+        <p class="ih-metadata">It is in Bramble Bottom: Clara can visit it like any other place in town.</p>
+        <label class="owner-label" for="nook-name">Name</label>
+        <input id="nook-name" class="owner-field" type="text" maxlength="30" autocomplete="off">
+        <label class="owner-label" for="nook-what">What is there?</label>
+        <input id="nook-what" class="owner-field" type="text" maxlength="80" autocomplete="off">
+        <label class="owner-label" for="nook-opens">Opens</label>
+        <input id="nook-opens" class="owner-field" type="time" value="09:00">
+        <label class="owner-label" for="nook-shuts">Shuts</label>
+        <input id="nook-shuts" class="owner-field" type="time" value="18:00">
+        <label class="owner-label" for="nook-next">Linked to</label>
+        <select id="nook-next" class="owner-field"></select>
+        <p id="nook-place-error" class="ih-metadata" role="alert"></p>
+        <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
+        <ih-button slot="actions" variant="primary" data-save>Add place</ih-button>
+      </ih-dialog>
+      <ih-dialog id="nook-link-dialog" heading="New link">
+        <p class="ih-metadata">A line on the map that Clara is told about. It does not change how she travels.</p>
+        <label class="owner-label" for="nook-a">From</label>
+        <select id="nook-a" class="owner-field"></select>
+        <label class="owner-label" for="nook-b">To</label>
+        <select id="nook-b" class="owner-field"></select>
+        <p id="nook-link-error" class="ih-metadata" role="alert"></p>
+        <ih-button slot="actions" variant="secondary" data-close="cancel">Cancel</ih-button>
+        <ih-button slot="actions" variant="primary" data-save>Add link</ih-button>
+      </ih-dialog>
       <ih-card id="today-card" class="status-card" hidden>
         <h2 id="today-title">Today</h2>
         <p id="today-sub" class="status-sub"></p>

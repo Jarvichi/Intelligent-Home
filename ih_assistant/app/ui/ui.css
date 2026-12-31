@@ -38,10 +38,28 @@
 @media(max-width:700px){.status-app{padding:14px 12px 32px}.ih-page-heading{margin-bottom:12px}.ih-page-heading h1{font-size:27px}.livepill{padding:6px 9px;font-size:11px;white-space:normal}}
 @media(max-width:520px){.status-footer{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.ih-button{transition:none}}
-.world-status{margin:8px 0 0;font-size:14px;line-height:1.5}
 .world-area h3{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 8px;font-size:14px}
 .world-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .world-node{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px;border:1px solid var(--ih-line);border-radius:var(--radius);background:var(--ih-surface);overflow-wrap:anywhere}
 .world-node b{font-size:14px;text-transform:capitalize}.world-node span{color:var(--ih-muted);font-size:12px}
 .world-here{border-color:var(--ih-ok);box-shadow:0 0 0 2px var(--ih-ok)}.world-passed{background:var(--ih-surface-raised)}
 .world-node .world-marker,.world-marker{align-self:flex-start;padding:1px 8px;border-radius:999px;background:var(--ih-surface-raised);color:var(--foreground);font-size:12px;font-weight:700}
+#world-map[hidden],#nook-list[hidden]{display:none}
+.nook-residents{margin:8px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.5}
+.nook-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.nook-svg{display:block;width:100%;max-width:560px;height:auto;margin:12px auto 0}
+.nook-head{fill:var(--ih-muted);font-size:12px;font-weight:700}.nook-note{fill:var(--ih-muted);font-size:10px}
+.nook-link{fill:none;stroke:var(--ih-muted);stroke-width:1.5;stroke-opacity:.6;stroke-linejoin:round}
+.nook-own{stroke:var(--ih-link);stroke-width:2;stroke-dasharray:5 4;stroke-opacity:1}
+.nook-lit{stroke:var(--foreground);stroke-width:3;stroke-opacity:1}
+.nook-node{cursor:pointer;outline:none}.nook-node rect{fill:var(--ih-surface);stroke:var(--ih-line);stroke-width:1}
+.nook-custom rect{stroke:var(--ih-link);stroke-dasharray:4 3}
+.nook-here rect{stroke:var(--ih-ok);stroke-width:2.5}
+.nook-picked rect,.nook-node:focus-visible rect{stroke:var(--foreground);stroke-width:2.5}
+.nook-name{fill:var(--foreground);font-size:12px;text-anchor:middle;text-transform:capitalize}
+.nook-who{fill:var(--ih-ok);stroke:var(--ih-surface);stroke-width:2}
+.nook-initial{fill:var(--ih-surface);font-size:11px;font-weight:700;text-anchor:middle}
+.nook-about{margin-top:8px;padding:12px;border:1px solid var(--ih-line);border-radius:var(--radius);overflow-wrap:anywhere}
+.nook-about p{margin:4px 0 0;font-size:13px}.nook-row .nook-cap{text-transform:none}.nook-row .nook-cap::first-letter{text-transform:uppercase}.nook-cap{text-transform:capitalize}
+.nook-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--ih-line)}.nook-row span{display:block;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.nook-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}

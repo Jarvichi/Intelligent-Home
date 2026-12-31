@@ -4668,6 +4668,8 @@ def make_handler(app):
                 return self._send(*{'claim': app.work.claim, 'result': app.work.result, 'compact': app.work.compact_result}[parts[3]](key, body))
             if act == 'parcels' and len(parts) == 3 and key == 'clara':
                 return self._send(*app.parcel_send(body))
+            if act == 'world' and len(parts) == 3 and key == 'clara':   # the add-on page: the owner's places and links
+                return self._send(*app.world_map_change(body))
             if act == 'handoff_result' and len(parts) == 3:
                 return self._send(*app.work.results_add(key, body))
             if act == 'work' and len(parts) == 4 and parts[3] == 'cursor':
