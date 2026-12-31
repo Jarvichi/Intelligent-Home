@@ -5,7 +5,7 @@ import clashes, recipeadmin, brainpub, threading
 from ihlib.ha import HA   # shared library: shipped as app/ihlib
 from ihlib import log as ihlog
 
-VERSION = '0.16.0'
+VERSION = '0.17.0'
 SLUG_RE = re.compile(r'^[a-z0-9-]{1,60}$')
 
 
@@ -37,6 +37,7 @@ def load_options(path):
         ha_token = os.environ.get('SUPERVISOR_TOKEN', '').strip()
     return {
         'api_token': str(o.get('api_token') or '').strip(),
+        'read_token': str(o.get('read_token') or '').strip(),
         'ha_url': ha_url,
         'ha_token': ha_token,
         'plan_entity_prefix': str(o.get('plan_entity_prefix') or '').strip(),
@@ -89,6 +90,11 @@ def cook_config(o):
         'oven_prefix': s('oven_prefix'), 'oven_device': s('oven_device_id'),
         'plan_sensor': s('plan_sensor_entity', 'sensor.cooking_plan'), 'rerender_script': s('rerender_script_entity'),
     }
+
+
+def bearer_is(header, token):
+    """Constant-time check of an Authorization header. An empty token never matches."""
+    return bool(token) and hmac.compare_digest(str(header or '').encode(), ('Bearer ' + token).encode())
 
 
 class Store:
@@ -281,8 +287,7 @@ class Store:
         return os.path.exists(os.path.join(self.data, 'STOP'))
 
     def authed(self, header):
-        t = self.opts['api_token']
-        return bool(t) and hmac.compare_digest(str(header or ''), 'Bearer ' + t)
+        return bearer_is(header, self.opts['api_token'])
 
     def rate_ok(self):
         now = self.clock()

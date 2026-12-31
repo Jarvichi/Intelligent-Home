@@ -15,6 +15,7 @@ PORT = int(os.environ.get('IHC_PORT', '8809'))
 INGRESS_PORT = int(os.environ.get('IHC_INGRESS_PORT', '8810'))
 SUPERVISOR_IPS = ('172.30.32.2',)
 PUSH_EVERY = 60
+READ_ONLY_RE = re.compile(r'/recipes(/[a-z0-9-]+)?')   # all that read_token opens, GET only
 EAT_RE = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 
 
@@ -169,9 +170,14 @@ def make_handler(st, ingress=False, ingress_ips=SUPERVISOR_IPS):
             if p == '/healthz' and method == 'GET':
                 return self._send(200, 'ok', 'text/plain')
             self._logit = p not in ('/cook/display','/cook/display-action','/cook/display-actions','/cook/menu','/cook/menu-start')  # private display contents and actions stay out of invocation logs
-            if not st.authed(self.headers.get('Authorization')):
-                self._why = 'unauthorized'
-                return self._send(401, {'ok': False, 'why': 'bearer token required'})
+            auth = self.headers.get('Authorization')
+            if not st.authed(auth):
+                if not cooking.bearer_is(auth, st.opts.get('read_token')):   # read-only key: the recipe GETs, nothing else
+                    self._why = 'unauthorized'
+                    return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                if method != 'GET' or not READ_ONLY_RE.fullmatch(p):
+                    self._why = 'read_only_token'
+                    return self._send(403, {'ok': False, 'why': 'read-only token: GET /recipes and GET /recipes/<slug> only'})
             if st.stopped():
                 self._why = 'stopped'
                 return self._send(503, {'ok': False, 'why': 'STOP file present'})

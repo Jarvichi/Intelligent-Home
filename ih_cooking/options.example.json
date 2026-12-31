@@ -3,6 +3,7 @@
   "broker_key": "",
   "log_payloads": false,
   "api_token": "",
+  "read_token": "",
   "ha_url": "http://supervisor/core",
   "ha_token": "",
   "plan_entity_prefix": "",

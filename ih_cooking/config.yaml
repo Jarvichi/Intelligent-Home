@@ -1,5 +1,5 @@
 name: "Intelligent Home - Cooking"
-version: "0.16.0"
+version: "0.17.0"
 slug: ih_cooking
 image: "ghcr.io/jarvichi/{arch}-ih_cooking"
 description: "Data owner for recipes and the meal plan, the recipes page (ingress), the weekly meal-vs-calendar check and the cook engine (oven steps, Discord, wall display row, HomePod). Cook control is DRY (logs only) until cook_mode is live and the other-controller guard passes. Maps no folders."
@@ -20,12 +20,13 @@ panel_admin: false
 ports:
   8809/tcp: 8809
 ports_description:
-  8809/tcp: "API (bearer api_token): /recipes /plan /clashes /status /cook /oven; /healthz open"
+  8809/tcp: "API (bearer api_token; read_token: GET recipes only): /recipes /plan /clashes /status /cook /oven; /healthz open"
 options:
   log_payloads: false
   broker_url: ""
   broker_key: ""
   api_token: ""
+  read_token: ""
   ha_url: "http://supervisor/core"
   ha_token: ""
   plan_entity_prefix: ""
@@ -74,6 +75,7 @@ schema:
   broker_url: str?
   broker_key: password?
   api_token: password
+  read_token: password?
   ha_url: str
   ha_token: password?
   plan_entity_prefix: str?
