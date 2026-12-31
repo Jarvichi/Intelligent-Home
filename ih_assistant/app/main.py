@@ -63,6 +63,11 @@ import random
 
 VERSION = "0.156.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
+PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
+PARTY_RING_AFTER_S = 6
+PARTY_HELLO = 'Oh, it is %s! Come in, come in. This way to the ballroom, and let me get you a drink.'
+PARTY_IDLE = (('binary_sensor.clara_screen_muted', 'off'), ('switch.clara_screen_ghost_mode', 'off'), (screen_tour.SATELLITE, 'idle'),
+              (screen_tour.VOICE_STATE, 'idle'), ('media_player.clara_screen_speaker', 'idle'))
 SENT_KEEP_S, SENT_MAX, SENT_CHARS = 3600, 5, 200   # recently sent texts kept per persona (#735)
 ATTACH_MAX_N = 10                 # files per message handed over (as the old dm_watch / host braininbox)
 ATTACH_MAX_BYTES = 25 * 1024 * 1024
@@ -478,6 +483,7 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, world.World, pa
         self.work = persona_work.Work(self)
         self.voice = voicechat.VoiceChat(self)
         self.tour = screen_tour.Tour(self)
+        self.party_lock = threading.Lock()
         self.town = town.Ticks(self)   # task 941: town ticks, out of the way of everything else
         self.cfg, self.stores, self.discord = {}, {}, {}
         for p in opts['personas']:
@@ -653,14 +659,63 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, world.World, pa
         return os.path.join(self.data_dir, 'party')
 
     def party_name(self):
-        """The party picture for her screen, or '': only while she is at home and somebody is visiting the room it shows. Fails to ''."""
+        """The party picture for her screen, or '': only while she is at home. A guest who is due arrives here, because the screen
+        is asking for its picture just now, so the bell follows the door scene. Fails to ''."""
         try:
-            if outfit.KEY not in self.stores or not party.current(self.party_folder(), self.clock()) or self.world_place():
+            folder = self.party_folder()
+            if outfit.KEY not in self.stores or not party.current(folder, self.clock()) or self.world_place():
                 return ''
-            return party.answer(self.party_folder(), self.clock(), self.stores[outfit.KEY].state().get('feelings') or {})
+            with self.party_lock:
+                guest = party.arrive(folder, self.clock(), self.party_free)
+            if guest:
+                self.log('party: %s is at the door' % guest['name'])
+                threading.Thread(target=self.party_ring, args=(guest,), daemon=True).start()
+            return party.answer(folder, self.clock(), self.stores[outfit.KEY].state().get('feelings') or {})
         except Exception as e:
             ihlog.report(self.log, 'party', e)
             return ''
+
+    def party_free(self):
+        """May a guest ring now? Only while she is up and her screen is doing nothing else, outside its night hours and not muted.
+        A dark screen is fine (the greeting lights it). Anything unknown means no."""
+        ha = self.ha
+        try:
+            for entity, want in PARTY_IDLE:
+                if ha.state(entity) != want:
+                    return False
+            if ha.state('select.clara_screen_clara_place') in ('bed', 'bed reading', None):
+                return False
+            first, last = (int(float(ha.state('number.clara_screen_night_%s' % n))) for n in ('starts', 'ends'))
+            hour = self.now().hour
+            if first <= hour < last if first <= last else hour >= first or hour < last:
+                return False
+            routine_now = self.world_routine() if self.world_on() else None
+            if routine_now and routine_now[1] == 'bed':
+                return False
+            voice, work, tour = (getattr(self, n, None) for n in ('voice', 'work', 'tour'))
+            return not ((voice and voice.waiting(outfit.KEY)) or (work and work.screen_turn(outfit.KEY)) or (tour and tour.pending))
+        except Exception as e:
+            ihlog.report(self.log, 'party free', e)
+            return False
+
+    def party_ring(self, guest):
+        """The doorbell and her greeting, on her screen's own speaker and nowhere else; then her room is the party room."""
+        try:
+            self.sleep(PARTY_RING_AFTER_S)             # the screen is fetching the door picture
+            if not self.party_free():
+                self.log('party: %s came in quietly (she was busy)' % guest['name'])
+                return
+            row = party.current(self.party_folder(), self.clock())
+            if not row:
+                return
+            hello = guest.get('hello') or PARTY_HELLO % guest['name']
+            say = {'entity_id': screen_tour.SATELLITE, 'message': hello, 'preannounce': True}
+            if row.get('bell'):                        # else Home Assistant's own short chime
+                say['preannounce_media_id'] = row['bell']
+            self.ha.post('services/assist_satellite/announce', say, 90)
+            self.ha.call_service('select', 'select_option', {'entity_id': 'select.clara_screen_clara_place', 'option': row['room']})
+        except Exception as e:
+            ihlog.report(self.log, 'party bell', e)
 
     def party_png(self, filename):
         try:
@@ -4413,6 +4468,9 @@ def make_handler(app):
             parts = [p for p in u.path.split('/') if p]
             if method == 'GET' and parts == ['healthz']:
                 return self._send(200, 'ok', 'text/plain')
+            if method == 'GET' and parts == ['screen', 'doorbell.wav']:      # task 941: the same for the party's ding-dong
+                with open(PARTY_BELL, 'rb') as f:
+                    return self._send(200, f.read(), 'audio/wav')
             if method == 'GET' and parts == ['screen', 'shower-song.wav']:   # task 939: the screen's player sends no token; a fixed hummed tune, nothing private
                 with open(SHOWER_SONG, 'rb') as f:
                     return self._send(200, f.read(), 'audio/wav')

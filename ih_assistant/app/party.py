@@ -9,7 +9,14 @@ Set: POST /persona/clara/party; end: {"off": true}.
   rooms   {room name: 448x368 PNG of it, without anyone} guests  [{"name", "png": see-through figure, any size up to 448x368}]
   spots   the x of each place a guest can stand          floor   the y their feet (the bottom of the figure) are on
   front   448x368 RGBA: her body                         x, y    where her 110 px head box goes
-  wear    optional: all the clothes layers of places/v2/wear for this body, so she has on what she has on"""
+  wear    optional: all the clothes layers of places/v2/wear for this body, so she has on what she has on
+Arrivals (all optional). A guest with "at" ('YYYY-MM-DDTHH:MM') is not there until then; "hello" is what she says at the door and
+"empty" the figure without a drink. "arrive" is up to 3 scenes shown one after another when a guest comes, each:
+  picture 448x368 without anyone    seconds 30..180 (the screen asks every 30)    spot  the x of the guest
+  drink   whether the guest holds a drink yet    front, x, y, wear   her body in this scene, as above
+"bell" is the address the screen can play the doorbell from (/screen/doorbell.wav on this add-on).
+The screen is already asking for its picture, so the first scene starts when she is free for it (party_name in main.py); a guest
+who is more than LATE_S overdue by then has simply arrived."""
 import base64, binascii, hashlib, json, os, random, re, shutil, struct, zlib
 
 import nookmap
@@ -20,6 +27,8 @@ LONGEST_S = 36 * 3600
 STAY_S = 15 * 60               # a guest thinks about moving this often, each at a time of their own
 MAIN_CHANCE = 0.6              # of being in the party room rather than one of the others
 GUESTS_MAX, SPOTS_MAX = 16, 8
+LATE_S = 10 * 60               # an arrival she could not see to by then happens without her
+SCENES_MAX = 3
 WEAR = tuple(['upper-' + k for k in ('sleeved', 'bare', 'bib')] + ['legs-' + k for k in ('trousers', 'skirt', 'shorts')]
              + ['shoes-' + k for k in ('boots', 'trainers', 'wellies', 'heels', 'slippers')])
 FILE_RE = re.compile(r'party-([0-9a-f]{8})-(\d\d?)-([0-9a-f]{1,4})-v2(-front)?\.png')
@@ -39,39 +48,101 @@ def current(folder, now):
         return None
 
 
+def _save(folder, row):
+    with open(os.path.join(folder, 'party.json.tmp'), 'w') as f:
+        json.dump(row, f)
+    os.replace(os.path.join(folder, 'party.json.tmp'), os.path.join(folder, 'party.json'))
+
+
+def _length(row):
+    return sum(s['seconds'] for s in row.get('arrive') or [])
+
+
+def arrived(row, i, now):
+    """-> since when guest i is among the others, or None while not there yet."""
+    g = row['guests'][i]
+    at, begun = g.get('at'), g.get('begun')
+    if at is None:
+        return row['since']
+    if begun is not None:
+        return begun + _length(row) if now >= begun + _length(row) else None
+    late = LATE_S if row.get('arrive') else 0
+    return at + late if now >= at + late else None
+
+
+def arriving(row, now):
+    """-> (guest, scene number) of the arrival being shown, or None."""
+    for i, g in enumerate(row['guests']):
+        t = None if g.get('begun') is None else now - g['begun']
+        if t is None or t < 0:
+            continue
+        for s, scene in enumerate(row.get('arrive') or []):
+            if t < scene['seconds']:
+                return i, s
+            t -= scene['seconds']
+    return None
+
+
+def arrive(folder, now, free):
+    """Start the next arrival that is due, when free() says she can see to it. -> that guest's row, or None."""
+    row = current(folder, now)
+    if not row or not row.get('arrive') or arriving(row, now):
+        return None
+    for g in sorted((g for g in row['guests'] if g.get('at') is not None and g.get('begun') is None), key=lambda g: g['at']):
+        if g['at'] <= now < g['at'] + LATE_S:
+            if not free():
+                return None
+            g['begun'] = now
+            _save(folder, row)
+            return g
+    return None
+
+
 def where(row, now):
-    """-> the room of each guest, in their order. All start in the party room."""
+    """-> the room of each guest, in their order (None: not here yet). All start in the party room."""
     out, span = [], len(row['rooms'])
     others = [r for r in row['rooms'] if r != row['room']]
     for i in range(len(row['guests'])):
+        since = arrived(row, i, now)
         turn = int((now + i * STAY_S / len(row['guests'])) // STAY_S)
         r = random.Random('%s|%d|%d' % (row['id'], i, turn))
-        stay = not others or span == 1 or now - row['since'] < STAY_S or r.random() < MAIN_CHANCE
-        out.append(row['room'] if stay else others[int(r.random() * len(others))])
+        stay = not others or span == 1 or (since is not None and now - since < STAY_S) or r.random() < MAIN_CHANCE
+        out.append(None if since is None else row['room'] if stay else others[int(r.random() * len(others))])
     return out
 
 
 def answer(folder, now, seen):
-    """What the screen is told ('party-<id>-<room>-<who>-v2|x|y'), or '' when nobody is visiting the room it shows.
-    seen: {'place', 'at'} from the screen's own reports."""
+    """What the screen is told ('party-<id>-<room>-<who>-v2|x|y'), or '' for her own room. An arrival is shown wherever she is;
+    the party room is shown even before anybody has come. seen: {'place', 'at'} from the screen's own reports."""
     row = current(folder, now)
     place = seen.get('place')
-    if not row or place not in row['rooms'] or now - (seen.get('at') or 0) >= ROOM_FRESH_S:
+    if not row or now - (seen.get('at') or 0) >= ROOM_FRESH_S:
+        return ''
+    coming = arriving(row, now)
+    if coming:
+        i, s = coming
+        scene = row['arrive'][s]
+        return 'party-%s-%d-%x-v2|%d|%d' % (row['id'], len(row['rooms']) + s, 1 << i, scene['x'], scene['y'])
+    if place not in row['rooms']:
         return ''
     here = [i for i, room in enumerate(where(row, now)) if room == place][:len(row['spots'])]
-    if not here:
+    if not here and place != row['room']:
         return ''
     return 'party-%s-%d-%x-v2|%d|%d' % (row['id'], row['rooms'].index(place), sum(1 << i for i in here), row['x'], row['y'])
 
 
-def _room(folder, row, room, mask):
-    """The room with these guests standing in it."""
+def _room(folder, row, index, mask):
+    """A room, or an arrival scene, with these guests standing in it."""
     path = lambda name: os.path.join(folder, row['id'], name + '.png')
-    picture = pic.rows(pic._read(path('room-%d' % room)), pic.W, pic.H, 3)
+    scene = None if index < len(row['rooms']) else row['arrive'][index - len(row['rooms'])]
+    name = 'room-%d' % index if scene is None else 'arrive-%d-picture' % (index - len(row['rooms']))
+    picture = pic.rows(pic._read(path(name)), pic.W, pic.H, 3)
     here = [i for i in range(len(row['guests'])) if mask & (1 << i)]
-    for i, spot in zip(here, row['spots']):
-        g = row['guests'][i]
-        sprite = pic.rows(pic._read(path('guest-%d' % i)), g['w'], g['h'], 4)
+    for i, spot in zip(here, row['spots'] if scene is None else [scene['spot']]):
+        g, figure = row['guests'][i], 'guest'
+        if scene and not scene['drink'] and g.get('ew'):
+            g, figure = {'w': g['ew'], 'h': g['eh']}, 'empty'
+        sprite = pic.rows(pic._read(path('%s-%d' % (figure, i))), g['w'], g['h'], 4)
         for dy, line in enumerate(sprite):
             y = row['floor'] - g['h'] + dy
             if 0 <= y < pic.H:
@@ -82,13 +153,15 @@ def _room(folder, row, room, mask):
 def png(folder, now, filename, wear=None):
     """-> the bytes of a party picture or of its front (her body) in these clothes (outfit.Screen.wear), or None."""
     m, row = FILE_RE.fullmatch(filename), current(folder, now)
-    if not m or not row or m.group(1) != row['id'] or int(m.group(2)) >= len(row['rooms']):
+    if not m or not row or m.group(1) != row['id'] or int(m.group(2)) >= len(row['rooms']) + len(row.get('arrive') or []):
         return None
-    path = lambda name: os.path.join(folder, row['id'], name + '.png')
+    s = int(m.group(2)) - len(row['rooms'])                          # an arrival scene has her body of its own
+    prefix = '' if s < 0 else 'arrive-%d-' % s
+    path = lambda name: os.path.join(folder, row['id'], prefix + name + '.png')
     try:
         if not m.group(4):
             return _room(folder, row, int(m.group(2)), int(m.group(3), 16))
-        if not wear or not row['wear']:
+        if not wear or not (row['wear'] if s < 0 else row['arrive'][s]['wear']):
             return pic._read(path('front'))
         top, bottom, shoes, top_colour, colour, pattern = wear
         layer = lambda name: pic.rows(pic._read(path(name)), pic.W, pic.H, 4)
@@ -130,6 +203,24 @@ def _whole(value, what):
     return data
 
 
+def _head(x, y):
+    if not (type(x) is int and type(y) is int and 0 <= x <= 298 and 0 <= y <= 218):     # the limits the screen checks
+        raise PartyError('x is 0..298 and y is 0..218')
+
+
+def _wear(wear):
+    if not isinstance(wear, dict) or (wear and set(wear) != set(WEAR)):
+        raise PartyError('wear is left out, or has all of: %s' % ', '.join(WEAR))
+    return wear
+
+
+def _picture(value, what):
+    try:
+        return nookmap.clean_png(_bytes(value, what))
+    except nookmap.MapError as e:
+        raise PartyError('%s: %s' % (what, e))
+
+
 def change(folder, now, body, until_of, known):
     """Start or end the party. until_of: 'YYYY-MM-DDTHH:MM' house time -> epoch; known: her rooms. -> a dict for the answer."""
     if not isinstance(body, dict):
@@ -143,34 +234,60 @@ def change(folder, now, body, until_of, known):
         raise PartyError('until is a time such as 2027-01-01T01:00')
     if not now < until <= now + LONGEST_S:
         raise PartyError('until has to be within the next %d hours' % (LONGEST_S // 3600))
-    rooms, main, guests, wear = body.get('rooms'), body.get('room'), body.get('guests'), body.get('wear') or {}
+    rooms, main, guests, wear = body.get('rooms'), body.get('room'), body.get('guests'), _wear(body.get('wear') or {})
     x, y, spots, floor = body.get('x'), body.get('y'), body.get('spots'), body.get('floor')
     if not isinstance(rooms, dict) or not rooms or any(r not in known for r in rooms) or main not in rooms:
         raise PartyError('rooms is {one of her rooms: picture} and room is one of them')
-    if not (type(x) is int and type(y) is int and 0 <= x <= 298 and 0 <= y <= 218):     # the limits the screen checks
-        raise PartyError('x is 0..298 and y is 0..218')
+    _head(x, y)
     if not (isinstance(spots, list) and 0 < len(spots) <= SPOTS_MAX and all(type(n) is int and 0 <= n <= pic.W for n in spots)
             and type(floor) is int and 0 < floor <= pic.H):
         raise PartyError('spots is up to %d x positions and floor a y' % SPOTS_MAX)
     if not (isinstance(guests, list) and 0 < len(guests) <= GUESTS_MAX and all(isinstance(g, dict) for g in guests)):
         raise PartyError('guests is a list of 1 to %d' % GUESTS_MAX)
-    if not isinstance(wear, dict) or (wear and set(wear) != set(WEAR)):
-        raise PartyError('wear is left out, or has all of: %s' % ', '.join(WEAR))
+    scenes = body.get('arrive') or []
+    if not (isinstance(scenes, list) and len(scenes) <= SCENES_MAX and all(isinstance(s, dict) for s in scenes)):
+        raise PartyError('arrive is a list of at most %d scenes' % SCENES_MAX)
     files, people, names = {}, [], sorted(rooms)
     for i, name in enumerate(names):
-        try:
-            files['room-%d' % i] = nookmap.clean_png(_bytes(rooms[name], name))
-        except nookmap.MapError as e:
-            raise PartyError('%s: %s' % (name, e))
+        files['room-%d' % i] = _picture(rooms[name], name)
     for i, g in enumerate(guests):
         who = str(g.get('name') or '')[:40]
         files['guest-%d' % i], w, h = _rgba(g.get('png'), who or 'guest %d' % i)
-        people.append({'name': who, 'w': w, 'h': h})
+        person = {'name': who, 'w': w, 'h': h}
+        if g.get('empty'):
+            files['empty-%d' % i], person['ew'], person['eh'] = _rgba(g['empty'], who + ' without a drink')
+        if g.get('at'):
+            try:
+                person['at'] = until_of(str(g['at']))
+            except ValueError:
+                raise PartyError('at is a time such as 2026-12-31T19:00')
+            person['hello'] = ' '.join(str(g.get('hello') or '').split())[:200]
+        people.append(person)
     files['front'] = _whole(body.get('front'), 'front')
     files.update({n: _whole(wear[n], n) for n in wear})
-    row = {'until': until, 'since': now, 'room': main, 'rooms': names, 'guests': people, 'spots': spots, 'floor': floor, 'x': x, 'y': y,
+    arrival = []
+    for s, scene in enumerate(scenes):
+        what, prefix = 'arrive %d' % s, 'arrive-%d-' % s
+        seconds, spot, layers = scene.get('seconds'), scene.get('spot'), _wear(scene.get('wear') or {})
+        _head(scene.get('x'), scene.get('y'))
+        if not (type(seconds) is int and 30 <= seconds <= 180 and type(spot) is int and 0 <= spot <= pic.W):
+            raise PartyError('%s: seconds is 30..180 and spot an x' % what)
+        files[prefix + 'picture'] = _picture(scene.get('picture'), what)
+        files[prefix + 'front'] = _whole(scene.get('front'), what + ' front')
+        files.update({prefix + n: _whole(layers[n], n) for n in layers})
+        arrival.append({'seconds': seconds, 'spot': spot, 'x': scene['x'], 'y': scene['y'], 'drink': scene.get('drink') is True,
+                        'wear': bool(layers)})
+    bell = body.get('bell') or ''
+    if not (isinstance(bell, str) and len(bell) <= 200 and (not bell or bell.startswith('http://'))):
+        raise PartyError('bell is an http address')
+    old = current(folder, now) or {}                   # loading again (new pictures, new times) rings for nobody twice
+    begun = {(g.get('name'), g.get('at')): g.get('begun') for g in old.get('guests', [])}
+    digest = hashlib.sha256(json.dumps([names, people, spots, floor, arrival]).encode())
+    for p in people:
+        if begun.get((p['name'], p.get('at'))) is not None:
+            p['begun'] = begun[(p['name'], p.get('at'))]
+    row = {'until': until, 'arrive': arrival, 'bell': bell, 'since': now, 'room': main, 'rooms': names, 'guests': people, 'spots': spots, 'floor': floor, 'x': x, 'y': y,
            'wear': bool(wear)}
-    digest = hashlib.sha256(json.dumps([names, people, spots, floor]).encode())
     for n in sorted(files):
         digest.update(files[n])
     row['id'] = digest.hexdigest()[:8]                 # a new picture has a new name, so the screen fetches it
@@ -179,7 +296,5 @@ def change(folder, now, body, until_of, known):
     for name, data in files.items():
         with open(os.path.join(folder, row['id'], name + '.png'), 'wb') as f:
             f.write(data)
-    with open(os.path.join(folder, 'party.json.tmp'), 'w') as f:       # written last: a half saved party is no party
-        json.dump(row, f)
-    os.replace(os.path.join(folder, 'party.json.tmp'), os.path.join(folder, 'party.json'))
+    _save(folder, row)                                 # written last: a half saved party is no party
     return {'on': True, 'id': row['id'], 'rooms': names, 'guests': [p['name'] for p in people]}
