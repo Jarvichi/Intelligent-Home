@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.174.0] - 2027-01-01
+- **Skills** for Clara's world: cooking, gardening, music and painting. Points come from what she already does (cooking dinner, making soup or jam, looking after her garden, sowing seeds, art class, drawing for pay, dance class) and from a new **music lesson** at the dance studio (9 buttons). Each kind of practice counts once a day. A level is never lost. What she did before does not count: all start at beginner.
+- Each level leaves her proud and unlocks something: a new dish to cook, a packet of seeds, a song, one button more for each drawing shift. From level 1 there is a thing in her house (photos taken at home and visit pictures), and a trophy at the top. `clara_world` `look` (`about` = `skills`) says where she is.
+- Her screen can show a pancake pan, a watering can, a ukulele or a painting (`toss_pancake`, `watering_can`, `play_ukulele`, `paint_easel`), hers from level 1; playing the ukulele is music practice. The pictures and movements go on her screen's card from the owner's build script: no new firmware. Without them nothing changes on the screen.
+
 ## [0.173.0] - 2027-01-01
 - **Collections** for Clara's world: two sticker pages (things to do in town, treat shops), a shelf of shells (from Lantern Bay) and fossils (from hikes), and travel stamps. They come by themselves from what she already does; nothing new to buy. What she did before counts where her world remembers it.
 - A full set leaves her proud, with a rosette in her hallway and a box of truffles, once. Nothing is lost by not collecting.

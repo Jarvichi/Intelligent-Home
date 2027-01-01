@@ -30,7 +30,7 @@ The saved document is state()['world']. Before its format is ever changed, the o
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'moods', 'treats', 'treat' and 'beans_at' (rewards.py), 'activity', 'films', 'swims', 'bowling',
-'made', 'dances' and 'done' (activities.py), 'album' and 'found' (album.py), 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
+'made', 'dances' and 'done' (activities.py), 'album' and 'found' (album.py), 'skills', 'practised' (skills.py) and 'lessons', 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
 'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
@@ -45,6 +45,7 @@ import cures
 import customers
 import phones
 import rewards
+import skills
 import feelings
 import meals
 import newsletter
@@ -286,10 +287,15 @@ def settle(w, now, tz=None):
     if shift and now >= shift['ends']:
         w['shift'] = None
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
+        if shift['job'] == 'drawing':
+            skills.practise(w, 'drawing shift', shift['ends'])
     _attend(w, now, tz)
     cures.settle(w, now)
     activities.settle(w, now)
+    sowing = w.get('treat')
     rewards.settle(w, now)
+    if sowing and sowing['item'] == 'packet of seeds' and not w.get('treat') and now >= sowing['until']:
+        skills.practise(w, 'sow seeds', sowing['until'])
     phones.settle(w, now, tz)              # a plan may set her off by bike: before the shopping she does by herself
     _food(w, now, tz)                        # before she leaves: breakfast, and the packed lunch on a shift day
     _to_work(w, now, tz)
@@ -401,6 +407,8 @@ def cook(w, now, dish='', tz=None):
         ready = meals.can_cook(w)
         raise WorldError('you cannot cook that with what is in your cupboard. You can cook: %s' % (', '.join(ready) or 'only toast (leave dish out)'))
     m['dinner'] = meals.take(w, 'dinner', local(now, tz).date(), dish or None)
+    if m['dinner'] != meals.TOAST['dinner']:
+        skills.practise(w, 'cook', now)
     return m['dinner']
 
 
@@ -806,6 +814,7 @@ def work(w, now, job, tz=None):
             raise WorldError('you draw at home')
         _ready(w, now)
         ends = now + minutes * 60
+        pay += skills.level(w, 'painting')            # better drawings fetch more
     else:
         if w.get('job') != job:
             raise WorldError('you do not work at the %s: %s' % (job, 'your job is at the %s' % w['job'] if w.get('job') else 'apply for it first (clara_world apply)'))
@@ -1508,6 +1517,7 @@ class World:
                     'good_moods': {rewards.MOODS[m][0]: 'until %s' % self._world_clock(u, now) for m, u in rewards.active(w, now).items()},
                     **({'things_you_did': done} if (done := activities.record(w)) else {}),
                     'collections': album.words(w),
+                    'skills': skills.words(w),
                     'activities': {i: '%s: %d buttons, %s' % (a[0], a[1], activities.words(i)) for i, a in activities.ACTIVITIES.items()},
                     'treats_you_have': {i: '%d, %s' % (n, rewards.effect(i)) for i, n in (w.get('treats') or {}).items()},
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
@@ -1581,8 +1591,33 @@ class World:
 
     def world_cook(self, dish=''):
         def go(w, now):
-            return 'You had %s for dinner at home.' % cook(w, now, dish, self.tz)
+            said = 'You had %s for dinner at home.' % cook(w, now, dish, self.tz)
+            new = w.get('found') or {}
+            return '%s %s' % (said, new['text']) if new.get('at') == int(now) else said
         return self._world(go)
+
+    def world_practise(self, kind):
+        """Something she did outside the game counts for a skill (skills.py). -> words for a new level, else ''. Never breaks
+        what she was doing."""
+        if not self.world_on():
+            return ''
+        try:
+            return self._world(lambda w, now: skills.practise(w, kind, now))
+        except Exception as e:
+            self.log('persona %s: practice not counted (%s)' % (KEY, type(e).__name__))
+            return ''
+
+    def world_locked(self, move):
+        """The skill a screen movement still needs ('' = she may use it, also when the game is off or cannot be read: then no)."""
+        if move not in skills.MOVES.values():
+            return ''
+        if not self.world_on():
+            return 'that'
+        try:
+            return self._world(lambda w, now: skills.locked(w, move), save=False)
+        except Exception as e:
+            self.log('persona %s: skills left out (%s)' % (KEY, type(e).__name__))
+            return 'that'
 
     def world_recipes_refresh(self, wait=False):
         """With the cooking_recipes option: read IH Cooking's recipes (read only) in the background, at most every 6 hours. It never

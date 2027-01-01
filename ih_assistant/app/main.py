@@ -65,7 +65,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.173.0"
+VERSION = "0.174.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
