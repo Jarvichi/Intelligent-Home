@@ -6,6 +6,7 @@ import base64, copy, os, random, re, time
 import character as charmod
 import houserooms
 import outfit
+import phones
 import place_picture
 import poses
 import routine
@@ -183,8 +184,8 @@ class Camera:
 
     def _camera_owned(self):
         def check(w, now):
-            if ITEM not in w.get('things', {}):
-                raise world.WorldError('you have no camera: clara_world buy item=camera (over the counter at the electronics shop when you are in town and it is open, else by mail order, which takes 2 days)')
+            if ITEM not in w.get('things', {}) and not phones.smart(w):      # a smart phone has one
+                raise world.WorldError('you have no camera: clara_world buy item=camera or a smartphone (both over the counter at the electronics shop when you are in town and it is open, else by mail order, which takes 2 days)')
             return w, now
         return self._world(check, save=False)
 

@@ -38,6 +38,7 @@ import calendar, copy, datetime, json, os, threading, urllib.request
 import bay
 import cooking
 import customers
+import phones
 import feelings
 import meals
 import newsletter
@@ -73,7 +74,7 @@ TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quie
         'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools',
         'town hall': 'the council: the mayor, the clerk and the notice board',
         'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge",
-        'electronics shop': 'a camera, a torch, a pocket radio and batteries',
+        'electronics shop': 'mobile phones, a camera, a torch, a pocket radio and batteries',
         'grocery shop': 'food for your cupboard, from Tilly Nettlecombe'}
 # opening times every day, local: place -> (opens, shuts) in minutes after midnight
 HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
@@ -96,10 +97,10 @@ MENU = {'clothes shop': SHOES,
         'pet store': {'tortoise treat': 4},
         'post office': {'stamps': 2, 'postcard': 3},
         'pharmacy': {'cold remedy': 8, 'honey lozenges': 3},
-        'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3},
+        'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3, **phones.PRICES},
         meals.SHOP: meals.PRICES}                              # a pack of meals.PACK portions, into her cupboard
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
-KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio'}
+KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio', *phones.PRICES}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = list(dict.fromkeys([i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
                            + bay.ITEMS + [bay.PRIZE, 'painted lantern']))   # AWAY_MENU: the carts, bought from anywhere there
@@ -259,6 +260,7 @@ def settle(w, now, tz=None):
         w['shift'] = None
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
     _attend(w, now, tz)
+    phones.settle(w, now, tz)              # a plan may set her off by bike: before the shopping she does by herself
     _food(w, now, tz)                        # before she leaves: breakfast, and the packed lunch on a shift day
     _to_work(w, now, tz)
     if w.get('spot') in HOURS and not w.get('shift') and not w.get('lesson') and not is_open(w['spot'], now, tz):
@@ -1340,6 +1342,8 @@ class World:
                                            'carts_on_the_front': AWAY_MENU[bay.TOWN], 'holiday_money_left': holiday_money(w['holiday'])}}
                        if (w.get('holiday') or {}).get('to') == bay.TOWN else {}),
                     'mail_order': {'camera': CAMERA_PRICE, 'days': CAMERA_DAYS},
+                    'phones': {'yours': phones.mobiles(w), 'in_the_electronics_shop': {n: '%d buttons: %s' % v for n, v in phones.PHONES.items()}},
+                    'plans': [phones.plan_words(p, now, self.tz) for p in phones.pending(w)],
                     'on_order_arrives': self._world_date(w['order']['arrives'], now) if w.get('order') else None,
                     **({'given_to_you_by_your_person': [{'name': n, 'their_description': v.get('note', '')} for n, v in sorted(w['given'].items())]} if w.get('given') else {}),
                     TOWN_NAME: dict({p: own['whats'].get(p, t) for p, t in TOWN.items()}, **{p['name']: '%s (next to: %s)' % (p['what'], ', '.join(nookmap.next_to(own, p['name'])) or 'nothing')
@@ -1789,7 +1793,7 @@ class World:
             if w['place'] != 'town':
                 return ''
             if w.get('spot') in TOWN:
-                return customers.picture(w['spot'], local(now, self.tz), HOURS)      # task 925: with who is in
+                return customers.picture(w['spot'], local(now, self.tz), HOURS, phones.with_her(w))      # task 925: with who is in
             own = self._nook()['pictures'].get(w.get('spot')) if w.get('spot') else None      # an imported picture of the owner's place
             return own if own and os.path.exists(os.path.join(self._own_pictures(), own + '.png')) else 'town-centre'
         try:
@@ -1904,7 +1908,7 @@ class World:
             return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')
                     + (SIGNAL_TEXT if w.get('hike') else ''))
         try:
-            return self._world(line, save=False)
+            return self._world(lambda w, now: (line(w, now) + phones.line(w, now, self.tz)).strip(), save=False)
         except Exception as e:     # a game must never stop her prompt
             self.log('persona %s: world line left out (%s)' % (KEY, type(e).__name__))
             return ''
