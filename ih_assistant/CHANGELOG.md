@@ -5,6 +5,8 @@
 - **Calling and meeting.** `clara_world` `phone_book`, `call` and `cancel`: she rings the people of the town, Hearth and the other assistants, and can arrange tea, coffee, drinks, a meal or a catch-up, in a town place or round at hers. The answer comes in the same call; no extra model turns, and nothing is sent to anyone.
 - **It then happens.** For a meeting she cycles there by herself if free and they stand in the picture of the place (blinking, as customers do). For a visit the doorbell rings, she greets them and they are on her screen with her, with the tea on the table. Needs no new screen firmware; the telephone drawn in the hallway does.
 
+=======
+>>>>>>> origin/clara-savings
 ## [0.162.0] - 2027-01-01
 - **A savings account at the bank.** Opened by itself with a one-time present of 100 buttons (never paid again, whatever restarts or updates). `clara_world` `deposit` and `withdraw` (`amount`) at the bank; `look` shows the balance and statement. 1% a week, paid on Fridays, at most 10 buttons, worked out from the clock with no AI calls. Clara is told about it.
 
