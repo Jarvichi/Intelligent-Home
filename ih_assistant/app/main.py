@@ -37,6 +37,7 @@ import parcelfiles
 import parcels
 import phones
 import neighbours
+import screen_card
 import screen_face
 import screen_moves
 import screen_tour
@@ -64,7 +65,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.170.0"
+VERSION = "0.171.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -4524,6 +4525,16 @@ def make_handler(app):
                     msg = None
                 code, ans = app.toolbox.handle(parts[1], msg)
                 return self._send(code, ans if ans is not None else '', 'application/json')
+            if method == 'GET' and parts[:2] == ['screen', 'card']:   # task 954: the pictures she keeps on the screen's TF card
+                stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
+                if not stok or not h.startswith('Bearer ') or not hmac.compare_digest(h[7:].strip().encode(), stok.encode()):
+                    return self._send(401, {'ok': False, 'why': 'bearer token required'})
+                root = os.path.join(app.data_dir, 'screen_card')
+                if parts[2:] == ['manifest.txt']:
+                    text = screen_card.manifest(root)
+                    return self._send(200, text, 'text/plain; charset=utf-8') if text else self._send(404, {'ok': False, 'why': 'no pictures yet'})
+                got = screen_card.read(root, '%s/%s' % (parts[2], parts[3][:-4])) if len(parts) == 4 and parts[3].endswith('.bin') else None
+                return self._send(200, got, 'application/octet-stream') if got else self._send(404, {'ok': False, 'why': 'no such picture'})
             outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in [n + '.png' for n in outfit.LAYERS])
             if method == 'GET' and (outfit_route or (parts[:2] == ['screen', 'place'] and len(parts) == 3) or parts in (['screen', 'job'], ['screen', 'journal'], ['screen', 'face'], ['screen', 'face', 'info'], ['screen', 'moves'], ['screen', 'health'], ['screen', 'travel'])):   # tasks 760/776/877/879: Clara's screen; its own read-only token, her journal, current picture, saved outfit and movements only
                 stok, h = app.opts.get('screen_token') or '', self.headers.get('Authorization') or ''
@@ -4604,6 +4615,13 @@ def make_handler(app):
                 if len(parts) == 3:
                     return self._send(*screen_moves.delete(app, mb.get('name')))
                 return self._send(*screen_moves.save(app, mb))
+            if method == 'POST' and parts == ['screen', 'card']:   # task 954: the owner's build script loads the card pictures (api token)
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    cb = json.loads(self.rfile.read(n) or b'{}') if 0 < n <= MAX_BODY else None
+                except ValueError:
+                    cb = None
+                return self._send(*screen_card.change(os.path.join(app.data_dir, 'screen_card'), cb))
             if method == 'GET' and parts == ['status']:
                 return self._send(200, app.status())
             if method == 'GET' and parts == ['hearth', 'preview']:
