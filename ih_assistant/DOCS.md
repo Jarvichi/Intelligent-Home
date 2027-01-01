@@ -446,7 +446,18 @@ Between 10:00 and 12:00, once a day and only when a plant droops, is dead, has w
 ### Rooms, rain and colds (0.100.0)
 The screen calls `GET /screen/health?place=<room>&asleep=0|1` (screen token) about once a minute and on every change of room; the answer is `{cold: 0|1|2, wet, wear}`. The add-on keeps the state in Clara's store, so it survives restarts. Weather comes from `weather.forecast_home`. Outdoors (garden, balcony, porch, pond, driveway) without a coat, rain adds 1 exposure point a minute; without warm clothes, 8 C or lower adds 0.5; at 15 she has a cold (3 or 4 days, the last one "getting better"), then 7 days of immunity. Unless somebody (or she) chose an outfit that day, the screen's outfit layers get a raincoat or warm top while she is outdoors in such weather. The behaviour block says how she is; a cold never affects anything important. Try-out: `POST /persona/clara/feelings` `{"cold_days": 3}` (0 cures), api token.
 
-**Tired.** The first look between 23:00 and 05:00 decides the night: not in bed by 23:00 (still in the bath or pyjamas counts as not) makes her a little tired the next day, 05:00 to 23:00, or until she goes back to bed from noon on. It adds a line to her behaviour block and, every 6 minutes while she is up and her screen is idle (not at a party), plays the shipped movement `tired_yawn` on it. A night the add-on did not see counts only if a party ran past 23:00. Try-out: `POST /persona/clara/feelings` `{"tired": true}` or `false`.
+**Tired.** The first look between 23:00 and 05:00 decides the night: not in bed by 23:00 (still in the bath or pyjamas counts as not) makes her a little tired the next day, 05:00 to 23:00, or until she beats it. It adds a line to her behaviour block and, every 6 minutes while she is up and her screen is idle (not at a party), plays the shipped movement `tired_yawn` on it. A night the add-on did not see counts only if a party ran past 23:00. Try-out: `POST /persona/clara/feelings` `{"tired": true}` or `false`.
+
+**Beating it** (she chooses; `cures.py`):
+
+| What | How | Effect |
+|---|---|---|
+| Early night | `clara_world` `bed` so she is in bed by 21:00 (begin by 20:15: tea, bath, pyjamas) | ends it |
+| Nap | `nap`, `place` = `bed` or `sofa`; 30 minutes, 09:00 to 18:00, at home. Bed: tucked in. Sofa: the snug with the sleepy face | ends it |
+| Coffee | `coffee`: free at home (kitchen, kettle and cup), or bought at the cafe; buying one with `buy` counts too | lifts it for 3 hours |
+| Fresh air | `fresh_air` (garden, or a stroll in town), choosing an outdoor room with `screen_face`, or the hike; 15 minutes | lifts it for 2 hours |
+
+Sleep ends it; coffee and air only hold it off, so the yawn comes back afterwards. A nap or a spell outside cut short does not count. None of it needs new firmware.
 
 ### Lights (0.81.0)
 

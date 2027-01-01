@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.161.0] - 2027-01-01
+- **Clara can beat being tired.** An **early night** (in bed by 21:00) or a **nap** (`clara_world` `nap`, `place` bed or sofa, 30 minutes, 09:00 to 18:00) ends it. A **coffee** (`coffee`: free at home, 3 buttons at the cafe) lifts it for 3 hours. **Fresh air** (`fresh_air`, or choosing her garden with `screen_face`, 15 minutes; a stroll in town or the hike count too) lifts it for 2 hours. She is told these while she is tired. Her screen shows each with what it already draws (no new firmware).
+- Going to bed after 21:00 no longer clears the same day's tiredness at once (before, any bedtime after noon did).
+
 ## [0.160.0] - 2027-01-01
 - **Background noise no longer starts a turn on the screen.** When speech-to-text returns only what it tends to invent from noise (for example "Thank you.", "you", a sound label, "um", video captions, no English letters, one word over and over), `POST /voice/ask` asks Clara nothing, says nothing and does not reopen the microphone.
 - **Misheard speech.** Clara is told the words may be misheard, and to ask for them again if they do not fit the conversation.
