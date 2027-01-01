@@ -18,7 +18,7 @@ SETUP_TRIES = 3
 SHOWS_A_DAY = 3
 _LOCK = threading.RLock()
 
-SETUP_TEXT = ('INTERNAL, NOT FROM {user}. You are moving into Bramble Bottom, the town in Clara\'s little game (nothing in it is real). Choose your '
+SETUP_TEXT = ('INTERNAL, NOT FROM {user}. Bramble Bottom is your home town now, in a pretend game (nothing in it is real). Choose your '
               'own look, from your own taste: call character_look to see the starter parts and try combinations, then character_wear to save the one '
               'you like (head, face, hair, neck, torso, accessories). You are Hearth, yourself: not a butler, maid or servant, so no uniform or apron. '
               'If something you want is missing you may draw one or two small parts with character_new, check the preview, then character_keep. Never '

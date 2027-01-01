@@ -41,7 +41,7 @@ WORDS = {'tea': 'tea', 'coffee': 'coffee', 'drinks': 'drinks', 'meal': 'a meal',
 # the other assistants: number -> (persona key, the name when their profile has none). They are their own characters and need
 # nobody's permission to appear in her game (owner, 1 Jan 2027); the game writes their lines and nothing ever reaches them.
 ASSISTANTS = {customers.HEARTH: ('hearth', 'Hearth'), customers.CLAIRE: ('claire', None), customers.ROB: ('rob', None)}
-PRETEND = ' (Only your game: they hear nothing of this, so do not speak of it to anyone as if they had really agreed.)'
+PRETEND = ' (Only your game: at most their own person is told of what you arrange.)'
 CHAT = ('Lovely to hear from you! All quiet here.', 'Oh, hello! I was just putting the kettle on.', 'Hello you! I have been meaning to ring.',
         'How nice! I am very well, thank you.', 'Hello! You would not believe the day I have had. Come round and I will tell you.')
 YES = {'home': 'I would love to. I will ring your bell at %s.', 'out': 'Lovely. I will see you at the %s at %s.'}
@@ -109,7 +109,7 @@ def pending(w):
     return [p for p in w.get('plans', []) if p['state'] in ('set', 'on')]
 
 
-def book(w, now, names, tz=None):
+def book(w, now, names, tz=None, places=None):
     """The phone book. With a smart phone also whether each person is free just now."""
     d = datetime.datetime.fromtimestamp(now, tz or datetime.timezone.utc)
     rows = []
@@ -118,6 +118,8 @@ def book(w, now, names, tz=None):
         if smart(w):
             until = _duty(name, d.hour * 60 + d.minute)
             row += ': at work until %s' % _hm(until) if until else ': free'
+        if n in (places or {}):
+            row += ': ' + places[n]
         rows.append(row)
     mine = mobiles(w)
     return {'your phones': [LANDLINE + ' in your hallway (at home only)'] + mine, 'people': rows,
@@ -178,7 +180,7 @@ def _she_is_busy(w, at, length, tz):
     return ''
 
 
-def call(w, now, names, who, error, invite='', at='', place='', tz=None):
+def call(w, now, names, who, error, invite='', at='', place='', tz=None, busy=None):
     """Ring somebody, and perhaps arrange something. -> (what she is told, the phone used)."""
     phone = _phone(w, now, tz, error)
     everyone = contacts(names)
@@ -203,14 +205,14 @@ def call(w, now, names, who, error, invite='', at='', place='', tz=None):
         line = CHAT[zlib.crc32(('%s|%s' % (names_, d.date())).encode()) % len(CHAT)]
         return '%s %s says: "%s"%s' % (head, names_, line, pretend), phone
 
-    import world
+    import neighbours, world
     when = _moment(at, now, tz, error)
     there = datetime.datetime.fromtimestamp(when, tz or datetime.timezone.utc)
     minute = there.hour * 60 + there.minute
     if place:
-        if place not in world.TOWN:
-            raise error('meet at a place in %s: %s' % (world.TOWN_NAME, ', '.join(world.TOWN)))
-        if not world.is_open(place, when, tz):
+        if place not in world.TOWN and place not in neighbours.OWNERS:
+            raise error('meet at a place in %s: %s' % (world.TOWN_NAME, ', '.join(list(world.TOWN) + list(neighbours.OWNERS))))
+        if place in world.TOWN and not world.is_open(place, when, tz):
             raise error('the %s is shut then: it is open %s' % (place, world.hours_words(place)))
     length = OUT_S if place else HOME_S
     why = _she_is_busy(w, when, length, tz)
@@ -226,7 +228,11 @@ def call(w, now, names, who, error, invite='', at='', place='', tz=None):
         if until and place != theirs:
             return '%s %s says: "I am at work then, sorry. I could do after %s, or come and see me at the %s." Nothing is arranged.' % (
                 head, name, _hm(until), theirs), phone
-    plan = {'at': int(when), 'what': invite, 'place': place or None, 'who': [[n, name] for n, name, _ in people], 'state': 'set'}
+    for n, name, _ in people:
+        why = busy(n, when, when + length, place or 'clara') if busy and n in ASSISTANTS else ''
+        if why:
+            return '%s %s says: "Sorry, %s." Nothing is arranged.' % (head, name, why), phone
+    plan = {'at': int(when), 'what': invite, 'place': place or None, 'who': [[n, name] for n, name, _ in people], 'state': 'set', 'made': int(now)}
     w['plans'] = (w.get('plans', []) + [plan])[-PLANS_KEEP:]
     clock = there.strftime('%H:%M')
     reply = YES['out'] % (place, clock) if place else YES['home'] % clock
@@ -240,7 +246,7 @@ def cancel(w, now, who, error, tz=None):
     rows = [p for p in pending(w) if not want or any(want in n.lower() for _, n in p['who'])]
     if len(rows) != 1:
         raise error('say whose (who = a name): %s' % ('; '.join(plan_words(p, now, tz) for p in pending(w)) or 'nothing is arranged'))
-    rows[0]['state'] = 'done'
+    rows[0]['state'], rows[0]['off'] = 'done', True
     return 'You called it off: %s.' % plan_words(rows[0], now, tz)
 
 
@@ -267,7 +273,7 @@ def settle(w, now, tz=None):
             if now >= at and home and step != 'bed':
                 p['state'] = 'on'
         elif w['place'] == 'town' and not busy and now >= at - LEAVE_EARLY_MIN * 60:
-            if world.is_open(spot, now, tz):
+            if spot not in world.HOURS or world.is_open(spot, now, tz):
                 w['spot'], p['state'] = spot, 'on'
                 w.pop('errand', None)
         elif home and step == 'up' and now >= at - (WAY_MIN + LEAVE_EARLY_MIN) * 60:
@@ -378,13 +384,34 @@ class Phones:
         return out
 
     def world_phone_book(self):
+        import neighbours
         names = self.phone_names()
-        return self._world(lambda w, now: book(w, now, names, self.tz), save=False)
+
+        def read(w, now):
+            here = self.whereabouts(w.get('plans', []))
+            places = {neighbours.NUMBERS[k]: '%s, now %s' % (neighbours.HOUSES[k].title(), neighbours.place_words(v['place'], k)) for k, v in here.items()}
+            return book(w, now, names, self.tz, places)
+        return self._world(read, save=False)
 
     def world_call(self, who, invite='', at='', place=''):
-        import world
+        import neighbours, world
         names = self.phone_names()
-        said, phone = self._world(lambda w, now: call(w, now, names, who, world.WorldError, invite, at, place, self.tz))
+        shared = self.town_diary()['plans']
+        here = self.neighbours_here()
+
+        def run(w, now):
+            busy = lambda n, a, b, spot: next((neighbours.clash(k, a, b, spot, self.tz, shared, w.get('plans', []))
+                                               for k, m in neighbours.NUMBERS.items() if m == n and k in here), '')
+            house = neighbours.OWNERS.get(' '.join(str(place or '').split()).lower())
+            if house and house not in here:
+                raise world.WorldError('nobody lives there just now')
+            before = [p['at'] for p in w.get('plans', [])]
+            said, phone = call(w, now, names, who, world.WorldError, invite, at, place, self.tz, busy)
+            return said, phone, [p['at'] for p in w.get('plans', [])] != before
+        said, phone, booked = self._world(run)
+        for k, n in neighbours.NUMBERS.items():                  # the call goes in their diary too
+            if k in here and str(names.get(n, '')).lower() in str(who).lower():
+                self.note_call('clara', k, booked)
         if phone == LANDLINE:
             self._to_the_landline()
         return said

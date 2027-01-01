@@ -46,6 +46,7 @@ import feelings
 import meals
 import newsletter
 import houserooms
+import neighbours
 import nookmap
 import routine
 import serving
@@ -145,6 +146,7 @@ AWAY_TEXT = ('YOUR WORLD, The Nook (a pretend game you chose to play): you are %
 JOB_TEXT = 'YOUR WORLD, The Nook (your pretend game): %s It is only a game and never comes before your person.'
 NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post); you may mention it when you are talking anyway, '
              'but do not start a chat or send anything about it.')
+NEIGHBOUR_TEXT = ' Here with you (your game): %s.'
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
 BANK_TEXT = ('YOUR WORLD, The Nook (your pretend game): you now have a savings account at the bank in Bramble Bottom, opened with a present of %d '
              'buttons from your person. It earns a little interest every Friday (clara_world look shows it; deposit and withdraw at the bank).')
@@ -647,6 +649,10 @@ def visit(w, spot, now, tz=None):
     _free(w)
     if w['place'] != 'town':
         raise WorldError('that is in %s: go there first' % TOWN_NAME)
+    if spot in neighbours.OWNERS:             # a neighbour's house: no opening times
+        w.pop('air', None)
+        w['spot'] = spot
+        return
     if spot not in TOWN:
         raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(TOWN)))
     why = workrules.closed(spot, local(now, tz).date())
@@ -1094,7 +1100,7 @@ class World:
     def _world_own_tidy(self, w, now):
         """She leaves one of the owner's places when it shuts, or when it has been removed."""
         spot = w.get('spot')
-        if spot and spot not in TOWN:
+        if spot and spot not in TOWN and spot not in neighbours.OWNERS:
             p = nookmap.place(self._nook(), spot)
             if not p or (not w.get('shift') and nookmap.why_shut(p, now, self.tz)):
                 w['spot'] = None
@@ -1435,6 +1441,7 @@ class World:
                     'mail_order': {'camera': CAMERA_PRICE, 'days': CAMERA_DAYS},
                     'phones': {'yours': phones.mobiles(w), 'in_the_electronics_shop': {n: '%d buttons: %s' % v for n, v in phones.PHONES.items()}},
                     'plans': [phones.plan_words(p, now, self.tz) for p in phones.pending(w)],
+                    **({'neighbours': rows} if (rows := self._neighbour_rows(w)) else {}),
                     'on_order_arrives': self._world_date(w['order']['arrives'], now) if w.get('order') else None,
                     **({'given_to_you_by_your_person': [{'name': n, 'their_description': v.get('note', '')} for n, v in sorted(w['given'].items())]} if w.get('given') else {}),
                     TOWN_NAME: dict({p: own['whats'].get(p, t) for p, t in TOWN.items()}, **{p['name']: '%s (next to: %s)' % (p['what'], ', '.join(nookmap.next_to(own, p['name'])) or 'nothing')
@@ -1678,7 +1685,10 @@ class World:
 
     def world_visit(self, spot):
         own = self._nook()
-        p = None if spot in TOWN else nookmap.place(own, spot)
+        house = str(spot).strip().lower()
+        house = house if house in neighbours.OWNERS and neighbours.OWNERS[house] in self.neighbours_here() else None
+        spot = house or spot
+        p = None if spot in TOWN or house else nookmap.place(own, spot)
 
         def go(w, now):
             if w.get('holiday') and (w['holiday']['to'] == bay.TOWN or spot in bay.PLACES):
@@ -1686,10 +1696,19 @@ class World:
                 return 'You are %s. There: %s. You can: %s.' % (self._world_where(w, now), bay.PLACES[spot]['what'].rstrip('.'),
                                                                ', '.join('%s (%s)' % (i, c or 'free') for i, c in bay.PLACES[spot]['menu'].items()))
             if not p:
-                if spot not in TOWN and w['place'] == 'town' and own['places']:
+                if spot in neighbours.OWNERS and not house:
+                    raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(TOWN)))
+                if spot not in TOWN and not house and w['place'] == 'town' and own['places']:
                     _free(w)
                     raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(list(TOWN) + [x['name'] for x in own['places']])))
                 visit(w, spot, now, self.tz)
+                if house:
+                    names = self.neighbour_names()
+                    in_it = self._neighbours_in(house, w)
+                    who = '%s %s in.' % (' and '.join(names[k] for k in in_it), 'is' if len(in_it) == 1 else 'are') if in_it else 'Nobody is in just now.'
+                    level = self.house_mess(neighbours.OWNERS[house])
+                    mess = ' It is %s in there.' % neighbours.MESS_WORDS[level] if level else ''
+                    return 'You are %s. %s lives here, %s. %s%s' % (self._world_where(w, now), names[neighbours.OWNERS[house]], neighbours.ABOUT[house], who, mess)
                 return 'You are %s. There: %s.' % (self._world_where(w, now), own['whats'].get(spot, TOWN[spot]).rstrip('.'))
             _free(w)
             if w['place'] != 'town':
@@ -1776,10 +1795,20 @@ class World:
             else:
                 at = trip['from'] if trip else w['place']
                 node = w.get('spot') if not trip and at == 'town' and w.get('spot') in known else TOWN_NAME if at == 'town' else at
-            return node, self._world_where(w, now), nookmap.belongings(w)
+            text = self._world_where(w, now)
+            if who in spots and not (away or w.get('hike') or trip):      # a neighbour is where their diary says
+                spot = spots[who]['place']
+                node = 'home' if spot == neighbours.HERS else spot if spot in known else TOWN_NAME
+                text = '%s (%s)' % (neighbours.place_words(spot, who), spots[who]['doing'])
+            return node, text, nookmap.belongings(w)
         out = []
+        try:
+            spots = self.whereabouts()
+        except Exception as e:
+            ihlog.report(self.log, 'map: neighbours', e)
+            spots = {}
         for who in town.RESIDENTS:
-            if not town.lives(self.opts, who):
+            if not town.lives(self.opts, who) or (who in neighbours.KEYS and who not in self.opts.get('town_residents', ()) and who not in self.neighbours_here()):
                 continue
             try:
                 node, where, things = self._world(read, save=False, who=who)
@@ -1877,6 +1906,21 @@ class World:
         walking = picture.split('-v2')[0] in [slug(s) for s, _, _ in HIKE]
         return self.screen_outfit.wear(owned, walking)
 
+    def _neighbours_in(self, spot, w):
+        """The other residents in this place now; none when that cannot be worked out."""
+        try:
+            return self.neighbours_at(spot, w.get('plans', []))
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: neighbours left out' % KEY, e)
+            return []
+
+    def _neighbour_rows(self, w):
+        try:
+            return self.neighbour_rows(w.get('plans', []))
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: neighbours left out' % KEY, e)
+            return {}
+
     def world_place(self):
         """For her screen (task 920): the name of the picture for where she is (a town place or a scene), else '' (her own room)."""
         if not self.world_on():
@@ -1906,9 +1950,16 @@ class World:
                 return trip['by'] if trip['by'] in WAYS else ''
             if w['place'] != 'town':
                 return ''
-            if w.get('spot') in TOWN:
-                place_picture.NEAR = frozenset(phones.with_her(w))      # those she is meeting are drawn by her, taller
-                return customers.picture(w['spot'], local(now, self.tz), HOURS, phones.with_her(w))      # task 925: with who is in
+            spot = w.get('spot')
+            if spot in TOWN or spot in neighbours.OWNERS:
+                by_her = tuple(phones.with_her(w))
+                by_her += tuple(n for n in (neighbours.NUMBERS[k] for k in self._neighbours_in(spot, w)) if n not in by_her)
+            if spot in neighbours.OWNERS:
+                place_picture.NEAR = frozenset(by_her)
+                return place_picture.house(spot, by_her, neighbours.MESS_ENDS[self.house_mess(neighbours.OWNERS[spot])])
+            if spot in TOWN:
+                place_picture.NEAR = frozenset(by_her)      # those she is meeting are drawn by her, taller
+                return customers.picture(spot, local(now, self.tz), HOURS, by_her)      # task 925: with who is in
             own = self._nook()['pictures'].get(w.get('spot')) if w.get('spot') else None      # an imported picture of the owner's place
             return own if own and os.path.exists(os.path.join(self._own_pictures(), own + '.png')) else 'town-centre'
         try:
@@ -1997,8 +2048,11 @@ class World:
         return self._world(pay)
 
     def world_line(self, key):
-        """The sentence added to her behaviour block ('' at home, when the game is off, and for every other persona)."""
-        if key != KEY or not self.world_on():
+        """The sentence added to her behaviour block ('' at home and when the game is off); for another persona, the town news
+        it sent itself (neighbours.py)."""
+        if key != KEY:
+            return self.neighbour_line(key)
+        if not self.world_on():
             return ''
         try:
             cold = self.world_cold()
@@ -2020,7 +2074,9 @@ class World:
                 return ' '.join(x for x in (nudge, JOB_TEXT % (NEWS_TEXT % news) if news else '', ill) if x)
             spot = w.get('spot')
             inside = customers.told(customers.present(spot, local(now, self.tz), HOURS), {n: serving.name_of(n) for n in serving.met(w)}) if spot in HOURS else ''
-            return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')
+            by = [self.neighbour_names()[k] for k in self._neighbours_in(spot, w)] if spot and not w.get('trip') else []
+            return (AWAY_TEXT % self._world_where(w, now) + (NEIGHBOUR_TEXT % ' and '.join(by) if by else '')
+                    + (CUSTOMER_TEXT % (spot, inside) if inside else '')
                     + (SIGNAL_TEXT if w.get('hike') else ''))
         def with_news(w, now):
             fresh = (local(now, self.tz).date() - datetime.date.fromisoformat(w['bank']['opened'])).days < BANK_NEWS_DAYS

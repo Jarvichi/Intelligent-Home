@@ -10,7 +10,7 @@ import world as W
 from main import make_handler
 from test_outfit import Base, ts
 
-SHOWN = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_party', 'world_line', '_world')
+SHOWN = ('tick_neighbours', 'whereabouts', 'tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_party', 'world_line', '_world')
 OFF = {'town_share': []}
 
 
@@ -254,7 +254,7 @@ class Switches(Town):
 
     def test_a_neighbour_changes_neither_her_state_nor_any_entity(self):
         with self.assertRaises(W.WorldError):
-            self.app._world(lambda w, now: None, who='rob')              # nobody else lives there yet
+            self.fresh(town_neighbours=False)._world(lambda w, now: None, who='rob')       # switched off: nobody else lives there
         self.fresh(town_residents=['clara', 'rob'], town_share=['clara', 'rob'])
         self.app._world(lambda w, now: None)
         before = self.state()['world']

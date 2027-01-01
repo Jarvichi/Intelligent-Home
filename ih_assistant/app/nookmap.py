@@ -11,6 +11,7 @@ import base64, hashlib, os, re, struct, threading, zlib
 
 import bay
 import meals
+import neighbours
 import world
 
 OWNER, DOC = 'clara', 'nook_map'
@@ -51,6 +52,7 @@ def builtin_nodes():
     """-> [(id, kind, what)] for every place the game itself has."""
     out = [(HOME, 'home', 'Where she lives'), (world.TOWN_NAME, 'town', 'The town')]
     out += [(n, 'shop', t) for n, t in world.TOWN.items()]
+    out += [(h, 'shop', 'A house: ' + neighbours.ABOUT[h]) for h in neighbours.OWNERS]
     out += [(s, 'hike', 'A stop on the countryside loop') for s, _, _ in world.HIKE]
     out.append((AIRPORT, 'away', 'For the holidays abroad'))
     out += [(n, 'away', 'A holiday by %s, %d buttons return' % ('plane' if n in world.ABROAD else 'train', p))
@@ -63,7 +65,7 @@ def builtin_links():
     """-> [(a, b, how)]: how you get from one place to another in the game today."""
     stops = [HOME] + [s for s, _, _ in world.HIKE] + [HOME]
     out = [(HOME, world.TOWN_NAME, 'by bus, bike or car')]
-    out += [(world.TOWN_NAME, n, 'on foot') for n in world.TOWN]
+    out += [(world.TOWN_NAME, n, 'on foot') for n in list(world.TOWN) + list(neighbours.OWNERS)]
     out += [(a, b, 'on the hike') for a, b in zip(stops, stops[1:])]
     out += [(STATION, AIRPORT, 'by train')]
     out += [(AIRPORT if n in world.ABROAD else STATION, n, 'by plane' if n in world.ABROAD else 'by train') for n in world.HOLIDAYS]
