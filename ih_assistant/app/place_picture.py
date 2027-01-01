@@ -42,6 +42,10 @@ W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
 FACE = (14, 32, 56, 48)                           # left, top, width, height in a person: all that a frame changes (clara_crowd.h)
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
+# Taller people: the head (rows above NECK) stays, the body below it is drawn out. The shoes and shadow (from SHOES) stay too.
+NECK, WAIST, SHOES = 78, 140, 180
+NEARER = 35                                       # how much taller somebody she is meeting stands (they are by her, not at the back)
+NEAR = frozenset()                                # their numbers, set by world.world_place
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
 NAMES = (('town', 'town-centre', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
@@ -185,7 +189,7 @@ def png(filename, wear=None):
     who = tuple(int(n) for n in m.group(6, 7, 8))
     if not all(customers.drawn(n) for n in who):
         return None
-    return (_anim if m.group(9) else _with)(place, sky, who)
+    return (_anim if m.group(9) else _with)(place, sky, who, NEAR)
 
 
 def _paint_garment(picture, colour, pattern):
@@ -320,12 +324,31 @@ def _person(n, frame=0):
     return person
 
 
+def _standing(n, frame, near):
+    return tall(_person(n, frame), NEARER) if n in near else _person(n, frame)
+
+
+def tall(sprite, extra):
+    """A person's rows made `extra` rows taller below the chin: a third on the body, two thirds on the legs."""
+    def drawn(part, height):
+        out = []
+        for y in range(height):
+            at = max(0.0, min(len(part) - 1.0, (y + .5) * len(part) / height - .5))
+            i, f = int(at), at - int(at)
+            out.append(bytearray(int(a + (b - a) * f + .5) for a, b in zip(part[i], part[min(i + 1, len(part) - 1)])))
+        return out
+    body = extra // 3
+    return (sprite[:NECK] + drawn(sprite[NECK:WAIST], WAIST - NECK + body) + drawn(sprite[WAIST:SHOES], SHOES - WAIST + extra - body)
+            + sprite[SHOES:])
+
+
 def _paint(under, left, top, people, sprites):
     """Stand the people in `under`, a piece of the picture whose top left is (left, top)."""
     for n, sprite, (x, y) in zip(people, sprites, STAND):
         if n:
+            y += PERSON_H - len(sprite)                # their feet stay where they were
             for dy, target in enumerate(under):
-                if 0 <= top + dy - y < PERSON_H:
+                if 0 <= top + dy - y < len(sprite):
                     _blend(target, x - left, sprite[top + dy - y])
 
 
@@ -347,18 +370,18 @@ def _sky_png(folder, place, front, sky):
 
 
 @functools.lru_cache(maxsize=8)
-def _with(place, sky, people):
+def _with(place, sky, people, near=frozenset()):
     """The place with these people (their numbers, 0 = nobody) standing in it."""
     under = _under(place, '', sky)
-    _paint(under, 0, 0, people, [n and _person(n) for n in people])
+    _paint(under, 0, 0, people, [n and _standing(n, 0, near) for n in people])
     return _png(under)
 
 
 @functools.lru_cache(maxsize=8)
-def _anim(place, sky, people):
+def _anim(place, sky, people, near=frozenset()):
     """The face boxes of that picture: a column for each standing place, a row for as they stand and then one for each frame."""
     under = _under(place, '', sky)
-    still = [n and _person(n) for n in people]
+    still = [n and _standing(n, 0, near) for n in people]
     w, h = FACE[2:]
     out = []
     for frame in range(FRAMES + 1):
@@ -368,7 +391,7 @@ def _anim(place, sky, people):
             box = [under[top + y][3 * left:3 * (left + w)] for y in range(h)]
             sprites = list(still)
             if n and frame:
-                sprites[slot] = _person(n, frame)
+                sprites[slot] = _standing(n, frame, near)
             _paint(box, left, top, people, sprites)
             boxes.append(box)
         out += [b''.join(box[y] for box in boxes) for y in range(h)]

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.164.0] - 2027-01-01
+- **Visitors are her height** and **come in by the front door her screen draws**, with the sky of the hour outside. Somebody she is meeting in town stands taller, by her (their eyes do not blink; the others' do).
+
 ## [0.163.0] - 2027-01-01
 - **Phones.** A landline in her hallway (used at home), and mobiles at the electronics shop that work anywhere: button phone 12 and flip phone 18 buttons (calls only), smartphone 240 (also a camera, invitations by text at any hour, who is free) and deluxe smartphone 290 (also one invitation for up to three).
 - **Calling and meeting.** `clara_world` `phone_book`, `call` and `cancel`: she rings the people of the town, Hearth and the other assistants, and can arrange tea, coffee, drinks, a meal or a catch-up, in a town place or round at hers. The answer comes in the same call; no extra model turns, and nothing is sent to anyone.

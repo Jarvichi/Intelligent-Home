@@ -198,6 +198,31 @@ class Phone(Base):
         self.own('smartphone')
         self.assertNotIn('no camera', self.world(action='take_photo')[0])
 
+    def test_visitors_are_her_height_and_come_in_by_the_front_door(self):
+        n = customers._NUMBER['Bertie Cole']
+        plain = pic._person(n)
+        self.assertEqual(len(pic.tall(plain, phones.TALL)), pic.PERSON_H + phones.TALL)
+        self.assertEqual(pic.tall(plain, phones.TALL)[:pic.NECK], plain[:pic.NECK])       # the head is not stretched
+        left, top, right, bottom = phones.DOORWAY
+        self.assertTrue(left + pic.PERSON_W // 2 - 5 < phones.DOOR[2] < right - pic.PERSON_W // 2 + 30)
+        closed = pic._read(os.path.join(os.path.dirname(pic.FOLDER), 'places', 'rooms', 'hallway-0.png'))
+        day, night = (pic.rows(phones._doorway(closed, (t, 1)), pic.W, pic.H, 3) for t in (0, 2))
+        before = pic.rows(closed, pic.W, pic.H, 3)
+        at = lambda rows, x, y: bytes(rows[y][3 * x:3 * x + 3])
+        self.assertNotEqual(at(day, 70, 150), at(before, 70, 150))                        # open where the screen draws the door
+        self.assertNotEqual(at(day, 70, 150), at(night, 70, 150))                         # the sky of the hour
+        self.assertEqual(at(day, 300, 200), at(before, 300, 200))                         # nothing opened anywhere else
+
+    def test_somebody_she_is_meeting_stands_taller_and_the_rest_do_not(self):
+        n = customers._NUMBER['Bertie Cole']
+        name = 'cafe-c%02d0000' % n
+        self.addCleanup(setattr, pic, 'NEAR', frozenset())
+        pic.NEAR = frozenset()
+        low = pic.png(name + '.png')
+        pic.NEAR = frozenset((n,))
+        self.assertNotEqual(pic.png(name + '.png'), low)
+        self.assertTrue(pic.png(name + '-anim.png'))
+        self.assertEqual(pic.png('cafe-c010000.png'), pic._with('cafe', None, (1, 0, 0)))
 
 if __name__ == '__main__':
     unittest.main()
