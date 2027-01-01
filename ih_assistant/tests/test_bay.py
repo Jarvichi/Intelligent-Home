@@ -169,7 +169,7 @@ class InTheAddOn(Base):
         self.assertIn('47 buttons of holiday money left', text)
         look = self.world()[0]
         self.assertIn('at_lantern_bay', look)
-        self.assertIn('"holiday_money_left": 47', look)
+        self.assertIn('"holiday_money_left":47', look)
         self.assertFalse(self.world(action='visit', place='lantern station')[1])
         self.at(2027, 1, 13, 12, 9)
         self.assertEqual(self.app.world_place(), 'train-station')

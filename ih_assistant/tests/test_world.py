@@ -76,14 +76,14 @@ class InTheAddOn(Base):
         return self.app.behaviour('clara')['prompt']
 
     def test_she_goes_to_town_and_arrives_by_the_clock(self):
-        self.assertIn('"buttons": 20', self.world()[0])
+        self.assertIn('"buttons":20', self.world()[0])
         self.assertNotIn('a pretend game you chose to play', self.prompt())
         text, err = self.world(action='go', to='town', by='bus')
         self.assertFalse(err, text)
         self.assertIn('arriving at 12:30 (30 minutes)', text)
         self.assertIn('on the bus to Bramble Bottom', self.prompt())
         self.at(2027, 1, 13, 12, 30)
-        self.assertIn('"where": "in Bramble Bottom"', self.world()[0])
+        self.assertIn('"where":"in Bramble Bottom"', self.world()[0])
         self.assertIn('you are in Bramble Bottom', self.prompt())
         self.assertEqual(self.state()['world']['coins'], 16)
         self.assertTrue(self.world(action='go', to='town')[1])
@@ -179,7 +179,7 @@ class TownInTheAddOn(Base):
         self.assertIn('working a shift', self.app.behaviour('clara')['prompt'])
         self.assertTrue(self.world(action='go', to='home')[1])
         self.at(2027, 1, 14, 13)
-        self.assertIn('"buttons": 32', self.world()[0])
+        self.assertIn('"buttons":32', self.world()[0])
 
     def test_drawing_at_home_shows_in_her_prompt(self):
         self.assertFalse(self.world(action='work', job='drawing')[1])
@@ -204,7 +204,7 @@ class TownInTheAddOn(Base):
     def test_dropping_a_preview_costs_nothing(self):
         self.call('character_new', {'slot': 'torso', 'name': 'plan', 'layers': {'main': dot('c01')}})
         self.call('character_keep', {'id': self.doc()['pending']['id'], 'keep': False})
-        self.assertIn('"buttons": 20', self.world()[0])
+        self.assertIn('"buttons":20', self.world()[0])
 
     def test_the_weekly_trip_says_what_she_can_pay(self):
         self.at(2027, 1, 16, 11)
@@ -284,7 +284,7 @@ class HikeInTheAddOn(Base):
         self.assertTrue(self.world(action='go', to='home')[1])
         self.at(2027, 1, 13, 15)
         self.assertNotIn('a pretend game you chose to play', self.app.behaviour('clara')['prompt'])
-        self.assertIn('"finished": 1', self.world()[0])
+        self.assertIn('"finished":1', self.world()[0])
 
     def test_gerald_stays_at_home_while_she_walks(self):
         self.shoe()
@@ -629,7 +629,7 @@ class JobsInTheAddOn(Base):
         self.at(2027, 1, 16, 8, 40)
         self.assertEqual(self.app.tick_reminders('clara'), 1)
         self.at(2027, 1, 30, 12)                                           # a Saturday, weeks later
-        self.assertIn('"works_at": null', self.world()[0])
+        self.assertIn('"works_at":null', self.world()[0])
 
     def test_the_screen_look_keeps_the_job_for_an_old_world(self):
         old = {'v': 1, 'place': 'home', 'trip': None, 'coins': 5, 'things': {}, 'ledger': []}
@@ -706,7 +706,7 @@ class HolidayInTheAddOn(Base):
         self.assertTrue(self.world(action='train')[1])
         text, err = self.world(action='hotel', nights=5)
         self.assertFalse(err, text)
-        self.assertIn('"hotel_nights": 5', self.world()[0])
+        self.assertIn('"hotel_nights":5', self.world()[0])
         self.at(2027, 4, 14, 10)
         text, err = self.world(action='train')
         self.assertFalse(err, text)
@@ -727,7 +727,7 @@ class Map(Base):
     def test_her_names_and_where_she_is(self):
         m = self.app.world_map()
         self.assertEqual((m['name'], m['town']['name'], m['buttons'], m['here']), ('The Nook', 'Bramble Bottom', 20, 'home'))
-        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (21, 8))
+        self.assertEqual((len(m['town']['places']), len(m['hike']['stops'])), (25, 8))
         self.assertEqual([h['name'] for h in m['holidays']], ['Lantern Bay', 'Snowcap Peak', 'Sunny Sprocket Land'])
         self.assertNotIn('world', self.state())          # looking saves nothing
         self.call('clara_world', {'action': 'go', 'to': 'town'})

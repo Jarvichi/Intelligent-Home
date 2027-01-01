@@ -63,7 +63,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.164.0"
+VERSION = "0.166.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -1896,6 +1896,9 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
         how = self.feelings_line(key)   # task 909: a cold, wet, the attic (Clara only)
         if how:
             out['prompt'] = out['prompt'] + '\n- ' + how
+        cheer = self.mood_line(key) if in_chat else ''   # task 951: a good mood her game gave her (Clara only)
+        if cheer:
+            out['prompt'] = out['prompt'] + '\n- ' + cheer
         try:   # task 914: where she is in her game (Clara only, '' at home). Task 941: one line, chat turns only
             away = town.line(self.world_line(key)) if in_chat else ''
         except Exception as e:

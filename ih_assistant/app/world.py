@@ -29,7 +29,7 @@ her wardrobe (character.py) is not changed here, and nothing in the world is eve
 The saved document is state()['world']. Before its format is ever changed, the old document is copied to state()['world_backup'];
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
-she is in), 'shift' (a job under way), 'hike', 'hikes', 'savings' and 'bank' (bank.py),
+she is in), 'moods', 'treats', 'treat' and 'beans_at' (rewards.py), 'shift' (a job under way), 'hike', 'hikes', 'savings' and 'bank' (bank.py),
 'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
@@ -41,6 +41,7 @@ import cooking
 import cures
 import customers
 import phones
+import rewards
 import feelings
 import meals
 import newsletter
@@ -77,13 +78,16 @@ TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quie
         'town hall': 'the council: the mayor, the clerk and the notice board',
         'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge",
         'electronics shop': 'mobile phones, a camera, a torch, a pocket radio and batteries',
-        'grocery shop': 'food for your cupboard, from Tilly Nettlecombe'}
+        'grocery shop': 'food for your cupboard, from Tilly Nettlecombe',
+        'bakery': 'warm buns, from Bun Hartley', 'sweet shop': 'jars of sweets, from Miss Humbug',
+        'ice-cream van': 'ices by the square, from Mr Whippet', 'flower stall': 'fresh flowers, from Daisy Thistle'}
 # opening times every day, local: place -> (opens, shuts) in minutes after midnight
 HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
     'clothes shop': (9, 18), 'salon': (9, 18), 'spa': (10, 20), 'cafe': (8, 17), 'restaurant': (12, 22), 'garden shop': (9, 18), 'decoration store': (9, 18),
     'pet store': (9, 18), 'bank': (9, 17), 'travel agent': (9, 17.5), 'train station': (0, 24), 'bar': (12, 23), 'pub': (11, 23), 'library': (9, 19),
     'post office': (9, 17.5), 'garage': (8, 18),
-    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5), 'electronics shop': (9, 18), 'grocery shop': (8, 20)}.items()}
+    'town hall': (9, 16.5), 'pharmacy': (9, 18), 'surgery': (8.5, 17.5), 'electronics shop': (9, 18), 'grocery shop': (8, 20),
+    'bakery': (8, 16), 'sweet shop': (9, 18), 'ice-cream van': (10, 18), 'flower stall': (8, 17)}.items()}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
 # place -> {item: price}. KEEPS are things she then has (never charged twice); the rest is used up and can be bought again.
@@ -101,6 +105,8 @@ MENU = {'clothes shop': SHOES,
         'pharmacy': {'cold remedy': 8, 'honey lozenges': 3},
         'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3, **phones.PRICES},
         meals.SHOP: meals.PRICES}                              # a pack of meals.PACK portions, into her cupboard
+for _spot, _menu in rewards.MENU.items():                     # treats (rewards.py): some at shops she knows, some at new ones
+    MENU[_spot] = dict(MENU.get(_spot, {}), **_menu)
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
 KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio', *phones.PRICES}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
@@ -244,6 +250,7 @@ def settle(w, now, tz=None):
     away = w.get('holiday')
     if away and now >= away['back']:
         w['holiday'], w['place'], w['came_by'] = None, 'home', None
+        rewards.grant(w, 'inspired', away['back'])      # home again, full of it
         if not away.get('day'):
             w['holidays'] = w.get('holidays', []) + [away['to']]
     order = w.get('order')
@@ -257,6 +264,7 @@ def settle(w, now, tz=None):
     if walk and now >= walk['ends']:
         w['hike'] = None
         w['hikes'] = w.get('hikes', 0) + 1
+        rewards.grant(w, 'beans', walk['ends'])
     trip = w.get('trip')
     if trip and now >= trip['arrives']:
         w['place'], w['trip'] = trip['to'], None
@@ -266,6 +274,7 @@ def settle(w, now, tz=None):
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
     _attend(w, now, tz)
     cures.settle(w, now)
+    rewards.settle(w, now)
     phones.settle(w, now, tz)              # a plan may set her off by bike: before the shopping she does by herself
     _food(w, now, tz)                        # before she leaves: breakfast, and the packed lunch on a shift day
     _to_work(w, now, tz)
@@ -995,6 +1004,11 @@ def buy(w, now, item, tz=None):
             raise WorldError('for sale: %s (clothes are the things you draw)' % '; '.join('%s: %s' % (p, ', '.join(m)) for p, m in MENU.items()))
         visit(w, spot, now, tz)
         price = MENU[spot][item]
+    if item in rewards.TREATS:
+        try:
+            rewards.keep(w, item)
+        except rewards.NotNow as e:
+            raise WorldError(str(e))
     if item in meals.PRICES:
         got = 'bought' if spend(w, now, price, item) else 'short'
         if got == 'bought':
@@ -1007,7 +1021,28 @@ def buy(w, now, item, tz=None):
         raise WorldError('%s costs %d buttons and you have %d' % (item, price, w['coins']))
     if item == 'coffee':
         w['coffee'] = int(now)
+    if item in rewards.BOUGHT:
+        rewards.grant(w, rewards.BOUGHT[item], now)
+    if item in rewards.TREATS:
+        rewards.bought(w, item, now)
     return got
+
+
+def treat(w, item, now):
+    """Enjoy one she has. A pocket one anywhere, a home one at home once she is up; never in bed. -> minutes it takes."""
+    if not (w.get('treats') or {}).get(item):
+        have = ', '.join(sorted(w.get('treats') or {}))
+        raise WorldError('you have no %s: %s' % (item or 'such treat', 'you have %s' % have if have else 'buy one first (clara_world buy)'))
+    if (w.get('holiday') or {}).get('in_bed') or (w['place'] == 'home' and not w.get('trip') and routine.step(w.get('routine'), now)[0] == 'bed'):
+        raise WorldError('not in bed: get up first (clara_world get_up)')
+    if rewards.TREATS[item][3] == 'home':
+        _free(w)
+        if w['place'] != 'home':
+            raise WorldError('that one is for home: go home first')
+        if w.get('treat'):
+            raise WorldError('one thing at a time: you are %s' % rewards.TREATS[w['treat']['item']][7])
+        _ready(w, now)
+    return rewards.take(w, item, now)
 
 
 class World:
@@ -1126,6 +1161,8 @@ class World:
             if w.get('air'):
                 where += ', %s for some fresh air until %s' % ('out in your garden' if w['air']['where'] == 'garden' else 'strolling about',
                                                                self._world_clock(w['air']['until'], now))
+            if w.get('treat'):
+                where += ', %s until %s' % (rewards.TREATS[w['treat']['item']][7], self._world_clock(w['treat']['until'], now))
             if w.get('spot'):
                 where += ', at the %s' % w['spot']
             if w.get('lesson'):
@@ -1204,7 +1241,11 @@ class World:
     def world_serve(self, suggestion):
         def go(w, now):
             try:
-                return serving.serve(w, *self._world_counter(w, now), suggestion)[0]
+                said, how = serving.serve(w, *self._world_counter(w, now), suggestion)
+                if how == 'delighted':
+                    rewards.grant(w, 'proud', now)
+                    said += ' That leaves you proud.'
+                return said
             except serving.NotNow as e:
                 raise WorldError(str(e))
         return self._world(go)
@@ -1370,6 +1411,8 @@ class World:
         def look(w, now):
             return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'savings': self._world_savings(w, now), 'belongings': sorted(w['things']),
                     'presents': self._world_presents(w), 'food': self._world_food(w, now),
+                    'good_moods': {rewards.MOODS[m][0]: 'until %s' % self._world_clock(u, now) for m, u in rewards.active(w, now).items()},
+                    'treats_you_have': {i: '%d, %s' % (n, rewards.effect(i)) for i, n in (w.get('treats') or {}).items()},
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
                             'fuel_trips': (w.get('car') or {}).get('fuel', 0), 'next': car_next(w) or 'ready to drive',
@@ -1767,8 +1810,31 @@ class World:
             if got in ('ordered', 'waiting'):
                 return 'Your camera is coming by mail order: it arrives on %s. %s %d buttons left.' % (
                     self._world_date(w['order']['arrives'], now), 'You have paid.' if got == 'ordered' else 'Nothing more paid.', w['coins'])
-            return 'You bought %s and have %d buttons left.' % (item, w['coins'])
+            said = 'You bought %s and have %d buttons left.' % (item, w['coins'])
+            if item in rewards.TREATS:
+                mood = rewards.TREATS[item][2]
+                if rewards.TREATS[item][3] == 'now':
+                    return '%s You are %s.' % (said, rewards.effect(item))
+                return '%s Enjoy it %s with clara_world treat: %s (you have %d).' % (
+                    said, 'anywhere' if rewards.TREATS[item][3] == 'pocket' else 'at home', rewards.effect(item), w['treats'][item])
+            if item in rewards.BOUGHT:
+                mood = rewards.BOUGHT[item]
+                return '%s You are %s for %d hours.' % (said, rewards.MOODS[mood][0], rewards.MOODS[mood][1])
+            return said
         return self._world(go)
+
+    def world_treat(self, item):
+        def go(w, now):
+            minutes = treat(w, item, now)
+            if not minutes:
+                return 0, 'You enjoy one of your %s: you are %s.' % (item, rewards.effect(item))
+            return w['treat']['until'], 'You are %s. In %d minutes you are %s; it happens by itself.' % (
+                rewards.TREATS[item][7], minutes, rewards.effect(item))
+        until, said = self._world(go)
+        if until:
+            kettle = rewards.TREATS[item][6] == 'kitchen'
+            self._cure_screen('treat', rewards.TREATS[item][6], until=until, gesture='make_tea' if kettle else None)
+        return said
 
     def world_lesson(self):
         def go(w, now):

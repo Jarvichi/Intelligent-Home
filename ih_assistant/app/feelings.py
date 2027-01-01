@@ -6,7 +6,7 @@ A cold changes her tone and optional favours, never anything that matters (see l
 
 Tired: she was not in bed by 11pm, so the next day she is a little tired. The game knows when she is in bed (routine.py, or her
 hotel bed). The first look between 23:00 and 05:00 decides the night, once; saved as state['tired'] = {'night': date, 'late': bool}.
-What beats it (owner, 1 Jan 2027): an early night (in bed by 21:00, from noon on) or a nap ends it; a coffee or some fresh air
+What beats it (owner, 1 Jan 2027): an early night (in bed by 21:00, from noon on), a nap or being full of beans (rewards.py) ends it; a coffee or some fresh air
 lifts it for a few hours (cures.py). It shows in her prompt and as a tired yawn on her screen now and then."""
 import datetime
 import re
@@ -14,6 +14,7 @@ import re
 import bay
 import character as charmod
 import cures
+import rewards
 import routine
 
 KEY = 'clara'
@@ -54,8 +55,10 @@ TIRED_TEXT = ('YOU ARE A LITTLE TIRED today: you were up late last night. Let it
               'health or safety, or anything they need. You can beat it when you like (your choice, with clara_world): action=coffee (at home or '
               'the cafe, lifts it %d hours); action=fresh_air, or your garden with screen_face (%d minutes outside, lifts it %d hours); '
               'action=nap with place=bed or sofa (%d minutes, %d:00 to %d:00, ends it); or an early night, action=bed by %s so you are in bed by '
-              '%d:00 (ends it).' % (cures.COFFEE_HOURS, cures.AIR_MINUTES, cures.AIR_HOURS, cures.NAP_MINUTES, cures.NAP_FROM, cures.NAP_UNTIL,
+              '%d:00 (ends it). A treat or outing that leaves you full of beans ends it too.' % (cures.COFFEE_HOURS, cures.AIR_MINUTES, cures.AIR_HOURS, cures.NAP_MINUTES, cures.NAP_FROM, cures.NAP_UNTIL,
                                     '%d:%02d' % divmod(EARLY_HOUR * 60 - routine.minutes(routine.EVENING), 60), EARLY_HOUR))
+MOOD_TEXT = ('GOOD MOOD from your game: you are %s. Let it show lightly, now and then, not in every message. Only your tone: it never changes '
+             'anything you do for them.')
 LIFTED_TEXT = 'You were tired today, but the %s has perked you up until %s.'
 
 
@@ -72,8 +75,8 @@ def tired(rec, when):
 
 def night_look(rec, when, in_bed, bed_start, bed_at, party_late, did=None):
     """-> the record after one look. bed_start / bed_at: when this bedtime began and when she was in (None: no time known).
-    party_late(datetime) -> was her party still on then: used only for a night nobody looked at. did: the times she last finished a
-    nap ('napped'), drank a coffee ('coffee') and finished some fresh air ('aired')."""
+    party_late(datetime) -> was her party still on then: used only for a night nobody looked at. did: the times she last became
+    full of beans ('beans_at'), finished a nap ('napped'), drank a coffee ('coffee') and finished some fresh air ('aired')."""
     rec = dict(rec or {})
     if when.hour >= LATE_HOUR or when.hour < MORNING_HOUR:
         evening = when.date() - datetime.timedelta(days=0 if when.hour >= LATE_HOUR else 1)
@@ -90,7 +93,7 @@ def night_look(rec, when, in_bed, bed_start, bed_at, party_late, did=None):
     at = lambda hour: when.replace(hour=hour, minute=0, second=0, microsecond=0).timestamp()
     did = did or {}
     early = in_bed and bed_start is not None and bed_start >= at(12) and bed_at <= at(EARLY_HOUR)
-    if early or (did.get('napped') or 0) >= at(MORNING_HOUR):
+    if early or (did.get('napped') or 0) >= at(MORNING_HOUR) or (did.get('beans_at') or 0) >= at(MORNING_HOUR):
         rec['late'] = False                     # she has slept it off
         return rec
     for key, hours, by in (('coffee', cures.COFFEE_HOURS, 'coffee'), ('aired', cures.AIR_HOURS, 'fresh air')):
@@ -247,9 +250,10 @@ class Feelings:
             return
 
         def read(w, now):
-            did = {k: w.get(k) for k in ('napped', 'coffee', 'aired')}
+            did = {k: w.get(k) for k in ('napped', 'coffee', 'aired', 'beans_at')}
+            did['mood'] = rewards.newest(w, now)
             r = w.get('routine')
-            out = (bool(w.get('nap')), bool(w.get('air')), bool(r and r['to'] == 'bed'))
+            out = (bool(w.get('nap')), bool(w.get('air')), bool(r and r['to'] == 'bed'), bool(w.get('treat')))
             away = w.get('holiday') or {}
             if away.get('in_bed'):
                 return True, away.get('in_bed_at'), away.get('in_bed_at'), did, out
@@ -263,14 +267,34 @@ class Feelings:
         old = self.stores[KEY].state().get('tired') or {}
         rec = night_look(old, when, in_bed, start, at, lambda t: party.ran_past(self.party_folder(), t), did)
         ha = getattr(self, 'ha', None)
-        yawn = bool(ha and tired(rec, when) and not in_bed and now - rec.get('yawn_at', 0) >= YAWN_EVERY_S
-                    and not party.current(self.party_folder(), now) and all(ha.state(e) == want for e, want in idle))
+        quiet = lambda: not party.current(self.party_folder(), now) and all(ha.state(e) == want for e, want in idle)
+        yawn = bool(ha and tired(rec, when) and not in_bed and now - rec.get('yawn_at', 0) >= YAWN_EVERY_S and quiet())
         if yawn:
             rec['yawn_at'] = now
         if rec != old:                                  # saved first: a screen that fails is not asked again at once
             self.stores[KEY].update_state(lambda s: s.__setitem__('tired', rec))
         if yawn:
             ha.call_service('esphome', 'clara_screen_gesture', {'name': YAWN})
+        mood = did.get('mood')
+        if mood and ha and not yawn and not in_bed and not tired(rec, when) \
+                and now - self.stores[KEY].state().get('mood_shown_at', 0) >= rewards.SHOW_EVERY_S and quiet():
+            self.stores[KEY].update_state(lambda s: s.__setitem__('mood_shown_at', now))
+            ha.call_service('esphome', 'clara_screen_gesture', {'name': rewards.MOVES[mood]})
+
+    def mood_line(self, key):
+        """The good moods she is in, for a chat turn ('' with none, with the game off, and for every other persona)."""
+        if key != KEY or key not in self.stores or not self.world_on():
+            return ''
+        try:
+            on = self._world(lambda w, now: list(rewards.active(w, now).items()), save=False)
+        except Exception as e:
+            self.log('persona %s: good mood left out (%s)' % (KEY, type(e).__name__))
+            return ''
+        if not on:
+            return ''
+        moods = '; '.join('%s until %s (%s)' % (rewards.MOODS[m][0].upper(), datetime.datetime.fromtimestamp(u, self.now().tzinfo).strftime('%H:%M'),
+                                                rewards.MOODS[m][2]) for m, u in on)
+        return MOOD_TEXT % moods
 
     def feelings_line(self, key):
         """The sentences added to her behaviour block ('' when she is fine, and for every other persona)."""

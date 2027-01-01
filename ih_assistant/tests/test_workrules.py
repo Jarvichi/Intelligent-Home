@@ -167,7 +167,7 @@ class InTheAddOn(Base):
         text, err = self.world(action='sick')
         self.assertFalse(err, text)
         self.assertNotIn('shift days at the garden shop', self.app.behaviour('clara')['prompt'])
-        self.assertIn('"called_in_sick_today": true', self.world()[0])
+        self.assertIn('"called_in_sick_today":true', self.world()[0])
 
     def test_late_is_fine_for_an_hour_and_the_break_is_told(self):
         self.put(place='town', job='garden shop')

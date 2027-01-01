@@ -101,12 +101,12 @@ class Cures:
         except Exception as e:
             self.log('persona %s: %s not shown on the screen (%s)' % (KEY, kind, type(e).__name__))
 
-    def cure_screen_tick(self, napping, airing, going_to_bed):
-        """Put her screen back once the nap, the coffee or the fresh air is over. Bedtime, or a room chosen since, is left alone."""
+    def cure_screen_tick(self, napping, airing, going_to_bed, treating=False):
+        """Put her screen back once the nap, the coffee, the fresh air or a treat at home is over. Bedtime, or a room chosen since, is left alone."""
         shown = self.stores[KEY].state().get('cure_screen')
         if not shown:
             return
-        running = {'nap': napping, 'air': airing}.get(shown['kind'], self.clock() < shown['until'])
+        running = {'nap': napping, 'air': airing, 'treat': treating}.get(shown['kind'], self.clock() < shown['until'])
         if running:
             return
         self.stores[KEY].update_state(lambda s: s.pop('cure_screen', None))
