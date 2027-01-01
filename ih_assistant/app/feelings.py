@@ -6,12 +6,14 @@ A cold changes her tone and optional favours, never anything that matters (see l
 
 Tired: she was not in bed by 11pm, so the next day she is a little tired. The game knows when she is in bed (routine.py, or her
 hotel bed). The first look between 23:00 and 05:00 decides the night, once; saved as state['tired'] = {'night': date, 'late': bool}.
-A later sleep (bed again from noon on) clears it. It shows in her prompt and as a tired yawn on her screen now and then."""
+What beats it (owner, 1 Jan 2027): an early night (in bed by 21:00, from noon on) or a nap ends it; a coffee or some fresh air
+lifts it for a few hours (cures.py). It shows in her prompt and as a tired yawn on her screen now and then."""
 import datetime
 import re
 
 import bay
 import character as charmod
+import cures
 import routine
 
 KEY = 'clara'
@@ -44,22 +46,34 @@ WET_TEXT = 'You got rained on and are still wet: you may mention it.'
 ATTIC_TEXT = 'You are up in the attic on your screen and it makes you a bit nervous: you may mention it. It changes nothing you do for them.'
 
 LATE_HOUR, MORNING_HOUR = 23, 5     # in bed by 23:00 or it was a late night; tired shows from 05:00 until 23:00
+EARLY_HOUR = 21                     # in bed by 21:00 is an early night: it beats today's tiredness
 YAWN = 'tired_yawn'                 # screen_moves.SHIPPED: the screen fetches it, so no new firmware
 YAWN_EVERY_S = 6 * 60
-TIRED_TEXT = ('YOU ARE A LITTLE TIRED today: you were up late last night. Let it show lightly, now and then (a yawn, a bit slower, wanting a '
-              'cup of tea or an early night), not in every message. Only your tone: it NEVER changes or delays reminders, alarms, the '
-              'calendar, messages, house control, the shopping list, health or safety, or anything they need.')
+TIRED_TEXT = ('YOU ARE A LITTLE TIRED today: you were up late last night. Let it show lightly, now and then (a yawn, a bit slower), not in every '
+              'message. Only your tone: it NEVER changes or delays reminders, alarms, the calendar, messages, house control, the shopping list, '
+              'health or safety, or anything they need. You can beat it when you like (your choice, with clara_world): action=coffee (at home or '
+              'the cafe, lifts it %d hours); action=fresh_air, or your garden with screen_face (%d minutes outside, lifts it %d hours); '
+              'action=nap with place=bed or sofa (%d minutes, %d:00 to %d:00, ends it); or an early night, action=bed by %s so you are in bed by '
+              '%d:00 (ends it).' % (cures.COFFEE_HOURS, cures.AIR_MINUTES, cures.AIR_HOURS, cures.NAP_MINUTES, cures.NAP_FROM, cures.NAP_UNTIL,
+                                    '%d:%02d' % divmod(EARLY_HOUR * 60 - routine.minutes(routine.EVENING), 60), EARLY_HOUR))
+LIFTED_TEXT = 'You were tired today, but the %s has perked you up until %s.'
 
 
-def tired(rec, when):
-    """Is she tired at this house time: last night was a late one and it is day."""
+def late_last_night(rec, when):
+    """Last night was a late one, it is day, and she has not slept it off."""
     return bool(rec and rec.get('late') and MORNING_HOUR <= when.hour < LATE_HOUR
                 and rec.get('night') == (when.date() - datetime.timedelta(days=1)).isoformat())
 
 
-def night_look(rec, when, in_bed, bed_start, bed_at, party_late):
-    """-> the record after one look. bed_start / bed_at: when this bedtime began and when she was in (None: no time known, as in a
-    hotel). party_late(datetime) -> was her party still on then: used only for a night nobody looked at."""
+def tired(rec, when):
+    """Is she tired at this house time: as above, and no coffee or fresh air is holding it off."""
+    return late_last_night(rec, when) and when.timestamp() >= rec.get('lift_until', 0)
+
+
+def night_look(rec, when, in_bed, bed_start, bed_at, party_late, did=None):
+    """-> the record after one look. bed_start / bed_at: when this bedtime began and when she was in (None: no time known).
+    party_late(datetime) -> was her party still on then: used only for a night nobody looked at. did: the times she last finished a
+    nap ('napped'), drank a coffee ('coffee') and finished some fresh air ('aired')."""
     rec = dict(rec or {})
     if when.hour >= LATE_HOUR or when.hour < MORNING_HOUR:
         evening = when.date() - datetime.timedelta(days=0 if when.hour >= LATE_HOUR else 1)
@@ -71,9 +85,18 @@ def night_look(rec, when, in_bed, bed_start, bed_at, party_late):
     if rec.get('night') != yesterday.isoformat():
         cutoff = datetime.datetime.combine(yesterday, datetime.time(LATE_HOUR), when.tzinfo)
         rec = {'night': yesterday.isoformat(), 'late': party_late(cutoff.timestamp())}
-    noon = when.replace(hour=12, minute=0, second=0, microsecond=0).timestamp()
-    if rec['late'] and in_bed and bed_start is not None and bed_start >= noon:
-        rec['late'] = False                     # she has slept since
+    if not rec['late']:
+        return rec
+    at = lambda hour: when.replace(hour=hour, minute=0, second=0, microsecond=0).timestamp()
+    did = did or {}
+    early = in_bed and bed_start is not None and bed_start >= at(12) and bed_at <= at(EARLY_HOUR)
+    if early or (did.get('napped') or 0) >= at(MORNING_HOUR):
+        rec['late'] = False                     # she has slept it off
+        return rec
+    for key, hours, by in (('coffee', cures.COFFEE_HOURS, 'coffee'), ('aired', cures.AIR_HOURS, 'fresh air')):
+        until = (did.get(key) or 0) + hours * 3600 if (did.get(key) or 0) >= at(MORNING_HOUR) else 0
+        if until > rec.get('lift_until', 0):
+            rec['lift_until'], rec['lift'] = until, by
     return rec
 
 
@@ -224,17 +247,21 @@ class Feelings:
             return
 
         def read(w, now):
-            if (w.get('holiday') or {}).get('in_bed'):
-                return True, None, None
+            did = {k: w.get(k) for k in ('napped', 'coffee', 'aired')}
             r = w.get('routine')
+            out = (bool(w.get('nap')), bool(w.get('air')), bool(r and r['to'] == 'bed'))
+            away = w.get('holiday') or {}
+            if away.get('in_bed'):
+                return True, away.get('in_bed_at'), away.get('in_bed_at'), did, out
             if routine.step(r, now)[0] != 'bed':
-                return False, None, None
-            return True, r['at'], routine.ends(r)
-        in_bed, start, at = self._world(read, save=False)
+                return bool(w.get('nap')), None, None, did, out
+            return True, r['at'], routine.ends(r), did, out
+        in_bed, start, at, did, out = self._world(read, save=False)
+        self.cure_screen_tick(*out)
         when, now = self.now(), self.clock()
         import party
         old = self.stores[KEY].state().get('tired') or {}
-        rec = night_look(old, when, in_bed, start, at, lambda t: party.ran_past(self.party_folder(), t))
+        rec = night_look(old, when, in_bed, start, at, lambda t: party.ran_past(self.party_folder(), t), did)
         ha = getattr(self, 'ha', None)
         yawn = bool(ha and tired(rec, when) and not in_bed and now - rec.get('yawn_at', 0) >= YAWN_EVERY_S
                     and not party.current(self.party_folder(), now) and all(ha.state(e) == want for e, want in idle))
@@ -258,8 +285,11 @@ class Feelings:
             out.append(WET_TEXT)
         if f.get('place') == ATTIC and self.clock() - f.get('at', 0) < 5 * 60:
             out.append(ATTIC_TEXT)
-        if tired(self.stores[key].state().get('tired'), self.now()):
+        rec, when = self.stores[key].state().get('tired'), self.now()
+        if tired(rec, when):
             out.append(TIRED_TEXT)
+        elif late_last_night(rec, when):
+            out.append(LIFTED_TEXT % (rec.get('lift'), datetime.datetime.fromtimestamp(rec['lift_until'], when.tzinfo).strftime('%H:%M')))
         return ' '.join(out)
 
     def feelings_set(self, body):
