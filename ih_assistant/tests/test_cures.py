@@ -66,6 +66,14 @@ class Cures(Base):
         self.assertNotIn('TIRED', self.app.feelings_line('clara'))
         self.assertFalse(self.tick(2027, 1, 14, 18))
 
+    def test_the_screen_is_told_how_long_the_nap_has_left(self):
+        self.assertNotIn('nap', self.app.feelings_look('bedroom', False))
+        self.do('nap', place='bed')
+        self.assertEqual(self.app.feelings_look('bedroom', False)['nap'], 30 * 60)
+        self.at(2027, 1, 14, 10, 10)
+        self.do('coffee')                                # up early: her eyes open at the next poll
+        self.assertNotIn('nap', self.app.feelings_look('bedroom', False))
+
     def test_nap_on_the_sofa_dozes_and_wakes(self):
         self.do('nap', place='sofa')
         self.assertEqual((self.ha.now[PLACE], self.ha.now[MOOD]), ('snug', 'sleepy'))

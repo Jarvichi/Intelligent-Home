@@ -230,7 +230,21 @@ class Feelings:
             if f.get('since') and f.get('since') != before:
                 self.log('persona %s: she has caught a cold (%d days)' % (KEY, f['days']))
             return {'cold': cold_of(f, day)[0], 'wet': now < f.get('wet_until', 0), 'wear': wear}
-        return self.stores[KEY].update_state(change)
+        look = self.stores[KEY].update_state(change)
+        left = self.nap_left()
+        if left:
+            look['nap'] = left                          # her screen keeps her eyes shut until then
+        return look
+
+    def nap_left(self):
+        """Seconds left of her nap, 0 when she is not napping."""
+        if not self.world_on():
+            return 0
+        try:
+            return self._world(lambda w, now: max(0, int((w.get('nap') or {}).get('until', 0) - now)), save=False)
+        except Exception as e:
+            self.log('persona %s: nap not told to the screen (%s)' % (KEY, type(e).__name__))
+            return 0
 
     def screen_dress(self, doc, combo):
         """For the screen's outfit layers only: her saved outfit and profile picture are never changed by the weather."""
