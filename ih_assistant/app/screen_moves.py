@@ -36,6 +36,15 @@ SHIPPED = (
         dict(_STILL, ms=800, brows='flat', mouth='hmm'),
         dict(_STILL, ms=3200, brows='sarcastic', mouth='hmm', angle=-3, face_y=1),
         dict(_STILL, ms=800, brows='flat', mouth='smirk')]},
+    # the day after a late night (feelings.py): heavy lids, one yawn, her head drooping a little. No Zzz: she is awake.
+    {'name': 'tired_yawn', 'steps': [
+        dict(_STILL, ms=2400, eyes='sleepy', brows='sleepy', mouth='smirk', angle=3, y=2),
+        dict(_STILL, ms=2800, eyes='closed', brows='raised', mouth='yawn', angle=-4, y=-3),
+        dict(_STILL, ms=2400, eyes='sleepy', brows='sleepy', mouth='small', angle=2, y=2),
+        dict(_STILL, ms=1200, eyes='closed', brows='sleepy', mouth='small', angle=6, y=5),
+        dict(_STILL, ms=4000, eyes='sleepy', brows='sleepy', mouth='smirk', angle=4, y=3),
+        dict(_STILL, ms=800, eyes='closed', brows='flat', mouth='smirk', angle=3, y=2),
+        dict(_STILL, ms=6000, eyes='sleepy', brows='flat', mouth='smirk', angle=2, y=2)]},
 )
 
 

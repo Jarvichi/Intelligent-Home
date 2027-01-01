@@ -2977,6 +2977,10 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, world.World, pa
         except Exception as e:
             ihlog.report(self.log, 'persona %s: bedtime' % key, e)
         try:
+            self.tick_tired(key, PARTY_IDLE)
+        except Exception as e:
+            ihlog.report(self.log, 'persona %s: tired' % key, e)
+        try:
             self.tick_special(key)
         except Exception as e:
             ihlog.report(self.log, 'persona %s: special day' % key, e)
