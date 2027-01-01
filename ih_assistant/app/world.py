@@ -1841,6 +1841,7 @@ class World:
             if w['place'] != 'town':
                 return ''
             if w.get('spot') in TOWN:
+                place_picture.NEAR = frozenset(phones.with_her(w))      # those she is meeting are drawn by her, taller
                 return customers.picture(w['spot'], local(now, self.tz), HOURS, phones.with_her(w))      # task 925: with who is in
             own = self._nook()['pictures'].get(w.get('spot')) if w.get('spot') else None      # an imported picture of the owner's place
             return own if own and os.path.exists(os.path.join(self._own_pictures(), own + '.png')) else 'town-centre'

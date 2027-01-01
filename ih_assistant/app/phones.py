@@ -38,8 +38,8 @@ NEXT_GUEST_S = 3 * 60
 ROOMS = {'tea': 'snug', 'coffee': 'kitchen', 'drinks': 'conservatory', 'meal': 'kitchen', 'meet': 'snug'}
 SERVED = {'tea': 'tea', 'coffee': 'coffee', 'drinks': 'drinks', 'meal': 'meal', 'meet': 'tea'}     # places/visit/spread-<name>.png
 WORDS = {'tea': 'tea', 'coffee': 'coffee', 'drinks': 'drinks', 'meal': 'a meal', 'meet': 'a catch-up'}
-# the other assistants: number -> (persona key, the name when their profile has none). They have not been asked about the town,
-# so the game speaks for them: nothing is read from them and nothing reaches them.
+# the other assistants: number -> (persona key, the name when their profile has none). They are their own characters and need
+# nobody's permission to appear in her game (owner, 1 Jan 2027); the game writes their lines and nothing ever reaches them.
 ASSISTANTS = {customers.HEARTH: ('hearth', 'Hearth'), customers.CLAIRE: ('claire', None), customers.ROB: ('rob', None)}
 PRETEND = ' (Only your game: they hear nothing of this, so do not speak of it to anyone as if they had really agreed.)'
 CHAT = ('Lovely to hear from you! All quiet here.', 'Oh, hello! I was just putting the kettle on.', 'Hello you! I have been meaning to ring.',
@@ -47,8 +47,11 @@ CHAT = ('Lovely to hear from you! All quiet here.', 'Oh, hello! I was just putti
 YES = {'home': 'I would love to. I will ring your bell at %s.', 'out': 'Lovely. I will see you at the %s at %s.'}
 VISIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'places', 'visit')   # her body by the door and in the room, the door open, what is on the table
 SPOTS, FLOOR = [330, 398, 60], 362
+TALL = 66                                          # visitors get her proportions: chin to soles about as hers
 HER = (145, 92)                                    # where her small head goes (visit art: standing at x 200)
-DOOR = (75, 92, 312)                               # her head at the door (standing at x 130) and the guest's x
+DOOR = (185, 92, 69)                               # her head at the door (standing at x 240) and the guest's x
+DOORWAY = (22, 74, 116, 326)                       # the opening of the front door in the hallway drawing (the screen's own)
+STEP = 26                                          # a guest in the doorway stands this far above the floor line of the room
 DOOR_S = 60
 
 
@@ -312,9 +315,29 @@ def _laid(room, name):
     return pic._png(rows)
 
 
-def _sprite(n):
+def _sprite(n, step=0):
+    """-> (their full height figure as a PNG); step: empty rows under the feet, to stand that far back."""
     import place_picture as pic
-    return pic._read(os.path.join(pic.PEOPLE_FOLDER, '%d.png' % n))
+    rows = pic.tall(pic.rows(pic._read(os.path.join(pic.PEOPLE_FOLDER, '%d.png' % n)), pic.PERSON_W, pic.PERSON_H, 4), TALL)
+    return pic._png(rows + [bytearray(4 * pic.PERSON_W) for _ in range(step)], 4)
+
+
+def _doorway(room, sky):
+    """The hallway with its front door open: this hour and weather outside, and the garden darker as the day goes."""
+    import place_picture as pic
+    rows = pic.rows(room, pic.W, pic.H, 3)
+    above = pic.rows(pic._read(os.path.join(pic.FOLDER, 'sky', '%d%d.png' % sky)), pic.W, pic.H, 3)
+    left, top, right, bottom = DOORWAY
+    light = (1.0, .7, .4)[sky[0]]
+    for y, (target, row) in enumerate(zip(rows, pic.rows(_art('door'), pic.W, pic.H, 4))):
+        if top <= y < bottom:
+            target[3 * left:3 * right] = above[y][3 * left:3 * right]
+        if top <= y < bottom and light < 1:      # only what is outside: the drawing over the sky there
+            for x in range(left, right):
+                if row[4 * x + 3]:
+                    row[4 * x:4 * x + 3] = bytes(int(v * light) for v in row[4 * x:4 * x + 3])
+        pic._blend(target, 0, row)
+    return pic._png(rows)
 
 
 def visit_body(plan, sky, month, bell):
@@ -323,9 +346,9 @@ def visit_body(plan, sky, month, bell):
     key = ROOMS[plan['what']]
     name = next(n for k, n, _, _ in houserooms.ROOMS if k == key)
     wear = lambda prefix: {n: _b64(_art(prefix + n)) for n in party.WEAR}
-    guests = [{'name': who, 'png': _b64(_sprite(n)), 'at': str(plan['at'] + i * NEXT_GUEST_S),
+    guests = [{'name': who, 'png': _b64(_sprite(n)), 'empty': _b64(_sprite(n, STEP)), 'at': str(plan['at'] + i * NEXT_GUEST_S),
                'hello': '%s! Lovely to see you. Come in, come in.' % who} for i, (n, who) in enumerate(plan['who'])]
-    door = {'picture': _b64(_laid(camera.room('hallway', sky, month), 'door')), 'front': _b64(_art('door-front')), 'wear': wear('door-'),
+    door = {'picture': _b64(_doorway(camera.room('hallway', sky, month), sky)), 'front': _b64(_art('door-front')), 'wear': wear('door-'),
             'x': DOOR[0], 'y': DOOR[1], 'spot': DOOR[2], 'seconds': DOOR_S}
     return {'until': str(plan['at'] + HOME_S), 'room': name, 'rooms': {name: _b64(_laid(camera.room(key, sky, month), 'spread-' + SERVED[plan['what']]))},
             'guests': guests, 'spots': SPOTS, 'floor': FLOOR, 'front': _b64(_art('front')), 'wear': wear(''), 'x': HER[0], 'y': HER[1],
