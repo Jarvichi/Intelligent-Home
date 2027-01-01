@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.160.0] - 2027-01-01
+- **Background noise no longer starts a turn on the screen.** When speech-to-text returns only what it tends to invent from noise (for example "Thank you.", "you", a sound label, "um", video captions, no English letters, one word over and over), `POST /voice/ask` asks Clara nothing, says nothing and does not reopen the microphone.
+- **Misheard speech.** Clara is told the words may be misheard, and to ask for them again if they do not fit the conversation.
+
 ## [0.159.0] - 2027-01-01
 - **Tired after a late night.** If Clara is not in bed by 11pm, she is a little tired the next day: she knows it in chat, and about every 6 minutes while her screen is idle she gives a tired yawn: heavy lids and a small head droop for about 20 seconds (the new `tired_yawn` movement, fetched by the screen; silent, not at a party, no new firmware). It ends at 11pm, or sooner if she goes back to bed from noon on. A night the add-on did not see counts only if her party ran past 11pm. `POST /persona/clara/feelings` also takes `{"tired": true|false}`.
 
