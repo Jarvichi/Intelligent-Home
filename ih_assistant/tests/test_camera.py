@@ -113,6 +113,12 @@ class Photos(Base):
         self.assertEqual(C.room_key(old, 'bed', now), 'bedroom')
         self.assertEqual(C.room_key(old, 'up', now), 'library')
         self.assertEqual(C.room_key({}, 'up', now), C.USUAL_ROOM)
+        # she has just chosen another room: her screen has not moved or reported yet
+        self.assertEqual(C.room_key(said, 'up', now, 'balcony'), 'balcony')
+        self.assertEqual(C.room_key(said, 'up', now, 'bed reading'), 'bedroom')
+        self.assertEqual(C.room_key(said, 'up', now, 'soft lights'), 'lights')
+        for none in ('auto', 'unavailable', None):
+            self.assertEqual(C.room_key(said, 'up', now, none), 'kitchen')
 
     def test_home_shows_that_room_and_out_shows_the_place(self):
         self.put(things={'camera': {}})
@@ -123,6 +129,12 @@ class Photos(Base):
         self.assertFalse(self.world(action='take_photo', selfie=True)[1])
         self.assertEqual([k for k, _ in asked], ['ballroom'])
         self.assertIn(C.data(asked[0][1]), self.drawn[-1]['svg_string'])
+        # she walked to the balcony a moment ago: the screen's last report still says ballroom
+        self.app._chosen_room = lambda: 'balcony'
+        del asked[:]
+        self.assertIn('your balcony', self.world(action='take_photo', selfie=True)[0])
+        self.assertEqual([k for k, _ in asked], ['balcony'])
+        del self.app._chosen_room
         self.put(place='town', spot='library')
         self.assertFalse(self.world(action='take_photo', selfie=True)[1])
         shown = place_picture.under_sky(self.app.world_place(), *C.sky_picture.now(getattr(self.app, 'ha', None)))
