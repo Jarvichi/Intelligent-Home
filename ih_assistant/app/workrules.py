@@ -20,7 +20,8 @@ CLOSING = {'clothes shop': 'shop', 'salon': 'shop', 'spa': 'shop', 'cafe': 'shop
            'pet store': 'shop', 'bank': 'office', 'travel agent': 'office', 'library': 'office', 'post office': 'office', 'garage': 'office',
            'town hall': 'office', 'restaurant': 'pub', 'bar': 'pub', 'pub': 'pub', 'train station': 'station',
            'pharmacy': 'shop', 'surgery': 'office', 'electronics shop': 'shop', 'grocery shop': 'shop',
-           'bakery': 'shop', 'sweet shop': 'shop', 'ice-cream van': 'pub', 'flower stall': 'shop'}
+           'bakery': 'shop', 'sweet shop': 'shop', 'ice-cream van': 'pub', 'flower stall': 'shop',
+           'cinema': 'pub', 'swimming pool': 'pub', 'bowling alley': 'pub', 'art studio': 'pub', 'dance studio': 'pub', 'pottery studio': 'pub'}
 
 
 def easter(year):

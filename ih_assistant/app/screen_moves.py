@@ -63,6 +63,20 @@ SHIPPED = (
         dict(_STILL, ms=800, brows='raised', mouth='smile', y=-4, face_y=-3),
         dict(_STILL, ms=2800, eyes='closed', brows='raised', mouth='big', angle=-4, y=-7, face_y=-4),
         dict(_STILL, ms=1200, eyes='happy', brows='flat', mouth='smirk', y=-2)]},
+    # dances (activities.py): learned one at a time at the dance studio.
+    {'name': 'dance_sway', 'repeat': 4, 'steps': [
+        dict(_STILL, ms=600, eyes='happy', mouth='smile', prop='notes_a', angle=12, x=8),
+        dict(_STILL, ms=600, eyes='happy', mouth='smile', prop='notes_b', angle=-12, x=-8)]},
+    {'name': 'dance_hop', 'repeat': 4, 'steps': [
+        dict(_STILL, ms=400, eyes='wide', brows='raised', mouth='big', prop='notes_a', x=-10, y=-12),
+        dict(_STILL, ms=400, eyes='happy', mouth='smile', y=5),
+        dict(_STILL, ms=400, eyes='wide', brows='raised', mouth='big', prop='notes_b', x=10, y=-12),
+        dict(_STILL, ms=400, eyes='happy', mouth='smile', y=5)]},
+    {'name': 'dance_twirl', 'repeat': 3, 'steps': [
+        dict(_STILL, ms=400, eyes='happy', mouth='smile', prop='notes_a', face_x=8, angle=6),
+        dict(_STILL, ms=400, eyes='closed', mouth='big', face_x=0, y=-8),
+        dict(_STILL, ms=400, eyes='happy', mouth='smile', prop='notes_b', face_x=-8, angle=-6),
+        dict(_STILL, ms=600, eyes='happy', brows='raised', mouth='big', y=-4)]},
 )
 
 

@@ -25,6 +25,7 @@ POCKET_MAX = 9                                      # of one treat, so nothing p
 # how: 'now' = enjoyed as bought; 'pocket' = kept and enjoyed anywhere; 'home' = taken home and used there
 # item -> (shop, price, mood, how, how many in one purchase, minutes it takes at home, screen room, what she is doing)
 TREATS = {
+    'popcorn': ('cinema', 3, 'beans', 'pocket', 1, 0, None, ''),
     'iced bun': ('bakery', 3, 'beans', 'now', 1, 0, None, ''),
     'cinnamon swirl': ('bakery', 4, 'relaxed', 'now', 1, 0, None, ''),
     'rocket lolly': ('ice-cream van', 2, 'beans', 'now', 1, 0, None, ''),

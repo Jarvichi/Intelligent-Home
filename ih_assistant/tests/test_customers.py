@@ -44,7 +44,7 @@ class Sky(unittest.TestCase):
 
     def test_every_picture_with_a_sky_is_served(self):
         places = [n for n in place_picture.NAMES if sky_picture.has_sky(place_picture.FOLDER, n)]
-        self.assertEqual(len(places), 5 + 2 * 16 + 17 + 9)               # three houses in three states, station, shop, town centre, ice-cream van, flower stall, the scenes and their fronts, Lantern Bay
+        self.assertEqual(len(places), 5 + 2 * 16 + 17 + 9 + 6)           # the six places for things to do, three houses in three states, station, shop, town centre, ice-cream van, flower stall, the scenes and their fronts, Lantern Bay
         for name in places:
             place, front = (name[:-6], '-front') if name.endswith('-front') else (name, '')
             data = place_picture.png('%s-w23%s.png' % (place, front))
@@ -138,11 +138,11 @@ class Clothes(unittest.TestCase):
 
 class Who(unittest.TestCase):
     def test_every_town_place_has_regulars_with_their_own_name_and_drawing(self):
-        self.assertEqual(set(C.PLACES), set(W.TOWN))
+        self.assertEqual(set(C.PLACES), set(W.TOWN) - set(W.activities.PLACES))   # those have nobody: their pictures move
         names = [p[1] for p in C.PEOPLE if p[0]]
         self.assertEqual(len(names), len(set(names)))
         self.assertLess(len(C.PEOPLE), 100)                                  # two digits in a picture name
-        for spot in W.TOWN:
+        for spot in C.PLACES:
             self.assertGreaterEqual(len(C.regulars(spot)), 2)
         for n in range(1, len(C.PEOPLE) + 1):
             with open(os.path.join(place_picture.PEOPLE_FOLDER, '%d.png' % n), 'rb') as f:

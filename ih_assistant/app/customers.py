@@ -5,6 +5,8 @@ Each town place has its regulars (a name and a small thing about them she can te
 whole half hours inside the opening times and there are never more than ROOM people at once, as many as her screen has room for."""
 import functools, random
 
+import activities
+
 SLOT = 30                                    # minutes
 ROOM = 3                                     # people who fit in a picture beside her
 REGULAR_CHANCE = 0.7                         # that a regular calls in on a given day, for 1 to 3 half hours
@@ -160,6 +162,8 @@ def _day(spot, day, opens, shuts):
         r = random.Random('%s|%s|%d' % (day, spot, i))
         chance = r.random()
         more = 0 if chance < 0.3 else 1 if chance < 0.85 else 2
+        if spot in activities.PLACES:       # no strangers there: with nobody in, its picture moves (place_picture)
+            more = 0
         here += r.sample(range(_FIRST_STRANGER, _FIRST_STRANGER + STRANGERS), min(more, ROOM - len(here)))
         out.append(tuple(here))
     return tuple(out)
