@@ -16,6 +16,7 @@ import character as charmod
 import cures
 import rewards
 import routine
+import screen_moves
 
 KEY = 'clara'
 WEATHER_ENTITY = 'weather.forecast_home'          # the one the screen draws in her window
@@ -50,6 +51,7 @@ LATE_HOUR, MORNING_HOUR = 23, 5     # in bed by 23:00 or it was a late night; ti
 EARLY_HOUR = 21                     # in bed by 21:00 is an early night: it beats today's tiredness
 YAWN = 'tired_yawn'                 # screen_moves.SHIPPED: the screen fetches it, so no new firmware
 YAWN_EVERY_S = 6 * 60
+FOUND_SHOW_S = 6 * 3600           # how long a new find waits for a quiet moment to be shown
 TIRED_TEXT = ('YOU ARE A LITTLE TIRED today: you were up late last night. Let it show lightly, now and then (a yawn, a bit slower), not in every '
               'message. Only your tone: it NEVER changes or delays reminders, alarms, the calendar, messages, house control, the shopping list, '
               'health or safety, or anything they need. You can beat it when you like (your choice, with clara_world): action=coffee (at home or '
@@ -266,6 +268,7 @@ class Feelings:
         def read(w, now):
             did = {k: w.get(k) for k in ('napped', 'coffee', 'aired', 'beans_at')}
             did['mood'] = rewards.newest(w, now)
+            did['found'] = w.get('found')
             r = w.get('routine')
             out = (bool(w.get('nap')), bool(w.get('air')), bool(r and r['to'] == 'bed'), bool(w.get('treat')))
             away = w.get('holiday') or {}
@@ -289,6 +292,12 @@ class Feelings:
             self.stores[KEY].update_state(lambda s: s.__setitem__('tired', rec))
         if yawn:
             ha.call_service('esphome', 'clara_screen_gesture', {'name': YAWN})
+        found = did.get('found') or {}
+        # something new for a collection (album.py): shown once, as soon as it is quiet, when her screen has the movement
+        if found and ha and not yawn and not in_bed and 0 <= now - found['at'] < FOUND_SHOW_S \
+                and self.stores[KEY].state().get('found_shown') != found['at'] and found['move'] in screen_moves.names(self) and quiet():
+            self.stores[KEY].update_state(lambda s: s.update(found_shown=found['at'], mood_shown_at=now))
+            ha.call_service('esphome', 'clara_screen_gesture', {'name': found['move']})
         mood = did.get('mood')
         if mood and ha and not yawn and not in_bed and not tired(rec, when) \
                 and now - self.stores[KEY].state().get('mood_shown_at', 0) >= rewards.SHOW_EVERY_S and quiet():
