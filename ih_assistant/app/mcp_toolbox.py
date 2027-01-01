@@ -126,7 +126,7 @@ def tools_for(key, opts=None):
     cooking = bool((opts or {}).get('cooking_token'))
     look = town.dresser(opts or {}, key)          # task 941: a Hearth chat that shares the town may show Hearth's look
     return [{'name': n, 'description': d, 'inputSchema': s} for n, d, s in TOOLS
-            if (look and n == 'show_my_look') or (key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))
+            if (look and n == 'show_my_look') or (n == 'town_phone' and town.townee(opts or {}, key)) or (n != 'town_phone' and key in ALLOWED.get(n, {key}) and (n in HOUSE_TOOLS or not is_house(key))
                                                   and (cooking or n not in mcp_extra.COOKING_TOOLS))]
 
 

@@ -37,6 +37,9 @@ PIE = {'op': 'add_place', 'name': 'Pie Stall', 'what': 'hot pies from a cart'}
 
 
 class Map(Base):
+    def make(self, **extra):
+        return super().make(**dict({'town_neighbours': False}, **extra))
+
     def change(self, **body):
         return self.app.world_map_change(body)
 
@@ -108,10 +111,11 @@ class Map(Base):
 
     def test_every_resident_is_shown_from_their_own_world(self):
         self.app = self.make(town_residents=['clara', 'rob'])
-        self.assertEqual([(r['key'], r['node']) for r in self.app.world_map()['residents']], [('clara', 'home'), ('rob', 'home')])
+        self.at(2027, 1, 13, 23, 0)          # a neighbour is where their diary or routine says (neighbours.py): asleep at home
+        self.assertEqual([(r['key'], r['node']) for r in self.app.world_map()['residents']], [('clara', 'home'), ('rob', 'mill cottage')])
         self.app._world(lambda w, now: W.set_off(w, now, 'town', 'bike'), who='rob')
-        self.at(2027, 1, 13, 12, 30)
-        self.assertEqual({r['key']: r['node'] for r in self.app.world_map()['residents']}, {'clara': 'home', 'rob': 'Bramble Bottom'})
+        self.at(2027, 1, 13, 23, 1)
+        self.assertEqual({r['key']: r['node'] for r in self.app.world_map()['residents']}, {'clara': 'home', 'rob': 'home'})     # still on the way
 
     def test_off_means_no_writes(self):
         self.app = self.make(clara_world=False)
@@ -143,6 +147,9 @@ class Inbox:
 
 
 class Editing(Base):
+    def make(self, **extra):
+        return super().make(**dict({'town_neighbours': False}, **extra))
+
     def change(self, **body):
         code, out = self.app.world_map_change(body)
         return code if code == 200 else (code, out['why'])
