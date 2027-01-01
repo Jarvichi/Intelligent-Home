@@ -29,7 +29,7 @@ her wardrobe (character.py) is not changed here, and nothing in the world is eve
 The saved document is state()['world']. Before its format is ever changed, the old document is copied to state()['world_backup'];
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
-she is in), 'moods', 'treats', 'treat' and 'beans_at' (rewards.py), 'shift' (a job under way), 'hike', 'hikes', 'savings' and 'bank' (bank.py),
+she is in), 'moods', 'treats', 'treat' and 'beans_at' (rewards.py), 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
 'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
@@ -78,7 +78,7 @@ TOWN = {'clothes shop': 'shoes (buy)', 'salon': 'hair and nails', 'spa': 'a quie
         'pub': 'a seat by the fire', 'library': 'books', 'post office': 'stamps and parcels', 'garage': 'cars and tools',
         'town hall': 'the council: the mayor, the clerk and the notice board',
         'pharmacy': 'remedies from Mrs Honeysett', 'surgery': "the doctor's surgery: Dr Fairweather, free of charge",
-        'electronics shop': 'mobile phones, a camera, a torch, a pocket radio and batteries',
+        'electronics shop': 'mobile phones, a laptop, a camera, a torch, a pocket radio and batteries',
         'grocery shop': 'food for your cupboard, from Tilly Nettlecombe',
         'bakery': 'warm buns, from Bun Hartley', 'sweet shop': 'jars of sweets, from Miss Humbug',
         'ice-cream van': 'ices by the square, from Mr Whippet', 'flower stall': 'fresh flowers, from Daisy Thistle'}
@@ -91,6 +91,7 @@ HOURS = {p: (int(a * 60), int(b * 60)) for p, (a, b) in {
     'bakery': (8, 16), 'sweet shop': (9, 18), 'ice-cream van': (10, 18), 'flower stall': (8, 17)}.items()}
 JOBS = {'cafe': (180, 12), 'garden shop': (240, 16), 'pet store': (180, 12), 'bar': (240, 18), 'drawing': (120, 6)}   # job -> (minutes, coins); drawing is at home
 SHOES = {'trainers': 10, 'wellies': 8, 'walking boots': 15}      # sold in the clothes shop
+LAPTOP_PRICE = 150                            # online banking at home (a smartphone does it anywhere)
 # place -> {item: price}. KEEPS are things she then has (never charged twice); the rest is used up and can be bought again.
 MENU = {'clothes shop': SHOES,
         'cafe': {'coffee': 3, 'hot chocolate': 4, 'slice of cake': 4, 'sandwich': 6},
@@ -104,12 +105,12 @@ MENU = {'clothes shop': SHOES,
         'pet store': {'tortoise treat': 4},
         'post office': {'stamps': 2, 'postcard': 3},
         'pharmacy': {'cold remedy': 8, 'honey lozenges': 3},
-        'electronics shop': {'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3, **phones.PRICES},
+        'electronics shop': {'laptop': LAPTOP_PRICE, 'camera': 20, 'torch': 6, 'pocket radio': 14, 'batteries': 3, **phones.PRICES},
         meals.SHOP: meals.PRICES}                              # a pack of meals.PACK portions, into her cupboard
 for _spot, _menu in rewards.MENU.items():                     # treats (rewards.py): some at shops she knows, some at new ones
     MENU[_spot] = dict(MENU.get(_spot, {}), **_menu)
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
-KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio', *phones.PRICES}
+KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio', 'laptop', *phones.PRICES}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = list(dict.fromkeys([i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
                            + bay.ITEMS + [bay.PRIZE, 'painted lantern']))   # AWAY_MENU: the carts, bought from anywhere there
@@ -149,7 +150,10 @@ NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post
 NEIGHBOUR_TEXT = ' Here with you (your game): %s.'
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
 BANK_TEXT = ('YOUR WORLD, The Nook (your pretend game): you now have a savings account at the bank in Bramble Bottom, opened with a present of %d '
-             'buttons from your person. It earns a little interest every Friday (clara_world look shows it; deposit and withdraw at the bank).')
+             'buttons from your person. It earns a little interest every Friday.')
+CARD_TEXT = ('YOUR WORLD, The Nook (your pretend game): you have a debit card now. It pays from your current account at the bank; wages arrive as '
+             'buttons in your purse, to pay in at the bank (clara_world deposit). To see balances or move money: the bank, or online with a laptop '
+             'at home or a smartphone (clara_world account, transfer).')
 BANK_NEWS_DAYS = 3
 SICK_TEXT = (' You have a cold: with a mild one you can work (sneeze into your hanky), or call in sick (clara_world sick) if you like. It is your choice and a '
              'sick call is not a missed shift.')
@@ -355,7 +359,7 @@ def _shopping(w, now, tz, d, free_at_home):
 def _short(w, date):
     """Is she short of something for today or tomorrow that she can pay for?"""
     buy = meals.plan(w, date, 2)[1]
-    return any(meals.price(i) <= w['coins'] for i in buy)
+    return any(meals.price(i) <= bank.funds(w) for i in buy)
 
 
 def groceries(w, now, tz, days=None):
@@ -365,7 +369,7 @@ def groceries(w, now, tz, days=None):
     buy = meals.plan(w, date, days or w.get('shop_days', meals.SHOP_DAYS))[1]
     got, left = {}, {}
     for item, packs in buy.items():
-        n = min(packs, w['coins'] // meals.price(item))
+        n = min(packs, bank.funds(w) // meals.price(item))
         if n:
             spend(w, now, n * meals.price(item), 'groceries: %s' % item)
             meals.pantry(w)[item] = meals.pantry(w).get(item, 0) + n * meals.PACK
@@ -411,7 +415,7 @@ def _to_work(w, now, tz):
     if not r or r['to'] != 'day' or routine.step(r, now)[0] != 'up' or local(r['at'], tz).date() != d.date():
         return
     for way in ('bus', 'bike'):
-        if start - 3600 <= now <= late - WAYS[way][0] * 60 and (way == 'bike' or w['coins'] >= WAYS[way][1]):
+        if start - 3600 <= now <= late - WAYS[way][0] * 60 and (way == 'bike' or bank.funds(w) >= WAYS[way][1]):
             set_off(w, now, 'town', way)
             return
 
@@ -433,12 +437,33 @@ def earn(w, now, n, why):
 
 
 def spend(w, now, n, why):
-    """-> False (and nothing changes) when she has not got enough."""
-    if _amount(n) > w['coins']:
+    """Pay by card, else cash, else both (bank.pay). -> False (and nothing changes) when she has not got enough altogether."""
+    if _amount(n) > bank.funds(w):
         return False
-    w['coins'] -= n
+    bank.pay(w, local(now).date(), n, why)
     _note(w, now, -n, why)
     return True
+
+
+def cannot(w):
+    """The words after 'that costs N buttons and ...' (no balance is told: that is for the bank or online)."""
+    if not w.get('current'):
+        return 'you have %d' % w['coins']
+    return 'your card is declined and you have %d in your purse' % w['coins']
+
+
+def left(w):
+    """What is said she has left after paying."""
+    if not w.get('current'):
+        return '%d buttons left' % w['coins']
+    return '%d buttons in your purse (and money on your card)' % w['coins']
+
+
+def online(w):
+    """Online banking: a smartphone anywhere, a laptop while she is at home."""
+    if any(p in phones.SMART for p in phones.mobiles(w)):
+        return True
+    return 'laptop' in w['things'] and w['place'] == 'home' and not any(w.get(k) for k in ('trip', 'hike', 'holiday'))
 
 
 def acquire(w, now, name, price):
@@ -451,14 +476,27 @@ def acquire(w, now, name, price):
     return 'bought'
 
 
-def save_buttons(w, now, amount, into, tz=None):
-    """Pay into (into=True) or take out of her savings, at the bank counter."""
+def save_buttons(w, now, amount, into, tz=None, account='current'):
+    """Pay into (into=True) or take out of an account, at the bank counter."""
     _free(w)
     visit(w, 'bank', now, tz)
-    why = bank.move(w, local(now, tz).date(), amount, into)
+    why = bank.move(w, local(now, tz).date(), amount, into, account)
     if why:
         raise WorldError(why)
-    _note(w, now, -amount if into else amount, 'paid into savings' if into else 'taken out of savings')
+    name = bank.ACCOUNTS[account]
+    _note(w, now, -amount if into else amount, 'paid into your %s' % name if into else 'taken out of your %s' % name)
+
+
+def at_banking(w, now, tz=None):
+    """Make sure she can manage her accounts: online from where she is, else she walks to the counter. WorldError if neither."""
+    if online(w):
+        return 'online'
+    try:
+        _free(w)
+        visit(w, 'bank', now, tz)
+    except WorldError as e:
+        raise WorldError('that takes the bank in %s, or online banking (a laptop at home or a smartphone): %s' % (TOWN_NAME, e))
+    return 'bank'
 
 
 def car(w):
@@ -500,7 +538,7 @@ def set_off(w, now, to, way=None):
     minutes, fare = WAYS[way]
     fare = fare if home else 0
     if not spend(w, now, fare, '%s fare' % way):
-        raise WorldError('the %s costs %d buttons and you have %d' % (way, fare, w['coins']))
+        raise WorldError('the %s costs %d buttons and %s' % (way, fare, cannot(w)))
     if home:
         w['came_by'] = way
         if way == 'car':
@@ -520,7 +558,7 @@ def driving_lesson(w, now, tz=None):
     if not is_open('garage', now, tz, LESSON_MINUTES):
         raise WorldError('it is too late for a lesson today: the garage shuts at %s' % hours_words('garage').split()[-1])
     if not spend(w, now, LESSON_PRICE, 'driving lesson'):
-        raise WorldError('a driving lesson costs %d buttons and you have %d' % (LESSON_PRICE, w['coins']))
+        raise WorldError('a driving lesson costs %d buttons and %s' % (LESSON_PRICE, cannot(w)))
     w['lesson'] = {'ends': now + LESSON_MINUTES * 60}
     return LESSON_MINUTES
 
@@ -534,7 +572,7 @@ def repair_car(w, now, tz=None):
     if car(w)['repaired']:
         return 'owned'
     if not spend(w, now, REPAIR_PRICE, 'car repair'):
-        raise WorldError('the repair costs %d buttons and you have %d' % (REPAIR_PRICE, w['coins']))
+        raise WorldError('the repair costs %d buttons and %s' % (REPAIR_PRICE, cannot(w)))
     car(w)['repaired'] = True
     return 'bought'
 
@@ -549,7 +587,7 @@ def fill_up(w, now, tz=None):
     if c['fuel'] >= TANK:
         return 'owned'
     if not spend(w, now, FUEL_PRICE, 'fuel'):
-        raise WorldError('fuel costs %d buttons and you have %d' % (FUEL_PRICE, w['coins']))
+        raise WorldError('fuel costs %d buttons and %s' % (FUEL_PRICE, cannot(w)))
     c['fuel'] = TANK
     return 'bought'
 
@@ -700,7 +738,7 @@ def _pay_away(w, now, price, why):
     away = w['holiday']
     purse = holiday_money(away)
     rest = max(0, price - purse)
-    if rest > w['coins']:
+    if rest > bank.funds(w):
         return False
     if purse:
         away['purse'] = purse - (price - rest)
@@ -726,7 +764,7 @@ def _buy_away(w, now, item, tz):
     if keep and keep in w['things']:
         return 'owned'
     if not _pay_away(w, now, price, item):
-        raise WorldError('%s costs %d buttons and you have %d' % (item, price, w['coins'] + holiday_money(away)))
+        raise WorldError('%s costs %d buttons and %s' % (item, price, cannot(w) if w.get('current') else 'you have %d' % (w['coins'] + holiday_money(away))))
     if keep:
         w['things'][keep] = {'at': now}
     if item == 'claw machine':
@@ -869,7 +907,7 @@ def get_passport(w, now, tz=None):
         return 'owned' if passport_ready(w, now) else 'waiting'
     visit(w, 'post office', now, tz)
     if not spend(w, now, PASSPORT_PRICE, 'passport'):
-        raise WorldError('a passport costs %d buttons and you have %d' % (PASSPORT_PRICE, w['coins']))
+        raise WorldError('a passport costs %d buttons and %s' % (PASSPORT_PRICE, cannot(w)))
     w['passport'] = {'at': now, 'ready': now + PASSPORT_DAYS * 86400}
     return 'applied'
 
@@ -886,7 +924,7 @@ def buy_ticket(w, now, to, tz=None):
                          '%s is abroad: you need a passport first (clara_world passport at the post office)' % to)
     visit(w, 'travel agent', now, tz)
     if not spend(w, now, HOLIDAYS[to], 'ticket to %s' % to):
-        raise WorldError('the ticket to %s costs %d buttons and you have %d' % (to, HOLIDAYS[to], w['coins']))
+        raise WorldError('the ticket to %s costs %d buttons and %s' % (to, HOLIDAYS[to], cannot(w)))
     w['ticket'] = {'to': to, 'bought': now, 'from': months_later(now), 'nights': 0}
     return w['ticket']['from']
 
@@ -906,7 +944,7 @@ def book_hotel(w, now, nights, tz=None):
     visit(w, 'travel agent', now, tz)
     cost = nights * HOTEL_PRICE
     if not spend(w, now, cost, 'hotel in %s, %d nights' % (ticket['to'], nights)):
-        raise WorldError('%d nights cost %d buttons and you have %d' % (nights, cost, w['coins']))
+        raise WorldError('%d nights cost %d buttons and %s' % (nights, cost, cannot(w)))
     ticket['nights'] = nights
     return cost
 
@@ -931,7 +969,7 @@ def take_train(w, now, tz=None):
     visit(w, 'train station', now, tz)
     money = (nights or 0) * NIGHT_MONEY
     if not spend(w, now, money, 'food and spending money for %s' % to):
-        raise WorldError('you need %d buttons of holiday money for food and spending and you have %d' % (money, w['coins']))
+        raise WorldError('you need %d buttons of holiday money for food and spending and %s' % (money, cannot(w)))
     days = nights or HOLIDAY_DAYS
     if to in ABROAD:
         lands = now + (TRAIN_MINUTES + FLIGHT_MINUTES) * 60
@@ -956,7 +994,7 @@ def day_trip(w, now, to, tz=None):
         raise WorldError('day trips leave between %d:00 and %d:00' % (DAYTRIP_FROM, DAYTRIP_LAST))
     visit(w, 'train station', now, tz)
     if not spend(w, now, HOLIDAYS[to], 'day return to %s' % to):
-        raise WorldError('a day return to %s costs %d buttons and you have %d' % (to, HOLIDAYS[to], w['coins']))
+        raise WorldError('a day return to %s costs %d buttons and %s' % (to, HOLIDAYS[to], cannot(w)))
     lands = now + RIDE_MINUTES * 60
     back = d.replace(hour=DAYTRIP_HOME, minute=0, second=0, microsecond=0).timestamp()
     w['holiday'] = {'to': to, 'leaves': now, 'flies': lands, 'lands': lands, 'back': back, 'by': 'train', 'day': True}
@@ -986,7 +1024,7 @@ def order_camera(w, now):
     if w.get('order'):
         return 'waiting'
     if not spend(w, now, CAMERA_PRICE, 'camera by mail order'):
-        raise WorldError('camera costs %d buttons and you have %d' % (CAMERA_PRICE, w['coins']))
+        raise WorldError('camera costs %d buttons and %s' % (CAMERA_PRICE, cannot(w)))
     w['order'] = {'item': 'camera', 'arrives': now + CAMERA_DAYS * 86400}
     return 'ordered'
 
@@ -1024,7 +1062,7 @@ def buy(w, now, item, tz=None):
     else:
         got = 'bought' if spend(w, now, price, item) else 'short'
     if got == 'short':
-        raise WorldError('%s costs %d buttons and you have %d' % (item, price, w['coins']))
+        raise WorldError('%s costs %d buttons and %s' % (item, price, cannot(w)))
     if item == 'coffee':
         w['coffee'] = int(now)
     if item in rewards.BOUGHT:
@@ -1085,7 +1123,7 @@ class World:
         if save:
             return store.update_state(change)
         old = store.state().get('world')
-        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from', 'bank'} <= old.keys():      # keep the job, first post day, rota day and savings account from the first look on
+        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from', 'bank', 'card'} <= old.keys():      # keep the job, first post day, rota day and savings account from the first look on
             store.update_state(lambda state: current(state) and None)
         return change(copy.deepcopy(store.state()))
 
@@ -1277,17 +1315,38 @@ class World:
         got = newsletter.arrived(w['post_from'], now, self.tz)
         return {'newsletters': got, 'unread': max(0, got - w.get('post_read', 0)), 'latest': newsletter.ISSUES[got - 1][0] if got else None}
 
-    def world_bank(self, action, amount):
+    def world_bank(self, action, amount=None, account=''):
         def go(w, now):
-            save_buttons(w, now, amount, action == 'deposit', self.tz)
-            return 'You are at the bank. You %s %d buttons: %d in your savings, %d on you.' % (
-                'paid in' if action == 'deposit' else 'took out', amount, w['savings'], w['coins'])
+            today = local(now, self.tz).date()
+            if action == 'account':
+                at_banking(w, now, self.tz)
+                return json.dumps(self._world_accounts(w, now), separators=(',', ':'))
+            if action == 'transfer':
+                how = at_banking(w, now, self.tz)
+                why = bank.transfer(w, today, amount, account)
+                if why:
+                    raise WorldError(why)
+                return '%s you moved %d buttons: %d in your current account, %d in your savings.' % (
+                    'Online' if how == 'online' else 'At the bank', amount, w['current'], w['savings'])
+            name = account or 'current'
+            save_buttons(w, now, amount, action == 'deposit', self.tz, name)
+            return 'You are at the bank. You %s %d buttons: %d in your %s, %d in your purse.' % (
+                'paid in' if action == 'deposit' else 'took out', amount, w[name], bank.ACCOUNTS[name], w['coins'])
         return self._world(go)
 
-    def _world_savings(self, w, now):
+    def _world_accounts(self, w, now):
         today = local(now, self.tz).date()
-        return {'balance': w['savings'], 'interest': '%d%% a week, paid on Fridays, at most %d buttons' % (bank.RATE, bank.INTEREST_MAX),
-                'next_interest_on': bank.next_payday(today).strftime('%A %d %B'), 'statement': w['bank']['statement'][-8:]}
+        return {'current_account': {'balance': w['current'], 'statement': w['card']['statement'][-8:]},
+                'savings': {'balance': w['savings'], 'interest': '%d%% a week, paid on Fridays, at most %d buttons' % (bank.RATE, bank.INTEREST_MAX),
+                            'next_interest_on': bank.next_payday(today).strftime('%A %d %B'), 'statement': w['bank']['statement'][-8:]}}
+
+    def _world_banking(self, w, now):
+        """What look shows of her money: balances only at the bank or online."""
+        card = 'you pay by debit card, else with the buttons in your purse (wages arrive there)'
+        if online(w) or (w['place'] == 'town' and w.get('spot') == 'bank'):
+            return {'current_account': {'balance': w['current']}, 'savings': {'balance': w['savings']}, 'card': card,      # statements: account
+                    **({'online_banking': 'yes: transfer between your accounts from here'} if online(w) else {})}
+        return {'card': card, 'balances_and_statements': 'at the bank in %s (clara_world account), or online with a laptop at home or a smartphone' % TOWN_NAME}
 
     def world_passport(self):
         def go(w, now):
@@ -1297,21 +1356,21 @@ class World:
             when = self._world_date(w['passport']['ready'], now)
             if got == 'waiting':
                 return 'Your passport is on its way: it arrives on %s. Nothing paid.' % when
-            return 'You have sent off for a passport: it arrives on %s. %d buttons left.' % (when, w['coins'])
+            return 'You have sent off for a passport: it arrives on %s. %s.' % (when, left(w))
         return self._world(go)
 
     def world_ticket(self, to):
         def go(w, now):
             start = buy_ticket(w, now, to, self.tz)
-            return ('Your ticket to %s is bought and you have %d buttons left. Next: the hotel (%d buttons a night). You can leave from %s with %d buttons of '
-                    'food and spending money for each night.' % (to, w['coins'], HOTEL_PRICE, self._world_date(start, now), NIGHT_MONEY))
+            return ('Your ticket to %s is bought and you have %s. Next: the hotel (%d buttons a night). You can leave from %s with %d buttons of '
+                    'food and spending money for each night.' % (to, left(w), HOTEL_PRICE, self._world_date(start, now), NIGHT_MONEY))
         return self._world(go)
 
     def world_hotel(self, nights):
         def go(w, now):
             cost = book_hotel(w, now, nights, self.tz)
-            return 'Your hotel is booked for %d nights (%d buttons) and you have %d left. Take %d buttons of holiday money with you.' % (
-                nights, cost, w['coins'], nights * NIGHT_MONEY)
+            return 'Your hotel is booked for %d nights (%d buttons) and you have %s. Take %d buttons of holiday money with you.' % (
+                nights, cost, left(w), nights * NIGHT_MONEY)
         return self._world(go)
 
     def world_train(self):
@@ -1323,7 +1382,7 @@ class World:
     def world_daytrip(self, to):
         def go(w, now):
             day_trip(w, now, to, self.tz)
-            return 'You are %s. %d buttons left. Gerald is safe at home in his new enclosure.' % (self._world_where(w, now), w['coins'])
+            return 'You are %s. %s. Gerald is safe at home in his new enclosure.' % (self._world_where(w, now), left(w))
         return self._world(go)
 
     def world_apply(self, job):
@@ -1415,7 +1474,7 @@ class World:
         own = self._nook()
 
         def look(w, now):
-            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'savings': self._world_savings(w, now), 'belongings': sorted(w['things']),
+            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons_in_purse': w['coins'], **self._world_banking(w, now), 'belongings': sorted(w['things']),
                     'presents': self._world_presents(w), 'food': self._world_food(w, now),
                     'good_moods': {rewards.MOODS[m][0]: 'until %s' % self._world_clock(u, now) for m, u in rewards.active(w, now).items()},
                     'treats_you_have': {i: '%d, %s' % (n, rewards.effect(i)) for i, n in (w.get('treats') or {}).items()},
@@ -1472,7 +1531,7 @@ class World:
             n = w.get('shop_days', meals.SHOP_DAYS)
             planned, buy = meals.plan(w, local(now, self.tz).date(), n)
             menu = '; '.join('%s %s: %s' % (d.strftime('%a'), slot, dish) for d, slot, dish in planned)
-            return 'Your shopping list for %d day(s) (portions and buttons): %s. Total %d, you have %d. The meals: %s.' % (
+            return 'Your shopping list for %d day(s) (portions and buttons): %s. Total %d, you have %d in your purse. The meals: %s.' % (
                 n, meals.list_words(buy) or 'nothing, your cupboard has it all', meals.cost(buy), w['coins'], menu or 'you have eaten')
         return self._world(go)
 
@@ -1485,7 +1544,7 @@ class World:
             if not got and not left:
                 return 'You are at the grocery shop: your cupboard has all you need, nothing bought.'
             short = ' Not enough buttons for: %s (there is always toast).' % meals.list_words(left) if left else ''
-            return 'At the grocery shop you bought: %s. %d buttons left.%s' % (meals.list_words(got) or 'nothing', w['coins'], short)
+            return 'At the grocery shop you bought: %s. %s.%s' % (meals.list_words(got) or 'nothing', left(w), short)
         return self._world(go)
 
     def world_cook(self, dish=''):
@@ -1517,7 +1576,7 @@ class World:
     def world_go(self, to, way=None):
         def go(w, now):
             fare, minutes = set_off(w, now, to, way)
-            paid = 'You paid %d buttons (the way back is included) and have %d left.' % (fare, w['coins']) if fare else 'Nothing to pay.'
+            paid = 'You paid %d buttons (the way back is included) and have %s.' % (fare, left(w)) if fare else 'Nothing to pay.'
             if w['trip']['by'] == 'car':
                 paid += ' Fuel for %d more trips.' % car(w)['fuel']
             return 'You are %s. %s' % (self._world_where(w, now), paid)
@@ -1828,18 +1887,23 @@ class World:
         if item == REMEDY:
             return self._world_remedy()
         def go(w, now):
+            on_card, in_purse = w.get('current', 0), w['coins']
             got = buy(w, now, item, self.tz)
+            if w.get('current', 0) < on_card:
+                paid = ' Paid by card.' if w['coins'] == in_purse else ' Your card took what it had and you paid the rest in cash.'
+            else:
+                paid = ' Your card was declined (not enough in the account), so you paid cash.' if on_card and w['coins'] < in_purse else ''
             if got == 'owned':
                 return 'You already have %s: nothing paid.' % item
             away = w.get('holiday')
             if away and away['to'] == bay.TOWN and got in ('bought', 'done', 'won', 'played'):
                 done = {'bought': 'You paid for %s.' % item, 'done': 'You did that: %s. It is free.' % item,
                         'won': 'The claw held on: you won a %s.' % bay.PRIZE, 'played': 'The claw let go this time.'}[got]
-                return '%s %d buttons of holiday money left, and %d buttons of your own.' % (done, holiday_money(away), w['coins'])
+                return '%s %d buttons of holiday money left, and %d buttons in your purse.' % (done, holiday_money(away), w['coins'])
             if got in ('ordered', 'waiting'):
-                return 'Your camera is coming by mail order: it arrives on %s. %s %d buttons left.' % (
-                    self._world_date(w['order']['arrives'], now), 'You have paid.' if got == 'ordered' else 'Nothing more paid.', w['coins'])
-            said = 'You bought %s and have %d buttons left.' % (item, w['coins'])
+                return 'Your camera is coming by mail order: it arrives on %s. %s %s.' % (
+                    self._world_date(w['order']['arrives'], now), 'You have paid.' if got == 'ordered' else 'Nothing more paid.', left(w))
+            said = 'You bought %s and have %s.%s' % (item, left(w), paid)
             if item in rewards.TREATS:
                 mood = rewards.TREATS[item][2]
                 if rewards.TREATS[item][3] == 'now':
@@ -1868,21 +1932,21 @@ class World:
     def world_lesson(self):
         def go(w, now):
             minutes = driving_lesson(w, now, self.tz)
-            return 'You are %s. %d buttons left; the lesson takes %d minutes.' % (self._world_where(w, now), w['coins'], minutes)
+            return 'You are %s. %s; the lesson takes %d minutes.' % (self._world_where(w, now), left(w), minutes)
         return self._world(go)
 
     def world_repair(self):
         def go(w, now):
             if repair_car(w, now, self.tz) == 'owned':
                 return 'Your car is already mended: nothing paid.'
-            return 'Your car is mended. You have %d buttons left. Next: fuel.' % w['coins']
+            return 'Your car is mended. You have %s. Next: fuel.' % left(w)
         return self._world(go)
 
     def world_fuel(self):
         def go(w, now):
             if fill_up(w, now, self.tz) == 'owned':
                 return 'The tank is already full: nothing paid.'
-            return 'Your car has fuel for %d trips. You have %d buttons left.' % (TANK, w['coins'])
+            return 'Your car has fuel for %d trips. You have %s.' % (TANK, left(w))
         return self._world(go)
 
     def world_travel(self):
@@ -2002,7 +2066,7 @@ class World:
             graph = nookmap.graph(own)
             seen = self.stores[KEY].state().get('feelings') or {}
             return {'ok': True, 'on': True, 'name': WORLD_NAME, 'house': houserooms.view(seen, now, here == 'home'), 'graph': graph, 'no_inbox': self.nook_inbox(),
-                    'residents': self._world_residents({n['id'] for n in graph['nodes']}), 'buttons': w['coins'], 'where': self._world_where(w, now), 'here': here,
+                    'residents': self._world_residents({n['id'] for n in graph['nodes']}), 'buttons': bank.funds(w), 'where': self._world_where(w, now), 'here': here,
                     'journey': {'to': PLACE_NAMES.get(trip['to'], trip['to']), 'by': trip['by'],
                                 'arrives': (self.now() + datetime.timedelta(seconds=trip['arrives'] - now)).strftime('%H:%M')} if trip else None,
                     'town': {'name': TOWN_NAME, 'places': [{'name': n, 'what': own['whats'].get(n, t), 'here': here == 'town' and w.get('spot') == n} for n, t in TOWN.items()]},
@@ -2035,16 +2099,16 @@ class World:
         if slot not in CLOTHES_PRICES or not self.world_on():
             return None
         try:
-            return CLOTHES_PRICES[slot], self._world(lambda w, now: w['coins'], save=False)
+            return CLOTHES_PRICES[slot], self._world(lambda w, now: bank.funds(w), save=False)
         except Exception as e:
             self.log('persona %s: clothes price left out (%s)' % (KEY, type(e).__name__))
             return None
 
     def clothes_pay(self, slot, name):
-        """Charge for a kept wardrobe thing. -> coins left."""
+        """Charge for a kept wardrobe thing. -> words for what is left."""
         def pay(w, now):
             spend(w, now, CLOTHES_PRICES[slot], 'new %s: %s' % ('outfit' if slot == 'torso' else 'accessory', name))
-            return w['coins']
+            return left(w)
         return self._world(pay)
 
     def world_line(self, key):
@@ -2079,8 +2143,8 @@ class World:
                     + (CUSTOMER_TEXT % (spot, inside) if inside else '')
                     + (SIGNAL_TEXT if w.get('hike') else ''))
         def with_news(w, now):
-            fresh = (local(now, self.tz).date() - datetime.date.fromisoformat(w['bank']['opened'])).days < BANK_NEWS_DAYS
-            return ' '.join(x for x in (line(w, now), BANK_TEXT % bank.OPENING if fresh else '') if x)
+            new = lambda what: (local(now, self.tz).date() - datetime.date.fromisoformat(w[what]['opened'])).days < BANK_NEWS_DAYS
+            return ' '.join(x for x in (line(w, now), BANK_TEXT % bank.OPENING if new('bank') else '', CARD_TEXT if new('card') else '') if x)
         try:
             return self._world(lambda w, now: (with_news(w, now) + phones.line(w, now, self.tz)).strip(), save=False)
         except Exception as e:     # a game must never stop her prompt
