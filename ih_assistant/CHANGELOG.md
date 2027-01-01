@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.162.0] - 2027-01-01
+- **A savings account at the bank.** Opened by itself with a one-time present of 100 buttons (never paid again, whatever restarts or updates). `clara_world` `deposit` and `withdraw` (`amount`) at the bank; `look` shows the balance and statement. 1% a week, paid on Fridays, at most 10 buttons, worked out from the clock with no AI calls. Clara is told about it.
+
 ## [0.161.0] - 2027-01-01
 - **Clara can beat being tired.** An **early night** (in bed by 21:00) or a **nap** (`clara_world` `nap`, `place` bed or sofa, 30 minutes, 09:00 to 18:00) ends it. A **coffee** (`coffee`: free at home, 3 buttons at the cafe) lifts it for 3 hours. **Fresh air** (`fresh_air`, or choosing her garden with `screen_face`, 15 minutes; a stroll in town or the hike count too) lifts it for 2 hours. She is told these while she is tired. Her screen shows each with what it already draws (no new firmware).
 - Going to bed after 21:00 no longer clears the same day's tiredness at once (before, any bedtime after noon did).
