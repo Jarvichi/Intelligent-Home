@@ -1,9 +1,12 @@
 # Changelog
 
-## [0.162.0] - 2027-01-01
+## [0.163.0] - 2027-01-01
 - **Phones.** A landline in her hallway (used at home), and mobiles at the electronics shop that work anywhere: button phone 12 and flip phone 18 buttons (calls only), smartphone 240 (also a camera, invitations by text at any hour, who is free) and deluxe smartphone 290 (also one invitation for up to three).
 - **Calling and meeting.** `clara_world` `phone_book`, `call` and `cancel`: she rings the people of the town, Hearth and the other assistants, and can arrange tea, coffee, drinks, a meal or a catch-up, in a town place or round at hers. The answer comes in the same call; no extra model turns, and nothing is sent to anyone.
 - **It then happens.** For a meeting she cycles there by herself if free and they stand in the picture of the place (blinking, as customers do). For a visit the doorbell rings, she greets them and they are on her screen with her, with the tea on the table. Needs no new screen firmware; the telephone drawn in the hallway does.
+
+## [0.162.0] - 2027-01-01
+- **A savings account at the bank.** Opened by itself with a one-time present of 100 buttons (never paid again, whatever restarts or updates). `clara_world` `deposit` and `withdraw` (`amount`) at the bank; `look` shows the balance and statement. 1% a week, paid on Fridays, at most 10 buttons, worked out from the clock with no AI calls. Clara is told about it.
 
 ## [0.161.0] - 2027-01-01
 - **Clara can beat being tired.** An **early night** (in bed by 21:00) or a **nap** (`clara_world` `nap`, `place` bed or sofa, 30 minutes, 09:00 to 18:00) ends it. A **coffee** (`coffee`: free at home, 3 buttons at the cafe) lifts it for 3 hours. **Fresh air** (`fresh_air`, or choosing her garden with `screen_face`, 15 minutes; a stroll in town or the hike count too) lifts it for 2 hours. She is told these while she is tired. Her screen shows each with what it already draws (no new firmware).

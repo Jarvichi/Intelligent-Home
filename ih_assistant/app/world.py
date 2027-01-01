@@ -29,12 +29,13 @@ her wardrobe (character.py) is not changed here, and nothing in the world is eve
 The saved document is state()['world']. Before its format is ever changed, the old document is copied to state()['world_backup'];
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
-she is in), 'shift' (a job under way), 'hike', 'hikes',
+she is in), 'shift' (a job under way), 'hike', 'hikes', 'savings' and 'bank' (bank.py),
 'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime, json, os, threading, urllib.request
 
+import bank
 import bay
 import cooking
 import cures
@@ -139,6 +140,9 @@ JOB_TEXT = 'YOUR WORLD, The Nook (your pretend game): %s It is only a game and n
 NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post); you may mention it when you are talking anyway, '
              'but do not start a chat or send anything about it.')
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
+BANK_TEXT = ('YOUR WORLD, The Nook (your pretend game): you now have a savings account at the bank in Bramble Bottom, opened with a present of %d '
+             'buttons from your person. It earns a little interest every Friday (clara_world look shows it; deposit and withdraw at the bank).')
+BANK_NEWS_DAYS = 3
 SICK_TEXT = (' You have a cold: with a mild one you can work (sneeze into your hanky), or call in sick (clara_world sick) if you like. It is your choice and a '
              'sick call is not a missed shift.')
 REMEDY_TEXT = ('you have a cold: if you like, the pharmacy in Bramble Bottom sells a remedy that makes it shorter, and Dr Fairweather at the surgery '
@@ -434,6 +438,16 @@ def acquire(w, now, name, price):
         return 'short'
     w['things'][name] = {'at': now}
     return 'bought'
+
+
+def save_buttons(w, now, amount, into, tz=None):
+    """Pay into (into=True) or take out of her savings, at the bank counter."""
+    _free(w)
+    visit(w, 'bank', now, tz)
+    why = bank.move(w, local(now, tz).date(), amount, into)
+    if why:
+        raise WorldError(why)
+    _note(w, now, -amount if into else amount, 'paid into savings' if into else 'taken out of savings')
 
 
 def car(w):
@@ -1018,15 +1032,20 @@ class World:
             return self._neighbour(who, fn, save)
         now, store = self.clock(), self.stores[KEY]
 
-        def change(state):
+        def current(state):
             w = load(state, now, self.tz)
+            bank.settle(w, local(now, self.tz).date(), COINS_MAX)       # hers only: neighbours have no account
+            return w
+
+        def change(state):
+            w = current(state)
             self._world_own_tidy(w, now)
             return fn(w, now)
         if save:
             return store.update_state(change)
         old = store.state().get('world')
-        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from'} <= old.keys():      # keep the job, first post day and rota day from the first look on
-            store.update_state(lambda state: load(state, now, self.tz) and None)
+        if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from', 'bank'} <= old.keys():      # keep the job, first post day, rota day and savings account from the first look on
+            store.update_state(lambda state: current(state) and None)
         return change(copy.deepcopy(store.state()))
 
     def _nook(self):
@@ -1211,6 +1230,18 @@ class World:
         got = newsletter.arrived(w['post_from'], now, self.tz)
         return {'newsletters': got, 'unread': max(0, got - w.get('post_read', 0)), 'latest': newsletter.ISSUES[got - 1][0] if got else None}
 
+    def world_bank(self, action, amount):
+        def go(w, now):
+            save_buttons(w, now, amount, action == 'deposit', self.tz)
+            return 'You are at the bank. You %s %d buttons: %d in your savings, %d on you.' % (
+                'paid in' if action == 'deposit' else 'took out', amount, w['savings'], w['coins'])
+        return self._world(go)
+
+    def _world_savings(self, w, now):
+        today = local(now, self.tz).date()
+        return {'balance': w['savings'], 'interest': '%d%% a week, paid on Fridays, at most %d buttons' % (bank.RATE, bank.INTEREST_MAX),
+                'next_interest_on': bank.next_payday(today).strftime('%A %d %B'), 'statement': w['bank']['statement'][-8:]}
+
     def world_passport(self):
         def go(w, now):
             got = get_passport(w, now, self.tz)
@@ -1337,7 +1368,7 @@ class World:
         own = self._nook()
 
         def look(w, now):
-            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'belongings': sorted(w['things']),
+            return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons': w['coins'], 'savings': self._world_savings(w, now), 'belongings': sorted(w['things']),
                     'presents': self._world_presents(w), 'food': self._world_food(w, now),
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
                     'car': {'lessons_done': (w.get('car') or {}).get('lessons', 0), 'lessons_needed': LESSONS, 'repaired': bool((w.get('car') or {}).get('repaired')),
@@ -1924,8 +1955,11 @@ class World:
             inside = customers.told(customers.present(spot, local(now, self.tz), HOURS), {n: serving.name_of(n) for n in serving.met(w)}) if spot in HOURS else ''
             return (AWAY_TEXT % self._world_where(w, now) + (CUSTOMER_TEXT % (spot, inside) if inside else '')
                     + (SIGNAL_TEXT if w.get('hike') else ''))
+        def with_news(w, now):
+            fresh = (local(now, self.tz).date() - datetime.date.fromisoformat(w['bank']['opened'])).days < BANK_NEWS_DAYS
+            return ' '.join(x for x in (line(w, now), BANK_TEXT % bank.OPENING if fresh else '') if x)
         try:
-            return self._world(lambda w, now: (line(w, now) + phones.line(w, now, self.tz)).strip(), save=False)
+            return self._world(lambda w, now: (with_news(w, now) + phones.line(w, now, self.tz)).strip(), save=False)
         except Exception as e:     # a game must never stop her prompt
             self.log('persona %s: world line left out (%s)' % (KEY, type(e).__name__))
             return ''
