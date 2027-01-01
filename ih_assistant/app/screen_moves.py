@@ -45,6 +45,24 @@ SHIPPED = (
         dict(_STILL, ms=4000, eyes='sleepy', brows='sleepy', mouth='smirk', angle=4, y=3),
         dict(_STILL, ms=800, eyes='closed', brows='flat', mouth='smirk', angle=3, y=2),
         dict(_STILL, ms=6000, eyes='sleepy', brows='flat', mouth='smirk', angle=2, y=2)]},
+    # good moods (rewards.py): shown now and then while one lasts.
+    {'name': 'mood_beans', 'repeat': 3, 'steps': [
+        dict(_STILL, ms=400, eyes='wide', brows='raised', mouth='big', y=-10),
+        dict(_STILL, ms=400, eyes='happy', brows='raised', mouth='big', y=4),
+        dict(_STILL, ms=400, eyes='happy', brows='flat', mouth='smile', angle=5, y=-6)]},
+    {'name': 'mood_inspired', 'steps': [
+        dict(_STILL, ms=2000, eyes='up', brows='think', mouth='hmm', angle=-6),
+        dict(_STILL, ms=800, eyes='wide', brows='raised', mouth='round', y=-6),
+        dict(_STILL, ms=1200, eyes='happy', brows='raised', mouth='smile', prop='notes_a', angle=5),
+        dict(_STILL, ms=1200, eyes='happy', brows='raised', mouth='smile', prop='notes_b', angle=-5)]},
+    {'name': 'mood_relaxed', 'steps': [
+        dict(_STILL, ms=2400, eyes='closed', brows='flat', mouth='smile', angle=5, y=2),
+        dict(_STILL, ms=2800, eyes='closed', brows='flat', mouth='smile', angle=-5, y=2),
+        dict(_STILL, ms=1600, eyes='happy', brows='flat', mouth='smirk')]},
+    {'name': 'mood_proud', 'steps': [
+        dict(_STILL, ms=800, brows='raised', mouth='smile', y=-4, face_y=-3),
+        dict(_STILL, ms=2800, eyes='closed', brows='raised', mouth='big', angle=-4, y=-7, face_y=-4),
+        dict(_STILL, ms=1200, eyes='happy', brows='flat', mouth='smirk', y=-2)]},
 )
 
 

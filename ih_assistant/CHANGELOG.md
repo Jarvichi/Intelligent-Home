@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.166.0] - 2027-01-01
+- **Good moods.** Things Clara does now leave her **full of beans** (3 hours, and it ends tiredness), **inspired** (4), **relaxed** (3) or **proud** (4): a spa hour, the salon, finishing the hike, coming home from a holiday or day trip, a delighted customer, and treats. She knows in chat, and a movement of its own plays on her idle screen about every 6 minutes. Moods wear off by themselves; nothing is lost by not earning one. No new screen firmware.
+- **Treats to use up.** Four new places in Bramble Bottom: the **bakery**, **sweet shop**, **ice-cream van** and **flower stall**, each with a picture and its own people. Bath bombs at the pharmacy, tea blends at the cafe, and packets of seeds are now sown at home. `clara_world` `buy`, then `treat` for the ones she keeps.
+- `clara_world` `look` is sent more compactly, so it is not cut off.
+
 ## [0.164.0] - 2027-01-01
 - **Visitors are her height** and **come in by the front door her screen draws**, with the sky of the hour outside. Somebody she is meeting in town stands taller, by her (their eyes do not blink; the others' do).
 

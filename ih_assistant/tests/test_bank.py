@@ -81,7 +81,7 @@ class InTheAddOn(Base):
         self.assertEqual(self.saved()['savings'], 100)
         self.at(2027, 1, 16, 12)
         self.app = self.make()
-        self.assertIn('"balance": 101', self.world()[0])
+        self.assertIn('"balance":101', self.world()[0])
         self.assertNotIn('savings account', self.app.behaviour('clara')['prompt'])
 
     def test_she_pays_in_and_takes_out_at_the_bank(self):

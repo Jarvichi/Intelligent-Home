@@ -19,7 +19,8 @@ BREAKS = ((480, 60), (360, 15), (181, 5))   # (shift of at least this many minut
 CLOSING = {'clothes shop': 'shop', 'salon': 'shop', 'spa': 'shop', 'cafe': 'shop', 'garden shop': 'shop', 'decoration store': 'shop',
            'pet store': 'shop', 'bank': 'office', 'travel agent': 'office', 'library': 'office', 'post office': 'office', 'garage': 'office',
            'town hall': 'office', 'restaurant': 'pub', 'bar': 'pub', 'pub': 'pub', 'train station': 'station',
-           'pharmacy': 'shop', 'surgery': 'office', 'electronics shop': 'shop', 'grocery shop': 'shop'}
+           'pharmacy': 'shop', 'surgery': 'office', 'electronics shop': 'shop', 'grocery shop': 'shop',
+           'bakery': 'shop', 'sweet shop': 'shop', 'ice-cream van': 'pub', 'flower stall': 'shop'}
 
 
 def easter(year):

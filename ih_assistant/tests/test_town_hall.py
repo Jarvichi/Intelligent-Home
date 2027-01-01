@@ -61,7 +61,7 @@ class InTheAddOn(Base):
         return self.app.behaviour('clara')['prompt']
 
     def test_she_is_told_reads_it_and_nothing_is_sent(self):
-        self.assertIn('"unread": 1', self.world()[0])
+        self.assertIn('"unread":1', self.world()[0])
         self.assertIn('the post has brought "%s"' % N.ISSUES[0][0], self.prompt())
         sent = list(self.app.discord['clara'].__dict__.items())
         text, err = self.world(action='post')
