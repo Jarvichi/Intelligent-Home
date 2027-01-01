@@ -41,12 +41,12 @@ class Moves(unittest.TestCase):
     def test_save_replace_delete(self):
         app = App()
         empty = S.answer(app)
-        self.assertEqual([m['name'] for m in empty['moves']], ['the_look'])
+        self.assertEqual([m['name'] for m in empty['moves']], ['the_look', 'tired_yawn'])
         self.assertEqual(S.save(app, move())[0], 200)
         first = S.answer(app)
         self.assertNotEqual(first['version'], empty['version'])
         self.assertEqual(S.save(app, move(idle='day', weight=2, repeat=3))[0], 200)
-        self.assertEqual([m['name'] for m in S.answer(app)['moves']], ['the_look', 'wave'])
+        self.assertEqual([m['name'] for m in S.answer(app)['moves']], ['the_look', 'tired_yawn', 'wave'])
         self.assertIn('wave', S.names(app))
         self.assertEqual(S.delete(app, 'wave')[0], 200)
         self.assertEqual(S.delete(app, 'wave')[0], 404)
@@ -82,7 +82,7 @@ class Moves(unittest.TestCase):
         self.assertFalse(box.call('clara', 'screen_face', {'gesture': 'the_look'})['isError'])
         self.assertEqual(app.ha.calls, [('esphome', 'clara_screen_gesture', {'name': 'the_look'})])
         self.assertEqual(S.save(app, move('the_look'))[0], 200)
-        self.assertEqual(S.answer(app)['moves'], [S.clean(move('the_look'))])
+        self.assertEqual(S.answer(app)['moves'], list(S.SHIPPED[1:]) + [S.clean(move('the_look'))])
         self.assertEqual(S.delete(app, 'the_look')[0], 200)
         self.assertEqual(S.answer(app)['moves'], list(S.SHIPPED))
 
