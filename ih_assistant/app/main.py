@@ -25,6 +25,7 @@ import caldav as caldavmod
 import dates as datesmod
 import seasons
 import seasonal_avatars
+import cures
 import feelings
 import camera
 import party
@@ -62,7 +63,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.160.0"
+VERSION = "0.162.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -451,7 +452,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, world.World, parcels.Parcels, camera.Camera, phones.Phones):
+class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, world.World, parcels.Parcels, camera.Camera, phones.Phones):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir

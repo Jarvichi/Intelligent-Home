@@ -160,6 +160,8 @@ def _moment(text, now, tz, error):
 def _she_is_busy(w, at, length, tz):
     d = datetime.datetime.fromtimestamp(at, tz or datetime.timezone.utc)
     start = d.hour * 60 + d.minute
+    if w.get('nap') and at < w['nap']['until']:
+        return 'you are having a nap until after that'
     away = w.get('holiday')
     if away and at < away['back']:
         return 'you are away then'
@@ -246,7 +248,7 @@ def settle(w, now, tz=None):
     import routine, world
     for p in pending(w):
         at, spot = p['at'], p['place']
-        busy = any(w.get(k) for k in ('holiday', 'hike', 'lesson', 'shift', 'trip'))
+        busy = any(w.get(k) for k in ('holiday', 'hike', 'lesson', 'shift', 'trip', 'nap'))
         home = w['place'] == 'home' and not busy
         step = routine.step(w.get('routine'), now)[0] if home else 'up'
         over = now >= at + (OUT_S if spot else HOME_S)

@@ -37,6 +37,7 @@ import calendar, copy, datetime, json, os, threading, urllib.request
 
 import bay
 import cooking
+import cures
 import customers
 import phones
 import feelings
@@ -260,6 +261,7 @@ def settle(w, now, tz=None):
         w['shift'] = None
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
     _attend(w, now, tz)
+    cures.settle(w, now)
     phones.settle(w, now, tz)              # a plan may set her off by bike: before the shopping she does by herself
     _food(w, now, tz)                        # before she leaves: breakfast, and the packed lunch on a shift day
     _to_work(w, now, tz)
@@ -304,7 +306,7 @@ def _food(w, now, tz):
 
 def _shopping(w, now, tz, d, free_at_home):
     today = d.date().isoformat()
-    busy = any(w.get(k) for k in ('shift', 'trip', 'lesson'))
+    busy = any(w.get(k) for k in ('shift', 'trip', 'lesson', 'nap'))
     errand = w.get('errand')
     if errand and errand['day'] != today:
         errand = w.pop('errand') and None
@@ -478,6 +480,7 @@ def set_off(w, now, to, way=None):
         w['came_by'] = way
         if way == 'car':
             car(w)['fuel'] -= 1
+    cures.stop(w)
     w['trip'] = {'from': w['place'], 'to': to, 'by': way, 'leaves': now, 'arrives': now + minutes * 60}
     w['spot'] = None
     return fare, minutes
@@ -550,6 +553,7 @@ def _ready(w, now):
     if name != 'up':
         raise WorldError('you are %s: %d more minutes, no skipping%s' % (routine.WORDS[name], int(-(-(until - now) // 60)),
                          ' (clara_world get_up if you have changed your mind about bed)' if r['to'] == 'bed' else ''))
+    cures.stop(w)
 
 
 def _turn_in(w, at, room):
@@ -563,6 +567,7 @@ def _turn_in(w, at, room):
 
 def get_up(w, now):
     """Out of bed: the whole morning. Changed her mind early in the evening: nothing to undo; later, she gets dressed again."""
+    cures.stop(w)                                             # also ends a nap or a spell outside
     r = w.get('routine')
     if not r or r['to'] != 'bed':
         return
@@ -576,6 +581,7 @@ def get_up(w, now):
 def bedtime(w, now, tz=None, room='bed'):
     """She decides to go to bed, wherever she is: end the outing and head for her bed. -> 'home' (she can get in now), 'going'
     (she is on the way home; she gets in when she arrives) or 'hotel' (in her hotel room on holiday). WorldError says why not."""
+    cures.stop(w)
     away = w.get('holiday')
     if away:
         ride_home = RIDE_MINUTES if away.get('by') == 'train' else TRAIN_MINUTES + FLIGHT_MINUTES
@@ -586,6 +592,8 @@ def bedtime(w, now, tz=None, room='bed'):
             return 'going'
         if not away['lands'] <= now < away['back'] - ride_home * 60:
             raise WorldError('you are travelling: go to bed once you are there')
+        if not away.get('in_bed'):
+            away['in_bed_at'] = int(now)
         away['in_bed'] = True
         away.pop('spot', None)
         return 'hotel'
@@ -623,6 +631,7 @@ def visit(w, spot, now, tz=None):
         raise WorldError('the %s is shut today, it is %s' % (spot, why))
     if not is_open(spot, now, tz):
         raise WorldError('the %s is shut: it is open %s' % (spot, hours_words(spot)))
+    w.pop('air', None)
     w['spot'] = spot
 
 
@@ -982,6 +991,8 @@ def buy(w, now, item, tz=None):
         got = 'bought' if spend(w, now, price, item) else 'short'
     if got == 'short':
         raise WorldError('%s costs %d buttons and you have %d' % (item, price, w['coins']))
+    if item == 'coffee':
+        w['coffee'] = int(now)
     return got
 
 
@@ -1090,6 +1101,12 @@ class World:
                 where += ', %s until %s%s' % (doing, self._world_clock(until, now), ', then ' + ', then '.join(after) if after else '')
             elif r and r['to'] == 'day' and not shift and local(r['at'], self.tz).date() == local(now, self.tz).date():
                 where += ', up and dressed: jobs around the house and looking after Gerald'
+            if w.get('nap'):
+                where += ', having a nap on %s until %s' % ('your bed' if w['nap']['where'] == 'bed' else 'the sofa',
+                                                            self._world_clock(w['nap']['until'], now))
+            if w.get('air'):
+                where += ', %s for some fresh air until %s' % ('out in your garden' if w['air']['where'] == 'garden' else 'strolling about',
+                                                               self._world_clock(w['air']['until'], now))
             if w.get('spot'):
                 where += ', at the %s' % w['spot']
             if w.get('lesson'):
