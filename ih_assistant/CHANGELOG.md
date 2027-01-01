@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.170.0] - 2027-01-01
+- **Naps on her screen.** `/screen/health` now says how many seconds of a nap are left, so her screen can keep her eyes closed with drifting Zzz until it ends (needs the matching screen firmware; older firmware ignores it).
+
 ## [0.169.0] - 2027-01-01
 - **Things to do in Bramble Bottom** (`clara_world` `buy`): the **cinema** (a new film each week; popcorn comes with the ticket), **swimming pool** (badges at 3, 10 and 25 swims), **bowling alley** (best score, practice helps), **art studio** (paintings to keep), **dance studio** (three dance movements to learn, then usable with `screen_face`) and **pottery studio** (pots to keep). Each takes a while, ends by itself and leaves a good mood. Nothing is lost by not going.
 - Her newest painting hangs in her hallway and her newest pot stands on a shelf, in photos taken at home and in the pictures of a visit (her screen's own rooms are drawn by the screen and do not show them yet).
