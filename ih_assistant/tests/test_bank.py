@@ -81,6 +81,8 @@ class InTheAddOn(Base):
         self.assertEqual(self.saved()['savings'], 100)
         self.at(2027, 1, 16, 12)
         self.app = self.make()
+        self.assertNotIn('"balance"', self.world()[0])                                   # not from home
+        self.app.stores['clara'].update_state(lambda s: s['world']['things'].__setitem__('smartphone', {'at': 0}))
         self.assertIn('"balance":101', self.world()[0])
         self.assertNotIn('savings account', self.app.behaviour('clara')['prompt'])
 
@@ -88,14 +90,55 @@ class InTheAddOn(Base):
         self.assertTrue(self.world(action='withdraw', amount=10)[1])                     # at home
         self.world(action='go', to='town')
         self.at(2027, 1, 13, 12, 30)
-        text, err = self.world(action='withdraw', amount=60)
+        text, err = self.world(action='withdraw', amount=60, account='savings')
         self.assertFalse(err, text)
-        self.assertIn('40 in your savings, 76 on you', text)
-        self.assertFalse(self.world(action='deposit', amount=6)[1])
+        self.assertIn('40 in your savings, 76 in your purse', text)
+        self.assertFalse(self.world(action='deposit', amount=6, account='savings')[1])
         self.assertEqual((self.saved()['savings'], self.saved()['coins'], self.saved()['spot']), (46, 70, 'bank'))
-        self.assertTrue(self.world(action='withdraw', amount=47)[1])
+        self.assertTrue(self.world(action='withdraw', amount=47, account='savings')[1])
         self.at(2027, 1, 13, 19)
         self.assertTrue(self.world(action='withdraw', amount=1)[1])                      # shut
+
+    def test_the_card_pays_first_then_cash_and_never_keeps_her_from_buying(self):
+        w = W.new()
+        w['coins'], w['bank'], w['savings'] = 50, {'opened': '2027-01-13', 'paid_to': '2027-01-13', 'carry': 0, 'statement': []}, 7
+        B.settle(w, datetime.date(2027, 1, 13), 1000)                # a world from before the card: the purse moves over
+        B.settle(w, datetime.date(2027, 1, 13), 1000)
+        self.assertEqual((w['coins'], w['current'], w['savings']), (0, 50, 7))
+        W.earn(w, 0, 20, 'shift')                                    # wages arrive as cash
+        self.assertTrue(W.spend(w, 0, 45, 'a'))
+        self.assertEqual((w['coins'], w['current']), (20, 5))        # the card
+        self.assertTrue(W.spend(w, 0, 10, 'b'))
+        self.assertEqual((w['coins'], w['current']), (10, 5))        # declined: cash
+        self.assertTrue(W.spend(w, 0, 15, 'c'))
+        self.assertEqual((w['coins'], w['current']), (0, 0))         # both together
+        self.assertFalse(W.spend(w, 0, 1, 'd'))
+        self.assertEqual(w['savings'], 7)                            # the card never spends savings
+
+    def test_a_new_world_keeps_its_cash(self):
+        w = W.new()
+        B.settle(w, FRI, 1000)
+        self.assertEqual((w['coins'], w['current']), (W.START_COINS, 0))
+
+    def test_transfer(self):
+        w = W.new()
+        B.settle(w, FRI, 1000)
+        self.assertEqual(B.transfer(w, FRI, 30, 'current'), '')
+        self.assertEqual((w['current'], w['savings']), (30, 70))
+        for amount, to in ((31, 'savings'), (0, 'current'), (1, 'purse'), ('1', 'current')):
+            self.assertTrue(B.transfer(w, FRI, amount, to))
+
+    def test_online_banking_needs_a_device_and_never_takes_cash(self):
+        self.world()
+        self.assertTrue(self.world(action='account')[1])                                 # at home, nothing to do it with
+        self.assertTrue(self.world(action='transfer', amount=5, account='current')[1])
+        self.app.stores['clara'].update_state(lambda s: s['world']['things'].__setitem__('laptop', {'at': 0}))
+        text, err = self.world(action='transfer', amount=5, account='current')
+        self.assertFalse(err, text)
+        self.assertIn('Online', text)
+        self.assertIn('"current_account"', self.world(action='account')[0])
+        self.assertTrue(self.world(action='deposit', amount=1)[1])                       # cash only at the counter
+        self.assertEqual((self.saved()['current'], self.saved()['savings'], self.saved()['coins']), (5, 95, 20))
 
 
 if __name__ == '__main__':

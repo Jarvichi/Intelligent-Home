@@ -130,12 +130,15 @@ class Cures:
         return said
 
     def world_coffee(self):
+        import world
+
         def go(w, now):
-            return coffee(w, now, self.tz), w['coins']
+            where = coffee(w, now, self.tz)
+            return where, world.left(w)
         where, coins = self._world(go)
         lifts = 'It lifts tiredness for %d hours.' % COFFEE_HOURS
         if where == 'cafe':
-            return 'You had a coffee at the cafe and have %d buttons left. %s' % (coins, lifts)
+            return 'You had a coffee at the cafe and have %s. %s' % (coins, lifts)
         self._cure_screen('coffee', 'kitchen', until=self.clock() + COFFEE_SCREEN_S, gesture='make_tea')     # the same kettle and cup
         return 'You made yourself a coffee in your kitchen. %s' % lifts
 

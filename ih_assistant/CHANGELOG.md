@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.168.0] - 2027-01-01
+- **A debit card.** Clara now has a current account the card pays from, besides her savings. Wages arrive as buttons in her purse. A purchase takes the card if the account covers it, else cash, else both, so she can always buy while she has enough altogether. When the card first comes, what was in her purse moves to the current account (nothing is lost).
+- **The bank.** Paying in and taking out cash needs the bank counter in town (`clara_world` `deposit`, `withdraw`, `account` current or savings).
+- **Online banking** with a **laptop** (new, 150 buttons at the electronics shop; works at home) or a smartphone (anywhere): `account` (balances and statements) and `transfer`. Without either, `look` no longer shows balances away from the bank.
+
 ## [0.166.0] - 2027-01-01
 - **Good moods.** Things Clara does now leave her **full of beans** (3 hours, and it ends tiredness), **inspired** (4), **relaxed** (3) or **proud** (4): a spa hour, the salon, finishing the hike, coming home from a holiday or day trip, a delighted customer, and treats. She knows in chat, and a movement of its own plays on her idle screen about every 6 minutes. Moods wear off by themselves; nothing is lost by not earning one. No new screen firmware.
 - **Treats to use up.** Four new places in Bramble Bottom: the **bakery**, **sweet shop**, **ice-cream van** and **flower stall**, each with a picture and its own people. Bath bombs at the pharmacy, tea blends at the cafe, and packets of seeds are now sown at home. `clara_world` `buy`, then `treat` for the ones she keeps.

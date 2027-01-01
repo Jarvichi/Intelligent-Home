@@ -76,7 +76,7 @@ class InTheAddOn(Base):
         return self.app.behaviour('clara')['prompt']
 
     def test_she_goes_to_town_and_arrives_by_the_clock(self):
-        self.assertIn('"buttons":20', self.world()[0])
+        self.assertIn('"buttons_in_purse":20', self.world()[0])
         self.assertNotIn('a pretend game you chose to play', self.prompt())
         text, err = self.world(action='go', to='town', by='bus')
         self.assertFalse(err, text)
@@ -179,7 +179,7 @@ class TownInTheAddOn(Base):
         self.assertIn('working a shift', self.app.behaviour('clara')['prompt'])
         self.assertTrue(self.world(action='go', to='home')[1])
         self.at(2027, 1, 14, 13)
-        self.assertIn('"buttons":32', self.world()[0])
+        self.assertIn('"buttons_in_purse":32', self.world()[0])
 
     def test_drawing_at_home_shows_in_her_prompt(self):
         self.assertFalse(self.world(action='work', job='drawing')[1])
@@ -191,11 +191,11 @@ class TownInTheAddOn(Base):
         self.app.stores['clara'].update_state(lambda s: s['world'].update(place='town', spot='clothes shop'))
         text, err = self.draw('moon jumper')
         self.assertFalse(err, text)
-        self.assertIn('You paid 12 buttons and have 8 left', text)
+        self.assertIn('You paid 12 buttons and have 8 buttons left', text)
         self.assertIn('paid 6', self.draw('moon pin', 'accessory', 'c02')[0])
         text, err = self.draw('moon hat', 'accessory', 'c03')
         self.assertTrue(err)
-        self.assertIn('costs 6 buttons and you have 2', text)
+        self.assertIn('costs 6 buttons and your card and purse cannot cover it', text)
         self.assertNotIn('moon hat', self.doc()['slots']['accessory'])
         self.assertEqual(self.coins(), 2)
         self.assertFalse(self.call('character_wear', {'torso': 'moon jumper'})[1])
@@ -204,7 +204,7 @@ class TownInTheAddOn(Base):
     def test_dropping_a_preview_costs_nothing(self):
         self.call('character_new', {'slot': 'torso', 'name': 'plan', 'layers': {'main': dot('c01')}})
         self.call('character_keep', {'id': self.doc()['pending']['id'], 'keep': False})
-        self.assertIn('"buttons":20', self.world()[0])
+        self.assertIn('"buttons_in_purse":20', self.world()[0])
 
     def test_the_weekly_trip_says_what_she_can_pay(self):
         self.at(2027, 1, 16, 11)
