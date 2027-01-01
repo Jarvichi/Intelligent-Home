@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.161.0] - 2027-01-01
+## [0.162.0] - 2027-01-01
 - **A savings account at the bank.** Opened by itself with a one-time present of 100 buttons (never paid again, whatever restarts or updates). `clara_world` `deposit` and `withdraw` (`amount`) at the bank; `look` shows the balance and statement. 1% a week, paid on Fridays, at most 10 buttons, worked out from the clock with no AI calls. Clara is told about it.
 
 ## [0.160.0] - 2027-01-01
