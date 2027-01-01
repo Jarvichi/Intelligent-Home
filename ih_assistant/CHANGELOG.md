@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.172.0] - 2027-01-01
+- **New pictures for her screen without new firmware.** The owner's build script can now also send where each card picture goes, which arms belong to it, and the screen's movements (`POST /screen/card` with `layout` or `moves`); the screen fetches them with the pictures (`GET /screen/card/manifest.txt`, `moves.json`). Saved movements may use any picture on the card. The extra behaviour needs the matching screen firmware; older firmware ignores it.
+
 ## [0.171.0] - 2027-01-01
 - **Pictures for the screen's TF card.** Clara's screen can now fetch the pictures it keeps on its card from this add-on (`GET /screen/card/manifest.txt` and files, screen token). The owner's build script loads them with `POST /screen/card` (api token); no art is shipped in the add-on. Needs the matching screen firmware.
 

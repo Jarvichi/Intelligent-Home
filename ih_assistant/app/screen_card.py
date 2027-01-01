@@ -1,14 +1,20 @@
 """Pictures for the TF card in Clara's screen (task 954). The art is not in this repo: the owner's build script sends each
 pack file here (api token); the screen lists and fetches them (screen token). Kept in <data>/screen_card.
 
+The script also sends a layout (where each picture goes and which arms belong to it), served as extra fields on the manifest's
+lines, and its movements (moves.json). So a new or changed picture or movement needs no new screen firmware.
+
 A pack: 'CLRA', version 1, 0, width, height, size, CRC32 of the pixels (20 bytes, little-endian), then width x height RGB565
 and one alpha byte a pixel."""
-import base64, binascii, os, re, struct, zlib
+import base64, binascii, json, os, re, struct, zlib
 
 NAME = re.compile(r'(arms|poses|props|wet|rooms|sounds)/[a-z0-9_]{1,40}')
 HEAD = struct.Struct('<4sHHHHII')
 MAX_FILE = HEAD.size + 448 * 368 * 3
 MAX_FILES = 400
+LAYER = re.compile(r'[a-z0-9_]{1,40}')   # a picture's own name; movements use it as a prop
+MOVE = re.compile(r'[a-z][a-z0-9_]{0,23}')
+MAX_MOVES_BYTES, MAX_MOVES = 65536, 120   # what the screen holds
 
 
 def _path(root, name):
@@ -42,17 +48,59 @@ def names(root):
     return out
 
 
+def _load(root, file):
+    try:
+        with open(os.path.join(root, file), 'rb') as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def layout(root):
+    try:
+        got = json.loads(_load(root, 'layout.json') or b'{}')
+    except ValueError:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def moves(root):
+    """moves.json's bytes, or None"""
+    return _load(root, 'moves.json')
+
+
+def layer_names(root):
+    return {n.split('/')[1] for n in names(root)}
+
+
+def move_names(root):
+    try:
+        return [m['name'] for m in json.loads(moves(root) or b'{"moves":[]}')['moves']]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
 def manifest(root):
-    """'clara-card 1', 'version <hex>', then '<folder>/<name> <file bytes> <pixel crc>' a line; None = no pictures yet"""
-    lines = []
+    """'clara-card 1', 'version <hex>', then '<folder>/<name> <file bytes> <pixel crc>' a line, followed for a picture in the
+    layout by ' <x> <y> <w> <h> <arm> <arm2> <hand> <instead>' ('-' = none), and 'moves.json <bytes> <crc>' if movements were
+    sent; None = no pictures yet. A screen reads the fields it knows and ignores the rest."""
+    lines, places = [], layout(root)
     for name in names(root):
         path = _path(root, name)
         with open(path, 'rb') as f:
             head = _header(f.read(HEAD.size))
         if head and os.path.getsize(path) == HEAD.size + head[2]:
-            lines.append('%s %d %08x' % (name, HEAD.size + head[2], head[3]))
+            line = '%s %d %08x' % (name, HEAD.size + head[2], head[3])
+            at = places.get(name)
+            if _entry(at):
+                line += ' %d %d %d %d %s %s %s %d' % (at['x'], at['y'], head[0], head[1], at.get('arm') or '-', at.get('arm2') or '-',
+                                                     at.get('hand') or '-', bool(at.get('instead')))
+            lines.append(line)
     if not lines:
         return None
+    own = moves(root)
+    if own:
+        lines.append('moves.json %d %08x' % (len(own), zlib.crc32(own)))
     return '\n'.join(['clara-card 1', 'version %08x' % zlib.crc32('\n'.join(lines).encode())] + lines) + '\n'
 
 
@@ -67,10 +115,48 @@ def read(root, name):
         return None
 
 
+def _entry(at):
+    """one picture's place in the layout: x, y, and the names of the pictures that go with it"""
+    if not isinstance(at, dict) or set(at) - {'x', 'y', 'arm', 'arm2', 'hand', 'instead'}:
+        return False
+    if not all(type(at.get(k)) is int and -300 <= at[k] <= 300 for k in ('x', 'y')):
+        return False
+    return all(at.get(k) is None or isinstance(at[k], str) and LAYER.fullmatch(at[k]) for k in ('arm', 'arm2', 'hand'))
+
+
+def _good_moves(text):
+    try:
+        got = json.loads(text)['moves']
+        return 0 < len(got) <= MAX_MOVES and all(
+            MOVE.fullmatch(m['name']) and isinstance(m['steps'], list) and m['steps'] for m in got)
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def _store(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.tmp', 'wb') as f:
+        f.write(data)
+    os.replace(path + '.tmp', path)
+
+
 def change(root, body):
-    """{"name", "data": base64 pack} stores one file; {"keep": [names]} removes every other one. -> (status, answer)"""
+    """{"name", "data": base64 pack} stores one file; {"keep": [names]} removes every other one; {"layout": {name: {x, y, arm,
+    arm2, hand, instead}}} and {"moves": "<moves.json>"} replace the layout and the movements. -> (status, answer)"""
     if not isinstance(body, dict):
         return 400, {'ok': False, 'why': 'a JSON object is needed'}
+    if 'layout' in body:
+        got = body['layout']
+        if not isinstance(got, dict) or len(got) > MAX_FILES or not all(NAME.fullmatch(n) and _entry(a) for n, a in got.items()):
+            return 400, {'ok': False, 'why': 'layout is {<folder>/<layer>: {x, y, arm, arm2, hand, instead}}'}
+        _store(os.path.join(root, 'layout.json'), json.dumps(got).encode())
+        return 200, {'ok': True, 'places': len(got)}
+    if 'moves' in body:
+        text = body['moves']
+        if not isinstance(text, str) or len(text.encode()) > MAX_MOVES_BYTES or not _good_moves(text):
+            return 400, {'ok': False, 'why': 'moves is the text of moves.json (at most %d movements, %d bytes)' % (MAX_MOVES, MAX_MOVES_BYTES)}
+        _store(os.path.join(root, 'moves.json'), text.encode())
+        return 200, {'ok': True, 'bytes': len(text.encode())}
     keep = body.get('keep')
     if keep is not None:
         if not isinstance(keep, list) or not keep or not all(isinstance(n, str) for n in keep):
@@ -91,8 +177,5 @@ def change(root, body):
     path = _path(root, name)
     if not os.path.exists(path) and len(names(root)) >= MAX_FILES:
         return 400, {'ok': False, 'why': 'too many files'}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + '.tmp', 'wb') as f:
-        f.write(data)
-    os.replace(path + '.tmp', path)
+    _store(path, data)
     return 200, {'ok': True, 'name': name, 'bytes': len(data)}
