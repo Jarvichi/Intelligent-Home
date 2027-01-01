@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.159.0] - 2027-01-01
+- **Tired after a late night.** If Clara is not in bed by 11pm, she is a little tired the next day: she knows it in chat, and about every 6 minutes while her screen is idle she gives a tired yawn: heavy lids and a small head droop for about 20 seconds (the new `tired_yawn` movement, fetched by the screen; silent, not at a party, no new firmware). It ends at 11pm, or sooner if she goes back to bed from noon on. A night the add-on did not see counts only if her party ran past 11pm. `POST /persona/clara/feelings` also takes `{"tired": true|false}`.
+
 ## [0.158.0] - 2027-01-01
 - **After a party she decides what to do.** When a party ends by itself, Clara gets one silent turn to change, go to bed or stay up. Nothing is done for her and nothing is sent. If the add-on was off, she still gets it for 12 hours.
 - **Party clothes no longer cancel the morning outfit.** A change made before the party ended no longer counts as the new day's choice; one she makes after it does.

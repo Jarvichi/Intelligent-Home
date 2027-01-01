@@ -70,6 +70,16 @@ def ended(folder, now):
     return row
 
 
+def ran_past(folder, when):
+    """Was a party (over or not) on at this moment. False once its owner has switched it off."""
+    try:
+        with open(os.path.join(folder, 'party.json')) as f:
+            row = json.load(f)
+        return bool(row['since'] < when < row['until'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def _length(row):
     return sum(s['seconds'] for s in row.get('arrive') or [])
 

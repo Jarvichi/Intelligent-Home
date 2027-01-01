@@ -2,12 +2,17 @@
 
 The screen asks GET /screen/health?place=<room>&asleep=0|1 about once a minute and at every change of room. The add-on keeps the
 state (it survives restarts of both), reads the house weather, and answers {cold, wet, wear}. The screen only draws it.
-A cold changes her tone and optional favours, never anything that matters (see line())."""
+A cold changes her tone and optional favours, never anything that matters (see line()).
+
+Tired: she was not in bed by 11pm, so the next day she is a little tired. The game knows when she is in bed (routine.py, or her
+hotel bed). The first look between 23:00 and 05:00 decides the night, once; saved as state['tired'] = {'night': date, 'late': bool}.
+A later sleep (bed again from noon on) clears it. It shows in her prompt and as a tired yawn on her screen now and then."""
 import datetime
 import re
 
 import bay
 import character as charmod
+import routine
 
 KEY = 'clara'
 WEATHER_ENTITY = 'weather.forecast_home'          # the one the screen draws in her window
@@ -37,6 +42,39 @@ COLD_TEXT = ('YOU HAVE A COLD (%s): you may sound sniffly, tired and a little gr
              'Never refuse or delay something they need.')
 WET_TEXT = 'You got rained on and are still wet: you may mention it.'
 ATTIC_TEXT = 'You are up in the attic on your screen and it makes you a bit nervous: you may mention it. It changes nothing you do for them.'
+
+LATE_HOUR, MORNING_HOUR = 23, 5     # in bed by 23:00 or it was a late night; tired shows from 05:00 until 23:00
+YAWN = 'tired_yawn'                 # screen_moves.SHIPPED: the screen fetches it, so no new firmware
+YAWN_EVERY_S = 6 * 60
+TIRED_TEXT = ('YOU ARE A LITTLE TIRED today: you were up late last night. Let it show lightly, now and then (a yawn, a bit slower, wanting a '
+              'cup of tea or an early night), not in every message. Only your tone: it NEVER changes or delays reminders, alarms, the '
+              'calendar, messages, house control, the shopping list, health or safety, or anything they need.')
+
+
+def tired(rec, when):
+    """Is she tired at this house time: last night was a late one and it is day."""
+    return bool(rec and rec.get('late') and MORNING_HOUR <= when.hour < LATE_HOUR
+                and rec.get('night') == (when.date() - datetime.timedelta(days=1)).isoformat())
+
+
+def night_look(rec, when, in_bed, bed_start, bed_at, party_late):
+    """-> the record after one look. bed_start / bed_at: when this bedtime began and when she was in (None: no time known, as in a
+    hotel). party_late(datetime) -> was her party still on then: used only for a night nobody looked at."""
+    rec = dict(rec or {})
+    if when.hour >= LATE_HOUR or when.hour < MORNING_HOUR:
+        evening = when.date() - datetime.timedelta(days=0 if when.hour >= LATE_HOUR else 1)
+        if rec.get('night') != evening.isoformat():
+            cutoff = datetime.datetime.combine(evening, datetime.time(LATE_HOUR), when.tzinfo).timestamp()
+            rec = {'night': evening.isoformat(), 'late': not (in_bed and (bed_at is None or bed_at <= cutoff))}
+        return rec
+    yesterday = when.date() - datetime.timedelta(days=1)
+    if rec.get('night') != yesterday.isoformat():
+        cutoff = datetime.datetime.combine(yesterday, datetime.time(LATE_HOUR), when.tzinfo)
+        rec = {'night': yesterday.isoformat(), 'late': party_late(cutoff.timestamp())}
+    noon = when.replace(hour=12, minute=0, second=0, microsecond=0).timestamp()
+    if rec['late'] and in_bed and bed_start is not None and bed_start >= noon:
+        rec['late'] = False                     # she has slept since
+    return rec
 
 
 def _words(name):
@@ -179,6 +217,34 @@ class Feelings:
             return combo
         return dress(doc, combo, w['rain'], w['chilly'])
 
+    def tick_tired(self, key, idle=()):
+        """Keep the record of her nights, and while she is tired and up, now and then have her yawn on her screen (silent, never
+        wakes a dark screen, only while it is idle, not during a party)."""
+        if key != KEY or key not in self.stores or not self.is_live(key) or not self.world_on():
+            return
+
+        def read(w, now):
+            if (w.get('holiday') or {}).get('in_bed'):
+                return True, None, None
+            r = w.get('routine')
+            if routine.step(r, now)[0] != 'bed':
+                return False, None, None
+            return True, r['at'], routine.ends(r)
+        in_bed, start, at = self._world(read, save=False)
+        when, now = self.now(), self.clock()
+        import party
+        old = self.stores[KEY].state().get('tired') or {}
+        rec = night_look(old, when, in_bed, start, at, lambda t: party.ran_past(self.party_folder(), t))
+        ha = getattr(self, 'ha', None)
+        yawn = bool(ha and tired(rec, when) and not in_bed and now - rec.get('yawn_at', 0) >= YAWN_EVERY_S
+                    and not party.current(self.party_folder(), now) and all(ha.state(e) == want for e, want in idle))
+        if yawn:
+            rec['yawn_at'] = now
+        if rec != old:                                  # saved first: a screen that fails is not asked again at once
+            self.stores[KEY].update_state(lambda s: s.__setitem__('tired', rec))
+        if yawn:
+            ha.call_service('esphome', 'clara_screen_gesture', {'name': YAWN})
+
     def feelings_line(self, key):
         """The sentences added to her behaviour block ('' when she is fine, and for every other persona)."""
         if key != KEY or key not in self.stores:
@@ -192,10 +258,18 @@ class Feelings:
             out.append(WET_TEXT)
         if f.get('place') == ATTIC and self.clock() - f.get('at', 0) < 5 * 60:
             out.append(ATTIC_TEXT)
+        if tired(self.stores[key].state().get('tired'), self.now()):
+            out.append(TIRED_TEXT)
         return ' '.join(out)
 
     def feelings_set(self, body):
-        """POST /persona/clara/feelings (api token): for a try-out. {"cold_days": 1-4} gives her a cold from today, {"cold_days": 0} cures her."""
+        """POST /persona/clara/feelings (api token): for a try-out. {"cold_days": 1-4} gives her a cold from today, {"cold_days": 0} cures her.
+        {"tired": true|false} says whether last night was a late one."""
+        late = (body or {}).get('tired')
+        if KEY in self.stores and type(late) is bool:
+            night = (self.now().date() - datetime.timedelta(days=1)).isoformat()
+            self.stores[KEY].update_state(lambda s: s.__setitem__('tired', {'night': night, 'late': late}))
+            return 200, {'ok': True, 'tired': late}
         days = (body or {}).get('cold_days')
         if KEY not in self.stores or type(days) is not int or not 0 <= days <= max(COLD_DAYS):
             return 400, {'ok': False, 'why': 'cold_days must be a whole number from 0 to %d' % max(COLD_DAYS)}
