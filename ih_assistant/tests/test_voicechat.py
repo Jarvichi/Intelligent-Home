@@ -121,6 +121,29 @@ class FollowUp(unittest.TestCase):
         self.assertFalse(self.ask(v, app, answer=False))
 
 
+class Noise(unittest.TestCase):
+    def test_noise_gets_no_turn_and_silence_back(self):
+        app = App(); v = voicechat.VoiceChat(app, wait_s=5)
+        for text in ('Thank you.', ' you', '...', '\u041e, \u043d\u0435\u0442.', '[BLANK_AUDIO]', '(music)', 'Um, uh...', 'Thanks for watching!', 'the the the the the the the the'):
+            code, res = v.ask({'persona': 'clara', 'text': text})
+            self.assertEqual((code, res['reply'], res['continue']), (200, ' ', False), text)
+        self.assertEqual(app.stores['clara'].events, [])
+        self.assertEqual(v.slots, {})
+
+    def test_short_real_answers_pass(self):
+        for text in ('Yes.', 'No', 'Okay.', 'Okay, thanks.', 'Stop', 'Uh huh', 'Thank you, that was lovely', 'No no no', '5'):
+            self.assertEqual(voicechat.noise(text), '', text)
+
+    def test_noise_ends_the_follow_up_chain(self):
+        app = App(); v = voicechat.VoiceChat(app, wait_s=0.01)
+        v.chains[('clara', 'kitchen')] = (2, 10 ** 9)
+        v.ask({'persona': 'clara', 'text': 'Thank you.', 'device': 'kitchen'})
+        self.assertEqual(v.chains, {})
+
+    def test_persona_is_told_it_may_be_misheard(self):
+        self.assertIn('may be misheard', voicechat.render({'id': 1, 'text': 'x', 'voice_id': 'a'}))
+
+
 class ADB:
     def __init__(self, rows=None, fail=False): self.rows, self.fail = rows or [], fail
     def journal_rows(self, persona, limit, before=None, kind=None):

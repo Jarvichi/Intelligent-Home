@@ -15,6 +15,30 @@ LATE = 'Sorry, I took too long. I will send my answer in our chat.'
 FOLLOW_MAX = 3        # task 773: the screen reopens its mic after an answer, this many times in a row, so a TV cannot keep it going
 FOLLOW_GAP_S = 45     # a next question this soon after the answer (plus the time to say it) belongs to the same chain
 SPEECH_CPS = 12       # rough spoken characters per second
+# Noise on the mic: what speech-to-text invents when nobody spoke. Short real answers (yes, no, okay, thanks) are NOT listed.
+PHANTOMS = {'you', 'thank you', 'thank you very much', 'bye', 'bye bye', 'blank audio', 'silence', 'music', 'applause'}
+HESITATIONS = {'um', 'umm', 'uh', 'er', 'erm', 'hmm', 'hm', 'mm', 'ah', 'oh'}
+CAPTIONS = ('thanks for watching', 'thank you for watching', 'please subscribe', 'like and subscribe', 'subtitles by', 'amara org')
+# What goes back for noise. One space, not '': the Home Assistant bridge reads '' as a failure, and Home Assistant skips speech that is only space.
+QUIET = ' '
+
+
+def noise(text):
+    """-> why this transcript is not someone talking, or '' if it may be. Only English is spoken to the screen."""
+    said = re.sub(r'\[[^\]]*\]|\([^)]*\)|\*[^*]*\*', ' ', text.lower())      # sound labels such as [BLANK_AUDIO] or (music)
+    words = re.findall(r"[a-z0-9']+", said)
+    if not words:
+        return 'no words'
+    line = ' '.join(words)
+    if line in PHANTOMS:
+        return 'phantom phrase'
+    if any(c in line for c in CAPTIONS):
+        return 'video caption'
+    if all(w in HESITATIONS for w in words):
+        return 'hesitation only'
+    if len(words) >= 8 and len(set(words)) <= len(words) // 4:
+        return 'repeating loop'
+    return ''
 
 
 class VoiceChat:
@@ -35,6 +59,12 @@ class VoiceChat:
             return 400, {'ok': False, 'why': 'text is required'}
         with self.lock:
             used, until = self.chains.pop((key, device), (0, 0))
+        why = noise(text)
+        if why:      # no turn, nothing said, mic not reopened
+            log = getattr(self.app, 'log', None)
+            if log:
+                log('voice: ignored noise on the %s (%s)' % (device, why))      # never the words
+            return 200, {'ok': True, 'answered': False, 'reply': QUIET, 'continue': False}
         if self.clock() > until:
             used = 0
         tour = getattr(self.app, 'tour', None)
@@ -96,6 +126,8 @@ def render(ev):
     after = ('\n   (You had just described the %s to them out loud on your screen, so they are probably answering that.)' % ev['after_tour']) if ev.get('after_tour') else ''
     return ('#%s SPOKEN to you just now on your %s: "%s" [voice_id %s]\n'
             '   -> answer OUT LOUD with voice_reply(voice_id=%s, text=...): one to three short spoken sentences, no lists, links, emoji or markdown. '
+            'These words come from speech recognition and may be misheard. If they make no sense, or do not fit what you were just talking about, '
+            'do not guess and do not change the subject: say in one short sentence that you did not catch it and ask to hear it again. '
             'It is probably your person, but anyone in the room may be speaking and may hear the answer: never say private things aloud (health, money, '
             'private notes, other people\'s business). If the honest answer is private, say out loud that you will send it in your chat, then use send_message. '
             'Do not send the same answer again by send_message, and do not use speak_aloud on clara_screen: voice_reply is already said out loud there. If voice_reply says too late, send the answer with send_message instead.'

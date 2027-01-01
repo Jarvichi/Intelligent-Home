@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.160.0] - 2027-01-01
+- **Background noise no longer starts a turn on the screen.** When speech-to-text returns only what it tends to invent from noise (for example "Thank you.", "you", a sound label, "um", video captions, no English letters, one word over and over), `POST /voice/ask` asks Clara nothing, says nothing and does not reopen the microphone.
+- **Misheard speech.** Clara is told the words may be misheard, and to ask for them again if they do not fit the conversation.
+
 ## [0.158.0] - 2027-01-01
 - **After a party she decides what to do.** When a party ends by itself, Clara gets one silent turn to change, go to bed or stay up. Nothing is done for her and nothing is sent. If the add-on was off, she still gets it for 12 hours.
 - **Party clothes no longer cancel the morning outfit.** A change made before the party ended no longer counts as the new day's choice; one she makes after it does.
