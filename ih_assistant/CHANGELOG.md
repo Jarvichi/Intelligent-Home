@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.157.1] - 2027-01-01
+- **A photo shows the room she has just gone to.** The camera used the screen's last report, which is still the old room while she is talking. A room chosen for her screen now wins, and `take_photo` says which room is in the picture. The screen's New Year fireworks are not part of photos.
+
 ## [0.157.0] - 2026-12-31
 - **Selfie poses.** In a selfie one arm holds the camera, and she smiles, winks, makes a peace sign or thumbs up, waves, blows a kiss, pulls a silly face, laughs or puts a hand on her heart. The pose suits the moment (poorly, bedtime, work, a party or evening, out, at home) and is never the last one again; looking unhappy, she keeps that face. She can pick one (`take_photo` `pose`). In the small walk and holiday scenes only the face of a pose shows.
 

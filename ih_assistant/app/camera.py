@@ -23,6 +23,7 @@ USUAL_ROOM = 'snug'                                     # when her screen has ne
 QUARTERS = ('winter', 'spring', 'summer', 'autumn')     # the garden's look, from December
 SLEEVE = ('#46608c', False)                            # the sleeve when the outfit's colour is not known (as in sleeved())
 SMALL_BOX = 110                                        # her live head in a small scene (place_picture.SMALL)
+PLACE_ENTITY = 'select.clara_screen_clara_place'       # the room she chose for her screen ('auto' = none)
 
 
 def data(png):
@@ -33,11 +34,15 @@ def _image(png):
     return '<image x="0" y="0" width="%d" height="%d" href="%s"/>' % (W, H, data(png))
 
 
-def room_key(seen, step, now):
-    """Which room of her house: what her screen said in the last minutes (seen: feelings {'place', 'at'}), else the room of
-    what she is doing (step: routine.step), else the last one the screen said."""
+def room_key(seen, step, now, chosen=None):
+    """Which room of her house: the one she has chosen for her screen (it always wins there, but the screen moves and reports
+    only once she has stopped talking), else what her screen said in the last minutes (seen: feelings {'place', 'at'}), else
+    the room of what she is doing (step: routine.step), else the last one the screen said."""
     keys = {name: key for key, name, _, _ in houserooms.ROOMS}
     keys.update({key: key for key, _, _, _ in houserooms.ROOMS})
+    keys.update({'bed': 'bedroom', 'bed reading': 'bedroom'})
+    if chosen in keys:
+        return keys[chosen]
     said = keys.get(seen.get('place'))
     if said and now - (seen.get('at') or 0) < houserooms.FRESH_S:
         return said
@@ -170,6 +175,12 @@ def folder():
 class Camera:
     """Methods mixed into the Assistant."""
 
+    def _chosen_room(self):
+        try:
+            return self.ha.state(PLACE_ENTITY)
+        except Exception:
+            return None
+
     def _camera_owned(self):
         def check(w, now):
             if ITEM not in w.get('things', {}):
@@ -207,7 +218,7 @@ class Camera:
                 wear = self.screen_wear(place_picture.answer(name, True).split('|')[0] + '.png')
         here, at_home = '', b''
         if not name:
-            here = room_key(self.stores[KEY].state().get('feelings') or {}, step, now)
+            here = room_key(self.stores[KEY].state().get('feelings') or {}, step, now, self._chosen_room())
             at_home = room(here, sky, self.now().month)
         sleeve_of = None
         if doc and selfie:
@@ -244,6 +255,8 @@ class Camera:
                 pass
         if pose:
             where += ', with %s%s' % (poses.POSES[pose][0], ': only your face shows there' if name in place_picture.SCENES else '')
+        if here:
+            where += ', in the picture: your %s' % next(n for k, n, _, _ in houserooms.ROOMS if k == here)
         if tortoise == 'in':
             where += ', and Gerald has wandered into it'
         return ('You took a photo (%s), id %s. It is in your album. Only if you would like your person to see it: clara_world send_photo '
