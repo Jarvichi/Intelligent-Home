@@ -4,6 +4,8 @@ import datetime, os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 sys.path.insert(0, os.path.dirname(__file__))
 import bank as B
+import json
+import mcp_extra
 import world as W
 from test_outfit import Base
 
@@ -119,6 +121,16 @@ class InTheAddOn(Base):
         w = W.new()
         B.settle(w, FRI, 1000)
         self.assertEqual((w['coins'], w['current']), (W.START_COINS, 0))
+
+    def test_a_long_look_leaves_lists_out_and_sends_them_when_asked(self):
+        self.world()
+        self.app.stores['clara'].update_state(lambda s: s['world'].__setitem__('given', {'present %d' % i: {'note': 'x' * 300} for i in range(6)}))
+        text = self.world()[0]
+        seen = json.loads(text)
+        self.assertLessEqual(len(text), mcp_extra.LOOK_MAX)
+        self.assertIn('Bramble Bottom', seen['left_out'])
+        self.assertIn('bakery', json.loads(self.world(about='Bramble Bottom')[0])['Bramble Bottom'])
+        self.assertIn('all_jobs', json.loads(self.world(about='nonsense')[0])['about is one of'])
 
     def test_transfer(self):
         w = W.new()

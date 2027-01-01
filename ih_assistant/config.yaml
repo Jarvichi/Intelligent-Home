@@ -46,6 +46,11 @@ options:
     - "clara"
   town_share:
     - "clara"
+  town_neighbours: true
+  town_tell:
+    - "hearth_andrew"
+    - "claire"
+    - "rob"
   seasonal_avatars: true
   seasonal_avatar_auto_swap: false
   cutout_personas:
@@ -122,6 +127,9 @@ schema:
   town_residents:
     - str?
   town_share:
+    - str?
+  town_neighbours: bool?
+  town_tell:
     - str?
   seasonal_avatars: bool?
   seasonal_avatar_auto_swap: bool?

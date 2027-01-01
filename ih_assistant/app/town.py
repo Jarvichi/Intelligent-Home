@@ -22,7 +22,7 @@ GAME_TOOLS = ('character_look', 'character_wear', 'character_new', 'character_ke
               'screen_garden', 'screen_decorate', 'parcel_picture', 'send_message', 'selfdone', 'note_read', 'note_append')
 EVENT_MAX_AGE_S = 24 * 3600             # a game turn nobody ran for this long is dropped
 LINE_MAX = 900
-TICKS = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_look', 'tick_party', 'tick_plans')
+TICKS = ('tick_neighbours', 'tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_look', 'tick_party', 'tick_plans')
 TICK_TIMEOUT_S, FAILS_MAX, OFF_S = 10, 3, 3600
 
 
@@ -31,7 +31,9 @@ def resident_of(key):
 
 
 def lives(opts, resident):
-    return resident in RESIDENTS and resident in opts.get('town_residents', DEFAULT)
+    if resident not in RESIDENTS:
+        return False
+    return resident in opts.get('town_residents', DEFAULT) or (resident not in SCREEN and opts.get('town_neighbours') is True)
 
 
 def shared(opts, key):
@@ -42,6 +44,11 @@ def shared(opts, key):
 def dresser(opts, key):
     """A Hearth chat that shares the town: it has Hearth's look (looks.py, stage 2). Read on every call, so switching off applies at once."""
     return key.startswith('hearth_') and shared(opts, key)
+
+
+def townee(opts, key):
+    """A chat of one of the other assistants that shares the town: it may ring and look from there (neighbours.py)."""
+    return resident_of(key) not in SCREEN and shared(opts, key)
 
 
 def has_screen(resident):

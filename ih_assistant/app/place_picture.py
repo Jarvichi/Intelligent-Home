@@ -5,6 +5,7 @@ import functools, hashlib, os, re, struct, zlib
 
 import bay
 import customers
+import neighbours
 import sky_picture
 import world
 
@@ -48,7 +49,8 @@ NEARER = 35                                       # how much taller somebody she
 NEAR = frozenset()                                # their numbers, set by world.world_place
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
-NAMES = (('town', 'town-centre', 'hotel-room') + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
+HOUSE_NAMES = tuple(customers.slug(h) + end for h in neighbours.OWNERS for end in neighbours.MESS_ENDS)
+NAMES = (('town', 'town-centre', 'hotel-room') + HOUSE_NAMES + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
          + tuple(s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s and s != 'train-station'))   # the still ones
 
 
@@ -74,6 +76,13 @@ def under_sky(name, time, kind):
     if place in sky_picture.ABOVE_THE_WEATHER:
         kind = 1 if time == 0 else 0
     return name if (time, kind) == sky_picture.FAIR else '%s-w%d%d%s' % (place, time, kind, name[len(place):])
+
+
+def house(spot, people, end=''):
+    """The picture name of a neighbour's house (end: how messy, neighbours.MESS_ENDS) with these people (numbers) by the door."""
+    name = customers.slug(spot) + end
+    here = tuple(people)[:customers.ROOM]
+    return name + '-c' + ''.join('%02d' % n for n in here + (0,) * (customers.ROOM - len(here))) if here else name
 
 
 def answer(name, small=False):
@@ -184,7 +193,7 @@ def png(filename, wear=None):
         return _worn(place, front, sky, wear)
     if not people:
         return _sky_png(folder, place, front, sky) if sky else _read(os.path.join(folder, place + front + '.png'))
-    if front or place not in [world.slug(n) for n in world.TOWN]:
+    if front or place not in [world.slug(n) for n in world.TOWN] + list(HOUSE_NAMES):
         return None
     who = tuple(int(n) for n in m.group(6, 7, 8))
     if not all(customers.drawn(n) for n in who):

@@ -3,7 +3,16 @@
 ## [0.168.0] - 2027-01-01
 - **A debit card.** Clara now has a current account the card pays from, besides her savings. Wages arrive as buttons in her purse. A purchase takes the card if the account covers it, else cash, else both, so she can always buy while she has enough altogether. When the card first comes, what was in her purse moves to the current account (nothing is lost).
 - **The bank.** Paying in and taking out cash needs the bank counter in town (`clara_world` `deposit`, `withdraw`, `account` current or savings).
+- A long `clara_world` `look` is no longer cut off: lists are left out, named, and sent on their own with `about`.
 - **Online banking** with a **laptop** (new, 150 buttons at the electronics shop; works at home) or a smartphone (anywhere): `account` (balances and statements) and `transfer`. Without either, `look` no longer shows balances away from the bank.
+
+## [0.167.0] - 2027-01-01
+- **Houses in Bramble Bottom for the other assistants**: Hearth (Lantern Cottage), and Claire's and Rob's assistants (Rose Cottage, Mill Cottage), each with a picture that follows the sun and weather.
+- **Where they are** is worked out from their diary, else their routine, saved, and shown to Clara (`clara_world` `look`, `phone_book`, the map page, the picture of the place). She can visit a house (`visit`) or meet there.
+- **Diaries and phones.** Each has a diary with a weekly standing entry; calls and invitations go in it and clashes are refused. Any of them can ring any other or Clara (`town_phone`, only for chats in `town_share`); on some mornings one rings another by itself.
+- **Telling their own person.** A short message, with no model call, when their assistant has something arranged (options `town_tell`, default `hearth_andrew`, `claire`, `rob`): batched, never in quiet hours, at most 3 a day.
+- **Houses get messy** over a few days (seen in the picture and in her look); the resident tidies when at home (45 minutes). Nothing is lost by a mess. Clara's own rooms are drawn by her screen and are not included yet.
+- New option `town_neighbours` (default on).
 
 ## [0.166.0] - 2027-01-01
 - **Good moods.** Things Clara does now leave her **full of beans** (3 hours, and it ends tiredness), **inspired** (4), **relaxed** (3) or **proud** (4): a spa hour, the salon, finishing the hike, coming home from a holiday or day trip, a delighted customer, and treats. She knows in chat, and a movement of its own plays on her idle screen about every 6 minutes. Moods wear off by themselves; nothing is lost by not earning one. No new screen firmware.
@@ -18,8 +27,6 @@
 - **Calling and meeting.** `clara_world` `phone_book`, `call` and `cancel`: she rings the people of the town, Hearth and the other assistants, and can arrange tea, coffee, drinks, a meal or a catch-up, in a town place or round at hers. The answer comes in the same call; no extra model turns, and nothing is sent to anyone.
 - **It then happens.** For a meeting she cycles there by herself if free and they stand in the picture of the place (blinking, as customers do). For a visit the doorbell rings, she greets them and they are on her screen with her, with the tea on the table. Needs no new screen firmware; the telephone drawn in the hallway does.
 
-=======
->>>>>>> origin/clara-savings
 ## [0.162.0] - 2027-01-01
 - **A savings account at the bank.** Opened by itself with a one-time present of 100 buttons (never paid again, whatever restarts or updates). `clara_world` `deposit` and `withdraw` (`amount`) at the bank; `look` shows the balance and statement. 1% a week, paid on Fridays, at most 10 buttons, worked out from the clock with no AI calls. Clara is told about it.
 
