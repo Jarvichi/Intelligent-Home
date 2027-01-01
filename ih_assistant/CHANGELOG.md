@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.173.0] - 2027-01-01
+- **Collections** for Clara's world: two sticker pages (things to do in town, treat shops), a shelf of shells (from Lantern Bay) and fossils (from hikes), and travel stamps. They come by themselves from what she already does; nothing new to buy. What she did before counts where her world remembers it.
+- A full set leaves her proud, with a rosette in her hallway and a box of truffles, once. Nothing is lost by not collecting.
+- Her shells and fossils stand in the snug, and rosettes hang in the hallway, in photos taken at home and visit pictures. `clara_world` `look` (`about` = `collections`) says how far each set is.
+- Her screen can show a new find once when it is quiet (`sticker_book`, `hold_shell`, `hold_fossil`, `stamp_album`, `rosette`). The pictures and movements go on her screen's card from the owner's build script: no new firmware. Without them nothing changes on the screen.
+
 ## [0.172.0] - 2027-01-01
 - **New pictures for her screen without new firmware.** The owner's build script can now also send where each card picture goes, which arms belong to it, and the screen's movements (`POST /screen/card` with `layout` or `moves`); the screen fetches them with the pictures (`GET /screen/card/manifest.txt`, `moves.json`). Saved movements may use any picture on the card. The extra behaviour needs the matching screen firmware; older firmware ignores it.
 

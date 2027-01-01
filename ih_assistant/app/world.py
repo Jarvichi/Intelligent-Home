@@ -30,13 +30,14 @@ The saved document is state()['world']. Before its format is ever changed, the o
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'moods', 'treats', 'treat' and 'beans_at' (rewards.py), 'activity', 'films', 'swims', 'bowling',
-'made', 'dances' and 'done' (activities.py), 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
+'made', 'dances' and 'done' (activities.py), 'album' and 'found' (album.py), 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
 'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
 import calendar, copy, datetime, json, os, threading, urllib.request
 
 import activities
+import album
 import bank
 import bay
 import cooking
@@ -257,12 +258,14 @@ def _attend(w, now, tz):
 def settle(w, now, tz=None):
     """A journey whose time is up has arrived; a shift that is over is paid; a finished hike loop has brought her home; the boss has
     counted the shift days; and a place that has shut is left."""
+    album.seed(w, now)
     away = w.get('holiday')
     if away and now >= away['back']:
         w['holiday'], w['place'], w['came_by'] = None, 'home', None
         rewards.grant(w, 'inspired', away['back'])      # home again, full of it
         if not away.get('day'):
             w['holidays'] = w.get('holidays', []) + [away['to']]
+        album.trip(w, away)
     order = w.get('order')
     if order and now >= order['arrives']:
         w['order'], w['things'][order['item']] = None, {'at': order['arrives']}
@@ -275,6 +278,7 @@ def settle(w, now, tz=None):
         w['hike'] = None
         w['hikes'] = w.get('hikes', 0) + 1
         rewards.grant(w, 'beans', walk['ends'])
+        album.hike(w, walk['ends'])
     trip = w.get('trip')
     if trip and now >= trip['arrives']:
         w['place'], w['trip'] = trip['to'], None
@@ -1091,6 +1095,7 @@ def buy(w, now, item, tz=None):
         rewards.grant(w, rewards.BOUGHT[item], now)
     if item in rewards.TREATS:
         rewards.bought(w, item, now)
+        album.treat(w, item, now)
     return got
 
 
@@ -1502,6 +1507,7 @@ class World:
                     'presents': self._world_presents(w), 'food': self._world_food(w, now),
                     'good_moods': {rewards.MOODS[m][0]: 'until %s' % self._world_clock(u, now) for m, u in rewards.active(w, now).items()},
                     **({'things_you_did': done} if (done := activities.record(w)) else {}),
+                    'collections': album.words(w),
                     'activities': {i: '%s: %d buttons, %s' % (a[0], a[1], activities.words(i)) for i, a in activities.ACTIVITIES.items()},
                     'treats_you_have': {i: '%d, %s' % (n, rewards.effect(i)) for i, n in (w.get('treats') or {}).items()},
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
@@ -1930,6 +1936,8 @@ class World:
                 return 'Your camera is coming by mail order: it arrives on %s. %s %s.' % (
                     self._world_date(w['order']['arrives'], now), 'You have paid.' if got == 'ordered' else 'Nothing more paid.', left(w))
             said = 'You bought %s and have %s.%s' % (item, left(w), paid)
+            if (w.get('found') or {}).get('at') == int(now):
+                said += ' ' + w['found']['text']
             if item in activities.ACTIVITIES:
                 if item == 'cinema ticket':
                     said += ' This week it is "%s". A tub of popcorn comes with it (clara_world treat).' % activities.film(now)

@@ -10,6 +10,7 @@ Saved in the world as the optional keys 'activity' {item, until}, 'films' [title
 import datetime
 import random
 
+import album
 import rewards
 
 # ticket -> (place, price, minutes, mood, what she is doing)
@@ -108,6 +109,7 @@ def settle(w, now):
         del made[:-40]
         said = 'You made %s, to keep' % thing
     rewards.grant(w, mood, at)
+    album.activity(w, item, at)
     w['done'] = '%s: you are %s.' % (said, rewards.MOODS[mood][0])
 
 
@@ -126,6 +128,10 @@ def record(w):
 def keepsakes(w, room):
     """-> the see-through pictures (places/keepsakes) of what she made that are seen in this room of her house: her newest
     painting in the hallway, the newest thing from the wheel on a shelf where visitors sit."""
+    return _made(w, room) + album.keepsakes(w, room)
+
+
+def _made(w, room):
     def newest(things):
         return next((things.index(m) for m in reversed(w.get('made') or []) if m in things), None)
     if room == 'hallway':
