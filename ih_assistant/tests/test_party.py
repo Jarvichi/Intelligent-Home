@@ -164,5 +164,39 @@ class Arrivals(Base):
         self.assertEqual(self.posts, [])
 
 
+class AfterParty(Party):
+    def queued(self):
+        return [e for e in self.app.stores['clara'].read_inbox(0, 100) if e.get('source') == 'party']
+
+    def test_one_silent_turn_when_it_runs_out(self):
+        self.app.is_live = lambda key: True
+        self.assertFalse(self.app.tick_party('clara'))            # still on
+        self.t[0] = ts(2027, 1, 14, 1, 0)
+        self.assertTrue(self.app.tick_party('clara'))
+        self.assertFalse(self.app.tick_party('clara'))
+        ev, = self.queued()
+        self.assertEqual((ev['type'], ev['facts']['kind']), ('reminder_due', 'party_over'))
+        self.assertIn('SILENT', self.app.work.render('clara', ev))
+        self.assertFalse(self.app._auto_reply('clara', {}))
+
+    def test_none_when_switched_off_or_long_over(self):
+        self.app.is_live = lambda key: True
+        self.t[0] = ts(2027, 1, 14, 1, 0) + party.TELL_S
+        self.assertFalse(self.app.tick_party('clara'))
+        self.app.party_set({'off': True})
+        self.t[0] = ts(2027, 1, 14, 1, 0)
+        self.assertFalse(self.app.tick_party('clara'))
+        self.assertEqual(self.queued(), [])
+
+    def test_party_clothes_do_not_cancel_the_morning_outfit(self):
+        self.app.is_live = lambda key: True
+        self.t[0] = ts(2027, 1, 14, 0, 42)
+        self.app.character.wear('clara', {'torso': 't-shirt'})
+        self.t[0] = ts(2027, 1, 14, 1, 0)
+        self.app.tick_party('clara')
+        self.t[0] = ts(2027, 1, 14, 6, 0)
+        self.assertIsNotNone(self.app.outfit_daily('clara'))
+
+
 if __name__ == '__main__':
     unittest.main()

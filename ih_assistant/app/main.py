@@ -61,7 +61,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.157.1"
+VERSION = "0.158.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -97,7 +97,7 @@ TEXT_MAX = 4000
 TELL_MAX = 2000
 TELL_PER_DAY = 20
 EVENT_TYPES = ('game_session', 'game_reset', 'reminder_due')
-SILENT_SOURCES = ('garden', 'decor')   # her own chores on the screen: nothing is sent to anyone
+SILENT_SOURCES = ('garden', 'decor', 'party')   # her own turns about herself: nothing is sent to anyone
 EVENT_PER_DAY = 30
 EVENT_FACTS_MAX, EVENT_FACT_LEN, EVENT_SOURCE_LEN, EVENT_TEXT_LEN = 20, 300, 40, 1000
 CHECKIN_WINDOW_MIN = 30
@@ -716,6 +716,31 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, world.World, pa
             self.ha.call_service('select', 'select_option', {'entity_id': 'select.clara_screen_clara_place', 'option': row['room']})
         except Exception as e:
             ihlog.report(self.log, 'party bell', e)
+
+    def tick_party(self, key):
+        """Once, when a party runs out: a silent reminder_due event (source 'party'), so she can change, go to bed or stay up.
+        Her clothes are not touched here and nothing is sent to anyone. Quiet hours do not hold it back. -> True if queued."""
+        if key != outfit.KEY or key not in self.stores or not self.is_live(key):
+            return False
+        with self.party_lock:
+            if not party.ended(self.party_folder(), self.clock()):
+                return False
+        facts = {'kind': 'party_over'}
+        try:
+            with self.character.lock:       # party clothes are not a choice for the new day: the morning outfit may follow
+                doc = self.character.load(key)
+                if doc.pop('worn_day', None):
+                    self.character.save(key, doc)
+            facts['wearing'] = charmod.current(self.character.load(key)).get('torso') or ''
+            room = self.ha.state('select.clara_screen_clara_place') if self.ha else None
+            if room not in (None, 'unavailable', 'unknown'):       # a screen that is off does not stop the turn
+                facts['screen_room'] = room
+        except Exception as e:
+            ihlog.report(self.log, 'party over', e)
+        self.stores[key].append_event({'type': 'reminder_due', 'source': 'party', 'facts': facts, 'suggested_text':
+                                       'The party is over and everyone has gone home. What you do now is up to you.'})
+        self.log('persona %s: party over, turn queued' % key)
+        return True
 
     def party_png(self, filename):
         try:

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.158.0] - 2027-01-01
+- **After a party she decides what to do.** When a party ends by itself, Clara gets one silent turn to change, go to bed or stay up. Nothing is done for her and nothing is sent. If the add-on was off, she still gets it for 12 hours.
+- **Party clothes no longer cancel the morning outfit.** A change made before the party ended no longer counts as the new day's choice; one she makes after it does.
+
 ## [0.157.1] - 2027-01-01
 - **A photo shows the room she has just gone to.** The camera used the screen's last report, which is still the old room while she is talking. A room chosen for her screen now wins, and `take_photo` says which room is in the picture. The screen's New Year fireworks are not part of photos.
 
