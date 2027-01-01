@@ -56,6 +56,11 @@ def add(w, page, thing, at):
         move = ROSETTE_MOVE
     else:
         said += '.'
+    show(w, at, move, said)
+
+
+def show(w, at, move, said):
+    """The newest thing, for her screen and her look (skills.py uses it for a new level too)."""
     old = w.get('found')
     if old and old['at'] == int(at):                  # two at once (a stamp and a fossil): say both, show the better one
         said = old['text'] + ' ' + said
@@ -123,7 +128,7 @@ def words(w):
         left = ', '.join(t for t in things if t not in mine)
         out[name] = 'complete (%s)' % ', '.join(mine) if full(w, page) else '%d of %d%s; still to find: %s (%s)' % (
             len(mine), len(things), ' (%s)' % ', '.join(mine) if mine else '', left, HOW[page])
-    if w.get('found'):
+    if (w.get('found') or {}).get('move') in (*MOVES.values(), ROSETTE_MOVE):
         f = w['found']
         out['newest'] = '%s (%s) Show it off: screen_face gesture %s.' % (f['text'], datetime.date.fromtimestamp(f['at']).strftime('%d %B'), f['move'])
     return out

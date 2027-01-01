@@ -9,6 +9,7 @@ The recipes are the built-in ones below. With the cooking_recipes option the din
 reads them, read only, and hands them to add_recipes); they are kept in memory only."""
 import datetime
 
+import skills
 import workrules
 
 SHOP = 'grocery shop'
@@ -84,9 +85,14 @@ def _use(stock, ingredients):
             del stock[i]
 
 
+def _book(w, slot):
+    """recipes(), and the dinners her cooking has taught her (skills.py): made only when asked for, never planned."""
+    return dict(recipes(slot), **skills.dishes(w)) if slot == 'dinner' else recipes(slot)
+
+
 def take(w, slot, date, dish=None):
     """Make this meal from the cupboard. -> its name; toast (free, uses nothing) when the cupboard cannot do it."""
-    stock, book = pantry(w), recipes(slot)
+    stock, book = pantry(w), _book(w, slot)
     for name in ([dish] if dish else _order(slot, date)):
         if name in book and _have(stock, book[name]):
             _use(stock, book[name])
@@ -139,7 +145,7 @@ def cost(buy):
 
 def can_cook(w, slot='dinner'):
     stock = w.get('pantry', STARTER)
-    return [d for d, need in recipes(slot).items() if _have(stock, need)]
+    return [d for d, need in _book(w, slot).items() if _have(stock, need)]
 
 
 def list_words(buy):

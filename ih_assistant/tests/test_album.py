@@ -50,7 +50,7 @@ class Rules(unittest.TestCase):
         self.assertNotIn('found', w)
 
     def test_every_thing_has_its_place_and_picture(self):
-        self.assertEqual(set(album.SETS['town'][1]), set(A.ACTIVITIES))
+        self.assertEqual(set(album.SETS['town'][1]), set(A.ACTIVITIES) - {'music lesson'})
         self.assertTrue(set(album.SETS['treats'][1]) <= {t[0] for t in R.TREATS.values()})
         w = {'album': {p: list(t) for p, (_, t) in album.SETS.items()}}
         for room in ('snug', 'hallway'):

@@ -6,12 +6,13 @@ a good mood (rewards.py) and something to show for it, popcorn to eat or a keeps
 driving lesson she stays until it ends. It is only the game: nothing real waits for it, and she loses nothing by never going.
 
 Saved in the world as the optional keys 'activity' {item, until}, 'films' [titles seen], 'swims', 'bowling' {games, best},
-'made' [things she painted or threw, in order], 'dances' [movements learned] and 'done' (what happened last, in words)."""
+'made' [things she painted or threw, in order], 'dances' [movements learned], 'lessons' (music lessons taken) and 'done' (what happened last, in words)."""
 import datetime
 import random
 
 import album
 import rewards
+import skills
 
 # ticket -> (place, price, minutes, mood, what she is doing)
 ACTIVITIES = {
@@ -20,6 +21,7 @@ ACTIVITIES = {
     'bowling game': ('bowling alley', 6, 45, 'beans', 'bowling'),
     'art class': ('art studio', 9, 90, 'inspired', 'in an art class'),
     'dance class': ('dance studio', 9, 60, 'beans', 'in a dance class'),
+    'music lesson': ('dance studio', 9, 45, 'inspired', 'in a music lesson'),
     'pottery class': ('pottery studio', 10, 90, 'proud', 'at the potter\'s wheel'),
 }
 # place -> (what is there, opens, shuts) in hours
@@ -28,7 +30,7 @@ PLACES = {
     'swimming pool': ('a swim, badges for swimming often', 7, 20),
     'bowling alley': ('ten pins to knock down', 11, 23),
     'art studio': ('painting classes', 10, 19),
-    'dance studio': ('dance classes, new moves', 10, 21),
+    'dance studio': ('dance classes and music lessons', 10, 21),
     'pottery studio': ('make something on the wheel', 10, 18),
 }
 MENU = {spot: {item: price for item, (s, price, _, _, _) in ACTIVITIES.items() if s == spot} for spot in PLACES}
@@ -101,6 +103,9 @@ def settle(w, now):
         else:
             said = 'A good practice: you know every dance they teach'
             mood = 'proud'
+    elif item == 'music lesson':
+        w['lessons'] = n = w.get('lessons', 0) + 1
+        said = 'That was music lesson number %d' % n
     else:
         made = w.setdefault('made', [])
         things = MADE[item]
@@ -110,7 +115,8 @@ def settle(w, now):
         said = 'You made %s, to keep' % thing
     rewards.grant(w, mood, at)
     album.activity(w, item, at)
-    w['done'] = '%s: you are %s.' % (said, rewards.MOODS[mood][0])
+    up = skills.practise(w, item, at) if item in skills.PRACTICE else ''
+    w['done'] = '%s: you are %s.%s' % (said, rewards.MOODS[mood][0], ' ' + up if up else '')
 
 
 def badges(w):
@@ -120,7 +126,7 @@ def badges(w):
 def record(w):
     """What she has to show for it, for her look."""
     out = {'last': w.get('done'), 'films_seen': (w.get('films') or [])[-5:], 'swims': w.get('swims'), 'swimming_badges': badges(w),
-           'best_bowling_score': (w.get('bowling') or {}).get('best'), 'dances_you_know': w.get('dances'),
+           'best_bowling_score': (w.get('bowling') or {}).get('best'), 'dances_you_know': w.get('dances'), 'music_lessons': w.get('lessons'),
            'made_by_you': list(dict.fromkeys(w.get('made') or []))}
     return {k: v for k, v in out.items() if v}
 
@@ -128,7 +134,7 @@ def record(w):
 def keepsakes(w, room):
     """-> the see-through pictures (places/keepsakes) of what she made that are seen in this room of her house: her newest
     painting in the hallway, the newest thing from the wheel on a shelf where visitors sit."""
-    return _made(w, room) + album.keepsakes(w, room)
+    return _made(w, room) + album.keepsakes(w, room) + skills.keepsakes(w, room)
 
 
 def _made(w, room):
