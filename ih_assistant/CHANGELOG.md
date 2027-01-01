@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.161.0] - 2027-01-01
+- **A savings account at the bank.** Opened by itself with a one-time present of 100 buttons (never paid again, whatever restarts or updates). `clara_world` `deposit` and `withdraw` (`amount`) at the bank; `look` shows the balance and statement. 1% a week, paid on Fridays, at most 10 buttons, worked out from the clock with no AI calls. Clara is told about it.
+
 ## [0.160.0] - 2027-01-01
 - **Background noise no longer starts a turn on the screen.** When speech-to-text returns only what it tends to invent from noise (for example "Thank you.", "you", a sound label, "um", video captions, no English letters, one word over and over), `POST /voice/ask` asks Clara nothing, says nothing and does not reopen the microphone.
 - **Misheard speech.** Clara is told the words may be misheard, and to ask for them again if they do not fit the conversation.
