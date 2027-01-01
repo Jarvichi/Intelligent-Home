@@ -52,6 +52,30 @@ class Card(unittest.TestCase):
         self.assertEqual(screen_card.change(self.root, {'keep': ['props/book']}), (200, {'ok': True, 'removed': 1}))
         self.assertEqual(screen_card.names(self.root), ['props/book'])
 
+    def test_layout_and_movements_are_served_with_the_pictures(self):
+        put(self.root, 'props/broom', pack())
+        put(self.root, 'arms/arm_broom', pack())
+        layout = {'props/broom': {'x': 10, 'y': -2, 'arm': 'arm_broom'}}
+        self.assertEqual(screen_card.change(self.root, {'layout': layout})[0], 200)
+        lines = screen_card.manifest(self.root).splitlines()
+        self.assertTrue(lines[3].endswith(' 10 -2 2 3 arm_broom - - 0'), lines[3])
+        self.assertEqual(len(lines[2].split()), 3)   # not in the layout
+        text = '{"moves":[{"name":"sweep","steps":[{"ms":800,"prop":"broom"}]}]}'
+        self.assertEqual(screen_card.change(self.root, {'moves': text})[0], 200)
+        self.assertEqual(screen_card.moves(self.root), text.encode())
+        self.assertEqual(screen_card.manifest(self.root).splitlines()[-1],
+                         'moves.json %d %08x' % (len(text), zlib.crc32(text.encode())))
+        self.assertEqual(screen_card.move_names(self.root), ['sweep'])
+        self.assertEqual(screen_card.layer_names(self.root), {'broom', 'arm_broom'})
+
+    def test_bad_layout_and_movements_are_refused(self):
+        for layout in ([], {'broom': {'x': 0, 'y': 0}}, {'props/broom': {'x': 0}}, {'props/broom': {'x': 999, 'y': 0}},
+                       {'props/broom': {'x': 0, 'y': 0, 'arm': 'a b'}}, {'props/broom': {'x': 0, 'y': 0, 'z': 1}}):
+            self.assertEqual(screen_card.change(self.root, {'layout': layout})[0], 400, layout)
+        for text in (None, '', '{}', '{"moves":[]}', '{"moves":[{"name":"x y","steps":[1]}]}', '[' * 70000):
+            self.assertEqual(screen_card.change(self.root, {'moves': text})[0], 400, str(text)[:40])
+        self.assertIsNone(screen_card.moves(self.root))
+
 
 if __name__ == '__main__':
     unittest.main()

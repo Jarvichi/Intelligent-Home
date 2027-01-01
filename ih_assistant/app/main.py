@@ -65,7 +65,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.171.0"
+VERSION = "0.172.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -4533,6 +4533,9 @@ def make_handler(app):
                 if parts[2:] == ['manifest.txt']:
                     text = screen_card.manifest(root)
                     return self._send(200, text, 'text/plain; charset=utf-8') if text else self._send(404, {'ok': False, 'why': 'no pictures yet'})
+                if parts[2:] == ['moves.json']:
+                    got = screen_card.moves(root)
+                    return self._send(200, got, 'application/octet-stream') if got else self._send(404, {'ok': False, 'why': 'no movements'})
                 got = screen_card.read(root, '%s/%s' % (parts[2], parts[3][:-4])) if len(parts) == 4 and parts[3].endswith('.bin') else None
                 return self._send(200, got, 'application/octet-stream') if got else self._send(404, {'ok': False, 'why': 'no such picture'})
             outfit_route = parts == ['screen', 'outfit'] or (parts[:2] == ['screen', 'outfit'] and len(parts) == 3 and parts[2] in [n + '.png' for n in outfit.LAYERS])

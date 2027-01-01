@@ -1,5 +1,5 @@
 """Movements for Clara's screen (task 877). Fake store and Home Assistant only."""
-import json, os, sys, unittest
+import json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 import mcp_toolbox as M
@@ -73,6 +73,17 @@ class Moves(unittest.TestCase):
         codes = [S.save(app, move('b%d' % i, steps=big))[0] for i in range(10)]
         self.assertIn(400, codes)
         self.assertLessEqual(len(json.dumps(S.answer(app), separators=(',', ':'))), S.MAX_BYTES)
+
+    def test_a_picture_on_the_card_is_a_prop(self):
+        app = App()
+        sweep = move('sweep', steps=[{'ms': 800, 'prop': 'broom'}])
+        self.assertEqual(S.save(app, sweep)[0], 400)
+        with tempfile.TemporaryDirectory() as tmp:
+            app.data_dir = tmp
+            os.makedirs(os.path.join(tmp, 'screen_card', 'props'))
+            open(os.path.join(tmp, 'screen_card', 'props', 'broom.bin'), 'wb').close()
+            self.assertEqual(S.save(app, sweep)[0], 200)
+            self.assertIn('sweep', S.names(app))
 
     def test_shipped_movements_pass_the_checks_and_can_be_replaced(self):
         for m in S.SHIPPED:

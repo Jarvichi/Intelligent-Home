@@ -1,9 +1,13 @@
 """Movements for Clara's screen (task 877). A movement is a named list of timed steps that the screen's own player draws.
 The screen has a built-in set; the ones saved here are fetched over Wi-Fi, and a saved one with the same name replaces it.
-Only these parts and values exist in the player, so everything else is refused."""
+Only these parts and values exist in the player, so everything else is refused. A prop, steam or extra may also be the name
+of a picture on the screen's card (screen_card), so a new picture can be used without changing this add-on."""
 import hashlib
 import json
+import os
 import re
+
+import screen_card
 
 KEY = 'clara'
 BUILTIN = ('glance', 'sly_wink', 'book', 'book_nod', 'tea', 'make_tea', 'headphones', 'yawn')   # compiled into the screen
@@ -90,7 +94,18 @@ def _whole(value, lo, hi, what):
     return value
 
 
-def clean(move):
+def _card(app):
+    """the folder of the card pictures, or None"""
+    data = getattr(app, 'data_dir', None)
+    return os.path.join(data, 'screen_card') if data else None
+
+
+def _pictures(app):
+    root = _card(app)
+    return screen_card.layer_names(root) if root else set()
+
+
+def clean(move, pictures=()):
     """-> a tidy copy of one movement, or Bad with the reason."""
     if not isinstance(move, dict):
         raise Bad('a movement is an object')
@@ -125,7 +140,7 @@ def clean(move):
             if field == 'ms':
                 continue
             if field in PARTS:
-                if value not in PARTS[field]:
+                if value not in PARTS[field] and not (field in ('prop', 'steam', 'extra') and isinstance(value, str) and value in pictures):
                     raise Bad('step %d: unknown %s' % (i, field))
             elif field in NUMBERS:
                 _whole(value, *NUMBERS[field], 'step %d %s' % (i, field))
@@ -145,10 +160,10 @@ def saved(app):
     """-> the saved movements. One that no longer passes the checks is left out."""
     if KEY not in getattr(app, 'stores', {}):
         return []
-    out = []
+    out, pictures = [], _pictures(app)
     for move in app.stores[KEY].state().get('screen_moves') or []:
         try:
-            out.append(clean(move))
+            out.append(clean(move, pictures))
         except Bad:
             continue
     return out[:MAX_MOVES]
@@ -171,7 +186,9 @@ def answer(app):
 
 
 def names(app):
-    return sorted(set(BUILTIN) | {m['name'] for m in _served(saved(app))})
+    root = _card(app)
+    own = screen_card.move_names(root) if root else []   # the movements the owner's script put on the card
+    return sorted(set(BUILTIN) | set(own) | {m['name'] for m in _served(saved(app))})
 
 
 def save(app, move):
@@ -179,7 +196,7 @@ def save(app, move):
     if KEY not in getattr(app, 'stores', {}):
         return 404, {'ok': False, 'why': 'no screen persona'}
     try:
-        move = clean(move)
+        move = clean(move, _pictures(app))
     except Bad as e:
         return 400, {'ok': False, 'why': str(e)}
     moves = [m for m in saved(app) if m['name'] != move['name']] + [move]
