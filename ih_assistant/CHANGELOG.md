@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.171.0] - 2027-01-01
+- **Pictures for the screen's TF card.** Clara's screen can now fetch the pictures it keeps on its card from this add-on (`GET /screen/card/manifest.txt` and files, screen token). The owner's build script loads them with `POST /screen/card` (api token); no art is shipped in the add-on. Needs the matching screen firmware.
+
 ## [0.170.0] - 2027-01-01
 - **Naps on her screen.** `/screen/health` now says how many seconds of a nap are left, so her screen can keep her eyes closed with drifting Zzz until it ends (needs the matching screen firmware; older firmware ignores it).
 
