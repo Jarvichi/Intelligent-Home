@@ -8,6 +8,8 @@ in town the person stands in the picture of the place, at home they ring the doo
 the add-on's own, so an owner's party is never touched)."""
 import base64, datetime, os, shutil, zlib
 
+import activities
+
 import customers
 import houserooms
 import workrules
@@ -258,6 +260,8 @@ def settle(w, now, tz=None):
     for p in pending(w):
         at, spot = p['at'], p['place']
         busy = any(w.get(k) for k in ('holiday', 'hike', 'lesson', 'shift', 'trip', 'nap'))
+        if w.get('activity') and w.get('spot') != spot:      # a session somewhere else comes first
+            busy = True
         home = w['place'] == 'home' and not busy
         step = routine.step(w.get('routine'), now)[0] if home else 'up'
         over = now >= at + (OUT_S if spot else HOME_S)
@@ -265,7 +269,7 @@ def settle(w, now, tz=None):
             gone = (w.get('trip') or w['place'] != 'town' or w.get('spot') != spot) if spot else (not home or step == 'bed')
             if over or gone:
                 p['state'] = 'done'
-                if spot and p.get('went') and over and w['place'] == 'town' and not busy and w.get('spot') == spot:
+                if spot and p.get('went') and over and w['place'] == 'town' and not busy and not w.get('activity') and w.get('spot') == spot:
                     world.set_off(w, now, 'home')
         elif now >= at + LATE_S:
             p['state'] = 'missed'
@@ -346,17 +350,18 @@ def _doorway(room, sky):
     return pic._png(rows)
 
 
-def visit_body(plan, sky, month, bell):
-    """What party.change is given for this visit: all of it the add-on's own art."""
+def visit_body(plan, sky, month, bell, made=None):
+    """What party.change is given for this visit: all of it the add-on's own art. made: {room: her keepsakes seen there}."""
     import camera, party
+    made = made or {}
     key = ROOMS[plan['what']]
     name = next(n for k, n, _, _ in houserooms.ROOMS if k == key)
     wear = lambda prefix: {n: _b64(_art(prefix + n)) for n in party.WEAR}
     guests = [{'name': who, 'png': _b64(_sprite(n)), 'empty': _b64(_sprite(n, STEP)), 'at': str(plan['at'] + i * NEXT_GUEST_S),
                'hello': '%s! Lovely to see you. Come in, come in.' % who} for i, (n, who) in enumerate(plan['who'])]
-    door = {'picture': _b64(_doorway(camera.room('hallway', sky, month), sky)), 'front': _b64(_art('door-front')), 'wear': wear('door-'),
+    door = {'picture': _b64(_doorway(camera.keepsakes(camera.room('hallway', sky, month), made.get('hallway')), sky)), 'front': _b64(_art('door-front')), 'wear': wear('door-'),
             'x': DOOR[0], 'y': DOOR[1], 'spot': DOOR[2], 'seconds': DOOR_S}
-    return {'until': str(plan['at'] + HOME_S), 'room': name, 'rooms': {name: _b64(_laid(camera.room(key, sky, month), 'spread-' + SERVED[plan['what']]))},
+    return {'until': str(plan['at'] + HOME_S), 'room': name, 'rooms': {name: _b64(_laid(camera.keepsakes(camera.room(key, sky, month), made.get(key, ())), 'spread-' + SERVED[plan['what']]))},
             'guests': guests, 'spots': SPOTS, 'floor': FLOOR, 'front': _b64(_art('front')), 'wear': wear(''), 'x': HER[0], 'y': HER[1],
             'arrive': [door], 'bell': bell}
 
@@ -451,11 +456,12 @@ class Phones:
             self._end_visit(folder)
             return
         sky = sky_picture.now(getattr(self, 'ha', None))
+        made = self._world(lambda w, now: {r: activities.keepsakes(w, r) for r in ('hallway', ROOMS[plan['what']])}, save=False)
         mark = (plan['at'], sky)
         if getattr(self, 'visit_mark', None) == mark and party.current(folder, now):
             return
         with self.party_lock:      # no bell address: Home Assistant's own chime, then her greeting
-            party.change(folder, now, visit_body(plan, sky, self.now().month, ''), float, [n for _, n, _, _ in houserooms.ROOMS])
+            party.change(folder, now, visit_body(plan, sky, self.now().month, '', made), float, [n for _, n, _, _ in houserooms.ROOMS])
         self.visit_mark = mark
 
     def _end_visit(self, folder):

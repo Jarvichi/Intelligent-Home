@@ -32,9 +32,9 @@ MESS_ENDS = ('', '-untidy', '-messy')        # the picture of the house (places/
 DUTY = {'hearth': ((0, 2, 4), 10 * 60, 12 * 60, 'library', 'the reading hour'),
         'claire': ((1, 3), 9 * 60 + 30, 12 * 60 + 30, 'cafe', 'helping out'),
         'rob': ((0, 1, 2, 3), 9 * 60, 11 * 60, 'garage', 'tinkering')}
-FAVOURITES = {'hearth': ('library', 'garden shop', 'grocery shop', 'town hall', 'decoration store'),
-              'claire': ('cafe', 'salon', 'library', 'pet store', 'clothes shop'),
-              'rob': ('garage', 'electronics shop', 'pub', 'cafe', 'grocery shop')}
+FAVOURITES = {'hearth': ('library', 'garden shop', 'grocery shop', 'town hall', 'decoration store', 'art studio', 'pottery studio'),
+              'claire': ('cafe', 'salon', 'library', 'pet store', 'clothes shop', 'dance studio', 'swimming pool', 'cinema'),
+              'rob': ('garage', 'electronics shop', 'pub', 'cafe', 'grocery shop', 'bowling alley', 'cinema')}
 UP, BED = 7 * 60 + 30, 22 * 60 + 30
 BLOCKS = ((UP, 9 * 60), (9 * 60, 12 * 60), (12 * 60, 14 * 60), (14 * 60, 17 * 60), (17 * 60, 19 * 60), (19 * 60, BED))
 OUT_CHANCE = 0.55

@@ -3,6 +3,7 @@ town place the picture's name says who ('cafe-c040000') and they are drawn into 
 Task 927: '<that name>-anim.png' holds their faces in a few frames, which newer screen firmware copies over the picture."""
 import functools, hashlib, os, re, struct, zlib
 
+import activities
 import bay
 import customers
 import neighbours
@@ -100,7 +101,7 @@ def answer(name, small=False):
 def _shipped_moving():
     """{'own-<hash>': slug} for the shipped pictures with moving parts. A changed picture gets a new name, so the screen fetches it."""
     out = {}
-    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s]:
+    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s] + [world.slug(p) for p in activities.PLACES]:
         try:
             data = b''.join(_read(os.path.join(FOLDER, slug + end)) for end in ('-loop.txt', '-loop.png', '.png'))
         except OSError:

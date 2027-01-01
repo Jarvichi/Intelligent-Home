@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.169.0] - 2027-01-01
+- **Things to do in Bramble Bottom** (`clara_world` `buy`): the **cinema** (a new film each week; popcorn comes with the ticket), **swimming pool** (badges at 3, 10 and 25 swims), **bowling alley** (best score, practice helps), **art studio** (paintings to keep), **dance studio** (three dance movements to learn, then usable with `screen_face`) and **pottery studio** (pots to keep). Each takes a while, ends by itself and leaves a good mood. Nothing is lost by not going.
+- Her newest painting hangs in her hallway and her newest pot stands on a shelf, in photos taken at home and in the pictures of a visit (her screen's own rooms are drawn by the screen and do not show them yet).
+- Each place has a moving picture with a window that follows the sun and weather. The other assistants go there sometimes, and she can arrange to meet them there. No new screen firmware.
+
 ## [0.168.0] - 2027-01-01
 - **A debit card.** Clara now has a current account the card pays from, besides her savings. Wages arrive as buttons in her purse. A purchase takes the card if the account covers it, else cash, else both, so she can always buy while she has enough altogether. When the card first comes, what was in her purse moves to the current account (nothing is lost).
 - **The bank.** Paying in and taking out cash needs the bank counter in town (`clara_world` `deposit`, `withdraw`, `account` current or savings).

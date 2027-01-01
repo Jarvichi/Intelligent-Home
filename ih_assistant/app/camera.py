@@ -3,6 +3,7 @@ likes, sends one to her own person. A photo is composed here from the pictures a
 no AI, no network but the send, nothing on the screen, no timers. Never to anyone but her person, a few a day at most."""
 import base64, copy, os, random, re, time
 
+import activities
 import character as charmod
 import houserooms
 import outfit
@@ -60,6 +61,18 @@ def room(key, sky, month):
     if sky[1] == sky_picture.FAIR[1] or not os.path.exists(mask):
         return place_picture._read(still)
     return place_picture._png(place_picture._under('', '', sky, picture=still, mask=mask))
+
+
+def keepsakes(picture, names):
+    """The room with what she made in it (activities.keepsakes)."""
+    if not names:
+        return picture
+    rows = place_picture.rows(picture, place_picture.W, place_picture.H, 3)
+    for name in names:
+        layer = place_picture._read(os.path.join(place_picture.FOLDER, 'keepsakes', name + '.png'))
+        for target, row in zip(rows, place_picture.rows(layer, place_picture.W, place_picture.H, 4)):
+            place_picture._blend(target, 0, row)
+    return place_picture._png(rows)
 
 
 def gerald(close=False):
@@ -220,7 +233,7 @@ class Camera:
         here, at_home = '', b''
         if not name:
             here = room_key(self.stores[KEY].state().get('feelings') or {}, step, now, self._chosen_room())
-            at_home = room(here, sky, self.now().month)
+            at_home = keepsakes(room(here, sky, self.now().month), activities.keepsakes(w, here))
         sleeve_of = None
         if doc and selfie:
             if not pose:
