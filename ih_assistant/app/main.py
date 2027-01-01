@@ -35,6 +35,7 @@ import scene_motion
 import world
 import parcelfiles
 import parcels
+import phones
 import screen_face
 import screen_moves
 import screen_tour
@@ -62,7 +63,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.162.0"
+VERSION = "0.163.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -451,7 +452,7 @@ def in_quiet(now_min, start, end):
     return (s <= now_min < e) if s < e else (now_min >= s or now_min < e)
 
 
-class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, world.World, parcels.Parcels, camera.Camera):
+class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, world.World, parcels.Parcels, camera.Camera, phones.Phones):
     def __init__(self, opts, data_dir='/data', log=print, opener=None, sleep=time.sleep, clock=time.time, tz=None, ha=None, facts_opener=None, rng=None, gif_opener=None, caldav_factory=None):
         self.opts, self.log, self.clock, self.sleep = opts, log, clock, sleep
         self.data_dir = data_dir
@@ -663,7 +664,7 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
         """The party picture for her screen, or '': only while she is at home. A guest who is due arrives here, because the screen
         is asking for its picture just now, so the bell follows the door scene. Fails to ''."""
         try:
-            folder = self.party_folder()
+            folder = self.guests_folder()      # an owner's party, else the visit she arranged (phones.py)
             if outfit.KEY not in self.stores or not party.current(folder, self.clock()) or self.world_place():
                 return ''
             with self.party_lock:
@@ -706,7 +707,7 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
             if not self.party_free():
                 self.log('party: %s came in quietly (she was busy)' % guest['name'])
                 return
-            row = party.current(self.party_folder(), self.clock())
+            row = party.current(self.guests_folder(), self.clock())
             if not row:
                 return
             hello = guest.get('hello') or PARTY_HELLO % guest['name']
@@ -750,7 +751,7 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
                 wear = self.screen_wear(filename)
             except Exception as e:          # without her clothes the loaded picture still shows
                 ihlog.report(self.log, 'party clothes', e)
-            return party.png(self.party_folder(), self.clock(), filename, wear)
+            return party.png(self.guests_folder(), self.clock(), filename, wear)
         except Exception as e:
             ihlog.report(self.log, 'party picture', e)
             return None

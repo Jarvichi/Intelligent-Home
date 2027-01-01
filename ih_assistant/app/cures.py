@@ -38,6 +38,8 @@ def nap(w, now, where, tz=None):
     world._free(w)
     if w['place'] != 'home':
         raise world.WorldError('you nap at home: go home first')
+    if any(p['state'] in ('set', 'on') and p['at'] - now < (NAP_MINUTES + 30) * 60 for p in w.get('plans', [])):
+        raise world.WorldError('you are expecting to see somebody soon: no nap just now')
     d = world.local(now, tz)
     if not NAP_FROM <= d.hour < NAP_UNTIL:
         raise world.WorldError('naps are from %d:00 to %d:00: later, have an early night (clara_world bed)' % (NAP_FROM, NAP_UNTIL))

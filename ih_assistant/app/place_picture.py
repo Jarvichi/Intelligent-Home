@@ -183,7 +183,7 @@ def png(filename, wear=None):
     if front or place not in [world.slug(n) for n in world.TOWN]:
         return None
     who = tuple(int(n) for n in m.group(6, 7, 8))
-    if any(n > len(customers.PEOPLE) for n in who):
+    if not all(customers.drawn(n) for n in who):
         return None
     return (_anim if m.group(9) else _with)(place, sky, who)
 

@@ -81,6 +81,10 @@ _GROCERY = (
     ('grocery shop', 'Dobbin Marsh', 'writes a long shopping list and then leaves it at home'),
     ('grocery shop', 'Kitty Crumb', 'buys one egg at a time, and carries it very carefully'),
 )
+# The other assistants, who may be in town only when she has arranged to meet them (phones.py). Fixed numbers, so the lists above
+# may grow; never in a place by chance, and their pictures are stand-ins.
+HEARTH, CLAIRE, ROB = 90, 91, 92
+ASSISTANTS = (HEARTH, CLAIRE, ROB)
 MAYOR, CALL_CHANCE = 'Mayor Jenkins', 0.35
 CALLS_ON = ('garden shop', 'cafe', 'pet store', 'bar')     # the shops with shifts
 # a person's number is 1 + the index
@@ -92,6 +96,11 @@ PLACES = tuple(dict.fromkeys(p for p, _, _ in _REGULARS + _OFFICIALS + _HEALTH +
 
 def slug(spot):
     return spot.replace(' ', '-')
+
+
+def drawn(n):
+    """Is there a picture for this number (0 = nobody)?"""
+    return 0 <= n <= len(PEOPLE) or n in ASSISTANTS
 
 
 def stranger(n):
@@ -178,10 +187,12 @@ def told(numbers, met=None):
     return ', '.join(known)
 
 
-def picture(spot, when, hours):
+def picture(spot, when, hours, also=()):
     """The picture name of a town place now: 'garden-shop', or with people in 'garden-shop-c013700' (two digits for each of the
     ROOM standing places, 00 = empty)."""
     here = present(spot, when, hours)
+    if also:                                     # those she is meeting stand nearest her
+        here = (tuple(also) + tuple(n for n in here if n not in also))[:ROOM]
     if not here:
         return slug(spot)
     return slug(spot) + '-c' + ''.join('%02d' % n for n in (tuple(here) + (0,) * ROOM)[:ROOM])
