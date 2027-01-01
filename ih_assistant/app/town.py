@@ -22,7 +22,7 @@ GAME_TOOLS = ('character_look', 'character_wear', 'character_new', 'character_ke
               'screen_garden', 'screen_decorate', 'parcel_picture', 'send_message', 'selfdone', 'note_read', 'note_append')
 EVENT_MAX_AGE_S = 24 * 3600             # a game turn nobody ran for this long is dropped
 LINE_MAX = 900
-TICKS = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_look')
+TICKS = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_look', 'tick_party')
 TICK_TIMEOUT_S, FAILS_MAX, OFF_S = 10, 3, 3600
 
 

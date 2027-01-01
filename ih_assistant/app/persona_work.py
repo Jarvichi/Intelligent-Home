@@ -91,6 +91,11 @@ class Work:
                 out += '\n   -> a SILENT chore: look after your garden with screen_garden. Send NO message, voice note or reaction to anyone about it, and do not log it.'
             elif t == 'reminder_due' and ev.get('source') == 'decor':
                 out += '\n   -> a SILENT chore: see to your decorations with screen_decorate, choosing what you like. Send NO message, voice note or reaction to anyone about it, and do not log it.'
+            elif t == 'reminder_due' and ev.get('source') == 'party':
+                out += ('\n   -> a SILENT turn for yourself: the party has finished. Choose what you do now, as you like: change your clothes '
+                        '(character_wear), go to bed (clara_world bed), or stay up as you are. A room chosen for your screen stays until you '
+                        'choose another (screen_face place; auto follows the time of day). Send NO message, voice note or reaction to anyone '
+                        'about it, and do not log it.')
             elif t == 'reminder_due':
                 if ev.get('source') == 'parcel':
                     out += self.app.parcel_arrival_extra(key, f)

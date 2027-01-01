@@ -3,6 +3,7 @@ visiting that room, and her small in it, exactly as for a walk or a journey, so 
 people only: whoever the owner loads. They wander between the party's rooms by the clock (no model call, nothing saved as they go).
 The pictures are add-on data (no art is in this repository). Nothing of hers is changed: her room, her game and her clothes stay as
 they are, and any trouble here leaves the usual picture.
+When it runs out she gets one silent turn of her own (tick_party in main.py) and decides what she does next.
 
 Set: POST /persona/clara/party; end: {"off": true}.
   until   house time, at most 36 hours ahead            room    where the party is (one of rooms)
@@ -28,6 +29,7 @@ STAY_S = 15 * 60               # a guest thinks about moving this often, each at
 MAIN_CHANCE = 0.6              # of being in the party room rather than one of the others
 GUESTS_MAX, SPOTS_MAX = 16, 8
 LATE_S = 10 * 60               # an arrival she could not see to by then happens without her
+TELL_S = 12 * 3600             # a party that ended while the add-on was off is still hers to hear about for this long
 SCENES_MAX = 3
 WEAR = tuple(['upper-' + k for k in ('sleeved', 'bare', 'bib')] + ['legs-' + k for k in ('trousers', 'skirt', 'shorts')]
              + ['shoes-' + k for k in ('boots', 'trainers', 'wellies', 'heels', 'slippers')])
@@ -52,6 +54,20 @@ def _save(folder, row):
     with open(os.path.join(folder, 'party.json.tmp'), 'w') as f:
         json.dump(row, f)
     os.replace(os.path.join(folder, 'party.json.tmp'), os.path.join(folder, 'party.json'))
+
+
+def ended(folder, now):
+    """A party that has just run out -> its row, once only, else None. One switched off by its owner is removed, so never."""
+    try:
+        with open(os.path.join(folder, 'party.json')) as f:
+            row = json.load(f)
+        if row.get('told') or not row['until'] <= now < row['until'] + TELL_S:
+            return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    row['told'] = True
+    _save(folder, row)                                 # marked first: never twice
+    return row
 
 
 def _length(row):

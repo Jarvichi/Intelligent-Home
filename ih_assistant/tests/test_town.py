@@ -10,7 +10,7 @@ import world as W
 from main import make_handler
 from test_outfit import Base, ts
 
-SHOWN = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'world_line', '_world')
+SHOWN = ('tick_avatar', 'tick_outfit', 'tick_routine', 'tick_garden', 'tick_parcels', 'tick_decor', 'tick_party', 'world_line', '_world')
 OFF = {'town_share': []}
 
 
