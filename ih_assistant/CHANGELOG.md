@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.179.0
+
+- Screen card: extra sounds (mono 16 bit 16 kHz WAV) can be sent to POST /screen/card (`sound`, `keep_sounds`), are listed on the manifest and served to the screen. An older screen ignores them.
+- Screen card: the movements sent may carry `sounds` rules (a sound for `asleep` or a movement: sound, every, volume, night).
+
 ## [0.178.0] - 2027-01-02
 - **Alarm clock** for Clara's world: `clara_world` `alarm` (`at` = `07:30` or `off`). It is her choice to set it; it rings every day and gets her up if she is in bed at home. No sound and no extra model turn. Without it nothing wakes her.
 - **Every shop and workplace has a telephone number** (pretend ones), listed by `phone_book`, and she can ring any of them.

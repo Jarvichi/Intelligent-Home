@@ -4,9 +4,12 @@ pack file here (api token); the screen lists and fetches them (screen token). Ke
 The script also sends a layout (where each picture goes and which arms belong to it), served as extra fields on the manifest's
 lines, and its movements (moves.json). So a new or changed picture or movement needs no new screen firmware.
 
+Extra sounds (task 961) are plain WAV files (mono, 16 bit, 16 kHz) in <data>/screen_card/sounds, listed on the manifest as
+'sound/<name>.wav <bytes> <crc>' (an older screen ignores those lines).
+
 A pack: 'CLRA', version 1, 0, width, height, size, CRC32 of the pixels (20 bytes, little-endian), then width x height RGB565
 and one alpha byte a pixel."""
-import base64, binascii, json, os, re, struct, zlib
+import base64, binascii, io, json, os, re, struct, wave, zlib
 
 NAME = re.compile(r'(arms|poses|props|wet|rooms|sounds)/[a-z0-9_]{1,40}')
 HEAD = struct.Struct('<4sHHHHII')
@@ -15,6 +18,8 @@ MAX_FILES = 400
 LAYER = re.compile(r'[a-z0-9_]{1,40}')   # a picture's own name; movements use it as a prop
 MOVE = re.compile(r'[a-z][a-z0-9_]{0,23}')
 MAX_MOVES_BYTES, MAX_MOVES = 65536, 120   # what the screen holds
+SOUND = re.compile(r'[a-z0-9_]{1,24}')
+MAX_SOUND_BYTES, MAX_SOUNDS = 262144, 16   # what the screen holds
 
 
 def _path(root, name):
@@ -54,6 +59,27 @@ def _load(root, file):
             return f.read()
     except FileNotFoundError:
         return None
+
+
+def sound_names(root):
+    try:
+        files = sorted(os.listdir(os.path.join(root, 'sounds')))
+    except FileNotFoundError:
+        return []
+    return [f[:-4] for f in files if f.endswith('.wav') and SOUND.fullmatch(f[:-4])]
+
+
+def sound(root, name):
+    """the WAV's bytes, or None. Only names of the allowed shape are ever opened."""
+    return _load(root, 'sounds/%s.wav' % name) if SOUND.fullmatch(name) else None
+
+
+def _good_wav(data):
+    try:
+        with wave.open(io.BytesIO(data)) as w:
+            return w.getnchannels() == 1 and w.getsampwidth() == 2 and w.getframerate() == 16000 and w.getnframes() > 0
+    except (wave.Error, EOFError):
+        return False
 
 
 def layout(root):
@@ -98,6 +124,10 @@ def manifest(root):
             lines.append(line)
     if not lines:
         return None
+    for name in sound_names(root):
+        data = sound(root, name)
+        if data:
+            lines.append('sound/%s.wav %d %08x' % (name, len(data), zlib.crc32(data)))
     own = moves(root)
     if own:
         lines.append('moves.json %d %08x' % (len(own), zlib.crc32(own)))
@@ -124,10 +154,26 @@ def _entry(at):
     return all(at.get(k) is None or isinstance(at[k], str) and LAYER.fullmatch(at[k]) for k in ('arm', 'arm2', 'hand'))
 
 
+MAX_SOUND_RULES = 24
+WHEN = re.compile(r'[a-z][a-z0-9_]{0,23}')
+
+
+def _good_rules(rules):
+    """moves.json's optional "sounds": {"asleep" or a movement: {sound, every (s, 6 to 600), volume (up to 1), night}}"""
+    return isinstance(rules, dict) and len(rules) <= MAX_SOUND_RULES and all(
+        WHEN.fullmatch(when) and isinstance(r, dict) and not set(r) - {'sound', 'every', 'volume', 'night'}
+        and isinstance(r.get('sound'), str) and SOUND.fullmatch(r['sound'])
+        and type(r.get('every', 20)) is int and 6 <= r.get('every', 20) <= 600
+        and type(r.get('volume', 0.25)) in (int, float) and 0 < r.get('volume', 0.25) <= 1
+        and type(r.get('night', False)) is bool
+        for when, r in rules.items())
+
+
 def _good_moves(text):
     try:
-        got = json.loads(text)['moves']
-        return 0 < len(got) <= MAX_MOVES and all(
+        doc = json.loads(text)
+        got = doc['moves']
+        return _good_rules(doc.get('sounds', {})) and 0 < len(got) <= MAX_MOVES and all(
             MOVE.fullmatch(m['name']) and isinstance(m['steps'], list) and m['steps'] for m in got)
     except (ValueError, KeyError, TypeError):
         return False
@@ -157,6 +203,28 @@ def change(root, body):
             return 400, {'ok': False, 'why': 'moves is the text of moves.json (at most %d movements, %d bytes)' % (MAX_MOVES, MAX_MOVES_BYTES)}
         _store(os.path.join(root, 'moves.json'), text.encode())
         return 200, {'ok': True, 'bytes': len(text.encode())}
+    if 'sound' in body:
+        name = body['sound']
+        if not isinstance(name, str) or not SOUND.fullmatch(name):
+            return 400, {'ok': False, 'why': 'sound is a name (a-z, 0-9, _; at most 24)'}
+        try:
+            data = base64.b64decode(str(body.get('data') or ''), validate=True)
+        except (binascii.Error, ValueError):
+            data = b''
+        if len(data) > MAX_SOUND_BYTES or not _good_wav(data):
+            return 400, {'ok': False, 'why': 'not a mono 16 bit 16 kHz WAV of at most %d bytes' % MAX_SOUND_BYTES}
+        if name not in sound_names(root) and len(sound_names(root)) >= MAX_SOUNDS:
+            return 400, {'ok': False, 'why': 'too many sounds'}
+        _store(os.path.join(root, 'sounds', name + '.wav'), data)
+        return 200, {'ok': True, 'sound': name, 'bytes': len(data)}
+    keep = body.get('keep_sounds')
+    if keep is not None:
+        if not isinstance(keep, list) or not all(isinstance(n, str) for n in keep):
+            return 400, {'ok': False, 'why': 'keep_sounds is a list of names'}
+        gone = [n for n in sound_names(root) if n not in set(keep)]
+        for n in gone:
+            os.remove(os.path.join(root, 'sounds', n + '.wav'))
+        return 200, {'ok': True, 'removed': len(gone)}
     keep = body.get('keep')
     if keep is not None:
         if not isinstance(keep, list) or not keep or not all(isinstance(n, str) for n in keep):
