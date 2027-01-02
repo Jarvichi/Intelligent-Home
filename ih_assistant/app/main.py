@@ -66,7 +66,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.184.0"
+VERSION = "0.185.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -415,7 +415,7 @@ def load_options(path):
             USAGE_SENSORS[ak] = o[uk].strip()
     cp = o.get('cutout_personas')
     cutout_personas = [k for k in cp if valid_key(k)] if isinstance(cp, list) else ['clara']   # task 783: absent = Clara only, [] = off
-    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'clara_world': o.get('clara_world') is not False, 'cooking_recipes': o.get('cooking_recipes') is True, 'cooking_url': str(o.get('cooking_url') or 'http://172.30.32.1:8809').strip().rstrip('/'), 'cooking_token': str(o.get('cooking_token') or '').strip(), **{n: [str(k) for k in o[n]] if isinstance(o.get(n), list) else list(town.DEFAULT) for n in ('town_residents', 'town_share')}, 'town_neighbours': o.get('town_neighbours') is not False, 'town_tell': [str(k) for k in o['town_tell']] if isinstance(o.get('town_tell'), list) else ['hearth_andrew', 'claire', 'rob'], 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
+    return {'cutout_personas': cutout_personas, 'usage_autoreply': o.get('usage_autoreply') is not False, 'seasonal': o.get('seasonal') is not False, 'daily_outfit': o.get('daily_outfit') is not False, 'shopping_trip': o.get('shopping_trip') is not False, 'clara_world': o.get('clara_world') is not False, 'clara_habits': o.get('clara_habits') is not False, 'cooking_recipes': o.get('cooking_recipes') is True, 'cooking_url': str(o.get('cooking_url') or 'http://172.30.32.1:8809').strip().rstrip('/'), 'cooking_token': str(o.get('cooking_token') or '').strip(), **{n: [str(k) for k in o[n]] if isinstance(o.get(n), list) else list(town.DEFAULT) for n in ('town_residents', 'town_share')}, 'town_neighbours': o.get('town_neighbours') is not False, 'town_tell': [str(k) for k in o['town_tell']] if isinstance(o.get('town_tell'), list) else ['hearth_andrew', 'claire', 'rob'], 'seasonal_avatars': o.get('seasonal_avatars') is not False, 'seasonal_avatar_auto_swap': o.get('seasonal_avatar_auto_swap') is True, 'mode': mode, 'facts_url': str(o.get('facts_url') or '').strip().rstrip('/'), 'facts_key': str(o.get('facts_key') or '').strip(),
             'api_token': str(o.get('api_token') or ''), 'screen_token': str(o.get('screen_token') or '').strip(), 'timezone': str(o.get('timezone') or 'UTC'),
             'trace_url': str(o.get('trace_url') or o.get('facts_url') or 'http://172.30.32.1:8790').strip().rstrip('/'),
             'ingest_token': str(o.get('ingest_token') or '').strip(), 'giphy_api_key': str(o.get('giphy_api_key') or '').strip(), 'caldav_user': str(o.get('caldav_user') or '').strip(), 'caldav_password': str(o.get('caldav_password') or '').strip(), 'caldav_url': str(o.get('caldav_url') or 'https://caldav.icloud.com').strip(), 'gif_gap_minutes': o.get('gif_gap_minutes') if isinstance(o.get('gif_gap_minutes'), int) and 0 <= o.get('gif_gap_minutes') <= 1440 else 10,
