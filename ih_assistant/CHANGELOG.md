@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.0
+
+- New tool `chat_history` for every assistant chat, the `hearth_*` chats included: read back the last messages (default 20, at most 50) of its own private Discord chat, and no other. Uses the bot and permissions already there. Like the other tools that read content, a turn that used it no longer counts as a chat request for a picture or light change.
+
 ## 0.181.0
 
 - A picture of her own can be asked for out loud on the screen, not only typed. Anyone in the room can speak to it. Every other limit is unchanged.

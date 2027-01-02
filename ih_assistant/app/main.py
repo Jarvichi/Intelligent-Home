@@ -57,6 +57,7 @@ import diary as diarymod
 import journal as journalmod
 import jobs
 import chatmemory
+import chathistory
 import inboxadd
 import garden as gardenmod
 import decor as decormod
@@ -65,7 +66,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.181.0"
+VERSION = "0.182.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -555,6 +556,24 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
         except Exception as e:
             ihlog.report(self.log, 'persona %s: chat memory %s' % (key, op), e)
             return 'the chat memory is not available just now', True
+
+    def chat_history(self, key, limit=None):
+        """The last messages of this chat's OWN private Discord chat, read with its own bot. -> (text, is_error). The channel is worked out
+        here from the chat's configured person, never taken from the caller. No HTTP route on purpose: only its own toolbox gets here."""
+        if key not in self.discord:
+            return 'you have no private chat to read', True
+        try:
+            limit = chathistory.LIMIT_DEFAULT if limit in (None, '') else max(1, min(chathistory.LIMIT_MAX, int(limit)))
+        except (TypeError, ValueError):
+            return 'limit is a number', True
+        d, uid = self.discord[key], self.cfg[key]['user_id']
+        try:
+            # asked afresh, not the cached id: after a change of person the old person's chat must not be readable
+            msgs = d.messages_after(d.open_dm(uid), None, limit)
+            return chathistory.render(msgs, uid, self.tz), False
+        except (DiscordError, KeyError, TypeError, ValueError) as e:
+            ihlog.report(self.log, 'persona %s: chat history' % key, e)
+            return 'the chat history could not be read just now', True
 
     def make_hearth(self):
         """0.23.0: Hearth, the shared household assistant, when its option is enabled and a household persona with its key exists."""
