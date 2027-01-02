@@ -378,6 +378,7 @@ def visit_body(plan, sky, month, bell, made=None):
     door = {'picture': _b64(_doorway(camera.keepsakes(camera.room('hallway', sky, month), made.get('hallway')), sky)), 'front': _b64(_art('door-front')), 'wear': wear('door-'),
             'x': DOOR[0], 'y': DOOR[1], 'spot': DOOR[2], 'seconds': DOOR_S}
     return {'until': str(plan['at'] + HOME_S), 'room': name, 'rooms': {name: _b64(_laid(camera.keepsakes(camera.room(key, sky, month), made.get(key, ())), 'spread-' + SERVED[plan['what']]))},
+            'fronts': {name: _b64(_art('spread-' + SERVED[plan['what']]))},
             'guests': guests, 'spots': SPOTS, 'floor': FLOOR, 'front': _b64(_art('front')), 'wear': wear(''), 'x': HER[0], 'y': HER[1],
             'arrive': [door], 'bell': bell}
 

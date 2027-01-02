@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.180.0
+
+- Pictures with people are layered: the place, the people, then its foreground (tables, counters, sacks, tubs, the water at the pool), then Clara. Someone she is meeting stays in front. Faces are never covered.
+- Visits: guests stand behind the table that is laid.
+- The electronics shop's picture no longer has Clara painted into it.
+
 ## 0.179.0
 
 - Screen card: extra sounds (mono 16 bit 16 kHz WAV) can be sent to POST /screen/card (`sound`, `keep_sounds`), are listed on the manifest and served to the screen. An older screen ignores them.
