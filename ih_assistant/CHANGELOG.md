@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.178.0] - 2027-01-02
+- **Alarm clock** for Clara's world: `clara_world` `alarm` (`at` = `07:30` or `off`). It is her choice to set it; it rings every day and gets her up if she is in bed at home. No sound and no extra model turn. Without it nothing wakes her.
+- **Every shop and workplace has a telephone number** (pretend ones), listed by `phone_book`, and she can ring any of them.
+- **Being late costs something.** More than 5 minutes after the start of a shift: pay is docked for the time (double without a call), and a point is counted (1 if she rang before the start, else 2). A missed shift counts the same way. 2 points = a warning, 4 = final warning, 6 in 28 days = let go. Her chat prompt says so plainly, before (ring now) and after.
+
 ## [0.177.0] - 2027-01-02
 - **Everybody in Clara's world is drawn the way she is:** her head, shoulders and body, with only skin, hair, clothes, accessories and height differing. The townsfolk in the town places, visitors, guests, the residents at market day, the fete and quiz night, the theatre actors and the town hall portrait are all redrawn.
 - Somebody she is meeting is a bigger picture (nearer) instead of a stretched one, and now blinks like everyone else. No new firmware.

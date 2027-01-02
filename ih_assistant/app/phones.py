@@ -12,6 +12,7 @@ import activities
 
 import customers
 import houserooms
+import punctual
 import workrules
 from ihlib import log as ihlog
 
@@ -111,7 +112,12 @@ def pending(w):
     return [p for p in w.get('plans', []) if p['state'] in ('set', 'on')]
 
 
-def book(w, now, names, tz=None, places=None):
+def _numbers(own):
+    import world
+    return punctual.numbers(list(world.TOWN), own)
+
+
+def book(w, now, names, tz=None, places=None, own=()):
     """The phone book. With a smart phone also whether each person is free just now."""
     d = datetime.datetime.fromtimestamp(now, tz or datetime.timezone.utc)
     rows = []
@@ -124,7 +130,8 @@ def book(w, now, names, tz=None, places=None):
             row += ': ' + places[n]
         rows.append(row)
     mine = mobiles(w)
-    return {'your phones': [LANDLINE + ' in your hallway (at home only)'] + mine, 'people': rows,
+    shops = ['%s%s: %s' % (p, ' (your work)' if p == w.get('job') else '', n) for p, n in _numbers(own).items()]
+    return {'your phones': [LANDLINE + ' in your hallway (at home only)'] + mine, 'people': rows, 'shops and workplaces': shops,
             'plans': [plan_words(p, now, tz) for p in pending(w)]}
 
 
@@ -182,9 +189,18 @@ def _she_is_busy(w, at, length, tz):
     return ''
 
 
-def call(w, now, names, who, error, invite='', at='', place='', tz=None, busy=None):
+def call(w, now, names, who, error, invite='', at='', place='', tz=None, busy=None, own=()):
     """Ring somebody, and perhaps arrange something. -> (what she is told, the phone used)."""
     phone = _phone(w, now, tz, error)
+    book_ = _numbers(own)
+    spot = punctual.place_called(who, w, book_)
+    if spot:
+        import world
+        if invite or at or place:
+            raise error('that is a shop or workplace: just ring it (who), without invite, at or place')
+        hours = world.HOURS.get(spot)
+        heard = punctual.ring_place(w, now, spot, hours, world.hours_words(spot) if hours else 'at its usual times', tz)
+        return 'You ring the %s (%s) on your %s. %s' % (spot, book_[spot], phone, heard), phone
     everyone = contacts(names)
     wanted = [x for x in str(who or '').replace(' and ', ',').split(',') if x.strip()] or ['']
     people = list(dict.fromkeys(_who(everyone, x, error) for x in wanted))
@@ -395,7 +411,7 @@ class Phones:
         def read(w, now):
             here = self.whereabouts(w.get('plans', []))
             places = {neighbours.NUMBERS[k]: '%s, now %s' % (neighbours.HOUSES[k].title(), neighbours.place_words(v['place'], k)) for k, v in here.items()}
-            return book(w, now, names, self.tz, places)
+            return book(w, now, names, self.tz, places, [p['name'] for p in self._nook()['places']])
         return self._world(read, save=False)
 
     def world_call(self, who, invite='', at='', place=''):
@@ -403,6 +419,7 @@ class Phones:
         names = self.phone_names()
         shared = self.town_diary()['plans']
         here = self.neighbours_here()
+        own = [p['name'] for p in self._nook()['places']]
 
         def run(w, now):
             busy = lambda n, a, b, spot: next((neighbours.clash(k, a, b, spot, self.tz, shared, w.get('plans', []))
@@ -411,7 +428,7 @@ class Phones:
             if house and house not in here:
                 raise world.WorldError('nobody lives there just now')
             before = [p['at'] for p in w.get('plans', [])]
-            said, phone = call(w, now, names, who, world.WorldError, invite, at, place, self.tz, busy)
+            said, phone = call(w, now, names, who, world.WorldError, invite, at, place, self.tz, busy, own)
             return said, phone, [p['at'] for p in w.get('plans', [])] != before
         said, phone, booked = self._world(run)
         for k, n in neighbours.NUMBERS.items():                  # the call goes in their diary too

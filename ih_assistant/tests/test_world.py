@@ -133,8 +133,8 @@ class TownRules(unittest.TestCase):
             with self.assertRaises(W.WorldError):
                 blocked()
         self.assertEqual(W.load(s, t + 180 * 60 - 1)['coins'], 16)
-        self.assertEqual(W.load(s, t + 180 * 60)['coins'], 28)
-        self.assertEqual(W.load(s, t + 6 * HOUR)['coins'], 28)
+        self.assertEqual(W.load(s, t + 180 * 60)['coins'], 24)     # half an hour late, no call: 4 docked
+        self.assertEqual(W.load(s, t + 6 * HOUR)['coins'], 24)
         W.set_off(w, t + 6 * HOUR, 'home', 'bus')
         self.assertIsNone(w['spot'])
 
@@ -624,7 +624,7 @@ class JobsInTheAddOn(Base):
         self.at(2027, 1, 16, 8, 30)
         prompt = self.app.behaviour('clara')['prompt']
         self.assertIn('shift days at the cafe', prompt)
-        self.assertIn('at 8:00 (you may clock on until 9:00)', prompt)
+        self.assertIn('at 8:00 (later than that is LATE: your boss is cross and docks your pay, and after 9:00 the shift is missed)', prompt)
         self.assertEqual(self.app.remind_add('clara', {'when': '2027-01-16 08:40', 'text': 'bins'})[0], 200)
         self.at(2027, 1, 16, 8, 40)
         self.assertEqual(self.app.tick_reminders('clara'), 1)
