@@ -121,6 +121,53 @@ class FollowUp(unittest.TestCase):
         self.assertFalse(self.ask(v, app, answer=False))
 
 
+class Closing(unittest.TestCase):
+    def talk(self, v, app, text, reply='Here you are.'):
+        class Now(Store):
+            def append_event(s, ev):
+                s.events.append(ev)
+                v.reply('clara', ev['voice_id'], reply)
+                return ev
+        app.stores['clara'] = Now()
+        res = v.ask({'persona': 'clara', 'text': text, 'device': 'kitchen'})[1]
+        return res['reply'], res['continue'], app.stores['clara'].events
+
+    def test_what_ends_a_conversation(self):
+        for text, kind in (('Okay.', 'thanks'), ('Thanks, Clara.', 'thanks'), ('Okay, bye!', 'bye'), ('Good night, love', 'bye'),
+                           ("No, that's all.", 'done'), ('Never mind', 'done'), ('No thanks', 'thanks')):
+            self.assertEqual(voicechat.closing(text, False), kind, text)
+        for text in ('Okay, what is the weather?', 'Thanks for that, now tell me about Gerald', 'Stop the timer', 'Next', 'Clara', 'Yes'):
+            self.assertEqual(voicechat.closing(text, False), '', text)
+        self.assertEqual(voicechat.closing('Okay, thanks.', True), '')     # an answer to her question
+        self.assertEqual(voicechat.closing("No, that's all", True), 'done')
+
+    def test_a_closing_follow_up_gets_no_turn_and_no_mic(self):
+        for text, said in (('Okay.', ' '), ('Thanks Clara', "You're welcome!"), ('Okay bye', 'Bye!'), ('Night night', 'Night night!')):
+            app = App(); v = voicechat.VoiceChat(app, wait_s=1)
+            self.assertTrue(self.talk(v, app, 'How are you?')[1])
+            reply, again, events = self.talk(v, app, text)
+            self.assertEqual((reply, again, events, v.chains), (said, False, [], {}), text)
+
+    def test_okay_to_her_question_is_an_answer(self):
+        app = App(); v = voicechat.VoiceChat(app, wait_s=1)
+        self.talk(v, app, 'I am bored', 'Shall we go to the garden?')
+        reply, again, events = self.talk(v, app, 'Okay', 'Off we go.')
+        self.assertEqual((reply, again, len(events)), ('Off we go.', True, 1))
+
+    def test_a_goodbye_that_opens_gets_a_turn_but_no_mic(self):
+        app = App(); v = voicechat.VoiceChat(app, wait_s=1)
+        reply, again, events = self.talk(v, app, 'Good night', 'Sleep tight.')
+        self.assertEqual((reply, again), ('Sleep tight.', False))
+        self.assertIn('ending the conversation', voicechat.render(events[0]))
+
+    def test_her_goodbye_closes_the_mic(self):
+        for said in ('Right, I am off. Bye!', 'See you later, Andrew.', 'Night night.'):
+            app = App(); v = voicechat.VoiceChat(app, wait_s=1)
+            self.assertFalse(self.talk(v, app, 'I am going out', said)[1], said)
+        app = App(); v = voicechat.VoiceChat(app, wait_s=1)
+        self.assertTrue(self.talk(v, app, 'hello', 'Did you say bye to Gerald?')[1])
+
+
 class Noise(unittest.TestCase):
     def test_noise_gets_no_turn_and_silence_back(self):
         app = App(); v = voicechat.VoiceChat(app, wait_s=5)
@@ -136,7 +183,7 @@ class Noise(unittest.TestCase):
 
     def test_noise_ends_the_follow_up_chain(self):
         app = App(); v = voicechat.VoiceChat(app, wait_s=0.01)
-        v.chains[('clara', 'kitchen')] = (2, 10 ** 9)
+        v.chains[('clara', 'kitchen')] = (2, 10 ** 9, False)
         v.ask({'persona': 'clara', 'text': 'Thank you.', 'device': 'kitchen'})
         self.assertEqual(v.chains, {})
 
