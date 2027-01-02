@@ -1,5 +1,5 @@
 """The pictures for the screen's TF card (task 954)."""
-import base64, os, struct, sys, tempfile, unittest, zlib
+import base64, io, os, struct, sys, tempfile, unittest, wave, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
 import screen_card
@@ -75,6 +75,27 @@ class Card(unittest.TestCase):
         for text in (None, '', '{}', '{"moves":[]}', '{"moves":[{"name":"x y","steps":[1]}]}', '[' * 70000):
             self.assertEqual(screen_card.change(self.root, {'moves': text})[0], 400, str(text)[:40])
         self.assertIsNone(screen_card.moves(self.root))
+
+    def test_sounds(self):
+        def wav(rate=16000, n=10):
+            out = io.BytesIO()
+            with wave.open(out, 'wb') as w:
+                w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate), w.writeframes(bytes(2 * n))
+            return out.getvalue()
+
+        def send(name, data):
+            return screen_card.change(self.root, {'sound': name, 'data': base64.b64encode(data).decode()})[0]
+
+        put(self.root, 'props/book', pack())
+        data = wav()
+        self.assertEqual(send('giggle', data), 200)
+        self.assertEqual(screen_card.sound(self.root, 'giggle'), data)
+        self.assertIn('sound/giggle.wav %d %08x' % (len(data), zlib.crc32(data)), screen_card.manifest(self.root).splitlines())
+        for name, bad in (('../x', data), ('A', data), ('x', b'junk'), ('x', wav(rate=44100)), ('x', wav(n=200000))):
+            self.assertEqual(send(name, bad), 400, name)
+        self.assertIsNone(screen_card.sound(self.root, '../layout'))
+        self.assertEqual(screen_card.change(self.root, {'keep_sounds': []}), (200, {'ok': True, 'removed': 1}))
+        self.assertNotIn('sound/', screen_card.manifest(self.root))
 
 
 if __name__ == '__main__':
