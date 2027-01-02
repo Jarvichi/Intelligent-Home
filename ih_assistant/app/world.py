@@ -15,6 +15,9 @@ Getting up and going to bed (task 937, routine.py): bath or shower, dressed, tea
 evening, in that order, by the clock. Until she is up she cannot set off, hike or draw for pay. Bedtime is hers to choose. New
 clothes and accessories are kept only in the clothes shop while it is open. None of this touches anything real.
 
+By herself (habits.py, option clara_habits): an errand or home after a shift, now and then an outing or another room, and home
+from town when there is nothing left to do there. Never over something chosen lately, a conversation, plans, bed or work.
+
 Food (meals.py): a cupboard, breakfast, a packed lunch on shift days, dinner at home and her own shopping at the grocery shop,
 by itself where the rest of her day is. Free toast when there is nothing in, so it never blocks her.
 
@@ -47,17 +50,20 @@ import cures
 import customers
 import phones
 import goldstars
+import habits
 import punctual
 import rewards
 import skills
 import feelings
 import journey
 import meals
+import needs
 import newsletter
 import houserooms
 import neighbours
 import nookmap
 import routine
+import screen_tour
 import serving
 import town
 import workrules
@@ -69,6 +75,7 @@ MIGRATIONS = {}                              # {old format: fn(world) -> world i
 START_COINS = 20
 COINS_MAX = 100000
 LOG_KEEP = 30
+TALK_S = 15 * 60          # a message from her person this lately: a conversation is on
 WORLD_NAME, TOWN_NAME = 'The Nook', 'Bramble Bottom'
 PLACES = {'home': 'at home', 'town': 'in %s' % TOWN_NAME}
 PLACE_NAMES = {'home': 'home', 'town': TOWN_NAME}
@@ -236,7 +243,7 @@ def _leg_picture(leg):
     return {'stop': 'bus-stop', 'square': 'town-centre'}.get(leg) or place_picture.moving('walking')
 
 
-def load(state, now, tz=None):
+def load(state, now, tz=None, sense=None):
     """-> the world document inside the persona state (made, upgraded and brought up to now, all in place)."""
     w = state.get('world')
     if w is None:
@@ -262,7 +269,11 @@ def load(state, now, tz=None):
         w['rota_from'] = today
         if w.get('checked', today) < today:
             w['checked'] = today
-    settle(w, now, tz)
+    if sense:
+        w['habits'] = True
+    elif sense is False:
+        habits.off(w)
+    settle(w, now, tz, sense or None)
     return w
 
 
@@ -297,7 +308,7 @@ def _attend(w, now, tz):
     _judge(w, local(now, tz).date(), tz)
 
 
-def settle(w, now, tz=None):
+def settle(w, now, tz=None, sense=None):
     """A journey whose time is up has arrived; a shift that is over is paid; a finished hike loop has brought her home; the boss has
     counted the shift days; and a place that has shut is left."""
     album.seed(w, now)
@@ -319,6 +330,7 @@ def settle(w, now, tz=None):
     if walk and now >= walk['ends']:
         w['hike'] = None
         w['hikes'] = w.get('hikes', 0) + 1
+        needs.fed(w, 'hike', walk['ends'])
         rewards.grant(w, 'beans', walk['ends'])
         album.hike(w, walk['ends'])
     trip = w.get('trip')
@@ -334,15 +346,20 @@ def settle(w, now, tz=None):
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
         if shift['job'] == 'drawing':
             skills.practise(w, 'drawing shift', shift['ends'])
+        habits.shift_over(w, shift)
     if now >= (w.get('busy') or {}).get('until', now + 1):
         w.pop('busy')
     _arrive(w, now)
     _attend(w, now, tz)
+    resting = {k: w[k] for k in ('nap', 'air', 'activity') if w.get(k)}
     cures.settle(w, now)
     prize = towncalendar.settle(w, now)
     if prize:
         earn(w, prize[1], prize[0], 'quiz night prize')
     activities.settle(w, now)
+    for key, was in resting.items():
+        if not w.get(key) and now >= was['until']:            # it ran its time (not cut short by something else)
+            needs.fed(w, was.get('item') or {'nap': 'nap', 'air': 'fresh_air'}[key], was['until'])
     sowing = w.get('treat')
     rewards.settle(w, now)
     if sowing and sowing['item'] == 'packet of seeds' and not w.get('treat') and now >= sowing['until']:
@@ -356,6 +373,8 @@ def settle(w, now, tz=None):
     away = w.get('holiday')
     if away and away.get('spot') and (away['spot'] not in bay.PLACES or not bay.within(bay.PLACES[away['spot']]['hours'], local(now, tz))):
         away.pop('spot')                     # it has shut
+    if sense:
+        habits.run(w, now, tz, sense)       # what she does by herself, last: everything else comes first
 
 
 def _food(w, now, tz):
@@ -418,7 +437,7 @@ def _shopping(w, now, tz, d, free_at_home):
     if busy or not _short(w, d.date()):
         return
     if w['place'] == 'town':
-        if is_open(meals.SHOP, now, tz):
+        if not (w.get('after') or w.get('own')) and is_open(meals.SHOP, now, tz):      # habits.py walks her there instead
             groceries(w, now, tz)
         return
     shift_to_come = meals.works(w, d.date()) and today not in w.get('worked', [])
@@ -1301,7 +1320,7 @@ class World:
         now, store = self.clock(), self.stores[KEY]
 
         def current(state):
-            w = load(state, now, self.tz)
+            w = load(state, now, self.tz, self._world_sense if self.opts.get('clara_habits', True) else False)
             bank.settle(w, local(now, self.tz).date(), COINS_MAX)       # hers only: neighbours have no account
             return w
 
@@ -1320,7 +1339,8 @@ class World:
         if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from', 'bank', 'card'} <= old.keys():      # keep the job, first post day, rota day and savings account from the first look on
             store.update_state(lambda state: current(state) and None)
         seen = copy.deepcopy(store.state())
-        moves = lambda world: [(world or {}).get(k) for k in ('trip', 'stroll')] if isinstance(world, (dict, type(None))) else [None, None]
+        keys = ('trip', 'stroll', 'after', 'own', 'idle', 'decided', 'potter', 'hike')
+        moves = lambda world: [(world or {}).get(k) for k in keys] if isinstance(world, (dict, type(None))) else [None] * len(keys)
         if any(new not in (None, old) for new, old in zip(moves(current(copy.deepcopy(seen))), moves(seen.get('world')))):     # she set off by herself: kept, or she would never arrive
             store.update_state(lambda state: current(state) and None)
             seen = copy.deepcopy(store.state())
@@ -1328,6 +1348,80 @@ class World:
         if walking:
             raise walking[0]
         return got
+
+    def _world_talking(self):
+        """Is a conversation on: a message from her person lately, something spoken still open, or her screen listening or speaking."""
+        try:
+            last = self.last_message_ts(KEY)
+            if last and self.clock() - last < TALK_S:
+                return True
+            voice, work, tour = (getattr(self, n, None) for n in ('voice', 'work', 'tour'))
+            # read without voice.lock: it is held while writing to the store, whose lock we may be holding
+            asked = voice and any(s['key'] == KEY and s['reply'] is None for s in list(voice.slots.values()))
+            if asked or (work and work.screen_turn(KEY)) or (tour and tour.pending):
+                return True
+            ha = getattr(self, 'ha', None)
+            return bool(ha) and ha.state(screen_tour.SATELLITE) in ('listening', 'processing', 'responding')
+        except Exception as e:     # cannot tell: leave her where she is
+            self.log('persona %s: conversation check left out (%s)' % (KEY, type(e).__name__))
+            return True
+
+    def _world_body(self):
+        """-> (has a cold, is tired today). What cannot be read counts as no."""
+        try:
+            ill = bool(self.world_cold())
+            tired = feelings.tired(self.stores[KEY].state().get('tired'), self.now())
+        except Exception:
+            return False, False
+        return ill, bool(tired)
+
+    def _world_sense(self):
+        ill, tired = self._world_body()
+        try:
+            wet = bool(self.weather_now()[0])
+        except Exception:
+            wet = False
+        return {'talking': self._world_talking(), 'ill': ill, 'tired': tired, 'wet': wet}
+
+    def world_did(self, action, thing=''):
+        """Something she did through the tool: the needs it answers come down."""
+        if not self.opts.get('clara_habits', True):
+            return
+        what = thing if action == 'buy' else action
+        if what in needs.FEEDS and what not in needs.AT_THE_END:
+            self._world(lambda w, now: needs.fed(w, what, now))
+
+    def world_chose(self):
+        """She (or her person, through her) has just chosen something: habits.py leaves it alone for a while. Written straight
+        to the saved world, so that nothing moves by itself first."""
+        now = self.clock()
+
+        def mark(state):
+            if isinstance(state.get('world'), dict):
+                habits.chosen(state['world'], now)
+        self.stores[KEY].update_state(mark)
+
+    def _habit_room(self):
+        """Her screen's room follows a spell she has taken up by herself, and goes back to auto after it. A room anybody else
+        chose is never changed: it only starts from auto and only undoes its own."""
+        def taken_up(w, now):
+            nap = w.get('nap') or {}
+            return w.get('potter') or ({'room': 'snug', 'mark': 'nap:%d' % nap['until']} if nap.get('own') else None)
+        spot = self._world(taken_up, save=False)
+        seen = self.stores[KEY].state().get('habit_room') or {}
+        if (spot or {}).get('mark') == seen.get('mark') or (not spot and not seen.get('room')):
+            return
+        if self._world_talking():
+            return
+        entity = 'select.clara_screen_clara_place'
+        shown = self.ha.state(entity)
+        room = None
+        if spot and shown in ('auto', seen.get('room')):
+            room = spot['room']
+            self.ha.call_service('select', 'select_option', {'entity_id': entity, 'option': room})
+        elif seen.get('room') and shown == seen['room']:
+            self.ha.call_service('select', 'select_option', {'entity_id': entity, 'option': 'auto'})
+        self.stores[KEY].update_state(lambda s: s.__setitem__('habit_room', {'mark': (spot or seen).get('mark'), 'room': room}))
 
     def _nook(self):
         """The owner's own places and links (nookmap.py)."""
@@ -1361,6 +1455,9 @@ class World:
             return got
 
     def _world_where(self, w, now):
+        return self._world_spot(w, now) + habits.words(w)
+
+    def _world_spot(self, w, now):
         trip, shift, away = w.get('trip'), w.get('shift'), w.get('holiday')
         out = (w.get('activity') or {}).get('item')
         if out in daysout.OUTINGS:
@@ -1738,6 +1835,7 @@ class World:
             return {'where': self._world_where(w, now), 'customers': self._world_customers(w, now), 'people_you_have_served': serving.told_met(w), 'buttons_in_purse': w['coins'], **self._world_banking(w, now), 'belongings': sorted(w['things']),
                     'presents': self._world_presents(w), 'food': self._world_food(w, now),
                     'good_moods': {rewards.MOODS[m][0]: 'until %s' % self._world_clock(u, now) for m, u in rewards.active(w, now).items()},
+                    **({'how_you_are': needs.view(w, now, local(now, self.tz), *self._world_body())} if w.get('habits') else {}),
                     **({'things_you_did': done} if (done := activities.record(w)) else {}),
                     'collections': album.words(w),
                     'skills': skills.words(w),
@@ -1963,11 +2061,16 @@ class World:
         self.world_recipes_refresh()
         doing = lambda w: ((w.get('trip') or {}).get('leaves'), (w.get('shift') or {}).get('ends'))
         food = lambda w: (w.get('meals'), w.get('errand'))
-        new, ate, rose = self._world(lambda w, now: (doing(w), food(w), (w.get('routine') or {}).get('to')), save=False)
+        own = lambda w: [w.get(k) for k in ('after', 'own', 'idle', 'stroll', 'decided', 'potter', 'hike', 'nap', 'air', 'wants')]
+        new, ate, rose, did = self._world(lambda w, now: (doing(w), food(w), (w.get('routine') or {}).get('to'), own(w)), save=False)
         old = self.stores[KEY].state().get('world') or {}
         woke = rose == 'day' and (old.get('routine') or {}).get('to') == 'bed'      # her alarm got her up
-        if (any(new) and new != doing(old)) or ate != food(old) or woke:
+        if (any(new) and new != doing(old)) or ate != food(old) or woke or did != own(old):
             self._world(lambda w, now: None)
+        try:
+            self._habit_room()
+        except Exception as e:
+            self.log('persona %s: own room left out (%s)' % (KEY, type(e).__name__))
         got = self.world_routine()
         if not got or self.stores[KEY].state().get('routine_screen') == got[2]:
             return
@@ -2497,7 +2600,8 @@ class World:
             new = lambda what: (local(now, self.tz).date() - datetime.date.fromisoformat(w[what]['opened'])).days < BANK_NEWS_DAYS
             return ' '.join(x for x in (line(w, now), BANK_TEXT % bank.OPENING if new('bank') else '', CARD_TEXT if new('card') else '') if x)
         try:
-            return self._world(lambda w, now: ' '.join(x for x in (punctual.line(w, now, self.tz), (with_news(w, now) + phones.line(w, now, self.tz)).strip()) if x), save=False)
+            return self._world(lambda w, now: ' '.join(x for x in (punctual.line(w, now, self.tz), (with_news(w, now) + phones.line(w, now, self.tz)
+                                                                    + needs.want_line(w, local(now, self.tz))).strip()) if x), save=False)
         except Exception as e:     # a game must never stop her prompt
             self.log('persona %s: world line left out (%s)' % (KEY, type(e).__name__))
             return ''

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.185.0
+
+- She no longer stays in the shop after work. A few minutes after a shift she goes home or does an errand (the shopping when short, the bank, a cafe, the library, a class and so on).
+- She has needs (company, exercise, comfort, fresh air, making things, caring, washing, tidying, quiet, something new, getting better, a new look; rest, a cold, food and money are read from what already knows). Now and then she does something about the most pressing one: a spell in another room, a nap, drawing for pay, an outing by bike, a hike. `look` shows `how_you_are`.
+- Holidays, new clothes and telling her person something are only noted as wants, said in her next turn if it fits. Nothing is sent by these moves and no AI is called.
+- In town with nothing to do for two hours, she comes home. What was chosen in the last two hours, a conversation, plans, bed and shifts come first. New option `clara_habits` (default on).
+
 ## 0.184.0
 
 - Every move goes step by step and takes time; her screen shows each step. By bus from home: the rooms on the way to the drive (1 minute each), the bus stop until the next bus (every quarter of an hour), the ride (30 minutes), the town square (1), then on foot. Back: out of the shop (1), the square (2), the stop, the bus, the drive, porch and hallway. Bike and car the same without the stop.

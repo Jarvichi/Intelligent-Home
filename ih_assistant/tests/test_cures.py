@@ -32,6 +32,9 @@ class Screen:
 class Cures(Base):
     bed, tick = test_tired.Tired.bed, test_tired.Tired.tick
 
+    def make(self, **extra):
+        return super().make(**dict({'clara_habits': False}, **extra))      # these are about what she is asked to do
+
     def setUp(self):
         super().setUp()
         self.app.ha = self.ha = Screen()

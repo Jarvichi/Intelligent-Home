@@ -1,5 +1,5 @@
 name: "Intelligent Home - Assistant - Personas"
-version: "0.184.0"
+version: "0.185.0"
 slug: ih_assistant
 image: "ghcr.io/jarvichi/{arch}-ih_assistant"
 description: "Personal assistant transport for several personas in one add-on: reads each person's private Discord messages through that persona's own bot, queues check-ins, and sends replies written elsewhere. Every persona has its own separate datastore. DRY-RUN by default."
@@ -41,6 +41,7 @@ options:
   daily_outfit: true
   shopping_trip: true
   clara_world: true
+  clara_habits: true
   cooking_recipes: false
   town_residents:
     - "clara"
@@ -121,6 +122,7 @@ schema:
   daily_outfit: bool?
   shopping_trip: bool?
   clara_world: bool?
+  clara_habits: bool?
   cooking_recipes: bool?
   cooking_url: str?
   cooking_token: password?

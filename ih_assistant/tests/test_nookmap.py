@@ -39,7 +39,7 @@ PIE = {'op': 'add_place', 'name': 'Pie Stall', 'what': 'hot pies from a cart'}
 
 class Map(Base):
     def make(self, **extra):
-        return super().make(**dict({'town_neighbours': False}, **extra))
+        return super().make(**dict({'town_neighbours': False, 'clara_habits': False}, **extra))      # she stays where she is put
 
     def change(self, **body):
         return self.app.world_map_change(body)
