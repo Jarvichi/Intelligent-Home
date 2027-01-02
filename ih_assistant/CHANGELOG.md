@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.175.0] - 2027-01-02
+- **Big days out** for Clara's world: camping, the aquarium, the theatre, the funfair, a farm and a city break (25 to 80 buttons), bought at the travel agent in the morning with `clara_world` `buy`. Not on a shift day. She is gone for the day, comes home by herself and is in a good mood for 24 hours (48 after the city break) instead of 3 or 4.
+- Her screen shows where she is: six new pictures with moving parts, under the real sun and weather where there is a window or sky. They come from the add-on: no new firmware.
+- The first time she brings home a souvenir, which stands in a room of her house (photos taken at home). Her screen can show her holding it (`show_lantern`, `show_glass_fish`, `show_programme`, `show_elephant`, `show_honey`, `show_snow_globe`); those pictures go on her screen's card from the owner's build script. Without them nothing changes.
+
 ## [0.174.0] - 2027-01-01
 - **Skills** for Clara's world: cooking, gardening, music and painting. Points come from what she already does (cooking dinner, making soup or jam, looking after her garden, sowing seeds, art class, drawing for pay, dance class) and from a new **music lesson** at the dance studio (9 buttons). Each kind of practice counts once a day. A level is never lost. What she did before does not count: all start at beginner.
 - Each level leaves her proud and unlocks something: a new dish to cook, a packet of seeds, a song, one button more for each drawing shift. From level 1 there is a thing in her house (photos taken at home and visit pictures), and a trophy at the top. `clara_world` `look` (`about` = `skills`) says where she is.

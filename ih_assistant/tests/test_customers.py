@@ -44,7 +44,7 @@ class Sky(unittest.TestCase):
 
     def test_every_picture_with_a_sky_is_served(self):
         places = [n for n in place_picture.NAMES if sky_picture.has_sky(place_picture.FOLDER, n)]
-        self.assertEqual(len(places), 5 + 2 * 16 + 17 + 9 + 6)           # the six places for things to do, three houses in three states, station, shop, town centre, ice-cream van, flower stall, the scenes and their fronts, Lantern Bay
+        self.assertEqual(len(places), 5 + 2 * 16 + 17 + 9 + 6 + 6)           # the six places for things to do, the six days out, three houses in three states, station, shop, town centre, ice-cream van, flower stall, the scenes and their fronts, Lantern Bay
         for name in places:
             place, front = (name[:-6], '-front') if name.endswith('-front') else (name, '')
             data = place_picture.png('%s-w23%s.png' % (place, front))
