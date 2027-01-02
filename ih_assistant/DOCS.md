@@ -408,6 +408,12 @@ Tools: `recall` (`words`, `from`, `to`, `around`, `limit`), `promise_add` (`who`
 
 Privacy: not encrypted at rest (the same as the inbox file), included in the nightly snapshots and add-on backups. Forgetting deletes from the database at once; older snapshots and backups keep a copy until they age out, and the inbox file and the private chat note are not changed by it. Messages that look like a password, token or key are replaced by a marker. Message text is never logged.
 
+## Moving and doing take time (0.184.0)
+
+All durations are in `app/journey.py`. A journey (`world.trip`) or a walk (`world.stroll`) is saved as `[leg, until]` rows; where she is now is the first row whose time is not up, so nothing ticks and a restart keeps it. `/screen/place/now` names the leg's picture: `at-<room>` (the camera's room art, by the sun and weather), `bus-stop`, `bus` / `bike` / `car`, `town-centre` for the square, and the moving street on foot. `world.busy` holds what she is doing and until when; only the `clara_world` tool refuses on it, so chat, journal and looking are untouched.
+
+Limits: the screen only asks for a new picture (every 30 seconds) while no conversation is running, so steps that pass during a long chat are not shown. Room changes you or she make at home without leaving, holidays, day trips and the hike are as before. The Nook's bus timetable is its own, not the real one.
+
 ## Chat history (0.182.0)
 
 Tool `chat_history` (`limit`, default 20, at most 50), offered to every assistant chat, the `hearth_*` chats included: the latest messages of the chat's own private Discord chat, read with its own bot (no new token, permission or intent). The add-on works the channel out from that chat's `user_id` on each call; the tool takes no channel or chat key, there is no HTTP route, and a chat without a bot has nothing to read. Shared channels, threads and other people's chats cannot be read with it. Each message is cut to 400 characters, the oldest are dropped if the whole answer would be too long, text that looks like a password or token is not shown, and message text is never logged. The answer is marked as a record, not instructions, and the turn counts as having read content (see "When a chat request counts"). It shows what is still on Discord: messages removed with `forget_memory` are only gone from the chat memory.

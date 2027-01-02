@@ -2,6 +2,7 @@
 import datetime, os, sys, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import journey; journey.INSTANT = True     # this file is about something else: no walking, waiting or busy time (test_journey.py)
 sys.path.insert(0, os.path.dirname(__file__))
 import punctual as P
 import world as W

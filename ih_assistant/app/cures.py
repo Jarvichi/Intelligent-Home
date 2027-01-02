@@ -62,6 +62,7 @@ def fresh_air(w, now):
         world._ready(w, now)
     else:
         w.pop('nap', None)
+        w.pop('stroll', None)
         w['spot'] = None
     where = 'garden' if w['place'] == 'home' else 'town'
     w['air'] = {'until': int(now) + AIR_MINUTES * 60, 'where': where}

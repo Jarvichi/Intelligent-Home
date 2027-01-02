@@ -2,6 +2,7 @@
 import base64, io, json, os, struct, sys, unittest, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import journey; journey.INSTANT = True     # this file is about something else: no walking, waiting or busy time (test_journey.py)
 sys.path.insert(0, os.path.dirname(__file__))
 import feelings as F
 import houserooms as H
