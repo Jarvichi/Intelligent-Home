@@ -14,6 +14,7 @@ import album
 import daysout
 import rewards
 import skills
+import towncalendar
 
 # ticket -> (place, price, minutes, mood, what she is doing)
 ACTIVITIES = {
@@ -137,7 +138,7 @@ def record(w):
 def keepsakes(w, room):
     """-> the see-through pictures (places/keepsakes) of what she made that are seen in this room of her house: her newest
     painting in the hallway, the newest thing from the wheel on a shelf where visitors sit."""
-    return _made(w, room) + album.keepsakes(w, room) + skills.keepsakes(w, room) + daysout.keepsakes(w, room)
+    return _made(w, room) + album.keepsakes(w, room) + skills.keepsakes(w, room) + daysout.keepsakes(w, room) + towncalendar.keepsakes(w, room)
 
 
 def _made(w, room):

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.176.0] - 2027-01-02
+- **Town calendar** for Clara's world, with residents in it: market day (Saturdays, 5 buttons), the village fete (first Sunday of the month, 8) and quiz night at the pub (Thursdays, 4). She joins with `clara_world` `buy` while she is in town and it is on, once a day; it ends by itself and leaves a good mood. A quiz team that gets 22 of 30 wins 12 buttons. `look` (`about` = `town_calendar`) says when each is next.
+- Her screen shows three new pictures with moving parts while she is there. They come from the add-on: no new firmware.
+- The first time she brings something home, which stands in a room of her house. Her screen can show her holding it (`show_basket`, `show_coconut`, `show_quiz_mug`); those pictures go on her screen's card from the owner's build script. Without them nothing changes.
+
 ## [0.175.0] - 2027-01-02
 - **Big days out** for Clara's world: camping, the aquarium, the theatre, the funfair, a farm and a city break (25 to 80 buttons), bought at the travel agent in the morning with `clara_world` `buy`. Not on a shift day. She is gone for the day, comes home by herself and is in a good mood for 24 hours (48 after the city break) instead of 3 or 4.
 - Her screen shows where she is: six new pictures with moving parts, under the real sun and weather where there is a window or sky. They come from the add-on: no new firmware.
