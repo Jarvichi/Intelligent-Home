@@ -22,7 +22,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 TOPIC = 'property_search'
-DESCRIPTION = 'Homes for sale from a Rightmove search, newest first (via RapidAPI, cached, monthly cap). Params: area (required), min_price, max_price, min_beds, radius, added_days.'
+DESCRIPTION = 'Homes for sale from a Rightmove or Zoopla search, newest first (via RapidAPI, cached, monthly cap each). Params: area (required), min_price, max_price, min_beds, radius, added_days, source (rightmove, default, or zoopla).'
 HOST = 'uk-real-estate-rightmove.p.rapidapi.com'
 BASE = 'https://' + HOST
 LISTING_URL = 'https://www.rightmove.co.uk/properties/'
@@ -150,6 +150,9 @@ def clean_override(d, strict=False):
 
 
 class PropertySearch:
+    host = HOST
+    zoopla = None          # the Zoopla source (set by the hub), asked for with source=zoopla
+
     def __init__(self, opts, clock=time.time, opener=None, cache_path=None):
         self.clock = clock
         self.opener = opener or urllib.request.build_opener(NoRedirect()).open
@@ -226,7 +229,7 @@ class PropertySearch:
     def _call(self, path, params):
         """One counted upstream call -> decoded JSON. Raises LookupError(plain reason)."""
         self.used += 1                       # counted before the call: failed calls cost quota too
-        req = urllib.request.Request(BASE + path + '?' + urllib.parse.urlencode(params), headers={'Accept': 'application/json', 'User-Agent': USER_AGENT, 'x-rapidapi-key': self.key, 'x-rapidapi-host': HOST})
+        req = urllib.request.Request('https://' + self.host + path + '?' + urllib.parse.urlencode(params), headers={'Accept': 'application/json', 'User-Agent': USER_AGENT, 'x-rapidapi-key': self.key, 'x-rapidapi-host': self.host})
         try:
             with self.opener(req, timeout=25) as r:
                 raw = r.read(MAX_BODY + 1)
@@ -301,11 +304,14 @@ class PropertySearch:
         out = sorted(listings.values(), key=lambda x: (x['added'] or '', x['id']), reverse=True)
         return out[:MAX_LISTINGS], complete
 
+    def not_configured_note(self, s):
+        return NOTE_NOT_CONFIGURED if not self.key else NOTE_NO_AREA
+
     def search(self, now, params=None):
         s = self.resolve(params)
         base = {'configured': True, 'search': self.describe(s), 'stale': False, 'cached': False}
         if not self.configured(s):
-            return dict(base, configured=False, listings=[], count=0, updated_at=None, notice=NOTE_NOT_CONFIGURED if not self.key else NOTE_NO_AREA)
+            return dict(base, configured=False, listings=[], count=0, updated_at=None, notice=self.not_configured_note(s))
         sig = self.signature(s)
         with self.lock:
             hit = self.cache.get(sig)
@@ -347,7 +353,12 @@ class PropertySearch:
 
 def get(ps, params, now):
     """Provider entry point -> dict. Search parameters (area required, min_price, max_price, min_beds, radius, added_days) pick the search. ValueError = bad value (HTTP 400). LookupError lets the hub serve its last good answer."""
-    return ps.search(now, params)
+    source = (params or {}).get('source') or 'rightmove'
+    if source == 'rightmove':
+        return ps.search(now, params)
+    if source == 'zoopla' and ps.zoopla:
+        return dict(ps.zoopla.search(now, params), source='zoopla')      # the consumer checks this: an older hub ignores source=
+    raise ValueError('source must be rightmove or zoopla.')
 
 
 def text(d):

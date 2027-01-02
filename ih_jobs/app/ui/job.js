@@ -29,7 +29,7 @@
     property_alert: {
       api: 'api/property', noun: 'homes', sort: 'added', dir: 'desc',
       empty: 'No data: no results are kept yet. Save a search and use Refresh now, or wait for the next alert check.',
-      note: 'Homes for sale from Rightmove through the Data hub: the last fetched list, with whether a message was sent. Status: New = not yet sent, Price cut = re-listed lower, Listed = seen, Alerted = message sent.',
+      note: 'Homes for sale from Rightmove and Zoopla (a home on both may show twice here, but is alerted once) through the Data hub: the last fetched list, with whether a message was sent. Status: New = not yet sent, Price cut = re-listed lower, Listed = seen, Alerted = message sent.',
       columns: [
         { key: 'address', label: 'Address', primary: true },
         { key: 'price', label: 'Price', searchable: false, sortValue: (r) => (r.price === null ? -1 : r.price), render: (r) => r.price_text || money(r.price) },
@@ -37,7 +37,8 @@
         { key: 'type', label: 'Type', render: (r) => r.type || '–' },
         { key: 'added', label: 'Added', searchable: false, sortValue: (r) => r.added || '', render: (r) => day(r.added) },
         { key: 'statusText', label: 'Status' },
-        { key: 'link', label: 'Rightmove', searchable: false, render: (r) => {
+        { key: 'source', label: 'Site', render: (r) => r.source || '–' },
+        { key: 'link', label: 'Link', searchable: false, render: (r) => {
           if (!safeLink(r.url)) return '–';
           const a = el('a', '', 'Open'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
         } }
@@ -99,8 +100,7 @@
   const NOTES = {};
 
   // ---- property_alert: saved search form, pause switch and the last fetched listings (api/property reads the plugin's own database; Refresh asks the data hub once) ----
-  const LINK = 'https://www.rightmove.co.uk/properties/';
-  const safeLink = (u) => typeof u === 'string' && u.startsWith(LINK) && /^[0-9]+$/.test(u.slice(LINK.length));
+  const safeLink = (u) => typeof u === 'string' && /^https:\/\/www\.(rightmove\.co\.uk\/properties\/[0-9]+|zoopla\.co\.uk\/for-sale\/details\/[0-9]+\/)$/.test(u);
   const STATUS = { new: 'New', price_cut: 'Price cut', listed: 'Listed', alerted: 'Alerted' };
   const money = (v) => (typeof v === 'number' && isFinite(v) ? '£' + Math.round(v).toLocaleString('en-GB') : '–');
   const day = (iso) => {

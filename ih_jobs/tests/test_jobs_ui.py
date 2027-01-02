@@ -221,9 +221,9 @@ class PropertyRouteTests(unittest.TestCase):
         p = ui_server.property_payload(self.d)
         self.assertEqual([(r['id'], r['status'], r['price']) for r in p['rows']], [('7', 'price_cut', 250000)])
         self.assertIs(p['cached'], True)
-        self.assertEqual(http.calls.__len__(), 1)
+        self.assertEqual(http.calls.__len__(), 2)          # Rightmove and Zoopla
         ui_server.property_payload(self.d)
-        self.assertEqual(len(http.calls), 1)                      # opening the page never calls the hub
+        self.assertEqual(len(http.calls), 2)                      # opening the page never calls the hub
 
     def test_refresh_without_a_saved_search_says_so_and_never_calls_the_hub(self):
         class Http:

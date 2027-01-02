@@ -6,12 +6,12 @@ A provider may declare a poll policy: window(client, params, now) -> {open, next
 Answers are cached a short time per (topic, params); when a provider fails the last good answer is served flagged stale for up to STALE_KEEP_S.
 The last good answer and per-client request counts live in /data/ih.db; tokens are options and never stored or logged.
 """
-import hmac, json, re, time
+import hmac, json, os, re, time
 
 import health
 from ihlib import log as ihlog
 from sources import SOURCES, ready
-from providers import apple_music_playlists, apple_music_search, property_search, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus, parcels, places, playing, rail, route, sensors, showtimes, streaming, weather, metoffice, bus_times
+from providers import apple_music_playlists, apple_music_search, property_search, property_zoopla, bus, car, costs, fires, flight_schedule, flights, games, lookup, news, octopus, parcels, places, playing, rail, route, sensors, showtimes, streaming, weather, metoffice, bus_times
 
 PROVIDERS = {apple_music_playlists.TOPIC: apple_music_playlists, parcels.TOPIC: parcels, costs.TOPIC: costs, weather.TOPIC: weather, rail.TOPIC: rail, bus.TOPIC: bus, car.TOPIC: car, fires.TOPIC: fires, flights.TOPIC: flights, flight_schedule.TOPIC: flight_schedule, news.TOPIC: news, showtimes.TOPIC: showtimes, places.TOPIC: places, route.TOPIC: route, lookup.TOPIC: lookup, games.TOPIC: games, streaming.TOPIC: streaming, apple_music_search.TOPIC: apple_music_search, property_search.TOPIC: property_search, playing.TOPIC: playing, octopus.TOPIC: octopus, sensors.TOPIC: sensors, bus_times.TOPIC: bus_times}
 PARAMS = ('added_days', 'all', 'area', 'callsign', 'cinema', 'country', 'date', 'days', 'direction', 'film', 'flight', 'from', 'limit', 'max_price', 'min_beds', 'min_price', 'name', 'player', 'q', 'radius', 'room', 'route', 'source', 'station', 'stop', 'title', 'to', 'topic', 'when')
@@ -70,6 +70,7 @@ class Hub:
         self.apple_music = apple_music_search.AppleMusic(opts, clock=clock, opener=apple_music_opener, cache_path=apple_music_cache)
         self.playlists = apple_music_playlists.Playlists(opts, clock=clock, opener=apple_playlists_opener)
         self.property = property_search.PropertySearch(opts, clock=clock, opener=property_opener, cache_path=property_cache)
+        self.property.zoopla = property_zoopla.ZooplaSearch(opts, clock, opener=property_opener, cache_path=os.path.join(os.path.dirname(property_cache), 'property_zoopla.json') if property_cache else None)
         self.games = games.Games(opts, clock=clock, opener=games_opener, psn_titles=games_psn)
         self._cache = {}
         self.health = health.Health(db, opts, lambda: list(PROVIDERS), clock=clock, log=log)
@@ -316,7 +317,8 @@ class Hub:
                         'option': m.get('option', ''), 'ready': ready(t, self), 'safe': bool(m.get('safe')) and ready(t, self),
                         'today': sum(used.get(t, {}).values()), 'clients_today': sorted(used.get(t, {}))})
             if t == 'property_search':
-                out[-1]['quota'] = self.property.usage(self.clock())        # calls used this month, the cap set here, plan remaining (None until upstream has said)
+                out[-1]['quota'] = self.property.usage(self.clock())
+                out[-1]['quota_zoopla'] = self.property.zoopla.usage(self.clock())        # calls used this month, the cap set here, plan remaining (None until upstream has said)
         return out
 
     def usage(self, days=7):
