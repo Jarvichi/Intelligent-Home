@@ -7,7 +7,7 @@ Treats cost buttons and are used up: eaten as bought, carried in her pocket, or 
 while. Nothing here ever costs her anything for not going: a mood that ends leaves her as she was, treats do not go off, and one
 she is called away from goes back where it was.
 
-Saved in the world as the optional keys 'moods' {mood: until}, 'treats' {item: how many}, 'treat' {item, until} (one being used at
+Saved in the world as the optional keys 'moods' {mood: until}, 'mood_from' {mood: when it last started}, 'treats' {item: how many}, 'treat' {item, until} (one being used at
 home) and 'beans_at' (the last time she became full of beans: it ends tiredness, feelings.night_look)."""
 
 HOUR = 3600
@@ -53,9 +53,12 @@ class NotNow(ValueError):
     pass
 
 
-def grant(w, mood, at):
-    """From `at` she is in this mood. Again while it lasts: it lasts from the later moment, nothing piles up."""
-    until = int(at) + MOODS[mood][1] * HOUR
+def grant(w, mood, at, hours=None):
+    """From `at` she is in this mood, for its own time or `hours` (a big day out). Again while it lasts: it lasts until the later
+    end, nothing piles up."""
+    until = int(at) + (hours or MOODS[mood][1]) * HOUR
+    started = w.setdefault('mood_from', {})
+    started[mood] = max(int(at), started.get(mood, 0))
     moods = w.setdefault('moods', {})
     moods[mood] = max(until, moods.get(mood, 0))
     if mood == 'beans':
@@ -70,7 +73,8 @@ def active(w, now):
 def newest(w, now):
     """-> the mood that started last ('' with none): the one her screen shows."""
     on = active(w, now)
-    return max(on, key=lambda m: on[m] - MOODS[m][1] * HOUR) if on else ''
+    started = w.get('mood_from') or {}
+    return max(on, key=lambda m: started.get(m, on[m] - MOODS[m][1] * HOUR)) if on else ''
 
 
 def held(w):

@@ -6,6 +6,7 @@ import functools, hashlib, os, re, struct, zlib
 import activities
 import bay
 import customers
+import daysout
 import neighbours
 import sky_picture
 import world
@@ -52,7 +53,7 @@ _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(
 _SKY = re.compile(r'-w[0-2][0-6]')
 HOUSE_NAMES = tuple(customers.slug(h) + end for h in neighbours.OWNERS for end in neighbours.MESS_ENDS)
 NAMES = (('town', 'town-centre', 'hotel-room') + HOUSE_NAMES + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
-         + tuple(s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s and s != 'train-station'))   # the still ones
+         + tuple(s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s and s != 'train-station') + tuple(daysout.SLUGS.values()))   # the still ones
 
 
 def lit(name, elevation):
@@ -101,7 +102,7 @@ def answer(name, small=False):
 def _shipped_moving():
     """{'own-<hash>': slug} for the shipped pictures with moving parts. A changed picture gets a new name, so the screen fetches it."""
     out = {}
-    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s] + [world.slug(p) for p in activities.PLACES]:
+    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s] + [world.slug(p) for p in activities.PLACES] + list(daysout.SLUGS.values()):
         try:
             data = b''.join(_read(os.path.join(FOLDER, slug + end)) for end in ('-loop.txt', '-loop.png', '.png'))
         except OSError:

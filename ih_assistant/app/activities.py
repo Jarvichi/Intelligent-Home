@@ -11,6 +11,7 @@ import datetime
 import random
 
 import album
+import daysout
 import rewards
 import skills
 
@@ -73,6 +74,8 @@ def settle(w, now):
         return
     w.pop('activity')
     item, at = doing['item'], doing['until']
+    if item in daysout.OUTINGS:
+        return daysout.settle(w, item, at)
     mood = ACTIVITIES[item][3]
     if item == 'cinema ticket':
         title = film(at - ACTIVITIES[item][2] * 60)
@@ -134,7 +137,7 @@ def record(w):
 def keepsakes(w, room):
     """-> the see-through pictures (places/keepsakes) of what she made that are seen in this room of her house: her newest
     painting in the hallway, the newest thing from the wheel on a shelf where visitors sit."""
-    return _made(w, room) + album.keepsakes(w, room) + skills.keepsakes(w, room)
+    return _made(w, room) + album.keepsakes(w, room) + skills.keepsakes(w, room) + daysout.keepsakes(w, room)
 
 
 def _made(w, room):
