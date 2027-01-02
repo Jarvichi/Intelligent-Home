@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.63.0] - 2027-01-02
+- `property_alert`: also searches Zoopla (needs ih_data 0.33.0; setting `zoopla`, default 1). The same home on both sites (same price, bedrooms and street) is alerted once. The first Zoopla run records what is there and sends nothing. If one site fails the other carries on. The Jobs page has a Site column.
+
 ## [0.62.0] - 2026-12-31
 - `car_charge`: can watch more than one car. New optional setting `cars` (one entry per extra car). An extra car is alert only: no daily briefing, and a DM only when it is not plugged in and the charge does not cover later today or tomorrow, or the battery is low. It has its own calendar, sensors, recipient and state. With no `cars` setting nothing changes. Tests in `tests/test_car_charge_multi.py`; not tested against a live car or Discord.
 

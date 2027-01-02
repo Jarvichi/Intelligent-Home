@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.33.0] - 2027-01-02
+- `property_search` can also search Zoopla: add `source=zoopla` (default stays Rightmove). Same search parameters; own cache (`/data/property_zoopla.json`) and monthly cap (`property_zoopla_monthly_cap`, default 200; the free plan is 500), same `rapidapi_key`. Zoopla listings have no date added and no bathroom count, and a Rightmove identifier (`OUTCODE^...`) cannot be used for Zoopla. Promoted Zoopla listings are left out.
+
 ## [0.32.1] - 2026-12-29
 - Fix: a `rail` search with no direct trains (or a closed line) now answers with an empty list instead of "not answering".
 

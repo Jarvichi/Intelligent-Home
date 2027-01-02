@@ -294,5 +294,62 @@ class T(unittest.TestCase):
         self.assertFalse(any('Secret Lane' in x for x in self.logs))
 
 
+ZU = 'https://www.zoopla.co.uk/for-sale/details/'
+
+
+def Z(i, price=300000, beds=3, addr='High Street, Anytown AA1'):
+    return {'id': str(i), 'price': price, 'price_text': '£{:,}'.format(price), 'beds': beds, 'type': 'Terraced house', 'address': addr, 'url': ZU + str(i) + '/', 'added': None, 'update': None}
+
+
+class Both:
+    def __init__(self, right, zoopla): self.right, self.zoopla = right, zoopla
+    def get_json(self, url, headers=None, timeout=0):
+        z = 'source=zoopla' in url
+        rows = self.zoopla if z else self.right
+        if rows is None: raise OSError('down')
+        return {'ok': True, 'data': dict({'configured': True, 'listings': rows, 'search': {}}, **({'source': 'zoopla'} if z else {}))}
+
+
+class TwoSources(unittest.TestCase):
+    SEARCH = {'area': 'Testville', 'max_price': 450000}
+    setUp, ctx, states = T.setUp, T.ctx, T.states
+
+    def run_(self, right, zoopla, **kw):
+        self.assertTrue(pa.run(self.ctx(Both(right, zoopla), **kw)))
+        return [t for _, t in self.dc.sent]
+
+    def test_switching_zoopla_on_sends_nothing(self):
+        self.run_([L(1)], None)
+        self.assertEqual(self.run_([L(1)], [Z(5, addr='Oak Road'), Z(6, addr='Elm Road')]), [])
+        self.assertEqual(self.states(), {'1': 'baseline', 'z5': 'baseline', 'z6': 'baseline'})
+
+    def test_same_home_alerted_once(self):
+        self.run_([L(1)], [])
+        sent = self.run_([L(1), L(2, price=350000, addr='Silver St, Anytown')], [Z(7, price=350000, addr='Silver Street, Anytown AA1')])
+        self.assertEqual(len(sent), 1)
+        self.assertIn('rightmove', sent[0])
+        self.assertEqual(self.run_([L(1), L(2, price=350000, addr='Silver St, Anytown')], [Z(7, price=350000, addr='Silver Street')]), [])
+
+    def test_later_arrival_on_other_site_is_silent_but_one_to_one(self):
+        self.run_([L(1)], [])
+        sent = self.run_([L(1)], [Z(8), Z(9)])          # one pairs with listing 1, the other is a different home
+        self.assertEqual(len(sent), 1)
+
+    def test_one_source_down(self):
+        self.run_([L(1)], [Z(5, addr='Oak Road')])
+        sent = self.run_(None, [Z(5, addr='Oak Road'), Z(6, price=400000, addr='Elm Road')])
+        self.assertEqual(len(sent), 1)
+        self.assertIn('zoopla', sent[0])
+        self.assertIn('1', {r['id'] for r in pa.read_snapshot(self.d)['rows']})
+        self.assertEqual(self.run_([L(1)], None), [])
+        self.assertFalse(pa.run(self.ctx(Both(None, None))))
+
+    def test_search_change_rebaselines_both(self):
+        self.run_([L(1)], [Z(5)])
+        pa.save_search(self.d, dict(self.SEARCH, max_price=500000))
+        self.assertEqual(self.run_([L(3)], [Z(4, addr='Oak Road')]), [])
+        self.assertEqual(set(self.states()), {'3', 'z4'})
+
+
 if __name__ == '__main__':
     unittest.main()

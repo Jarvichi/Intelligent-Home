@@ -90,7 +90,8 @@ def property_payload(data_dir=None):
  except Exception: return {'available':False}
  rows=[{'id':str(r.get('id') or '')[:12],'address':str(r.get('address') or '')[:160],'price':r['price'] if isinstance(r.get('price'),int) and not isinstance(r.get('price'),bool) else None,
   'price_text':str(r.get('price_text') or '')[:30],'beds':r['beds'] if isinstance(r.get('beds'),int) and not isinstance(r.get('beds'),bool) else None,'type':str(r.get('type') or '')[:40],
-  'added':str(r.get('added') or '')[:10],'status':r['state'] if r.get('state') in ('new','price_cut','listed','alerted') else 'listed','url':str(r.get('url') or '')[:120]} for r in snap['rows']]
+  'added':str(r.get('added') or '')[:10],'status':r['state'] if r.get('state') in ('new','price_cut','listed','alerted') else 'listed','url':str(r.get('url') or '')[:120],
+  'source':'Zoopla' if r.get('source')=='zoopla' else 'Rightmove'} for r in snap['rows']]
  return {'available':True,'search':snap['search'],'paused':snap['paused'],'radii':list(pa.RADII),'added_choices':list(pa.ADDED_DAYS),'fetched_at':snap['fetched_at'],'cached':snap['cached'],'rows':rows}
 def property_search(body,data_dir=None):
  """POST /api/property/search {area, min_price, max_price, min_beds, radius, added_days}: validate and save the search. Returns (http_code, dict). The area is never logged or echoed."""
