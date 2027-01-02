@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.177.0] - 2027-01-02
+- **Everybody in Clara's world is drawn the way she is:** her head, shoulders and body, with only skin, hair, clothes, accessories and height differing. The townsfolk in the town places, visitors, guests, the residents at market day, the fete and quiz night, the theatre actors and the town hall portrait are all redrawn.
+- Somebody she is meeting is a bigger picture (nearer) instead of a stretched one, and now blinks like everyone else. No new firmware.
+
 ## [0.176.0] - 2027-01-02
 - **Town calendar** for Clara's world, with residents in it: market day (Saturdays, 5 buttons), the village fete (first Sunday of the month, 8) and quiz night at the pub (Thursdays, 4). She joins with `clara_world` `buy` while she is in town and it is on, once a day; it ends by itself and leaves a good mood. A quiz team that gets 22 of 30 wins 12 buttons. `look` (`about` = `town_calendar`) says when each is next.
 - Her screen shows three new pictures with moving parts while she is there. They come from the add-on: no new firmware.

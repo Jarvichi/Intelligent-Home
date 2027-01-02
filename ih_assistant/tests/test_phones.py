@@ -198,11 +198,9 @@ class Phone(Base):
         self.own('smartphone')
         self.assertNotIn('no camera', self.world(action='take_photo')[0])
 
-    def test_visitors_are_her_height_and_come_in_by_the_front_door(self):
-        n = customers._NUMBER['Bertie Cole']
-        plain = pic._person(n)
-        self.assertEqual(len(pic.tall(plain, phones.TALL)), pic.PERSON_H + phones.TALL)
-        self.assertEqual(pic.tall(plain, phones.TALL)[:pic.NECK], plain[:pic.NECK])       # the head is not stretched
+    def test_visitors_are_whole_her_size_and_come_in_by_the_front_door(self):
+        for n in (customers._NUMBER['Bertie Cole'],) + tuple(customers.ASSISTANTS):
+            self.assertEqual(len(pic.rows(phones._sprite(n), pic.PERSON_W, phones.FULL_H, 4)), phones.FULL_H)
         left, top, right, bottom = phones.DOORWAY
         self.assertTrue(left + pic.PERSON_W // 2 - 5 < phones.DOOR[2] < right - pic.PERSON_W // 2 + 30)
         closed = pic._read(os.path.join(os.path.dirname(pic.FOLDER), 'places', 'rooms', 'hallway-0.png'))
@@ -222,6 +220,7 @@ class Phone(Base):
         pic.NEAR = frozenset((n,))
         self.assertNotEqual(pic.png(name + '.png'), low)
         self.assertTrue(pic.png(name + '-anim.png'))
+        self.assertEqual(len(pic._person(n, 1, '-near')), pic.NEAR_H)          # somebody near blinks too
         self.assertEqual(pic.png('cafe-c010000.png'), pic._with('cafe', None, (1, 0, 0)))
 
 if __name__ == '__main__':

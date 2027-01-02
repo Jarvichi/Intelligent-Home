@@ -49,7 +49,7 @@ CHAT = ('Lovely to hear from you! All quiet here.', 'Oh, hello! I was just putti
 YES = {'home': 'I would love to. I will ring your bell at %s.', 'out': 'Lovely. I will see you at the %s at %s.'}
 VISIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'places', 'visit')   # her body by the door and in the room, the door open, what is on the table
 SPOTS, FLOOR = [330, 398, 60], 362
-TALL = 66                                          # visitors get her proportions: chin to soles about as hers
+FULL_H = 276                                       # <number>-full.png: the whole of a visitor, as big as she is
 HER = (145, 92)                                    # where her small head goes (visit art: standing at x 200)
 DOOR = (185, 92, 69)                               # her head at the door (standing at x 240) and the guest's x
 DOORWAY = (22, 74, 116, 326)                       # the opening of the front door in the hallway drawing (the screen's own)
@@ -328,7 +328,7 @@ def _laid(room, name):
 def _sprite(n, step=0):
     """-> (their full height figure as a PNG); step: empty rows under the feet, to stand that far back."""
     import place_picture as pic
-    rows = pic.tall(pic.rows(pic._read(os.path.join(pic.PEOPLE_FOLDER, '%d.png' % n)), pic.PERSON_W, pic.PERSON_H, 4), TALL)
+    rows = pic.rows(pic._read(os.path.join(pic.PEOPLE_FOLDER, '%d-full.png' % n)), pic.PERSON_W, FULL_H, 4)
     return pic._png(rows + [bytearray(4 * pic.PERSON_W) for _ in range(step)], 4)
 
 
