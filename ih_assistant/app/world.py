@@ -30,7 +30,7 @@ The saved document is state()['world']. Before its format is ever changed, the o
 a document from a newer version (after a rollback) is left exactly as it is and the game stays shut.
 Later pieces add places (PLACES), ways to get there (WAYS), and use earn() / spend() / acquire(). The 'spot' (which town place
 she is in), 'moods', 'treats', 'treat' and 'beans_at' (rewards.py), 'activity', 'films', 'swims', 'bowling',
-'made', 'dances' and 'done' (activities.py), 'album' and 'found' (album.py), 'skills', 'practised' (skills.py), 'souvenirs' (daysout.py), 'mood_from' and 'lessons', 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
+'made', 'dances' and 'done' (activities.py), 'album' and 'found' (album.py), 'skills', 'practised' (skills.py), 'souvenirs' (daysout.py), 'events', 'event_keepsakes', 'quizzes' (towncalendar.py), 'mood_from' and 'lessons', 'shift' (a job under way), 'hike', 'hikes', 'savings', 'bank', 'current' and 'card' (bank.py),
 'car', 'lesson', 'came_by', 'order', 'passport', 'ticket', 'holiday',
 'holidays', 'job', 'application', 'checked', 'worked', 'missed', 'leave', 'sacked' 'last_shift', 'post_from',
 'post_read', 'rota_from', 'sick' and 'note' keys are optional, so an older version reading the same world simply ignores them."""
@@ -38,6 +38,7 @@ import calendar, copy, datetime, json, os, threading, urllib.request
 
 import activities
 import daysout
+import towncalendar
 import album
 import bank
 import bay
@@ -117,11 +118,12 @@ MENU = {'clothes shop': SHOES,
 for _spot, _menu in list(activities.MENU.items()) + list(rewards.MENU.items()):                     # treats (rewards.py): some at shops she knows, some at new ones
     MENU[_spot] = dict(MENU.get(_spot, {}), **_menu)
 MENU['travel agent'] = dict(MENU.get('travel agent', {}), **daysout.MENU)
+MENU['pub'] = dict(MENU['pub'], **{'quiz night': towncalendar.EVENTS['quiz night'][1]})
 REMEDY = 'cold remedy'                        # the one thing that shortens a cold
 KEEPS = set(SHOES) | {'potted plant', 'scented candle', 'cushion', 'camera', 'torch', 'pocket radio', 'laptop', *phones.PRICES}
 AWAY_MENU = {'Lantern Bay': {'ice cream': 3, 'fish and chips': 9, 'stick of rock': 2}}   # on a day trip there
 ITEMS = list(dict.fromkeys([i for menu in list(MENU.values()) + list(AWAY_MENU.values()) for i in menu]
-                           + bay.ITEMS + [bay.PRIZE, 'painted lantern']))   # AWAY_MENU: the carts, bought from anywhere there
+                           + bay.ITEMS + [bay.PRIZE, 'painted lantern'] + list(towncalendar.EVENTS)))   # AWAY_MENU: the carts, bought from anywhere there
 
 # Shop jobs (task 924; shift days, start times and uniforms: workrules.JOBS). Drawing is her own work at home: no application and no rota.
 FIRST_JOB = 'garden shop'                    # a world saved before applications existed keeps this job
@@ -293,6 +295,9 @@ def settle(w, now, tz=None):
             skills.practise(w, 'drawing shift', shift['ends'])
     _attend(w, now, tz)
     cures.settle(w, now)
+    prize = towncalendar.settle(w, now)
+    if prize:
+        earn(w, prize[1], prize[0], 'quiz night prize')
     activities.settle(w, now)
     sowing = w.get('treat')
     rewards.settle(w, now)
@@ -615,6 +620,8 @@ def _busy_words(w):
     item = w['activity']['item']
     if item in daysout.OUTINGS:
         return 'you are out on your %s until the coach brings you home' % item
+    if item in towncalendar.EVENTS:
+        return 'you are %s until it ends' % towncalendar.EVENTS[item][6]
     return 'you are %s at the %s until it ends' % (activities.ACTIVITIES[item][4], activities.ACTIVITIES[item][0])
 
 
@@ -1071,6 +1078,22 @@ def _can_go_out(w, now, item, tz):
         raise WorldError('you are due at work today: go on a day off')
 
 
+def _join(w, now, item, tz):
+    """Is the town event on and is she there for it? -> its price. The quiz is at the pub; the others are out in the open."""
+    if w['place'] != 'town':
+        raise WorldError('that is in %s: go there first' % TOWN_NAME)
+    why = towncalendar.refuse(w, item, local(now, tz))
+    if why:
+        raise WorldError(why)
+    _, price, spot = towncalendar.EVENTS[item][:3]
+    if spot:
+        visit(w, spot, now, tz)
+    else:
+        w.pop('air', None)
+        w['spot'] = None
+    return price
+
+
 def buy(w, now, item, tz=None):
     """Food, drink, a service or a thing: at the shop that has it, or where her day trip has taken her. -> 'owned' or 'bought'.
     The camera is over the counter while she is in town, free and the electronics shop is open; else mail order (order_camera)."""
@@ -1083,6 +1106,10 @@ def buy(w, now, item, tz=None):
     away = w.get('holiday')
     if away and away['to'] == bay.TOWN and (item in bay.ITEMS or item in AWAY_MENU[bay.TOWN]):
         return _buy_away(w, now, item, tz)
+    elif item in towncalendar.EVENTS:
+        _free(w)
+        price = _join(w, now, item, tz)
+        spot = None
     else:
         _free(w)
         spot = next((p for p, menu in MENU.items() if item in menu), None)
@@ -1117,6 +1144,8 @@ def buy(w, now, item, tz=None):
         activities.start(w, item, now)
     if item in daysout.OUTINGS:
         daysout.start(w, item, now)
+    if item in towncalendar.EVENTS:
+        towncalendar.start(w, item, now, local(now, tz))
     if item == 'cinema ticket' and (w.get('treats') or {}).get(activities.POPCORN, 0) < rewards.POCKET_MAX:
         rewards.held(w)[activities.POPCORN] = rewards.held(w).get(activities.POPCORN, 0) + 1
     if item in rewards.BOUGHT:
@@ -1215,6 +1244,8 @@ class World:
         if out in daysout.OUTINGS:
             return 'on your %s, %s at %s, home at %s' % (out, daysout.OUTINGS[out][5], daysout.OUTINGS[out][0],
                                                          self._world_clock(w['activity']['until'], now))
+        if out in towncalendar.EVENTS:
+            return '%s at %s, until %s' % (towncalendar.EVENTS[out][6], towncalendar.words(out), self._world_clock(w['activity']['until'], now))
         if away:
             back = local(away['back'], self.tz).strftime('%A %d %B at %H:%M')
             if away.get('by') == 'train':
@@ -1542,6 +1573,7 @@ class World:
                     'collections': album.words(w),
                     'skills': skills.words(w),
                     'days_out': daysout.look(w),
+                    'town_calendar': towncalendar.look(w, local(now, self.tz)),
                     'activities': {i: '%s: %d buttons, %s' % (a[0], a[1], activities.words(i)) for i, a in activities.ACTIVITIES.items()},
                     'treats_you_have': {i: '%d, %s' % (n, rewards.effect(i)) for i, n in (w.get('treats') or {}).items()},
                     'ways': {n: {'minutes': m, 'fare_from_home': f} for n, (m, f) in WAYS.items()},
@@ -1632,14 +1664,15 @@ class World:
             return ''
 
     def world_locked(self, move):
-        """What a screen movement still needs: a skill or a day out ('' = she may use it; when the game is off or cannot be read,
+        """What a screen movement still needs: a skill, a day out or a town event ('' = she may use it; when the game is off or cannot be read,
         such a movement is not hers)."""
-        if move not in skills.MOVES.values() and move not in daysout.MOVES.values():
+        if move not in skills.MOVES.values() and move not in daysout.MOVES.values() and move not in towncalendar.MOVES.values():
             return ''
         if not self.world_on():
             return 'that'
         try:
-            return self._world(lambda w, now: skills.locked(w, move) or daysout.locked(w, move), save=False)
+            return self._world(lambda w, now: skills.locked(w, move) or daysout.locked(w, move) or towncalendar.locked(w, move),
+                               save=False)
         except Exception as e:
             self.log('persona %s: skills left out (%s)' % (KEY, type(e).__name__))
             return 'that'
@@ -2000,6 +2033,8 @@ class World:
                 said += ' ' + w['found']['text']
             if item in daysout.OUTINGS:
                 return '%s You are off: %s. The coach brings you home by itself.' % (said, daysout.words(item))
+            if item in towncalendar.EVENTS:
+                return '%s You are %s: %s. It ends by itself.' % (said, towncalendar.EVENTS[item][6], towncalendar.words(item))
             if item in activities.ACTIVITIES:
                 if item == 'cinema ticket':
                     said += ' This week it is "%s". A tub of popcorn comes with it (clara_world treat).' % activities.film(now)
@@ -2121,6 +2156,8 @@ class World:
             out = (w.get('activity') or {}).get('item')
             if out in daysout.OUTINGS:
                 return place_picture.moving(daysout.SLUGS[out])
+            if out in towncalendar.EVENTS:
+                return place_picture.moving(towncalendar.SLUGS[out])
             if w.get('hike'):
                 return slug(HIKE[max(hike_at(w, now), 1) - 1][0])   # the last stop she reached (the first while setting out)
             if trip:
