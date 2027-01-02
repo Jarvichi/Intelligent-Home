@@ -46,6 +46,7 @@ import cooking
 import cures
 import customers
 import phones
+import punctual
 import rewards
 import skills
 import feelings
@@ -221,6 +222,7 @@ def load(state, now, tz=None):
         w['job'], w['checked'] = FIRST_JOB, local(now, tz).date().isoformat()
         if w.get('holiday'):
             _leave(w, now, w['holiday']['back'], tz)
+    w.setdefault('strict_from', local(now, tz).date().isoformat())     # task 959: nothing before this is counted against her
     w.setdefault('post_from', now)           # task 926: the day her first parish newsletter comes
     if 'rota_from' not in w:                 # task 928: the new shift days count from tomorrow; earlier days are not judged by them
         today = local(now, tz).date().isoformat()
@@ -244,6 +246,7 @@ def _judge(w, today, tz):
             continue
         since = (day - datetime.timedelta(days=MISS_DAYS)).isoformat()
         w['missed'] = [d for d in w.get('missed', []) if d > since] + [iso]
+        punctual.no_show(w, day)
         if len(w['missed']) >= MISS_LIMIT:
             w['sacked'] = {'job': w['job'], 'on': iso}
             w['job'], w['missed'] = None, []
@@ -287,6 +290,7 @@ def settle(w, now, tz=None):
     trip = w.get('trip')
     if trip and now >= trip['arrives']:
         w['place'], w['trip'] = trip['to'], None
+        w['arrived'] = trip['arrives']
     shift = w.get('shift')
     if shift and now >= shift['ends']:
         w['shift'] = None
@@ -304,6 +308,7 @@ def settle(w, now, tz=None):
     if sowing and sowing['item'] == 'packet of seeds' and not w.get('treat') and now >= sowing['until']:
         skills.practise(w, 'sow seeds', sowing['until'])
     phones.settle(w, now, tz)              # a plan may set her off by bike: before the shopping she does by herself
+    punctual.ring(w, now, tz)                # task 959: her alarm clock gets her up
     _food(w, now, tz)                        # before she leaves: breakfast, and the packed lunch on a shift day
     _to_work(w, now, tz)
     if w.get('spot') in HOURS and not w.get('shift') and not w.get('lesson') and not is_open(w['spot'], now, tz):
@@ -844,6 +849,7 @@ def work(w, now, job, tz=None):
         if not 0 <= d.hour * 60 + d.minute - first * 60 <= workrules.LATE_MINUTES:
             raise WorldError('a shift at the %s starts at %s: you may clock on from then until %s' % (job, workrules.start_words(job), workrules.late_words(job)))
         visit(w, job, now, tz)
+        pay = punctual.clock_on(w, now, job, pay, minutes, tz)      # task 959: late costs pay and a warning
         ends = int(d.replace(hour=first, minute=0, second=0, microsecond=0).timestamp()) + minutes * 60   # late or not, it ends at its usual time
         w['worked'] = [d for d in w.get('worked', []) if d != today][-MISS_DAYS:] + [today]
         w['last_shift'] = {'job': job, 'from': now, 'ends': ends}
@@ -1558,6 +1564,9 @@ class World:
                 'uniform': rules['uniform'] if rules else None, 'today': (workrules.closed(job, d) or ('shift day' if d.weekday() in rules['days'] else 'day off')) if job else None,
                 'called_in_sick_today': d.isoformat() in w.get('sick', []), 'you_have_a_cold': bool(self.world_cold()),
                 'all_jobs': {n: {'shift_days': workrules.rota_words(n), 'starts_at': workrules.start_words(n), 'break': workrules.break_words(n, JOBS[n][0]), 'uniform': r['uniform']} for n, r in workrules.JOBS.items()},
+                'alarm': (w.get('alarm') or {}).get('at') or 'not set',
+                **({'lateness_points': '%d (%d = let go)' % (n, punctual.SACK)} if (n := punctual.points(w, d)) else {}),
+                **({'late_today': punctual.late_words(w['late'])} if (w.get('late') or {}).get('day') == d.isoformat() else {}),
                 'missed_lately': len(w.get('missed', [])), 'sacked_at_missed': MISS_LIMIT,
                 'within_days': MISS_DAYS, 'applied_at': letter['job'] if letter else None,
                 'answer_on': self._world_date(letter['answer'], now) if letter else None, 'last_sacked_by': gone['job'] if gone else None}
@@ -1715,11 +1724,21 @@ class World:
                 return how, 'You get into bed in your hotel room.'
             r = w['routine']
             done = self._world_clock(routine.ends(r), now)
+            alarm = punctual.no_alarm_words(w, now, self.tz)
+            alarm = ' ' + alarm if alarm else ''
             if how == 'going':
-                return how, 'You are %s. When you are home: tea, bath or shower, pyjamas, and in bed at about %s.' % (self._world_where(w, now), done)
+                return how, 'You are %s. When you are home: tea, bath or shower, pyjamas, and in bed at about %s.%s' % (self._world_where(w, now), done, alarm)
             if routine.step(r, now)[0] == 'bed':
-                return how, 'You are in your own bed.'
-            return how, 'You are %s. You are in bed at %s; it happens by itself.' % (self._world_where(w, now), done)
+                return how, 'You are in your own bed.' + alarm
+            return how, 'You are %s. You are in bed at %s; it happens by itself.%s' % (self._world_where(w, now), done, alarm)
+        return self._world(go)
+
+    def world_alarm(self, at=''):
+        def go(w, now):
+            try:
+                return punctual.set_alarm(w, now, at, self.tz)
+            except ValueError as e:
+                raise WorldError(str(e))
         return self._world(go)
 
     def world_get_up(self):
@@ -1779,9 +1798,10 @@ class World:
         self.world_recipes_refresh()
         doing = lambda w: ((w.get('trip') or {}).get('leaves'), (w.get('shift') or {}).get('ends'))
         food = lambda w: (w.get('meals'), w.get('errand'))
-        new, ate = self._world(lambda w, now: (doing(w), food(w)), save=False)
+        new, ate, rose = self._world(lambda w, now: (doing(w), food(w), (w.get('routine') or {}).get('to')), save=False)
         old = self.stores[KEY].state().get('world') or {}
-        if (any(new) and new != doing(old)) or ate != food(old):
+        woke = rose == 'day' and (old.get('routine') or {}).get('to') == 'bed'      # her alarm got her up
+        if (any(new) and new != doing(old)) or ate != food(old) or woke:
             self._world(lambda w, now: None)
         got = self.world_routine()
         if not got or self.stores[KEY].state().get('routine_screen') == got[2]:
@@ -2238,7 +2258,7 @@ class World:
         today = d.date().isoformat()
         if job and workrules.works_on(job, d.date()) and today not in w.get('worked', []) and today not in w.get('sick', []) and w.get('note', '') < today:
             if d.hour * 60 + d.minute <= workrules.JOBS[job]['start'] * 60 + workrules.LATE_MINUTES:
-                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there at %s (you may clock on until %s); you will be in your uniform (%s). From town, or after your morning, you go and clock on by yourself.%s'
+                return JOB_TEXT % ('today is one of your shift days at the %s. To keep the job, start your shift there at %s (later than that is LATE: your boss is cross and docks your pay, and after %s the shift is missed); you will be in your uniform (%s). From town, or after your morning, you go and clock on by yourself.%s'
                                    % (job, workrules.start_words(job), workrules.late_words(job), workrules.JOBS[job]['uniform'], SICK_TEXT if cold else ''))
         if not job and gone and not w.get('application') and (d.date() - datetime.date.fromisoformat(gone['on'])).days <= 3:
             return JOB_TEXT % ('the %s has let you go because you missed too many shifts. You can apply for another job (clara_world apply).' % gone['job'])
@@ -2297,7 +2317,7 @@ class World:
             new = lambda what: (local(now, self.tz).date() - datetime.date.fromisoformat(w[what]['opened'])).days < BANK_NEWS_DAYS
             return ' '.join(x for x in (line(w, now), BANK_TEXT % bank.OPENING if new('bank') else '', CARD_TEXT if new('card') else '') if x)
         try:
-            return self._world(lambda w, now: (with_news(w, now) + phones.line(w, now, self.tz)).strip(), save=False)
+            return self._world(lambda w, now: ' '.join(x for x in (punctual.line(w, now, self.tz), (with_news(w, now) + phones.line(w, now, self.tz)).strip()) if x), save=False)
         except Exception as e:     # a game must never stop her prompt
             self.log('persona %s: world line left out (%s)' % (KEY, type(e).__name__))
             return ''
