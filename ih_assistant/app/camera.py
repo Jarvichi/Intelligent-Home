@@ -7,6 +7,7 @@ import activities
 import character as charmod
 import houserooms
 import outfit
+import party
 import phones
 import place_picture
 import poses
@@ -126,9 +127,15 @@ def sleeved(png, colour):
     return place_picture._png(picture, step)
 
 
-def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_home=b'', pose='', sleeve_of=None):
+def _bust(x, y):
+    """Only her head and shoulders of the drawing, as the screen shows it over a small body."""
+    return ('<clipPath id="bust"><path d="M%d %d h110 v72 l-30 8 l-14 30 h-22 l-14 -30 l-30 -8 Z"/></clipPath>' % (x, y))
+
+
+def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_home=b'', pose='', sleeve_of=None, among=None):
     """The photo as one SVG. tortoise (at home only): 'of' = a photo of him, 'in' = he is in it too. name: world_place() ('' = at home, and at_home is the picture of the room). sky: (time, kind). doc None: no drawing of her is loaded.
-    pose: a name in poses.POSES for a selfie ('' = none); sleeve_of: (sleeve colour, bare arms) for its arms."""
+    pose: a name in poses.POSES for a selfie ('' = none); sleeve_of: (sleeve colour, bare arms) for its arms.
+    among (at home with guests in the room): (her body as a see-through picture, x, y of her head): at_home already holds them."""
     body, defs = '', ''
     scene = name in place_picture.SCENES
     if scene:
@@ -144,7 +151,7 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_hom
                 head = dict(head, torso=None, neck=None, accessories=[n for n in head.get('accessories') or []
                                                                       if doc['slots']['accessory'][n]['anchor'] == 'head'])
             x, y = at
-            defs = ('<clipPath id="bust"><path d="M%d %d h110 v72 l-30 8 l-14 30 h-22 l-14 -30 l-30 -8 Z"/></clipPath>' % (x, y))
+            defs = _bust(x, y)
             body += her(doc, head, x, y, SMALL_BOX, outfit.VIEW, 'bust')
         body += _image(sleeved(front, sleeve))
     else:
@@ -153,7 +160,13 @@ def svg(name, sky, doc, combo, selfie, wear=None, sleeve='', tortoise='', at_hom
             body = _image(place_picture.png(shown + '.png') or place_picture.png(name + '.png') or place_picture.png('town-centre.png'))
         else:
             body = _image(at_home)
-        if doc and (selfie or not (name or tortoise == 'of')):
+        if among and not selfie and tortoise != 'of':      # with guests she stands among them, as on her screen
+            front, x, y = among
+            if doc:
+                defs = _bust(x, y)
+                body += her(doc, poses.with_face(doc, combo, pose) if pose else combo, x, y, SMALL_BOX, outfit.VIEW, 'bust')
+            body += _image(sleeved(front, sleeve))
+        elif doc and (selfie or not (name or tortoise == 'of')):
             size = 290 if selfie else 250
             x, y = (W - size) / 2 + (0 if selfie else 20), H - size
             body += her(doc, poses.with_face(doc, combo, pose) if pose else combo, x, y, size)
@@ -230,10 +243,18 @@ class Camera:
             doc, combo = dressed(doc, self.screen_dress(doc, combo), self.screen_uniform())
             if name in place_picture.SCENES:
                 wear = self.screen_wear(place_picture.answer(name, True).split('|')[0] + '.png')
-        here, at_home = '', b''
+        here, at_home, among, guests = '', b'', None, []
         if not name:
             here = room_key(self.stores[KEY].state().get('feelings') or {}, step, now, self._chosen_room())
-            at_home = keepsakes(room(here, sky, self.now().month), activities.keepsakes(w, here))
+            called = next(n for k, n, _, _ in houserooms.ROOMS if k == here)
+            shown = None if of_gerald else party.photo(self.guests_folder(), self.clock(), called)
+            if shown:                                      # guests in this room are in the photo
+                at_home, front, x, y, guests = shown
+                wear = self.screen_wear(front) if doc else None
+                among = (party.png(self.guests_folder(), self.clock(), front, wear), x, y)
+                among = among if among[0] else None
+            else:
+                at_home = keepsakes(room(here, sky, self.now().month), activities.keepsakes(w, here))
         sleeve_of = None
         if doc and selfie:
             if not pose:
@@ -243,7 +264,7 @@ class Camera:
             sleeve_of = sleeve_for(doc, combo, sleeve)
         else:
             pose = ''
-        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise, at_home, pose, sleeve_of), self.character.renderer)
+        picture = render(svg(name, sky, doc, combo, bool(selfie), wear, sleeve, tortoise, at_home, pose, sleeve_of, among), self.character.renderer)
         where = self._world_where(w, now).split(',')[0] if not w.get('spot') else 'at the %s' % w['spot']
         caption = ' '.join(str(caption or '').split())[:CAPTION_MAX]
         pid = time.strftime('%Y%m%d%H%M%S', time.gmtime(now))
@@ -271,6 +292,8 @@ class Camera:
             where += ', with %s%s' % (poses.POSES[pose][0], ': only your face shows there' if name in place_picture.SCENES else '')
         if here:
             where += ', in the picture: your %s' % next(n for k, n, _, _ in houserooms.ROOMS if k == here)
+        if guests:
+            where += ', with %s in it too' % ' and '.join(n for n in guests if n)
         if tortoise == 'in':
             where += ', and Gerald has wandered into it'
         return ('You took a photo (%s), id %s. It is in your album. Only if you would like your person to see it: clara_world send_photo '

@@ -65,7 +65,7 @@ import facts as factsmod
 import selfprompts as selfmod
 import random
 
-VERSION = "0.180.0"
+VERSION = "0.181.0"
 SHOWER_SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'shower-song.wav')
 PARTY_BELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'doorbell.wav')
 PARTY_RING_AFTER_S = 6
@@ -95,6 +95,7 @@ SEASON_PROMPT_ID = 'season_change'
 OWN_EVENTS = ('message', 'button', 'reaction', 'still_waiting')      # things only the person's own private chat produces
 PICTURE_ASK_RE = re.compile(r'\b(?:pictures?|pics?|photos?|avatars?|pfp|portraits?|images?|icon)\b', re.I)
 PICTURE_ASK_S = 1800         # "yes, that one" still counts this long after the person mentioned the picture
+PICTURE_EVENTS = ('message', 'voice')   # a picture may be asked for in the person's chat or out loud on the screen (task 859)
 ASK_EVENTS = ('message', 'voice', 'button', 'reaction')   # the person doing or saying something themselves (lights, task 780)
 AVATAR_FILE_RE = re.compile(r'^[A-Za-z0-9_.-]{1,80}\.(png|jpe?g)$', re.I)   # 0.25.0: a picture in the approved folder (IHP_AVATARS, default /data/avatars)
 TEXT_MAX = 4000
@@ -758,6 +759,13 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
             ihlog.report(self.log, 'party picture', e)
             return None
 
+    def party_loop(self, filename):
+        try:
+            return party.loop(self.guests_folder(), self.clock(), filename)
+        except Exception as e:
+            ihlog.report(self.log, 'party moving parts', e)
+            return None
+
     def party_set(self, body):
         def until(text):
             d = datetime.datetime.strptime(text, '%Y-%m-%dT%H:%M')
@@ -936,18 +944,21 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
         self.log('persona %s: season picture prompt queued' % key)
 
     # ---- who may change the picture right now ----
+    PICTURE_ASK_RE = PICTURE_ASK_RE
     def picture_turn(self, key, evs, handoff_results):
-        """Kept with each work claim: did the person's OWN private chat ask about the picture in this turn? Anything from elsewhere in the same
-        turn (hand-over results, other assistants, reminders, spoken lines, forwarded messages, attachments) means no. -> dict."""
-        own = [e for e in evs if e.get('type') == 'message']
-        clean = bool(own) and not handoff_results and all(e.get('type') in OWN_EVENTS for e in evs) and not any(e.get('forwarded') or e.get('attachments') for e in own)
+        """Kept with each work claim: did the person's OWN private chat, or words spoken on the screen, ask about the picture in this
+        turn? Anything from elsewhere in the same turn (hand-over results, other assistants, reminders, forwarded messages,
+        attachments) means no. -> dict."""
+        own = [e for e in evs if e.get('type') in PICTURE_EVENTS]
+        clean = (bool(own) and not handoff_results and all(e.get('type') in OWN_EVENTS + PICTURE_EVENTS for e in evs)
+                 and not any(e.get('forwarded') or e.get('attachments') for e in own))
         asked = False
         if clean:
             import calendar
             last, recent = max(e['id'] for e in own), []
             for e in self.stores[key].read_inbox(max(0, last - 20), 20):
                 try:
-                    if e.get('type') == 'message' and not e.get('forwarded') and self.clock() - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < PICTURE_ASK_S:
+                    if e.get('type') in PICTURE_EVENTS and not e.get('forwarded') and self.clock() - calendar.timegm(time.strptime(e['ts'], '%Y-%m-%dT%H:%M:%SZ')) < PICTURE_ASK_S:
                         recent.append(e)
                 except (ValueError, KeyError, TypeError):
                     continue
@@ -963,7 +974,7 @@ class Assistant(looks.Looks, outfit.Wardrobe, feelings.Feelings, cures.Cures, wo
         return bool(turn.get('own_ask') and not turn.get('outside') and self.clock() - turn.get('at', 0) < persona_work.CLAIM_TTL_S)
 
     def picture_source(self, key):
-        """The ONE gate for changing the picture: 'chat' (the person asked in their own chat), 'private' (a private prompt is open) or '' (no)."""
+        """The ONE gate for changing the picture: 'chat' (the person asked in their own chat or out loud), 'private' (a private prompt is open) or '' (no)."""
         turn = self.work.state(key).get('inflight') or {}
         if turn and self.clock() - turn.get('at', 0) >= persona_work.CLAIM_TTL_S:
             turn = {}
@@ -4561,6 +4572,11 @@ def make_handler(app):
                             return self._send(200, got, ct='text/plain; charset=utf-8')
                         return self._send(200, place_picture.answer(place_picture.under_sky(app.world_place(), *sky_picture.now(app.ha)),
                                                                    small), ct='text/plain; charset=utf-8')
+                    if party.LOOP_RE.fullmatch(parts[2]):   # task 955: guests who move
+                        got = app.party_loop(parts[2])
+                        if not got:
+                            return self._send(404, {'ok': False, 'why': 'it stays still'})
+                        return self._send(200, got, ct='text/plain; charset=utf-8') if parts[2].endswith('.txt') else self._send(200, got, 'image/png')
                     if parts[2].endswith('-loop.txt'):   # where the moving parts of an imported picture are
                         text = place_picture.loop_text(parts[2])
                         return self._send(200, text, ct='text/plain; charset=utf-8') if text else self._send(404, {'ok': False, 'why': 'it stays still'})

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.181.0
+
+- A picture of her own can be asked for out loud on the screen, not only typed. Anyone in the room can speak to it. Every other limit is unchanged.
+- Shop customers come in, stay 5 minutes, and move about while there.
+- Gold stars at work: good service can earn one, a complaint (including a customer left waiting), lateness or a missed shift takes one. Five bring a bonus, a pay rise or a promotion. No new tool action.
+- Guests can move (blink, smile, look about): guests with `faces` get a loop for the screen, and visitors have them. Needs screen firmware that loops party pictures.
+- Photos taken in a room with guests include them.
+
+## 0.181.0
+
+- A picture of her own can be asked for out loud on the screen, not only typed. Anyone in the room can speak to it. Every other limit is unchanged.
+- Shop customers come in, stay 5 minutes, and move about while there.
+- Gold stars at work: good service can earn one, a complaint (including a customer left waiting), lateness or a missed shift takes one. Five bring a bonus, a pay rise or a promotion. No new tool action.
+- Guests can move (blink, smile, look about): guests with `faces` get a loop for the screen, and visitors have them. Needs screen firmware that loops party pictures.
+- Photos taken in a room with guests include them.
+
 ## 0.180.0
 
 - Pictures with people are layered: the place, the people, then its foreground (tables, counters, sacks, tubs, the water at the pool), then Clara. Someone she is meeting stays in front. Faces are never covered.

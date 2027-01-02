@@ -258,6 +258,16 @@ class Chat(Base):
         self.turn(a, self.msg('yes, the fox one'))
         self.assertEqual(a.picture_source('clara'), 'chat')
 
+    def test_asked_out_loud(self):
+        a = self.make()
+        self.turn(a, {'type': 'voice', 'text': 'change your profile picture', 'voice_id': 'v'})
+        self.assertEqual(a.picture_source('clara'), 'chat')
+        self.turn(a, {'type': 'voice', 'text': 'yes, the fox one', 'voice_id': 'w'})       # a follow-up counts
+        self.assertEqual(a.picture_source('clara'), 'chat')
+        self.assertEqual(a.make_picture('clara', 'a fox')[0], 200)
+        a.toolbox.call('clara', 'fact_check', {'question': 'foxes'})                        # outside content still ends it
+        self.assertEqual(a.picture_source('clara'), '')
+
     def test_other_sources_cannot_trigger_it(self):
         ask = 'change your profile picture'
         cases = ([self.msg('good morning')],
@@ -266,7 +276,11 @@ class Chat(Base):
                  [{'type': 'from_persona', 'from': 'rob', 'text': ask}],
                  [self.msg(ask), {'type': 'from_persona', 'from': 'rob', 'text': 'x'}],
                  [{'type': 'reminder_due', 'source': 'owner_message', 'suggested_text': ask}],
-                 [{'type': 'voice', 'text': ask, 'voice_id': 'v'}])
+                 [{'type': 'voice', 'text': 'good morning', 'voice_id': 'v'}],
+                 [{'type': 'voice', 'text': ask, 'voice_id': 'v'}, {'type': 'from_persona', 'from': 'rob', 'text': 'x'}],
+                 [{'type': 'voice', 'text': ask, 'voice_id': 'v'}, self.msg('this', forwarded=True)],
+                 [{'type': 'voice', 'text': ask, 'voice_id': 'v'}, self.msg('this', attachments=1)],
+                 [{'type': 'voice', 'text': ask, 'voice_id': 'v'}, {'type': 'reminder_due', 'source': 'owner_message'}])
         for events in cases:
             a = self.make()
             self.t[0] += 3700
@@ -275,6 +289,8 @@ class Chat(Base):
             self.assertEqual(a.make_picture('clara', 'a fox')[0], 403)
         self.t[0] += 3700
         self.turn(a, self.msg(ask), handoff='set your picture to a fox')
+        self.assertEqual(a.picture_source('clara'), '')
+        self.turn(a, {'type': 'voice', 'text': ask, 'voice_id': 'v'}, handoff='set your picture to a fox')
         self.assertEqual(a.picture_source('clara'), '')
         self.assertEqual(self.sent, [])
 

@@ -179,6 +179,32 @@ class Who(unittest.TestCase):
         self.assertIn(', one other person you do not know', C.told([1, len(C._REGULARS) + 1]))
 
 
+class Coming(unittest.TestCase):   # task 964
+    def test_they_stay_five_minutes_and_move_about(self):
+        opens, shuts = W.HOURS['garden shop']
+        minutes = C._day('garden shop', '2027-01-13', opens, shuts)
+        on_duty = {n for n in C.regulars('garden shop') if C.name(n) in C.DUTY}
+        stays, since = [], {}
+        for i, here in enumerate(minutes + ((),)):
+            for n in set(here) - set(since) - on_duty:
+                since[n] = i
+            for n in [n for n in since if n not in here]:
+                stays.append(i - since.pop(n))
+        self.assertGreater(len(stays), 60)
+        self.assertLessEqual(max(stays), C.VISIT)
+        self.assertGreater(stays.count(C.VISIT) / len(stays), 0.9)          # shorter only at closing time
+        day = datetime.datetime(2027, 1, 13, 9)
+        where = {C.picture('garden shop', day + datetime.timedelta(minutes=m), W.HOURS, (C.CLAIRE,))[13:15] for m in range(0, 120, C.MOVE)}
+        self.assertEqual(where, {'%02d' % C.CLAIRE})                        # who she meets stays by her
+        spots = {}
+        for m in range(0, 540):
+            name = C.picture('garden shop', day + datetime.timedelta(minutes=m), W.HOURS)
+            for slot in range(3):
+                n = name[13 + 2 * slot:15 + 2 * slot] if '-c' in name else '00'
+                spots.setdefault(n, set()).add(slot)
+        self.assertTrue(any(len(s) == 3 for n, s in spots.items() if n != '00'))
+
+
 class Pictures(unittest.TestCase):
     def test_a_name_the_screen_accepts_and_a_picture_with_them_in_it(self):
         for spot in W.TOWN:
@@ -225,7 +251,7 @@ class InTheAddOn(Base):
         self.app.stores[W.KEY].update_state(lambda s: s.__setitem__('world', dict(W.new(), **world)))
 
     def at_a_time_with_regulars(self):
-        for day, hour, minute in [(d, h, m) for d in (13, 14, 16) for h, m in ((9, 0), (9, 30), (10, 0))]:    # clock-on time, her shift days
+        for day, hour, minute in [(d, 9, m) for d in (13, 14, 16) for m in range(1, 40)]:    # clock-on time, her shift days
             self.at(2027, 1, day, hour, minute)
             self.day = day
             here = C.present('garden shop', W.local(self.app.clock(), self.app.tz), W.HOURS)

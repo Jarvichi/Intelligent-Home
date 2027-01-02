@@ -103,6 +103,27 @@ class Photos(Base):
         self.assertIn(close, self.drawn[-1]['svg_string'])
         self.assertEqual(place_picture.rows(C.sleeved(place_picture.png('bus-v2-front.png'), '#112233'), 448, 368, 4)[0][3], 0)
 
+    def test_guests_in_the_room_are_in_the_photo(self):
+        from test_party import body, rgb
+        from unittest import mock
+        shy = mock.patch.object(C.random, 'random', lambda: 1.0)       # no tortoise wandering into this one
+        shy.start(); self.addCleanup(shy.stop)
+        self.put(things={'camera': {}})
+        self.app.stores['clara'].update_state(lambda s: s.__setitem__('feelings', {'place': 'snug', 'at': self.t[0]}))
+        code, got = self.app.party_set(body(until=self.soon(), room='snug', rooms={'snug': rgb(bytes((1, 2, 3)))}))
+        self.assertEqual(code, 200, got)
+        text, err = self.world(action='take_photo')
+        self.assertFalse(err, text)
+        self.assertIn('with g0 and g1 in it too', text)
+        self.assertEqual(self.drawn[-1]['svg_string'].count('<image'), 2)        # the room with them, then her body
+        text, err = self.world(action='take_photo', selfie=True)
+        self.assertIn('with g0 and g1', text)
+        self.assertEqual(self.drawn[-1]['svg_string'].count('<image'), 1)        # her face fills the front of a selfie
+
+    def soon(self):
+        import datetime
+        return (datetime.datetime.fromtimestamp(self.t[0]) + datetime.timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')
+
     def test_the_room_is_the_one_she_is_in(self):
         now = 1000000
         said = {'place': 'kitchen', 'at': now - 60}

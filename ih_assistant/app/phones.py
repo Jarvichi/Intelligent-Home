@@ -348,6 +348,17 @@ def _sprite(n, step=0):
     return pic._png(rows + [bytearray(4 * pic.PERSON_W) for _ in range(step)], 4)
 
 
+def _faces(n):
+    """Their blink, smile and looks, each a whole figure (<number>-full-f.png holds them under each other); none = they stay still."""
+    import place_picture as pic
+    try:
+        data = pic._read(os.path.join(pic.PEOPLE_FOLDER, '%d-full-f.png' % n))
+    except OSError:
+        return []
+    rows = pic.rows(data, pic.PERSON_W, FULL_H * pic.FRAMES, 4)
+    return [pic._png(rows[k * FULL_H:(k + 1) * FULL_H], 4) for k in range(pic.FRAMES)]
+
+
 def _doorway(room, sky):
     """The hallway with its front door open: this hour and weather outside, and the garden darker as the day goes."""
     import place_picture as pic
@@ -373,7 +384,7 @@ def visit_body(plan, sky, month, bell, made=None):
     key = ROOMS[plan['what']]
     name = next(n for k, n, _, _ in houserooms.ROOMS if k == key)
     wear = lambda prefix: {n: _b64(_art(prefix + n)) for n in party.WEAR}
-    guests = [{'name': who, 'png': _b64(_sprite(n)), 'empty': _b64(_sprite(n, STEP)), 'at': str(plan['at'] + i * NEXT_GUEST_S),
+    guests = [{'name': who, 'png': _b64(_sprite(n)), 'empty': _b64(_sprite(n, STEP)), 'faces': [_b64(x) for x in _faces(n)], 'at': str(plan['at'] + i * NEXT_GUEST_S),
                'hello': '%s! Lovely to see you. Come in, come in.' % who} for i, (n, who) in enumerate(plan['who'])]
     door = {'picture': _b64(_doorway(camera.keepsakes(camera.room('hallway', sky, month), made.get('hallway')), sky)), 'front': _b64(_art('door-front')), 'wear': wear('door-'),
             'x': DOOR[0], 'y': DOOR[1], 'spot': DOOR[2], 'seconds': DOOR_S}
