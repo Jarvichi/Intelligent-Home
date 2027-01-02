@@ -154,10 +154,26 @@ def _entry(at):
     return all(at.get(k) is None or isinstance(at[k], str) and LAYER.fullmatch(at[k]) for k in ('arm', 'arm2', 'hand'))
 
 
+MAX_SOUND_RULES = 24
+WHEN = re.compile(r'[a-z][a-z0-9_]{0,23}')
+
+
+def _good_rules(rules):
+    """moves.json's optional "sounds": {"asleep" or a movement: {sound, every (s, 6 to 600), volume (up to 1), night}}"""
+    return isinstance(rules, dict) and len(rules) <= MAX_SOUND_RULES and all(
+        WHEN.fullmatch(when) and isinstance(r, dict) and not set(r) - {'sound', 'every', 'volume', 'night'}
+        and isinstance(r.get('sound'), str) and SOUND.fullmatch(r['sound'])
+        and type(r.get('every', 20)) is int and 6 <= r.get('every', 20) <= 600
+        and type(r.get('volume', 0.25)) in (int, float) and 0 < r.get('volume', 0.25) <= 1
+        and type(r.get('night', False)) is bool
+        for when, r in rules.items())
+
+
 def _good_moves(text):
     try:
-        got = json.loads(text)['moves']
-        return 0 < len(got) <= MAX_MOVES and all(
+        doc = json.loads(text)
+        got = doc['moves']
+        return _good_rules(doc.get('sounds', {})) and 0 < len(got) <= MAX_MOVES and all(
             MOVE.fullmatch(m['name']) and isinstance(m['steps'], list) and m['steps'] for m in got)
     except (ValueError, KeyError, TypeError):
         return False

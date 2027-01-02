@@ -97,6 +97,14 @@ class Card(unittest.TestCase):
         self.assertEqual(screen_card.change(self.root, {'keep_sounds': []}), (200, {'ok': True, 'removed': 1}))
         self.assertNotIn('sound/', screen_card.manifest(self.root))
 
+    def test_sound_rules_in_the_movements(self):
+        moves = '"moves":[{"name":"sweep","steps":[{"ms":800}]}]'
+        ok = '{%s,"sounds":{"asleep":{"sound":"snore","every":20,"volume":0.25,"night":false}}}' % moves
+        self.assertEqual(screen_card.change(self.root, {'moves': ok})[0], 200)
+        for rules in ('[]', '{"asleep":{}}', '{"asleep":{"sound":"../x"}}', '{"asleep":{"sound":"snore","every":1}}',
+                      '{"asleep":{"sound":"snore","volume":2}}', '{"asleep":{"sound":"snore","loud":1}}'):
+            self.assertEqual(screen_card.change(self.root, {'moves': '{%s,"sounds":%s}' % (moves, rules)})[0], 400, rules)
+
 
 if __name__ == '__main__':
     unittest.main()
