@@ -173,6 +173,10 @@ def _room(folder, row, index, mask):
             y = row['floor'] - g['h'] + dy
             if 0 <= y < pic.H:
                 pic._blend(picture[y], spot - g['w'] // 2, line)
+    over = os.path.join(folder, row['id'], 'over-%d.png' % index)   # the room's foreground layer: guests stand behind it
+    if scene is None and os.path.exists(over):
+        for target, line in zip(picture, pic.rows(pic._read(over), pic.W, pic.H, 4)):
+            pic._blend(target, 0, line)
     return pic._png(picture)
 
 
@@ -273,9 +277,14 @@ def change(folder, now, body, until_of, known):
     scenes = body.get('arrive') or []
     if not (isinstance(scenes, list) and len(scenes) <= SCENES_MAX and all(isinstance(s, dict) for s in scenes)):
         raise PartyError('arrive is a list of at most %d scenes' % SCENES_MAX)
+    fronts = body.get('fronts') or {}              # {room: see-through picture of what is nearer than the guests}
+    if not isinstance(fronts, dict):
+        raise PartyError('fronts is {room: see-through picture}')
     files, people, names = {}, [], sorted(rooms)
     for i, name in enumerate(names):
         files['room-%d' % i] = _picture(rooms[name], name)
+        if fronts.get(name):
+            files['over-%d' % i] = _whole(fronts[name], name + ' front layer')
     for i, g in enumerate(guests):
         who = str(g.get('name') or '')[:40]
         files['guest-%d' % i], w, h = _rgba(g.get('png'), who or 'guest %d' % i)

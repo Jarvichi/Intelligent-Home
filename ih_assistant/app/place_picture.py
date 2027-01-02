@@ -340,6 +340,42 @@ def _standing(n, frame, near):
     return _person(n, frame, '-near' if n in near else '')
 
 
+# The layers of a picture with people, back to front: the place, the people, its foreground (what stands on the floor nearer
+# than they do), then Clara (drawn by the screen). places/front/<picture>.png says which pixels are foreground
+# (claude_scripts front_layers.py). Somebody she is meeting is by her, so they go over the foreground.
+FRONT_FOLDER = os.path.join(FOLDER, 'front')
+
+
+@functools.lru_cache(maxsize=8)
+def front_mask(name):
+    """The foreground rows of this picture, or None. The night and dusk pictures of a place share its mask."""
+    try:
+        return rows(_read(os.path.join(FRONT_FOLDER, re.sub(r'-(night|dusk)$', '', name) + '.png')), W, H, 3)
+    except OSError:
+        return None
+
+
+def cover(picture, bare, mask, left=0, top=0):
+    """Put the foreground back over whoever was just painted: `bare` is the piece before them, whose top left is (left, top)."""
+    if mask is None:
+        return
+    for dy, (target, under) in enumerate(zip(picture, bare)):
+        row = mask[top + dy]
+        for x in range(len(target) // 3):
+            a = row[3 * (left + x)]
+            if a:
+                i = 3 * x
+                target[i:i + 3] = bytes((u * a + v * (255 - a)) // 255 for u, v in zip(under[i:i + 3], target[i:i + 3]))
+
+
+def _stand(under, left, top, people, sprites, near, place):
+    """Stand everyone in `under` in their layer."""
+    bare = [bytearray(row) for row in under]
+    _paint(under, left, top, [0 if n in near else n for n in people], sprites)
+    cover(under, bare, front_mask(place), left, top)
+    _paint(under, left, top, [n if n in near else 0 for n in people], sprites)
+
+
 def _paint(under, left, top, people, sprites):
     """Stand the people in `under`, a piece of the picture whose top left is (left, top)."""
     for n, sprite, (x, y) in zip(people, sprites, STAND):
@@ -370,7 +406,7 @@ def _sky_png(folder, place, front, sky):
 def _with(place, sky, people, near=frozenset()):
     """The place with these people (their numbers, 0 = nobody) standing in it."""
     under = _under(place, '', sky)
-    _paint(under, 0, 0, people, [n and _standing(n, 0, near) for n in people])
+    _stand(under, 0, 0, people, [n and _standing(n, 0, near) for n in people], near, place)
     return _png(under)
 
 
@@ -389,7 +425,7 @@ def _anim(place, sky, people, near=frozenset()):
             sprites = list(still)
             if n and frame:
                 sprites[slot] = _standing(n, frame, near)
-            _paint(box, left, top, people, sprites)
+            _stand(box, left, top, people, sprites, near, place)
             boxes.append(box)
         out += [b''.join(box[y] for box in boxes) for y in range(h)]
     return _png(out)
