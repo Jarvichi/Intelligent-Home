@@ -194,7 +194,7 @@ class Editing(Base):
         self.assertEqual(self.node('library')['what'], 'a quiet corner with a cat')
         self.in_town()
         self.assertIn('a quiet corner with a cat.', self.call('clara_world', {'action': 'visit', 'place': 'library'})[0])
-        self.assertIn('a quiet corner with a cat', self.call('clara_world')[0])
+        self.assertIn('a quiet corner with a cat', self.call('clara_world', {'about': 'Bramble Bottom'})[0])      # a long look leaves the map out
         self.assertEqual(self.change(op='describe', name='library', what=''), 200)
         self.assertEqual(self.node('library')['what'], W.TOWN['library'])
         self.assertEqual(self.change(op='describe', name='library', what='{x}\n<b>')[0], 400)

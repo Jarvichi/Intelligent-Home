@@ -5,6 +5,7 @@ optional: w['alarm'] = {'at': 'HH:MM', 'set': epoch}, 'strikes' = [[iso day, poi
 'late' = the last time she was late or missed a shift, 'strict_from' = the first day that counts, 'arrived' = her last arrival."""
 import datetime, math
 
+import goldstars
 import routine
 import workrules
 
@@ -54,10 +55,12 @@ def _strike(w, job, day, n, sack=True):
     iso = day.isoformat()
     since = (day - datetime.timedelta(days=STRIKE_DAYS)).isoformat()
     w['strikes'] = [s for s in w.get('strikes', []) if s[0] > since] + [[iso, n]]
+    goldstars.lose(w)                   # task 963: late or not there costs a gold star
     total = points(w, day)
     if not sack:                        # days she never turned up have their own limit (world._judge)
         total = min(total, FINAL)
     if total >= SACK:
+        goldstars.let_go(w, job)
         w['sacked'] = {'job': job, 'on': iso}
         w['job'], w['missed'], w['strikes'] = None, [], []
     return total
@@ -94,7 +97,7 @@ def late_words(late):
         'You were %d minutes late for your shift at the %s' % (late['minutes'], late['job'])
     call = {'ahead': 'You did ring ahead', 'late': 'You only rang after you should have been there', '': 'You did not ring'}[late['rang']]
     cost = ' %d buttons were docked from your pay and' % late['docked'] if late['docked'] else ''
-    return '%s. %s. Your boss is cross:%s %s.' % (did, call, cost, standing(late['points']))
+    return '%s. %s. Your boss is cross:%s %s. A gold star goes too, if you had one.' % (did, call, cost, standing(late['points']))
 
 
 # ---- the alarm clock

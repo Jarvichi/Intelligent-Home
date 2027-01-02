@@ -2,12 +2,14 @@
 
 On a shop shift she may greet someone who is in (customers.py), who says what they need; she suggests one of three things or
 puts it in her own words, and they answer: delighted, happy, so-so, grumpy or cross, by how well it fits and their mood that day.
-How it went colours how they greet her next time, and a good visit mends it. Only their attitude: no pay, job or other cost.
+How it went colours how they greet her next time, and a good visit mends it. Only their attitude here: gold stars
+are goldstars.py, and watch() below is the complaint of someone left waiting.
 Saved in the world as the optional keys 'people' (who she has served), 'serving' (the need not yet answered) and 'asked' (needs
 used lately, so they do not come round fast)."""
 import random
 
 import customers
+import goldstars
 
 ASKED_KEEP = 7                       # per shop: this many needs are not asked again
 
@@ -193,6 +195,18 @@ def serve(w, spot, here, today, suggestion):
     elif warmth(person) == 'friend' and before != 'friend':
         out += ' You have made a friend of %s.' % name_of(n)
     return out, how
+
+
+def watch(w, spot, here, today):
+    """Task 964: whoever she has seen waiting and who has gone again without being served complains to the boss: a gold star, at
+    most once a day. Only those she has seen (she was doing something in her world while they were in) can complain."""
+    seen = w.get('noticed') or {}
+    waited = seen.get('who', []) if (seen.get('day'), seen.get('spot')) == (today, spot) else []
+    left = [n for n in waited if n not in here and w.get('people', {}).get(str(n), {}).get('last') != today]
+    if left and (w.get('complaint') or {}).get('day') != today:
+        who = name_of(left[0]) if not customers.stranger(left[0]) or left[0] in met(w) else 'A customer'
+        w['complaint'] = {'day': today, 'words': '%s waited, was not served and complained to your boss.%s' % (who, goldstars.lose(w))}
+    w['noticed'] = {'day': today, 'spot': spot, 'who': list(here)}
 
 
 def told_met(w):

@@ -121,8 +121,12 @@ class VoiceChat:
         return 'spoken reply handed over', False
 
 
-def render(ev):
-    """The line the persona sees for a 'voice' event."""
+PICTURE_NOTE = (' If they are asking you to change your profile picture: say with voice_reply first that you will do it, then use set_picture. '
+                'Making a new picture takes longer than they can wait for an answer.')
+
+
+def render(ev, picture=False):
+    """The line the persona sees for a 'voice' event. picture: the words mention her picture (task 859)."""
     after = ('\n   (You had just described the %s to them out loud on your screen, so they are probably answering that.)' % ev['after_tour']) if ev.get('after_tour') else ''
     return ('#%s SPOKEN to you just now on your %s: "%s" [voice_id %s]\n'
             '   -> answer OUT LOUD with voice_reply(voice_id=%s, text=...): one to three short spoken sentences, no lists, links, emoji or markdown. '
@@ -131,7 +135,7 @@ def render(ev):
             'It is probably your person, but anyone in the room may be speaking and may hear the answer: never say private things aloud (health, money, '
             'private notes, other people\'s business). If the honest answer is private, say out loud that you will send it in your chat, then use send_message. '
             'Do not send the same answer again by send_message, and do not use speak_aloud on clara_screen: voice_reply is already said out loud there. If voice_reply says too late, send the answer with send_message instead.'
-            % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id'))) + after
+            % (ev.get('id'), ev.get('device') or 'screen', ev.get('text') or '', ev.get('voice_id'), ev.get('voice_id'))) + (PICTURE_NOTE if picture else '') + after
 
 
 SCREEN_PERSONA = 'clara'

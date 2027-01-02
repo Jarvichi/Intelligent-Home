@@ -12,7 +12,8 @@ Set: POST /persona/clara/party; end: {"off": true}.
   front   448x368 RGBA: her body                         x, y    where her 110 px head box goes
   wear    optional: all the clothes layers of places/v2/wear for this body, so she has on what she has on
 Arrivals (all optional). A guest with "at" ('YYYY-MM-DDTHH:MM') is not there until then; "hello" is what she says at the door and
-"empty" the figure without a drink. "arrive" is up to 3 scenes shown one after another when a guest comes, each:
+"empty" the figure without a drink. "faces" (optional) is up to 4 more figures the size of "png", only the face different (blink,
+smile, look left, look right): with them the guest moves while standing (loop() below). "arrive" is up to 3 scenes shown one after another when a guest comes, each:
   picture 448x368 without anyone    seconds 30..180 (the screen asks every 30)    spot  the x of the guest
   drink   whether the guest holds a drink yet    front, x, y, wear   her body in this scene, as above
 "bell" is the address the screen can play the doorbell from (/screen/doorbell.wav on this add-on).
@@ -28,6 +29,12 @@ LONGEST_S = 36 * 3600
 STAY_S = 15 * 60               # a guest thinks about moving this often, each at a time of their own
 MAIN_CHANCE = 0.6              # of being in the party room rather than one of the others
 GUESTS_MAX, SPOTS_MAX = 16, 8
+FACES_MAX = 4                  # face pictures of a guest
+MOVERS = 4                     # guests of one picture that move: the screen takes 4 boxes
+LOOP_MS = 1200
+# what changes in each frame after the still one: (which of the moving guests, which face) or None = everybody as they stand
+TURNS = ((0, 0), None, (1, 1), (1, 1), None, (2, 0), (3, 2))
+LOOP_RE = re.compile(r'(party-[0-9a-f]{8}-\d\d?-[0-9a-f]{1,4}-v2)-loop\.(txt|png)')
 LATE_S = 10 * 60               # an arrival she could not see to by then happens without her
 TELL_S = 12 * 3600             # a party that ended while the add-on was off is still hers to hear about for this long
 SCENES_MAX = 3
@@ -157,8 +164,13 @@ def answer(folder, now, seen):
     return 'party-%s-%d-%x-v2|%d|%d' % (row['id'], row['rooms'].index(place), sum(1 << i for i in here), row['x'], row['y'])
 
 
-def _room(folder, row, index, mask):
+def _room(folder, row, index, mask, face=None):
     """A room, or an arrival scene, with these guests standing in it."""
+    return pic._png(_room_rows(folder, row, index, mask, face))
+
+
+def _room_rows(folder, row, index, mask, face=None):
+    """face = (guest, number): that guest is drawn with that face."""
     path = lambda name: os.path.join(folder, row['id'], name + '.png')
     scene = None if index < len(row['rooms']) else row['arrive'][index - len(row['rooms'])]
     name = 'room-%d' % index if scene is None else 'arrive-%d-picture' % (index - len(row['rooms']))
@@ -168,7 +180,8 @@ def _room(folder, row, index, mask):
         g, figure = row['guests'][i], 'guest'
         if scene and not scene['drink'] and g.get('ew'):
             g, figure = {'w': g['ew'], 'h': g['eh']}, 'empty'
-        sprite = pic.rows(pic._read(path('%s-%d' % (figure, i))), g['w'], g['h'], 4)
+        part = '%s-%d' % (figure, i) if not face or face[0] != i else 'face-%d-%d' % (i, face[1])
+        sprite = pic.rows(pic._read(path(part)), g['w'], g['h'], 4)
         for dy, line in enumerate(sprite):
             y = row['floor'] - g['h'] + dy
             if 0 <= y < pic.H:
@@ -177,7 +190,76 @@ def _room(folder, row, index, mask):
     if scene is None and os.path.exists(over):
         for target, line in zip(picture, pic.rows(pic._read(over), pic.W, pic.H, 4)):
             pic._blend(target, 0, line)
-    return pic._png(picture)
+    return picture
+
+
+def loop(folder, now, filename):
+    """The moving parts of a party room, in the form the screen reads for any moving place picture:
+    'party-..-v2-loop.txt' -> b'ms frames boxes x y w h ...' and '-loop.png' -> every frame's boxes under each other, the still
+    picture first. None = it stays still (no guest with faces there, or an arrival scene)."""
+    m = LOOP_RE.fullmatch(filename)
+    if not m:
+        return None
+    name = FILE_RE.fullmatch(m.group(1) + '.png')
+    row = current(folder, now)
+    if not name or not row or name.group(1) != row['id'] or int(name.group(2)) >= len(row['rooms']):
+        return None
+    try:
+        return _loop(folder, row, int(name.group(2)), int(name.group(3), 16), m.group(2))
+    except (OSError, ValueError, KeyError, IndexError):
+        return None
+
+
+def _loop(folder, row, index, mask, kind):
+    here = [i for i in range(len(row['guests'])) if mask & (1 << i)]
+    movers = [i for i, _ in zip(here, row['spots']) if row['guests'][i].get('faces')][:MOVERS]
+    if not movers:
+        return None
+    still = _room_rows(folder, row, index, mask)
+    turns = [None if t is None else (movers[t[0] % len(movers)], t[1] % row['guests'][movers[t[0] % len(movers)]]['faces']) for t in TURNS]
+    shown = {t: _room_rows(folder, row, index, mask, t) for t in set(turns) if t}
+    boxes = []
+    for i in movers:                                   # one box each: all that any of their faces changes
+        left = top = 10 ** 6
+        right = bottom = -1
+        for (who, _), picture in shown.items():
+            if who != i:
+                continue
+            for y, (a, b) in enumerate(zip(still, picture)):
+                if a != b:
+                    first = next(x for x in range(pic.W) if a[3 * x:3 * x + 3] != b[3 * x:3 * x + 3])
+                    last = next(x for x in range(pic.W - 1, -1, -1) if a[3 * x:3 * x + 3] != b[3 * x:3 * x + 3])
+                    left, top = min(left, first), min(top, y)
+                    right, bottom = max(right, last), max(bottom, y)
+        if right >= 0:
+            boxes.append((left, top, right - left + 1, bottom - top + 1))
+    if not boxes:
+        return None
+    if kind == 'txt':
+        return ('%d %d %d %s' % (LOOP_MS, 1 + len(turns), len(boxes), ' '.join('%d %d %d %d' % b for b in boxes))).encode()
+    wide = max(b[2] for b in boxes)
+    atlas = []
+    for picture in [still] + [shown[t] if t else still for t in turns]:
+        for x, y, w, h in boxes:
+            atlas += [bytearray(picture[y + d][3 * x:3 * (x + w)]) + bytearray(3 * (wide - w)) for d in range(h)]
+    return pic._png(atlas)
+
+
+def photo(folder, now, room):
+    """For a photo taken at home in this room while a party is on -> (the room with the guests who are in it, its front name for
+    png(), x, y of her head), or None when no guest is there."""
+    row = current(folder, now)
+    if not row or room not in row['rooms']:
+        return None
+    here = [i for i, where_ in enumerate(where(row, now)) if where_ == room][:len(row['spots'])]
+    if not here:
+        return None
+    index, mask = row['rooms'].index(room), sum(1 << i for i in here)
+    try:
+        return (_room(folder, row, index, mask), 'party-%s-%d-%x-v2-front.png' % (row['id'], index, mask), row['x'], row['y'],
+                [row['guests'][i]['name'] for i in here])
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def png(folder, now, filename, wear=None):
@@ -291,6 +373,15 @@ def change(folder, now, body, until_of, known):
         person = {'name': who, 'w': w, 'h': h}
         if g.get('empty'):
             files['empty-%d' % i], person['ew'], person['eh'] = _rgba(g['empty'], who + ' without a drink')
+        faces = g.get('faces') or []
+        if not isinstance(faces, list) or len(faces) > FACES_MAX:
+            raise PartyError('%s: faces is a list of at most %d pictures' % (who, FACES_MAX))
+        for k, face in enumerate(faces):
+            files['face-%d-%d' % (i, k)], fw, fh = _rgba(face, who + ' face')
+            if (fw, fh) != (w, h):
+                raise PartyError('%s: every face is the size of png' % who)
+        if faces:
+            person['faces'] = len(faces)
         if g.get('at'):
             try:
                 person['at'] = until_of(str(g['at']))

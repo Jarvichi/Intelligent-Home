@@ -46,6 +46,7 @@ import cooking
 import cures
 import customers
 import phones
+import goldstars
 import punctual
 import rewards
 import skills
@@ -160,6 +161,7 @@ NEWS_TEXT = ('the post has brought "%s". Read it when you like (clara_world post
              'but do not start a chat or send anything about it.')
 NEIGHBOUR_TEXT = ' Here with you (your game): %s.'
 CUSTOMER_TEXT = ' In the %s with you just now (invented people of your game, mention them if you like): %s.'
+COUNTER_TEXT = ' They leave after five minutes, and one you leave waiting may complain to your boss: clara_world greet, then serve.'
 BANK_TEXT = ('YOUR WORLD, The Nook (your pretend game): you now have a savings account at the bank in Bramble Bottom, opened with a present of %d '
              'buttons from your person. It earns a little interest every Friday.')
 CARD_TEXT = ('YOUR WORLD, The Nook (your pretend game): you have a debit card now. It pays from your current account at the bank; wages arrive as '
@@ -248,6 +250,7 @@ def _judge(w, today, tz):
         w['missed'] = [d for d in w.get('missed', []) if d > since] + [iso]
         punctual.no_show(w, day)
         if len(w['missed']) >= MISS_LIMIT:
+            goldstars.let_go(w, w['job'])
             w['sacked'] = {'job': w['job'], 'on': iso}
             w['job'], w['missed'] = None, []
             return
@@ -292,6 +295,9 @@ def settle(w, now, tz=None):
         w['place'], w['trip'] = trip['to'], None
         w['arrived'] = trip['arrives']
     shift = w.get('shift')
+    if shift and shift['job'] in serving.NEEDS and now < shift['ends']:         # task 964: who is waiting for her
+        d = local(now, tz)
+        serving.watch(w, shift['job'], customers.present(shift['job'], d, HOURS), d.date().isoformat())
     if shift and now >= shift['ends']:
         w['shift'] = None
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
@@ -849,6 +855,7 @@ def work(w, now, job, tz=None):
         if not 0 <= d.hour * 60 + d.minute - first * 60 <= workrules.LATE_MINUTES:
             raise WorldError('a shift at the %s starts at %s: you may clock on from then until %s' % (job, workrules.start_words(job), workrules.late_words(job)))
         visit(w, job, now, tz)
+        pay = goldstars.pay(w, job, pay)                            # task 963: a rise she has earned
         pay = punctual.clock_on(w, now, job, pay, minutes, tz)      # task 959: late costs pay and a warning
         ends = int(d.replace(hour=first, minute=0, second=0, microsecond=0).timestamp()) + minutes * 60   # late or not, it ends at its usual time
         w['worked'] = [d for d in w.get('worked', []) if d != today][-MISS_DAYS:] + [today]
@@ -1383,7 +1390,10 @@ class World:
     def world_serve(self, suggestion):
         def go(w, now):
             try:
-                said, how = serving.serve(w, *self._world_counter(w, now), suggestion)
+                counter = self._world_counter(w, now)
+                served_now = (w.get('serving') or {}).get('who')
+                said, how = serving.serve(w, *counter, suggestion)
+                said += goldstars.served(w, serving.name_of(served_now), how, counter[2])   # task 963
                 if how == 'delighted':
                     rewards.grant(w, 'proud', now)
                     said += ' That leaves you proud.'
@@ -1567,7 +1577,7 @@ class World:
                 'alarm': (w.get('alarm') or {}).get('at') or 'not set',
                 **({'lateness_points': '%d (%d = let go)' % (n, punctual.SACK)} if (n := punctual.points(w, d)) else {}),
                 **({'late_today': punctual.late_words(w['late'])} if (w.get('late') or {}).get('day') == d.isoformat() else {}),
-                'missed_lately': len(w.get('missed', [])), 'sacked_at_missed': MISS_LIMIT,
+                'missed_lately': len(w.get('missed', [])), 'sacked_at_missed': MISS_LIMIT, **goldstars.words(w),
                 'within_days': MISS_DAYS, 'applied_at': letter['job'] if letter else None,
                 'answer_on': self._world_date(letter['answer'], now) if letter else None, 'last_sacked_by': gone['job'] if gone else None}
 
@@ -2312,6 +2322,7 @@ class World:
             by = [self.neighbour_names()[k] for k in self._neighbours_in(spot, w)] if spot and not w.get('trip') else []
             return (AWAY_TEXT % self._world_where(w, now) + (NEIGHBOUR_TEXT % ' and '.join(by) if by else '')
                     + (CUSTOMER_TEXT % (spot, inside) if inside else '')
+                    + (COUNTER_TEXT if inside and spot in serving.NEEDS and (w.get('shift') or {}).get('job') == spot else '')
                     + (SIGNAL_TEXT if w.get('hike') else ''))
         def with_news(w, now):
             new = lambda what: (local(now, self.tz).date() - datetime.date.fromisoformat(w[what]['opened'])).days < BANK_NEWS_DAYS

@@ -211,6 +211,12 @@ class Phone(Base):
         self.assertNotEqual(at(day, 70, 150), at(night, 70, 150))                         # the sky of the hour
         self.assertEqual(at(day, 300, 200), at(before, 300, 200))                         # nothing opened anywhere else
 
+    def test_visitors_have_faces_to_move(self):
+        for n in (1, 90, 91, 92):
+            self.assertEqual(len(phones._faces(n)), pic.FRAMES, n)
+            full = pic.rows(pic._read(os.path.join(pic.PEOPLE_FOLDER, '%d-full.png' % n)), pic.PERSON_W, phones.FULL_H, 4)
+            self.assertNotEqual(pic.rows(phones._faces(n)[0], pic.PERSON_W, phones.FULL_H, 4), full)   # the blink
+
     def test_somebody_she_is_meeting_stands_taller_and_the_rest_do_not(self):
         n = customers._NUMBER['Bertie Cole']
         name = 'cafe-c%02d0000' % n

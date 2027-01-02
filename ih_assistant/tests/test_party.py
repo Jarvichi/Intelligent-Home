@@ -84,6 +84,48 @@ class Party(Base):
         self.assertIsNone(self.app.party_png('party-00000000-0-1-v2.png'))
 
 
+class Moving(Party):
+    """Task 955: guests with face pictures move, and are in photos."""
+
+    def load(self, faces=True):
+        def figure(face):
+            rows = [bytearray(RED * 4) for _ in range(6)]
+            rows[1][4:8] = face                          # one pixel of the "face"
+            return base64.b64encode(pic._png(rows, 4)).decode()
+        extra = {'faces': [figure(bytes((0, n, 0, 255))) for n in (10, 20, 30, 40)]} if faces else {}
+        guests = [dict({'name': 'g%d' % i, 'png': figure(RED)}, **extra) for i in range(2)]
+        self.assertEqual(self.app.party_set(body(guests=guests))[0], 200)
+        return self.app.party_name().split('|')[0]
+
+    def test_guests_with_faces_move(self):
+        name = self.load()
+        words = [int(n) for n in self.app.party_loop(name + '-loop.txt').split()]
+        ms, frames, boxes = words[:3]
+        self.assertEqual((ms, frames, boxes), (party.LOOP_MS, 1 + len(party.TURNS), 2))
+        self.assertEqual(words[3:7], [40 - 2 + 1, 356 - 6 + 1, 1, 1])        # only the pixel that changes
+        atlas = pic.rows(self.app.party_loop(name + '-loop.png'), 1, 2 * frames, 3)
+        self.assertEqual(bytes(atlas[0]), RED[:3])                           # the still picture first
+        self.assertEqual(bytes(atlas[2]), bytes((0, 10, 0)))                  # then the first one blinks
+        self.assertLessEqual(len(self.app.party_loop(name + '-loop.txt')), 127)   # the screen's buffer
+
+    def test_without_faces_or_for_another_party_it_stays_still(self):
+        name = self.load(faces=False)
+        self.assertIsNone(self.app.party_loop(name + '-loop.txt'))
+        self.assertIsNone(self.app.party_loop('party-00000000-0-3-v2-loop.txt'))
+
+    def test_faces_must_fit(self):
+        guests = [{'name': 'g', 'png': rgb(RED, 4, 6), 'faces': [rgb(RED, 5, 6)]}]
+        self.assertEqual(self.app.party_set(body(guests=guests))[0], 400)
+
+    def test_a_photo_knows_who_is_in_the_room(self):
+        self.load()
+        shown = party.photo(self.app.party_folder(), self.t[0], 'ballroom')
+        self.assertEqual(shown[4], ['g0', 'g1'])
+        self.assertEqual(bytes(pic.rows(shown[0], W, H, 3)[355][3 * 40:3 * 40 + 3]), RED[:3])
+        self.assertIsNone(party.photo(self.app.party_folder(), self.t[0], 'kitchen'))
+        self.assertIsNone(party.photo(self.app.party_folder(), self.t[0], 'attic'))
+
+
 class Arrivals(Base):
     QUIET = {'binary_sensor.clara_screen_muted': 'off', 'switch.clara_screen_ghost_mode': 'off', screen_tour.SATELLITE: 'idle',
              screen_tour.VOICE_STATE: 'idle', 'media_player.clara_screen_speaker': 'idle', 'select.clara_screen_clara_place': 'snug',
