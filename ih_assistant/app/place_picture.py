@@ -1,12 +1,13 @@
 """Tasks 915, 920, 925: pictures of places that Clara's screen downloads instead of keeping them in its flash. When people are in a
 town place the picture's name says who ('cafe-c040000') and they are drawn into it here: the screen needs nothing new for that.
 Task 927: '<that name>-anim.png' holds their faces in a few frames, which newer screen firmware copies over the picture."""
-import functools, hashlib, os, re, struct, zlib
+import datetime, functools, hashlib, os, re, struct, zlib
 
 import activities
 import bay
 import customers
 import daysout
+import houserooms
 import neighbours
 import sky_picture
 import towncalendar
@@ -53,7 +54,7 @@ NEAR = frozenset()                                # their numbers, set by world.
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
 HOUSE_NAMES = tuple(customers.slug(h) + end for h in neighbours.OWNERS for end in neighbours.MESS_ENDS)
-NAMES = (('town', 'town-centre', 'hotel-room') + HOUSE_NAMES + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
+NAMES = (('town', 'town-centre', 'hotel-room', 'bus-stop') + HOUSE_NAMES + tuple(world.slug(n) for n in world.TOWN) + tuple(SCENES) + tuple(n + '-front' for n in SCENES)
          + tuple(s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s and s != 'train-station') + tuple(daysout.SLUGS.values()) + tuple(towncalendar.SLUGS.values()))   # the still ones
 
 
@@ -68,12 +69,17 @@ def lit(name, elevation):
     return place + ('-night' if elevation < -4 else '-dusk') + people
 
 
+_ROOM = re.compile(r'at-([a-z]+)(?:-w([0-2])([0-6]))?\.png')     # a room of her house, on her way through it (journey.py)
+
+
 def under_sky(name, time, kind):
     """The name of the picture for this sky ('bike|133|66' -> 'bike-w23|133|66'), see sky_picture.py. A picture without a sky,
     and day with a fair sky, stay as they are."""
     place = name.split('|')[0]
     people = re.search(r'-c\d{6}$', place)
     place = place[:people.start()] if people else place
+    if place.startswith('at-'):
+        return '%s-w%d%d' % (place, time, kind)
     if not (_own_sky_ok(place) if place.startswith('own-') else sky_picture.has_sky(FOLDER, place)):
         return name
     if place in sky_picture.ABOVE_THE_WEATHER:
@@ -103,7 +109,7 @@ def answer(name, small=False):
 def _shipped_moving():
     """{'own-<hash>': slug} for the shipped pictures with moving parts. A changed picture gets a new name, so the screen fetches it."""
     out = {}
-    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s] + [world.slug(p) for p in activities.PLACES] + list(daysout.SLUGS.values()) + list(towncalendar.SLUGS.values()):
+    for slug in [s for p in bay.PLACES.values() for s in (p['outside'], p['inside']) if s] + [world.slug(p) for p in activities.PLACES] + list(daysout.SLUGS.values()) + list(towncalendar.SLUGS.values()) + ['walking']:
         try:
             data = b''.join(_read(os.path.join(FOLDER, slug + end)) for end in ('-loop.txt', '-loop.png', '.png'))
         except OSError:
@@ -167,6 +173,17 @@ def _own_loop(text, atlas, mask, sky):
 def png(filename, wear=None):
     """'town.png', 'bike-v2-w23-front.png' or 'cafe-c040000-anim.png' -> its bytes, or None. Only the listed names are read, so
     a path cannot be asked for."""
+    room = _ROOM.fullmatch(filename)
+    if room:
+        import camera                   # here: it reads this module
+        key, time, kind = room.groups()
+        if key not in [r[0] for r in houserooms.ROOMS]:
+            return None
+        sky = (int(time), int(kind)) if time else sky_picture.FAIR
+        try:
+            return camera.room(key, sky, datetime.date.today().month)
+        except OSError:
+            return None
     own = _OWN.fullmatch(filename)
     if own:
         name, time, kind, loop = own.groups()

@@ -4,6 +4,7 @@ from unittest import mock
 import datetime, json, os, re, sys, unittest, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import journey; journey.INSTANT = True     # this file is about something else: no walking, waiting or busy time (test_journey.py)
 sys.path.insert(0, os.path.dirname(__file__))
 import customers as C
 import outfit
@@ -44,7 +45,7 @@ class Sky(unittest.TestCase):
 
     def test_every_picture_with_a_sky_is_served(self):
         places = [n for n in place_picture.NAMES if sky_picture.has_sky(place_picture.FOLDER, n)]
-        self.assertEqual(len(places), 5 + 2 * 16 + 17 + 9 + 6 + 6 + 3)           # the six places for things to do, the six days out, the three town events, three houses in three states, station, shop, town centre, ice-cream van, flower stall, the scenes and their fronts, Lantern Bay
+        self.assertEqual(len(places), 5 + 2 * 16 + 17 + 9 + 6 + 6 + 3 + 1)         # the six places for things to do, the six days out, the three town events, three houses in three states, station, shop, town centre, ice-cream van, flower stall, the scenes and their fronts, Lantern Bay
         for name in places:
             place, front = (name[:-6], '-front') if name.endswith('-front') else (name, '')
             data = place_picture.png('%s-w23%s.png' % (place, front))

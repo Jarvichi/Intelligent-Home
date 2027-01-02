@@ -51,6 +51,7 @@ import punctual
 import rewards
 import skills
 import feelings
+import journey
 import meals
 import newsletter
 import houserooms
@@ -185,6 +186,15 @@ class WorldError(Exception):
     pass
 
 
+class Walking(WorldError):
+    """What she wanted to do is at a place she is not in: nothing else is done, and she sets off on foot (World._world saves that)."""
+
+    def __init__(self, spot, minutes, started):
+        self.spot, self.minutes, self.started = spot, minutes, started
+        super().__init__(('you were not there yet, so you have set off walking to the %s, %d minutes away' if started else
+                          'you are still walking to the %s, %d more minutes') % (spot, minutes) + ': do this when you get there, nothing else was done')
+
+
 def new():
     return {'v': FORMAT, 'place': 'home', 'trip': None, 'coins': START_COINS, 'things': {}, 'ledger': [], 'job': None}
 
@@ -203,6 +213,27 @@ def is_open(spot, at, tz=None, minutes=0):
 
 def hours_words(spot):
     return '%s to %s' % tuple('%d:%02d' % divmod(m, 60) for m in HOURS[spot])
+
+
+def _on_foot(fn, w, now, walking):
+    """fn(w, now). If it needed her to be somewhere else, w goes back as it was except that she has set off walking there, and
+    the Walking is put in `walking` for the caller to raise once that is saved."""
+    before = copy.deepcopy(w)
+    try:
+        return fn(w, now)
+    except Walking as e:
+        w.clear()
+        w.update(before)
+        start_walk(w, e.spot, now)
+        walking.append(e)
+
+
+def _leg_picture(leg):
+    """The screen's picture for a leg on foot, indoors or at the stop."""
+    import place_picture                   # here: it reads world
+    if leg.startswith('room:'):
+        return 'at-' + leg[5:]
+    return {'stop': 'bus-stop', 'square': 'town-centre'}.get(leg) or place_picture.moving('walking')
 
 
 def load(state, now, tz=None):
@@ -303,6 +334,9 @@ def settle(w, now, tz=None):
         earn(w, shift['ends'], shift['pay'], '%s shift' % shift['job'])
         if shift['job'] == 'drawing':
             skills.practise(w, 'drawing shift', shift['ends'])
+    if now >= (w.get('busy') or {}).get('until', now + 1):
+        w.pop('busy')
+    _arrive(w, now)
     _attend(w, now, tz)
     cures.settle(w, now)
     prize = towncalendar.settle(w, now)
@@ -358,14 +392,19 @@ def _food(w, now, tz):
 
 def _shopping(w, now, tz, d, free_at_home):
     today = d.date().isoformat()
-    busy = any(w.get(k) for k in ('shift', 'trip', 'lesson', 'nap', 'activity'))
+    busy = any(w.get(k) for k in ('shift', 'trip', 'lesson', 'nap', 'activity', 'busy'))
     errand = w.get('errand')
     if errand and errand['day'] != today:
         errand = w.pop('errand') and None
     if errand and w['place'] == 'town' and not busy:
         if 'until' not in errand:
             if is_open(meals.SHOP, now, tz):
-                w['spot'] = meals.SHOP
+                if w.get('stroll'):
+                    if w['stroll']['to'] != meals.SHOP:
+                        w.pop('errand')                      # she went somewhere else instead
+                    return
+                if w.get('spot') != meals.SHOP and start_walk(w, meals.SHOP, now):
+                    return
                 groceries(w, now, tz)
             errand['until'] = now + meals.ERRAND_MINUTES * 60
         elif w.get('spot') not in (meals.SHOP, None):
@@ -434,7 +473,7 @@ def _to_work(w, now, tz):
     """Task 937: on a shift day she goes without being asked. Up after her morning, she sets off within the hour before the start
     (by bus, else by bike); in town, she is in the shop, in uniform, from the start time. A sick call stops both."""
     job = w.get('job')
-    if job not in workrules.JOBS or any(w.get(k) for k in ('shift', 'trip', 'hike', 'holiday', 'lesson', 'activity')):
+    if job not in workrules.JOBS or any(w.get(k) for k in ('shift', 'trip', 'hike', 'holiday', 'lesson', 'activity', 'busy')):
         return
     d = local(now, tz)
     today = d.date().isoformat()
@@ -443,14 +482,16 @@ def _to_work(w, now, tz):
     start = d.replace(hour=workrules.JOBS[job]['start'], minute=0, second=0, microsecond=0).timestamp()
     late = start + workrules.LATE_MINUTES * 60
     if w['place'] == 'town':
-        if start <= now < late + 60:
+        # she walks there first, in time to start
+        if start - walk_minutes(w.get('spot'), job) * 60 <= now < late + 60 and (w.get('spot') == job or not start_walk(w, job, now)) and now >= start:
             work(w, now, job, tz)
         return
     r = w.get('routine')
     if not r or r['to'] != 'day' or routine.step(r, now)[0] != 'up' or local(r['at'], tz).date() != d.date():
         return
     for way in ('bus', 'bike'):
-        if start - 3600 <= now <= late - WAYS[way][0] * 60 and (way == 'bike' or bank.funds(w) >= WAYS[way][1]):
+        whole = journey.trip_legs(now, 'town', way, WAYS[way][0])[-1][1] - now + walk_minutes(None, job) * 60
+        if start - 3600 <= now <= late - whole and (way == 'bike' or bank.funds(w) >= WAYS[way][1]):
             set_off(w, now, 'town', way)
             return
 
@@ -579,8 +620,12 @@ def set_off(w, now, to, way=None):
         if way == 'car':
             car(w)['fuel'] -= 1
     cures.stop(w)
-    w['trip'] = {'from': w['place'], 'to': to, 'by': way, 'leaves': now, 'arrives': now + minutes * 60}
+    spot = w.get('spot') or (w.get('stroll') or {}).get('from')
+    legs = journey.trip_legs(now, to, way, minutes, spot, w.pop('room', None), neighbours.OWNERS)
+    w['trip'] = {'from': w['place'], 'to': to, 'by': way, 'leaves': now, 'arrives': legs[-1][1], 'legs': legs}
+    minutes = int(-(-(legs[-1][1] - now) // 60))
     w['spot'] = None
+    w.pop('stroll', None)
     return fare, minutes
 
 
@@ -716,8 +761,9 @@ def bedtime(w, now, tz=None, room='bed'):
     trip = w.get('trip')
     if trip:
         if trip['to'] != 'home':                              # turn round: as long back as she has come
+            legs = journey.back(trip.get('legs') or [[trip['by'], trip['arrives']]], trip['leaves'], now) or [[trip['by'], now + 60]]
             w['place'], w['trip'] = trip['to'], {'from': trip['to'], 'to': 'home', 'by': trip['by'], 'leaves': now,
-                                                 'arrives': now + max(60, now - trip['leaves'])}
+                                                 'arrives': legs[-1][1], 'legs': legs}
         w['spot'] = None
         _turn_in(w, w['trip']['arrives'], room)
         return 'going'
@@ -730,15 +776,61 @@ def bedtime(w, now, tz=None, room='bed'):
     return 'home'
 
 
+def walk_minutes(frm, to):
+    """On foot between two places in town, by way of the square (None: from the square)."""
+    return sum(m for _, m in journey.walk_legs(frm, to, neighbours.OWNERS))
+
+
+def start_walk(w, spot, now):
+    """Set off on foot to `spot`: she is in no place until she arrives (settle). Turning round on the way starts again from where
+    she set out. -> the minutes still to go."""
+    walk = w.get('stroll')
+    if walk and walk['to'] == spot:
+        return max(1, int(-(-(walk['arrives'] - now) // 60)))
+    frm = walk['from'] if walk else w.get('spot')
+    legs = journey.timed(journey.walk_legs(frm, spot, neighbours.OWNERS), now)
+    w.pop('air', None)
+    if not legs or frm == spot:
+        w.pop('stroll', None)
+        w['spot'] = spot
+        return 0
+    w['spot'] = None
+    w['stroll'] = {'from': frm, 'to': spot, 'leaves': now, 'arrives': legs[-1][1], 'legs': legs}
+    return walk_minutes(frm, spot)
+
+
+def _arrive(w, now):
+    """The walk ends in the place, or is forgotten if something else has taken her elsewhere."""
+    walk = w.get('stroll')
+    if not walk:
+        return
+    if w['place'] != 'town' or w.get('spot') or any(w.get(k) for k in ('trip', 'hike', 'holiday', 'shift', 'activity', 'lesson')):
+        w.pop('stroll')
+    elif now >= walk['arrives']:
+        w['spot'] = w.pop('stroll')['to']
+
+
 def visit(w, spot, now, tz=None):
-    """Walk to a place in town that is open."""
+    """Be at a place in town that is open, for something done there. Already there: nothing happens. Elsewhere: Walking."""
+    if walk_to(w, spot, now, tz, asked=False):
+        walk = w.get('stroll')
+        started = not walk or walk['to'] != spot
+        raise Walking(spot, start_walk(w, spot, now), started)
+    if w.get('spot') != spot:
+        start_walk(w, spot, now)             # no distance to cover
+
+
+def walk_to(w, spot, now, tz=None, asked=True):
+    """Walk to a place in town that is open. -> the minutes it takes (0: she is there). asked=False only checks."""
     _free(w)
     if w['place'] != 'town':
         raise WorldError('that is in %s: go there first' % TOWN_NAME)
-    if spot in neighbours.OWNERS:             # a neighbour's house: no opening times
+    if spot == w.get('spot'):
         w.pop('air', None)
-        w['spot'] = spot
-        return
+        if spot in neighbours.OWNERS or (spot in TOWN and is_open(spot, now, tz)):
+            return 0
+    if spot in neighbours.OWNERS:             # a neighbour's house: no opening times
+        return start_walk(w, spot, now) if asked else walk_minutes(w.get('spot'), spot)
     if spot not in TOWN:
         raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(TOWN)))
     why = workrules.closed(spot, local(now, tz).date())
@@ -746,8 +838,7 @@ def visit(w, spot, now, tz=None):
         raise WorldError('the %s is shut today, it is %s' % (spot, why))
     if not is_open(spot, now, tz):
         raise WorldError('the %s is shut: it is open %s' % (spot, hours_words(spot)))
-    w.pop('air', None)
-    w['spot'] = spot
+    return start_walk(w, spot, now) if asked else walk_minutes(w.get('spot'), spot)
 
 
 def _at_the_bay(away, now):
@@ -1103,6 +1194,7 @@ def _join(w, now, item, tz):
         visit(w, spot, now, tz)
     else:
         w.pop('air', None)
+        w.pop('stroll', None)
         w['spot'] = None
     return price
 
@@ -1213,16 +1305,29 @@ class World:
             bank.settle(w, local(now, self.tz).date(), COINS_MAX)       # hers only: neighbours have no account
             return w
 
+        walking = []
+
         def change(state):
             w = current(state)
             self._world_own_tidy(w, now)
-            return fn(w, now)
+            return _on_foot(fn, w, now, walking)
         if save:
-            return store.update_state(change)
+            got = store.update_state(change)
+            if walking:
+                raise walking[0]
+            return got
         old = store.state().get('world')
         if isinstance(old, dict) and old.get('v') == FORMAT and not {'job', 'post_from', 'rota_from', 'bank', 'card'} <= old.keys():      # keep the job, first post day, rota day and savings account from the first look on
             store.update_state(lambda state: current(state) and None)
-        return change(copy.deepcopy(store.state()))
+        seen = copy.deepcopy(store.state())
+        moves = lambda world: [(world or {}).get(k) for k in ('trip', 'stroll')] if isinstance(world, (dict, type(None))) else [None, None]
+        if any(new not in (None, old) for new, old in zip(moves(current(copy.deepcopy(seen))), moves(seen.get('world')))):     # she set off by herself: kept, or she would never arrive
+            store.update_state(lambda state: current(state) and None)
+            seen = copy.deepcopy(store.state())
+        got = change(seen)
+        if walking:
+            raise walking[0]
+        return got
 
     def _nook(self):
         """The owner's own places and links (nookmap.py)."""
@@ -1234,21 +1339,25 @@ class World:
 
     def _world_own_tidy(self, w, now):
         """She leaves one of the owner's places when it shuts, or when it has been removed."""
-        spot = w.get('spot')
+        walk = w.get('stroll')
+        spot = w.get('spot') or (walk and walk['to'])
         if spot and spot not in TOWN and spot not in neighbours.OWNERS:
             p = nookmap.place(self._nook(), spot)
             if not p or (not w.get('shift') and nookmap.why_shut(p, now, self.tz)):
                 w['spot'] = None
+                w.pop('stroll', None)
 
     def _neighbour(self, who, fn, save):
         """A neighbour's world: its own document, never Clara's state."""
         if not (self.opts.get('clara_world', True) and town.lives(self.opts, who)):
             raise WorldError('nobody of that name lives in the town')
         with self.__dict__.setdefault('_town_lock', threading.Lock()):
-            doc, now = self.adb.read_doc(who, TOWN_DOC) or {}, self.clock()
-            got = fn(load(doc, now, self.tz), now)
+            doc, now, walking = self.adb.read_doc(who, TOWN_DOC) or {}, self.clock(), []
+            got = _on_foot(fn, load(doc, now, self.tz), now, walking)
             if save:
                 self.adb.write_doc(who, TOWN_DOC, doc)
+            if walking:
+                raise walking[0]
             return got
 
     def _world_where(self, w, now):
@@ -1312,6 +1421,10 @@ class World:
                 where += ', %s until %s' % (rewards.TREATS[w['treat']['item']][7], self._world_clock(w['treat']['until'], now))
             if w.get('spot'):
                 where += ', at the %s' % w['spot']
+            if w.get('stroll'):
+                where += ', walking to the %s%s, there at %s' % (w['stroll']['to'], self._leg_words(w['stroll'], now), self._world_clock(w['stroll']['arrives'], now))
+            if w.get('busy'):
+                where += ', busy %s until %s' % (journey.DOING.get(w['busy']['what'], 'with something'), self._world_clock(w['busy']['until'], now))
             if w.get('activity'):
                 where += ', %s until %s' % (activities.ACTIVITIES[w['activity']['item']][4], self._world_clock(w['activity']['until'], now))
             if w.get('lesson'):
@@ -1332,7 +1445,44 @@ class World:
             return where
         left = max(1, int(-(-(trip['arrives'] - now) // 60)))
         at = self.now() + datetime.timedelta(seconds=trip['arrives'] - now)
-        return '%s to %s, arriving at %s (%d minutes)' % (WAY_WORDS.get(trip['by'], trip['by']), PLACE_NAMES.get(trip['to'], trip['to']), at.strftime('%H:%M'), left)
+        return '%s to %s, arriving at %s (%d minutes)%s' % (WAY_WORDS.get(trip['by'], trip['by']), PLACE_NAMES.get(trip['to'], trip['to']), at.strftime('%H:%M'), left,
+                                                           self._leg_words(trip, now))
+
+    def _leg_words(self, move, now):
+        """', now <what she is doing>' for the leg of a trip or walk she is on."""
+        leg = journey.leg_at(move.get('legs'), now)
+        if not leg or len(move['legs']) < 2:
+            return ''
+        said = ' (now %s)' % journey.words(leg[0], self._world_clock(leg[1], now))
+        return said + ('; sit-down things are fine there: you can %s' % journey.SIT_DOWN if leg[0] == 'bus' else '')
+
+    def world_busy(self, action):
+        """Why this cannot be started yet ('' when it can): she is on foot somewhere or still at the last thing."""
+        if journey.INSTANT or action not in journey.WAITS or not self.world_on():
+            return ''
+        def read(w, now):
+            busy, walk = w.get('busy'), w.get('stroll')
+            if walk and action not in journey.SIT_DOWN_ACTIONS:
+                return 'you are walking to the %s until %s' % (walk['to'], self._world_clock(walk['arrives'], now))
+            if busy:
+                return 'you are busy %s until %s' % (journey.DOING.get(busy['what'], 'with something'), self._world_clock(busy['until'], now))
+            return ''
+        try:
+            return self._world(read, save=False)
+        except WorldError:
+            return ''
+
+    def world_occupy(self, action):
+        """She has just done this: busy for its minutes. -> words for that ('' when it takes none)."""
+        minutes = 0 if journey.INSTANT else journey.ACTION_MIN.get(action, 0)
+        if not minutes or not self.world_on():
+            return ''
+        def go(w, now):
+            if any(w.get(k) for k in ('activity', 'holiday', 'hike')) and action == 'buy':
+                return ''                   # a class, a film or a day out runs on its own clock
+            w['busy'] = {'what': action, 'until': now + minutes * 60}
+            return 'This takes %d minutes: you are busy %s until %s.' % (minutes, journey.DOING[action], self._world_clock(w['busy']['until'], now))
+        return self._world(go)
 
     def _world_clock(self, at, now):
         return (self.now() + datetime.timedelta(seconds=at - now)).strftime('%H:%M')
@@ -1719,6 +1869,11 @@ class World:
 
     def world_go(self, to, way=None):
         def go(w, now):
+            seen = self.stores[KEY].state().get('feelings') or {}
+            keys = {n: k for k, n, _, _ in houserooms.ROOMS}
+            keys.update({k: k for k, _, _, _ in houserooms.ROOMS}, **{'bed': 'bedroom', 'bed reading': 'bedroom'})
+            if seen.get('place') in keys and now - (seen.get('at') or 0) < houserooms.FRESH_S:
+                w['room'] = keys[seen['place']]
             fare, minutes = set_off(w, now, to, way)
             paid = 'You paid %d buttons (the way back is included) and have %s.' % (fare, left(w)) if fare else 'Nothing to pay.'
             if w['trip']['by'] == 'car':
@@ -1915,7 +2070,10 @@ class World:
                 if spot not in TOWN and not house and w['place'] == 'town' and own['places']:
                     _free(w)
                     raise WorldError('in %s there is: %s' % (TOWN_NAME, ', '.join(list(TOWN) + [x['name'] for x in own['places']])))
-                visit(w, spot, now, self.tz)
+                minutes = walk_to(w, spot, now, self.tz)
+                if minutes:
+                    return ('You are walking to %s in %s: you arrive by yourself in %d minutes, and can look or do things there then.'
+                            % (spot + "'s house" if house else 'the ' + spot, TOWN_NAME, minutes))
                 if house:
                     names = self.neighbour_names()
                     in_it = self._neighbours_in(house, w)
@@ -1930,7 +2088,10 @@ class World:
             why = nookmap.why_shut(p, now, self.tz)
             if why:
                 raise WorldError(why)
-            w['spot'] = p['name']
+            minutes = w.get('spot') != p['name'] and start_walk(w, p['name'], now)
+            if minutes:
+                return ('You are walking to the %s in %s: you arrive by yourself in %d minutes, and can look or do things there then.'
+                        % (p['name'], TOWN_NAME, minutes))
             beside = ', '.join(nookmap.next_to(own, p['name']))
             return 'You are %s. There: %s.%s' % (self._world_where(w, now), p['what'].rstrip('.'), ' Next to it: %s.' % beside if beside else '')
         return self._world(go)
@@ -2130,7 +2291,10 @@ class World:
             return ''
         def read(w, now):
             t = w.get('trip')
-            return '%s|%s|%d' % (t['by'], t['to'], max(1, int(-(-(t['arrives'] - now) // 60)))) if t else ''
+            leg = t and journey.leg_at(t.get('legs'), now)
+            if not t or (leg and leg[0] != t['by']):             # indoors, at the stop or crossing the square: not under way
+                return ''
+            return '%s|%s|%d' % (t['by'], t['to'], max(1, int(-(-(t['arrives'] - now) // 60))))
         try:
             return self._world(read, save=False)
         except Exception as e:
@@ -2191,9 +2355,14 @@ class World:
             if w.get('hike'):
                 return slug(HIKE[max(hike_at(w, now), 1) - 1][0])   # the last stop she reached (the first while setting out)
             if trip:
-                return trip['by'] if trip['by'] in WAYS else ''
+                leg = journey.leg_at(trip.get('legs'), now)
+                leg = leg[0] if leg else trip['by']
+                return _leg_picture(leg) if leg not in WAYS else leg
             if w['place'] != 'town':
                 return ''
+            if w.get('stroll'):
+                leg = journey.leg_at(w['stroll'].get('legs'), now)
+                return _leg_picture(leg[0] if leg else 'walk')
             spot = w.get('spot')
             if spot in TOWN or spot in neighbours.OWNERS:
                 by_her = tuple(phones.with_her(w))
@@ -2307,7 +2476,7 @@ class World:
             return ''
 
         def line(w, now):
-            if w['place'] == 'home' and not w.get('trip') and not w.get('holiday') and routine.step(w.get('routine'), now)[0] != 'up':
+            if w['place'] == 'home' and not w.get('trip') and not w.get('holiday') and (routine.step(w.get('routine'), now)[0] != 'up' or w.get('busy')):
                 nudge = self._world_nudge(w, now, cold)
                 if nudge and routine.step(w.get('routine'), now)[0] == 'bed':
                     nudge += ' Getting ready takes %d minutes: clara_world get_up in time.' % routine.minutes(routine.MORNING)

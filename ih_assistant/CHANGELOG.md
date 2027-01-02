@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.184.0
+
+- Every move goes step by step and takes time; her screen shows each step. By bus from home: the rooms on the way to the drive (1 minute each), the bus stop until the next bus (every quarter of an hour), the ride (30 minutes), the town square (1), then on foot. Back: out of the shop (1), the square (2), the stop, the bus, the drive, porch and hallway. Bike and car the same without the stop.
+- On foot in town: 3 minutes from the square to a place, 5 from one place to another (out, across the square, in), about 7 to or from a neighbour. A new street picture goes by while she walks, and there is a new bus stop picture.
+- Something done at another place (bank, shop, application) first sets her walking there; nothing else is done until she arrives.
+- What she does takes time (bank 5 minutes, buying 5, shopping 15, cooking 30, doctor 15, and so on). Until it is over she cannot start the next thing or move, and is told until when. Answering, her journal, looking and, on the way, post, calls and online banking are always open.
+- A journey is saved with its steps, so a restart does not lose it. No screen firmware change.
+
 ## 0.183.0
 
 - The screen no longer opens the microphone again once a conversation is ending. A follow-up that is only a goodbye, "that's all", thanks or "okay" gets a few words or nothing, with no AI turn. A bare "okay", "thanks" or "no" after a question of hers is still an answer to it. When she says goodbye herself the microphone stays shut too.

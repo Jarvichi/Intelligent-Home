@@ -275,7 +275,7 @@ def settle(w, now, tz=None):
     import routine, world
     for p in pending(w):
         at, spot = p['at'], p['place']
-        busy = any(w.get(k) for k in ('holiday', 'hike', 'lesson', 'shift', 'trip', 'nap'))
+        busy = any(w.get(k) for k in ('holiday', 'hike', 'lesson', 'shift', 'trip', 'nap', 'busy'))
         if w.get('activity') and w.get('spot') != spot:      # a session somewhere else comes first
             busy = True
         home = w['place'] == 'home' and not busy
@@ -294,7 +294,8 @@ def settle(w, now, tz=None):
                 p['state'] = 'on'
         elif w['place'] == 'town' and not busy and now >= at - LEAVE_EARLY_MIN * 60:
             if spot not in world.HOURS or world.is_open(spot, now, tz):
-                w['spot'], p['state'] = spot, 'on'
+                if w.get('spot') == spot or not world.start_walk(w, spot, now):     # there on foot first
+                    p['state'] = 'on'
                 w.pop('errand', None)
         elif home and step == 'up' and now >= at - (WAY_MIN + LEAVE_EARLY_MIN) * 60:
             world.set_off(w, now, 'town', WAY)

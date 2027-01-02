@@ -3,6 +3,7 @@ own person, R6 houses get messy and are tidied. No model calls anywhere."""
 import datetime, json, os, sys, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'app'))
+import journey; journey.INSTANT = True     # this file is about something else: no walking, waiting or busy time (test_journey.py)
 sys.path.insert(0, os.path.dirname(__file__))
 import mcp_toolbox as M
 import neighbours as N
