@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.183.0
+
+- The screen no longer opens the microphone again once a conversation is ending. A follow-up that is only a goodbye, "that's all", thanks or "okay" gets a few words or nothing, with no AI turn. A bare "okay", "thanks" or "no" after a question of hers is still an answer to it. When she says goodbye herself the microphone stays shut too.
+- This also lets the screen catch up sooner: it only fetches a new picture (where she is) once the conversation is over.
+
 ## 0.182.0
 
 - New tool `chat_history` for every assistant chat, the `hearth_*` chats included: read back the last messages (default 20, at most 50) of its own private Discord chat, and no other. Uses the bot and permissions already there. Like the other tools that read content, a turn that used it no longer counts as a chat request for a picture or light change.
