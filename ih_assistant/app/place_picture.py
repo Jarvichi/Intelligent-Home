@@ -46,9 +46,9 @@ W, H, PERSON_W, PERSON_H = 448, 368, 84, 200
 STAND = ((294, 164), (0, 164), (358, 164))        # top left of each standing place: beside her, below the clock
 FACE = (14, 32, 56, 48)                           # left, top, width, height in a person: all that a frame changes (clara_crowd.h)
 FRAMES = 4                                        # besides as they stand: blink, smile, look left, look right
-# Taller people: the head (rows above NECK) stays, the body below it is drawn out. The shoes and shadow (from SHOES) stay too.
-NECK, WAIST, SHOES = 78, 140, 180
-NEARER = 35                                       # how much taller somebody she is meeting stands (they are by her, not at the back)
+# Somebody she is meeting is by her, not at the back: a bigger picture of them (<number>-near.png), their face in the same
+# place and their feet below the screen. Every person is drawn as she is (her head, bust and body), never stretched.
+NEAR_H = 236
 NEAR = frozenset()                                # their numbers, set by world.world_place
 _NAMED = re.compile(r'([a-z-]+?)(-v2)?(?:-w([0-2])([0-6]))?(-front)?(?:-c(\d\d)(\d\d)(\d\d)(-anim)?)?\.png')
 _SKY = re.compile(r'-w[0-2][0-6]')
@@ -325,40 +325,25 @@ def _blend(target, at, row):
             target[i:i + 3] = bytes((v * a + u * (255 - a)) // 255 for v, u in zip((r, g, b), target[i:i + 3]))
 
 
-def _person(n, frame=0):
-    """The 200 rows of a person, with the face of this frame (0 = as they stand)."""
-    person = rows(_read(os.path.join(PEOPLE_FOLDER, '%d.png' % n)), PERSON_W, PERSON_H, 4)
+def _person(n, frame=0, size=''):
+    """The rows of a person ('' = at the back, '-near' = by her), with the face of this frame (0 = as they stand)."""
+    person = rows(_read(os.path.join(PEOPLE_FOLDER, '%d%s.png' % (n, size))), PERSON_W, NEAR_H if size else PERSON_H, 4)
     if frame:
         left, top, w, h = FACE
-        faces = rows(_read(os.path.join(PEOPLE_FOLDER, '%d-f.png' % n)), w, h * FRAMES, 4)
+        faces = rows(_read(os.path.join(PEOPLE_FOLDER, '%d%s-f.png' % (n, size))), w, h * FRAMES, 4)
         for y in range(h):
             person[top + y][4 * left:4 * (left + w)] = faces[(frame - 1) * h + y]
     return person
 
 
 def _standing(n, frame, near):
-    return tall(_person(n, frame), NEARER) if n in near else _person(n, frame)
-
-
-def tall(sprite, extra):
-    """A person's rows made `extra` rows taller below the chin: a third on the body, two thirds on the legs."""
-    def drawn(part, height):
-        out = []
-        for y in range(height):
-            at = max(0.0, min(len(part) - 1.0, (y + .5) * len(part) / height - .5))
-            i, f = int(at), at - int(at)
-            out.append(bytearray(int(a + (b - a) * f + .5) for a, b in zip(part[i], part[min(i + 1, len(part) - 1)])))
-        return out
-    body = extra // 3
-    return (sprite[:NECK] + drawn(sprite[NECK:WAIST], WAIST - NECK + body) + drawn(sprite[WAIST:SHOES], SHOES - WAIST + extra - body)
-            + sprite[SHOES:])
+    return _person(n, frame, '-near' if n in near else '')
 
 
 def _paint(under, left, top, people, sprites):
     """Stand the people in `under`, a piece of the picture whose top left is (left, top)."""
     for n, sprite, (x, y) in zip(people, sprites, STAND):
         if n:
-            y += PERSON_H - len(sprite)                # their feet stay where they were
             for dy, target in enumerate(under):
                 if 0 <= top + dy - y < len(sprite):
                     _blend(target, x - left, sprite[top + dy - y])

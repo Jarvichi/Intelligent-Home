@@ -144,9 +144,10 @@ class Who(unittest.TestCase):
         self.assertLess(len(C.PEOPLE), 100)                                  # two digits in a picture name
         for spot in C.PLACES:
             self.assertGreaterEqual(len(C.regulars(spot)), 2)
-        for n in range(1, len(C.PEOPLE) + 1):
-            with open(os.path.join(place_picture.PEOPLE_FOLDER, '%d.png' % n), 'rb') as f:
-                self.assertEqual(len(place_picture.rows(f.read(), 84, 200, 4)), 200)
+        for n in tuple(range(1, len(C.PEOPLE) + 1)) + tuple(C.ASSISTANTS):
+            for frame in range(place_picture.FRAMES + 1):
+                self.assertEqual(len(place_picture._person(n, frame)), 200)
+                self.assertEqual(len(place_picture._person(n, frame, '-near')), place_picture.NEAR_H)
 
     def test_only_while_open_never_more_than_there_is_room_and_the_same_every_time(self):
         for spot in ('garden shop', 'train station', 'pub'):
